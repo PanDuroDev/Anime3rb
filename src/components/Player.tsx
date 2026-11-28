@@ -55,6 +55,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const lastProgressSavedTime = useRef(0);
   const lastUiTimeSecond = useRef(-1);
   const dataEpisodeUrl = useRef("");
+  const skipRequestFor = useRef("");
   const cueLoadingFor = useRef<string | null>(null);
   const cueRetryAt = useRef(0);
   activeEpisodeUrl.current = url;
@@ -117,6 +118,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     }
     setCues([]);
     dataEpisodeUrl.current = "";
+    skipRequestFor.current = "";
     cueLoadingFor.current = null;
     cueRetryAt.current = 0;
     setRanges([]);
@@ -205,19 +207,24 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   }, [data?.thumbs, data?.thumbnail_page, ensureCues, url]);
 
   useEffect(() => {
-    if (!data) return;
-    let live = true;
+    // AniSkip needs the real media duration; zero is only the pre-metadata state.
+    if (
+      dataEpisodeUrl.current !== url ||
+      !Number.isFinite(duration) ||
+      duration <= 0 ||
+      skipRequestFor.current === url
+    ) return;
+
+    // Run once per episode even if metadata or artwork updates trigger more renders.
+    skipRequestFor.current = url;
     fetchSkips(animeName, episode.number, duration)
       .then((result) => {
-        if (!live) return;
+        if (activeEpisodeUrl.current !== url) return;
         setRanges(result.ranges);
         setContentEnd(result.content_end);
       })
       .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [data, animeName, episode.number, duration]);
+  }, [url, animeName, episode.number, duration]);
 
   const save = useCallback(
     (entry: Progress) => saveProgress({ ...entry, url, anime: animeName, image: animeImage, name: `Episode ${episode.number}` }),
