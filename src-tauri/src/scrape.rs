@@ -286,7 +286,8 @@ fn valid_vid3rb_player_url(value: &str) -> bool {
     let host = url.host_str().unwrap_or_default();
     let path = url.path();
     let supported_path = ["/player", "/embed"].iter().any(|prefix| {
-        path == *prefix
+        let prefix = *prefix;
+        path == prefix
             || path
                 .strip_prefix(prefix)
                 .is_some_and(|suffix| suffix.starts_with('/'))
