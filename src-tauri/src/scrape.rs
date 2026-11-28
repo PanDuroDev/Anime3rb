@@ -87,6 +87,7 @@ struct ArtworkCacheEntry {
 }
 
 static ARTWORK_CACHE: OnceLock<Mutex<HashMap<String, ArtworkCacheEntry>>> = OnceLock::new();
+static SCRAPER_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static EPISODE_ARTWORK_SEMAPHORE: OnceLock<Arc<tokio::sync::Semaphore>> = OnceLock::new();
 static KITSU_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static ANIZIP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -1053,18 +1054,24 @@ fn thumbnail_data(page: &str) -> ThumbnailData {
     }
 }
 
+fn scraper_client() -> &'static reqwest::Client {
+    SCRAPER_CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .user_agent(UA)
+            .connect_timeout(Duration::from_secs(8))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    })
+}
+
 async fn get(url: &str) -> Result<String, String> {
-    let client = reqwest::Client::builder()
-        .user_agent(UA)
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = scraper_client();
     // The CDN occasionally drops a connection; one retry is enough.
     let mut last = String::new();
     for _ in 0..2 {
         match client
             .get(url)
+            .timeout(Duration::from_secs(20))
             .header("accept-language", "ar,en;q=0.8")
             .header("referer", BASE)
             .send()
@@ -1232,13 +1239,9 @@ pub async fn image(url: String) -> Result<String, String> {
     if !url.starts_with("https://images.anime3rb.com/") {
         return Err("Unsupported image URL".to_string());
     }
-    let res = reqwest::Client::builder()
-        .user_agent(UA)
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())?
+    let res = scraper_client()
         .get(&url)
+        .timeout(Duration::from_secs(15))
         .header("referer", BASE)
         .send()
         .await
@@ -1285,7 +1288,7 @@ async fn browse_page(page: u32) -> Result<Vec<Card>, String> {
 /// pushed through its update endpoint with the snapshot taken from the catalog page.
 #[tauri::command]
 pub async fn search(query: String) -> Result<Vec<Card>, String> {
-    let client = reqwest::Client::builder().user_agent(UA).build().map_err(|e| e.to_string())?;
+    let client = scraper_client();
     let res = client
         .get(format!("{BASE}/titles/list"))
         .header("accept-language", "ar,en;q=0.8")
@@ -2283,5 +2286,16 @@ mod player_page_source_tests {
             json!([{"label":"missing src","res":"720"}])
         );
         assert!(super::extract_video_sources_from_page(&page).is_none());
+    }
+}
+
+#[cfg(test)]
+mod scraper_client_reuse_tests {
+    #[test]
+    fn reuses_one_process_wide_client() {
+        assert!(std::ptr::eq(
+            super::scraper_client(),
+            super::scraper_client()
+        ));
     }
 }
