@@ -22,7 +22,7 @@ export type Anime = {
 export type Source = { label: string; res: string; premium: boolean; src: string };
 export type EpisodeData = { sources: Source[]; poster: string; thumbs: string; thumbnail_page: string };
 export type ThumbnailData = { poster: string; thumbs: string };
-export type Skips = { ranges: { start: number; end: number }[]; content_end: number };
+export type Skips = { found: boolean; ranges: { start: number; end: number }[]; content_end: number };
 
 type RequestCacheEntry = { value: unknown; expiresAt: number };
 const requestCache = new Map<string, RequestCacheEntry>();
