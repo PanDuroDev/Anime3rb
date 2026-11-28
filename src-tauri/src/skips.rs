@@ -220,7 +220,7 @@ fn is_valid_aniskip_result(item: &Value) -> bool {
     let has_skip_type = item
         .get("skipType")
         .and_then(Value::as_str)
-        .is_some_and(|kind| !kind.trim().is_empty());
+        .is_some_and(|kind| matches!(kind, "op" | "ed" | "mixed-op" | "mixed-ed" | "recap"));
     let interval = item.get("interval").and_then(Value::as_object);
     let start = interval
         .and_then(|value| value.get("startTime"))
@@ -230,7 +230,7 @@ fn is_valid_aniskip_result(item: &Value) -> bool {
         .and_then(Value::as_f64);
 
     has_skip_type
-        && start.is_some_and(f64::is_finite)
+        && start.is_some_and(|value| value.is_finite() && value >= 0.0)
         && end.is_some_and(f64::is_finite)
         && matches!((start, end), (Some(start), Some(end)) if end > start)
 }
@@ -430,6 +430,27 @@ mod tests {
         .unwrap();
 
         assert_eq!(parsed.len(), 1);
+    }
+
+    #[test]
+    fn unsupported_types_and_negative_intervals_are_rejected() {
+        let unsupported_type = json!({
+            "found": true,
+            "results": [{
+                "skipType": "unknown",
+                "interval": { "startTime": 10.0, "endTime": 20.0 }
+            }]
+        });
+        let negative_start = json!({
+            "found": true,
+            "results": [{
+                "skipType": "op",
+                "interval": { "startTime": -1.0, "endTime": 20.0 }
+            }]
+        });
+
+        assert!(parse_aniskip_response(unsupported_type).unwrap_err().retryable);
+        assert!(parse_aniskip_response(negative_start).unwrap_err().retryable);
     }
 
     #[test]
