@@ -120,8 +120,11 @@ jobs:
       - name: Test updater signature verifier
         run: node scripts/test-updater-signatures.mjs
 
-      - name: Test shared scraper HTTP client
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib scraper_client_reuse_tests
+      - name: Type-check frontend
+        run: npm run typecheck
+
+      - name: Run deterministic Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 
       - name: Verify updater signing key matches embedded public key
         env:

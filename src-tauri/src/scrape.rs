@@ -2205,8 +2205,9 @@ mod home_catalog_loading_tests {
 }
 
 #[cfg(test)]
-mod tests {
+mod live_network_integration_tests {
     #[tokio::test]
+    #[ignore = "requires the live Anime3rb service; run cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored"]
     async fn scrapes_home_search_and_anime() {
         let home = super::home().await.unwrap();
         assert!(!home.rails.is_empty(), "home has no rails");
