@@ -19,6 +19,6 @@ The video source policy is intentionally broader than the Anime3rb/player-page p
 ## Validation
 
 - Added Rust unit tests in `src-tauri/src/scrape.rs` under `external_url_validation_tests`.
-- Verify with `cargo test --manifest-path src-tauri/Cargo.toml`.
+- CI runs the focused suite with `cargo test --manifest-path src-tauri/Cargo.toml --lib external_url_validation_tests` on the Windows build runner.
 - Verify real playback on desktop and Android against the providers currently returned by Anime3rb. Redirect-dependent page endpoints should be checked because the shared native fetcher now refuses redirects.
 
