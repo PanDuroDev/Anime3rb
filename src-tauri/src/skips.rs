@@ -100,7 +100,7 @@ impl MalIdCache {
 
     fn get(&mut self, title: &str, now: Instant) -> Option<u64> {
         let key = Self::key(title);
-        match self.entries.get(&key) {
+        match self.entries.get(&key).cloned() {
             Some(entry) if entry.expires_at > now => Some(entry.mal_id),
             Some(_) => {
                 self.entries.remove(&key);
