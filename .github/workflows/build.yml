@@ -120,6 +120,9 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: node scripts/verify-updater-keypair.mjs
 
+      - name: Test native external URL validation
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib external_url_validation_tests
+
       - run: npm run tauri build
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
