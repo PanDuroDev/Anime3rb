@@ -1514,7 +1514,7 @@ fn extract_episode_player_url(html: &str) -> Option<String> {
     // Accept an optional escape before each quote delimiter, then normalize
     // escaped slashes before applying the strict Vid3rb URL validator.
     let player = regex::Regex::new(
-        r#"\\?"video_url\\?"\\s*:\\s*\\?"(https:[^"]+)\\?""#,
+        r#"\\?"video_url\\?"\s*:\s*\\?"(https:[^"]+)\\?""#,
     )
     .ok()?;
     player
