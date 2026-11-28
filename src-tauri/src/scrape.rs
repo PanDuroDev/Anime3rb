@@ -1238,10 +1238,7 @@ fn validate_image_content_length(content_length: Option<u64>) -> Result<(), Stri
     Ok(())
 }
 
-fn append_limited_image_chunk(
-    buffer: &mut Vec<u8>,
-    chunk: &[u8],
-) -> Result<(), String> {
+fn append_limited_image_chunk(buffer: &mut Vec<u8>, chunk: &[u8]) -> Result<(), String> {
     let new_len = buffer
         .len()
         .checked_add(chunk.len())
@@ -1340,6 +1337,15 @@ mod image_response_limit_tests {
         append_limited_image_chunk(&mut body, &vec![0; IMAGE_MAX_BYTES - 4]).unwrap();
         assert!(append_limited_image_chunk(&mut body, &[0; 5]).is_err());
         assert_eq!(body.len(), IMAGE_MAX_BYTES - 4);
+    }
+
+    #[test]
+    fn rejects_a_body_that_exceeds_an_inaccurate_content_length() {
+        // The server claims the body is within the limit, but sends one extra byte.
+        assert!(validate_image_content_length(Some((IMAGE_MAX_BYTES - 1) as u64)).is_ok());
+        let mut body = Vec::new();
+        append_limited_image_chunk(&mut body, &vec![0; IMAGE_MAX_BYTES]).unwrap();
+        assert!(append_limited_image_chunk(&mut body, &[1]).is_err());
     }
 
     #[test]
