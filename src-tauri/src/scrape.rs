@@ -261,24 +261,111 @@ fn kitsu_episode_page_offset(episode_number: u32) -> u32 {
     episode_number.saturating_sub(1) / KITSU_PAGE_SIZE * KITSU_PAGE_SIZE
 }
 
+fn valid_anime3rb_url(url: &reqwest::Url, route: &str) -> bool {
+    matches!(url.scheme(), "https")
+        && matches!(url.host_str(), Some("anime3rb.com" | "www.anime3rb.com"))
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+        && url.path().strip_prefix(route).is_some_and(|slug| {
+            !slug.is_empty()
+                && !slug.contains('/')
+                && slug
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '-')
+        })
+}
+
 fn anime3rb_title_slug(anime_url: &str) -> Result<String, String> {
     let parsed = reqwest::Url::parse(anime_url).map_err(|error| error.to_string())?;
-    let host = parsed.host_str().unwrap_or_default();
-    if parsed.scheme() != "https"
-        || !(host == "anime3rb.com" || host == "www.anime3rb.com")
-    {
+    if !valid_anime3rb_url(&parsed, "/titles/") {
         return Err("Unsupported anime page URL".to_string());
     }
+    Ok(parsed.path().trim_start_matches("/titles/").to_string())
+}
 
-    let slug = parsed
-        .path()
-        .strip_prefix("/titles/")
-        .and_then(|path| path.split('/').next())
-        .unwrap_or_default();
-    if slug.is_empty() || !slug.chars().all(|character| character.is_ascii_alphanumeric() || character == '-') {
-        return Err("Invalid anime page URL".to_string());
-    }
-    Ok(slug.to_string())
+fn valid_anime3rb_episode_url(value: &str) -> bool {
+    reqwest::Url::parse(value)
+        .map(|url| valid_anime3rb_url(&url, "/episode/"))
+        .unwrap_or(false)
+}
+
+fn valid_vid3rb_player_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default();
+    let path = url.path();
+    let supported_path = ["/player", "/embed"].iter().any(|prefix| {
+        let prefix = *prefix;
+        path == prefix
+            || path
+                .strip_prefix(prefix)
+                .is_some_and(|suffix| suffix.starts_with('/'))
+    });
+    url.scheme() == "https"
+        && (host == "vid3rb.com" || host.ends_with(".vid3rb.com"))
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+        && supported_path
+}
+
+fn valid_vid3rb_thumbnail_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    url.scheme() == "https"
+        && url.host_str() == Some("thumbnails.vid3rb.com")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+        && url.path().starts_with('/')
+        && url.path().ends_with("/thumbnails.vtt")
+}
+
+fn valid_anime3rb_image_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    url.scheme() == "https"
+        && url.host_str() == Some("images.anime3rb.com")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+}
+
+/// Video hosts are provider/CDN controlled and can change independently of Anime3rb.
+/// Keep the native boundary strict about transport and URL authority without pinning
+/// playback to one provider hostname.
+fn valid_video_source_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    // URL parsers may retain brackets around IPv6 literals and accept a trailing
+    // DNS dot. Normalize both before rejecting local names and IP-literal hosts.
+    let host = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(host)
+        .trim_end_matches('.');
+    let local_suffixes = [".localhost", ".local", ".internal", ".lan", ".home.arpa"];
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+        && !host.eq_ignore_ascii_case("localhost")
+        && !local_suffixes.iter().any(|suffix| host.ends_with(suffix))
+        && host.parse::<std::net::IpAddr>().is_err()
+        && host.split('.').count() >= 2
 }
 
 async fn resolve_kitsu_anime_id(anime_url: &str, anime_name: &str) -> Result<String, String> {
@@ -1068,6 +1155,7 @@ fn thumbnail_data(page: &str) -> ThumbnailData {
 fn scraper_client() -> &'static reqwest::Client {
     SCRAPER_CLIENT.get_or_init(|| {
         reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .user_agent(UA)
             .connect_timeout(Duration::from_secs(8))
             .timeout(Duration::from_secs(30))
@@ -1252,9 +1340,7 @@ pub async fn home() -> Result<Home, String> {
 /// Fetch the thumbnail WebVTT through Rust so the player is not blocked by CDN CORS rules.
 #[tauri::command]
 pub async fn thumbnail_info(url: String) -> Result<ThumbnailData, String> {
-    let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
-    let host = parsed.host_str().unwrap_or_default();
-    if parsed.scheme() != "https" || !(host == "vid3rb.com" || host.ends_with(".vid3rb.com")) {
+    if !valid_vid3rb_player_url(&url) {
         return Err("Unsupported player page URL".to_string());
     }
 
@@ -1281,8 +1367,7 @@ pub async fn thumbnail_info(url: String) -> Result<ThumbnailData, String> {
 
 #[tauri::command]
 pub async fn thumbnail_vtt(url: String) -> Result<String, String> {
-    let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
-    if parsed.scheme() != "https" || parsed.host_str() != Some("thumbnails.vid3rb.com") {
+    if !valid_vid3rb_thumbnail_url(&url) {
         return Err("Unsupported thumbnail URL".to_string());
     }
     get(&url).await
@@ -1315,7 +1400,7 @@ fn append_limited_image_chunk(buffer: &mut Vec<u8>, chunk: &[u8]) -> Result<(), 
 
 #[tauri::command]
 pub async fn image(url: String) -> Result<String, String> {
-    if !url.starts_with("https://images.anime3rb.com/") {
+    if !valid_anime3rb_image_url(&url) {
         return Err("Unsupported image URL".to_string());
     }
     let mut res = scraper_client()
@@ -1525,6 +1610,10 @@ pub async fn search(query: String) -> Result<Vec<Card>, String> {
 
 #[tauri::command]
 pub async fn anime(url: String) -> Result<Anime, String> {
+    let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
+    if !valid_anime3rb_url(&parsed, "/titles/") {
+        return Err("Unsupported anime page URL".to_string());
+    }
     let html = get(&url).await?;
     let series = ld_nodes(&html)
         .into_iter()
@@ -1569,15 +1658,25 @@ pub async fn filler_classifications(
     Ok(anime_filler_classifications(&anime_url, &anime_name).await)
 }
 fn extract_episode_player_url(html: &str) -> Option<String> {
-    let player = regex::Regex::new(r#""video_url":"(https:[^"]+)""#).ok()?;
+    // Episode markup may contain a plain JSON object or a JSON-escaped object.
+    // Match an optional escape before JSON quote delimiters, then normalize escaped
+    // slashes before applying the strict Vid3rb URL validator.
+    let player = regex::Regex::new(
+        r#"\\?"video_url\\?"\s*:\s*\\?"(https:[^"]+)"#,
+    )
+    .ok()?;
     player
         .captures(html)
         .and_then(|cap| cap.get(1))
-        .map(|value| value.as_str().replace("\\/", "/"))
+        .map(|value| value.as_str().replace('\\', ""))
+        .filter(|url| valid_vid3rb_player_url(url))
 }
 
 #[tauri::command]
 pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String> {
+    if !valid_anime3rb_episode_url(&url) {
+        return Err("Unsupported episode page URL".to_string());
+    }
     let html = unescape(&get(&url).await?);
     let player_url = extract_episode_player_url(&html)
         .ok_or_else(|| "This episode has no player".to_string())?;
@@ -1621,6 +1720,18 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
 static WINDOW_ID: AtomicU64 = AtomicU64::new(0);
 
 const SOURCE_HOOK: &str = r#"(function () {
+  // Initialization scripts can run in subframes on some WebView implementations.
+  // Restrict the capture hook to the approved HTTPS Vid3rb player route.
+  var frameHost = (location.hostname || "").toLowerCase();
+  var framePath = location.pathname || "";
+  var trustedFrameHost = frameHost === "vid3rb.com" || frameHost.endsWith(".vid3rb.com");
+  var trustedPlayerPath = ["/player", "/embed"].some(function (prefix) {
+    return framePath === prefix || framePath.indexOf(prefix + "/") === 0;
+  });
+  if (location.protocol !== "https:" ||
+      (location.port && location.port !== "443") ||
+      !trustedFrameHost || !trustedPlayerPath) return;
+
   var captured = false;
   var sending = false;
   var sourceFound = false;
@@ -1968,8 +2079,12 @@ fn parse_video_sources(body: &str) -> Result<Vec<Value>, String> {
         .or_else(|| value.get("results").and_then(Value::as_array).cloned())
         .ok_or_else(|| "The player response did not contain a source list".to_string())?;
 
-    if !sources.iter().any(|item| !s(item.get("src")).is_empty()) {
-        return Err("The player returned no usable video sources".to_string());
+    let sources: Vec<Value> = sources
+        .into_iter()
+        .filter(|item| valid_video_source_url(&s(item.get("src"))))
+        .collect();
+    if sources.is_empty() {
+        return Err("The player returned no supported HTTPS video sources".to_string());
     }
     Ok(sources)
 }
@@ -2030,6 +2145,9 @@ async fn browser_sources_once(
     visible: bool,
     timeout: Duration,
 ) -> Result<Vec<Value>, String> {
+    if !valid_vid3rb_player_url(player_url) {
+        return Err("Unsupported player page URL".to_string());
+    }
     let (port, receiver) = callback_server(timeout)?;
     let label = format!("sources-{}", WINDOW_ID.fetch_add(1, Ordering::Relaxed));
     let script = SOURCE_HOOK
@@ -2038,6 +2156,9 @@ async fn browser_sources_once(
     let url = player_url.parse().map_err(|error| format!("{error}"))?;
 
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
+        // Do not allow a validated player page to navigate the capture window
+        // to another origin while the source-capture initialization script is installed.
+        .on_navigation(|url| valid_vid3rb_player_url(url.as_str()))
         .title(if visible {
             "Anime3rb - جاري التحقق"
         } else {
@@ -2299,6 +2420,111 @@ mod image_url_tests {
         assert_eq!(super::image_url(Some(&json!("  "))), "");
     }
 }
+
+#[cfg(test)]
+mod external_url_validation_tests {
+    use serde_json::json;
+
+    #[test]
+    fn accepts_only_expected_anime_and_episode_routes() {
+        assert!(super::anime3rb_title_slug("https://anime3rb.com/titles/one-piece").is_ok());
+        assert!(super::anime3rb_title_slug("https://www.anime3rb.com/titles/one-piece").is_ok());
+        assert!(super::valid_anime3rb_episode_url("https://anime3rb.com/episode/one-piece-1"));
+        assert!(!super::anime3rb_title_slug("http://anime3rb.com/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com.evil.test/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://user@anime3rb.com/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com:8443/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com/episode/one-piece-1").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com/titles/one-piece/extra").is_ok());
+        assert!(!super::valid_anime3rb_episode_url("https://evil.test/episode/one-piece-1"));
+    }
+
+    #[test]
+    fn validates_player_pages_before_capture() {
+        assert!(super::valid_vid3rb_player_url("https://vid3rb.com/player?id=episode-1"));
+        assert!(super::valid_vid3rb_player_url("https://www.vid3rb.com/embed/episode-1"));
+        assert!(!super::valid_vid3rb_player_url("http://vid3rb.com/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com.evil.test/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://user@vid3rb.com/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com:8443/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com/unrelated"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com/player-evil?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com/embedder?id=1"));
+    }
+
+    #[test]
+    fn validates_thumbnail_and_image_proxy_urls() {
+        assert!(super::valid_vid3rb_thumbnail_url(
+            "https://thumbnails.vid3rb.com/episode-1/thumbnails.vtt"
+        ));
+        assert!(!super::valid_vid3rb_thumbnail_url(
+            "https://user@thumbnails.vid3rb.com/episode-1/thumbnails.vtt"
+        ));
+        assert!(!super::valid_vid3rb_thumbnail_url(
+            "https://thumbnails.vid3rb.com:8443/episode-1/thumbnails.vtt"
+        ));
+        assert!(!super::valid_vid3rb_thumbnail_url(
+            "https://thumbnails.vid3rb.com/episode-1/other.vtt"
+        ));
+
+        assert!(super::valid_anime3rb_image_url(
+            "https://images.anime3rb.com/posters/one-piece.jpg"
+        ));
+        assert!(!super::valid_anime3rb_image_url(
+            "https://images.anime3rb.com.evil.test/poster.jpg"
+        ));
+        assert!(!super::valid_anime3rb_image_url(
+            "https://user@images.anime3rb.com/poster.jpg"
+        ));
+        assert!(!super::valid_anime3rb_image_url(
+            "https://images.anime3rb.com:8443/poster.jpg"
+        ));
+    }
+
+    #[test]
+    fn accepts_https_provider_hosts_but_rejects_unsafe_source_authorities() {
+        assert!(super::valid_video_source_url("https://video.vid3rb.com/signed/stream.m3u8"));
+        assert!(super::valid_video_source_url("https://cdn.provider.example/video.m3u8?token=abc"));
+        assert!(!super::valid_video_source_url("http://cdn.provider.example/video.m3u8"));
+        assert!(!super::valid_video_source_url("javascript:alert(1)"));
+        assert!(!super::valid_video_source_url("https://user@cdn.provider.example/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://127.0.0.1/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://localhost/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://localhost./video.m3u8"));
+        assert!(!super::valid_video_source_url("https://router.home.arpa/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://service.internal/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://[::1]/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://2130706433/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://cdn.provider.example:8443/video.m3u8"));
+    }
+
+    #[test]
+    fn source_parser_discards_invalid_urls_and_requires_one_valid_source() {
+        let payload = json!([
+            {"label":"bad","res":"720","src":"http://bad.example/video.m3u8"},
+            {"label":"good","res":"1080","src":"https://cdn.provider.example/video.m3u8"}
+        ]);
+        let parsed = super::parse_video_sources(&payload.to_string()).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(super::s(parsed[0].get("label")), "good");
+
+        assert!(super::parse_video_sources(
+            r#"[{"label":"bad","res":"720","src":"http://bad.example/video.m3u8"}]"#
+        ).is_err());
+    }
+
+    #[test]
+    fn extracted_player_urls_are_validated_before_returning() {
+        let valid = r#"<script>window.data = {"video_url":"https:\\/\\/vid3rb.com\\/player?id=1"};</script>"#;
+        assert_eq!(
+            super::extract_episode_player_url(valid).as_deref(),
+            Some("https://vid3rb.com/player?id=1")
+        );
+        let invalid = r#"<script>window.data = {"video_url":"https:\\/\\/evil.example\\/player?id=1"};</script>"#;
+        assert!(super::extract_episode_player_url(invalid).is_none());
+    }
+}
+
 
 #[cfg(test)]
 mod episode_thumbnail_tests {
