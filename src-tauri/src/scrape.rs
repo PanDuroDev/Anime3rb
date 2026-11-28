@@ -1472,6 +1472,7 @@ fn extract_episode_player_url(html: &str) -> Option<String> {
         .captures(html)
         .and_then(|cap| cap.get(1))
         .map(|value| value.as_str().replace("\\/", "/"))
+        .filter(|url| valid_vid3rb_player_url(url))
 }
 
 #[tauri::command]
@@ -2086,6 +2087,74 @@ mod image_url_tests {
         assert_eq!(super::image_url(None), "");
         assert_eq!(super::image_url(Some(&json!({ "name": "missing" }))), "");
         assert_eq!(super::image_url(Some(&json!("  "))), "");
+    }
+}
+
+#[cfg(test)]
+mod external_url_validation_tests {
+    use serde_json::json;
+
+    #[test]
+    fn accepts_only_expected_anime_and_episode_routes() {
+        assert!(super::anime3rb_title_slug("https://anime3rb.com/titles/one-piece").is_ok());
+        assert!(super::anime3rb_title_slug("https://www.anime3rb.com/titles/one-piece").is_ok());
+        assert!(super::valid_anime3rb_episode_url("https://anime3rb.com/episode/one-piece-1"));
+        assert!(!super::anime3rb_title_slug("http://anime3rb.com/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com.evil.test/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://user@anime3rb.com/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com:8443/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com/episode/one-piece-1").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com/titles/one-piece/extra").is_ok());
+        assert!(!super::valid_anime3rb_episode_url("https://evil.test/episode/one-piece-1"));
+    }
+
+    #[test]
+    fn validates_player_pages_before_capture() {
+        assert!(super::valid_vid3rb_player_url("https://vid3rb.com/player?id=episode-1"));
+        assert!(super::valid_vid3rb_player_url("https://www.vid3rb.com/embed/episode-1"));
+        assert!(!super::valid_vid3rb_player_url("http://vid3rb.com/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com.evil.test/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://user@vid3rb.com/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com:8443/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com/unrelated"));
+    }
+
+    #[test]
+    fn accepts_https_provider_hosts_but_rejects_unsafe_source_authorities() {
+        assert!(super::valid_video_source_url("https://video.vid3rb.com/signed/stream.m3u8"));
+        assert!(super::valid_video_source_url("https://cdn.provider.example/video.m3u8?token=abc"));
+        assert!(!super::valid_video_source_url("http://cdn.provider.example/video.m3u8"));
+        assert!(!super::valid_video_source_url("javascript:alert(1)"));
+        assert!(!super::valid_video_source_url("https://user@cdn.provider.example/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://127.0.0.1/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://localhost/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://cdn.provider.example:8443/video.m3u8"));
+    }
+
+    #[test]
+    fn source_parser_discards_invalid_urls_and_requires_one_valid_source() {
+        let payload = json!([
+            {"label":"bad","res":"720","src":"http://bad.example/video.m3u8"},
+            {"label":"good","res":"1080","src":"https://cdn.provider.example/video.m3u8"}
+        ]);
+        let parsed = super::parse_video_sources(&payload.to_string()).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(super::s(parsed[0].get("label")), "good");
+
+        assert!(super::parse_video_sources(
+            r#"[{"label":"bad","res":"720","src":"http://bad.example/video.m3u8"}]"#
+        ).is_err());
+    }
+
+    #[test]
+    fn extracted_player_urls_are_validated_before_returning() {
+        let valid = r#"<script>window.data = {"video_url":"https:\\/\\/vid3rb.com\\/player?id=1"};</script>"#;
+        assert_eq!(
+            super::extract_episode_player_url(valid).as_deref(),
+            Some("https://vid3rb.com/player?id=1")
+        );
+        let invalid = r#"<script>window.data = {"video_url":"https:\\/\\/evil.example\\/player?id=1"};</script>"#;
+        assert!(super::extract_episode_player_url(invalid).is_none());
     }
 }
 
