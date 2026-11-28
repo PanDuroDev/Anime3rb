@@ -67,6 +67,16 @@ export async function findUpdate(): Promise<PendingUpdate | null> {
 
 // The updater plugin is desktop-only, so Android compares the release tag and opens a compatible APK.
 async function androidUpdate(): Promise<PendingUpdate | null> {
+  const [current, response] = await Promise.all([
+    getVersion(),
+    fetch(RELEASE_API, { headers: { accept: "application/vnd.github+json" } }),
+  ]);
+  if (!response.ok) return null;
+
+  const release = (await response.json()) as Release;
+  const version = (release.tag_name || "").replace(/^v/, "");
+  if (!version || !isNewer(version, current)) return null;
+
   const bridge = (
     window as Window & {
       Anime3rbAndroid?: {
@@ -81,16 +91,6 @@ async function androidUpdate(): Promise<PendingUpdate | null> {
       "This app could not read the device's supported Android ABIs. No APK was selected. Install a release APK manually once to enable ABI-aware update checks.",
     );
   }
-
-  const [current, response] = await Promise.all([
-    getVersion(),
-    fetch(RELEASE_API, { headers: { accept: "application/vnd.github+json" } }),
-  ]);
-  if (!response.ok) return null;
-
-  const release = (await response.json()) as Release;
-  const version = (release.tag_name || "").replace(/^v/, "");
-  if (!version || !isNewer(version, current)) return null;
 
   const apk = selectCompatibleApk(release.assets, supportedAbis);
   if (!apk) {
