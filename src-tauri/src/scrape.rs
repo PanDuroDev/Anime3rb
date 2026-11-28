@@ -294,7 +294,7 @@ fn valid_anime3rb_episode_url(value: &str) -> bool {
         return false;
     };
 
-    if !matches!(url.scheme(), "https")
+    if url.scheme() != "https"
         || !matches!(url.host_str(), Some("anime3rb.com" | "www.anime3rb.com"))
         || !url.username().is_empty()
         || url.password().is_some()
@@ -309,10 +309,9 @@ fn valid_anime3rb_episode_url(value: &str) -> bool {
     };
     let segments: Vec<_> = route.split('/').collect();
 
+    // The live site uses /episode/{anime-slug}/{episode-number}.
+    // Single-segment legacy-looking URLs redirect to the homepage and are not valid episodes.
     match segments.as_slice() {
-        // Keep accepting the legacy single-segment route used by older site links.
-        [episode_slug] => valid_anime3rb_slug(episode_slug),
-        // Current Anime3rb links use /episode/{anime-slug}/{episode-number}.
         [anime_slug, episode_number] => {
             valid_anime3rb_slug(anime_slug)
                 && !episode_number.is_empty()
