@@ -6,8 +6,8 @@ const SUPPORTED_ABIS = new Set([
 ]);
 
 const ABI_ALIASES = new Map([["x86-64", "x86_64"]]);
-const APK_ABI_PATTERN = /(?:^|[-_])(arm64[-_]v8a|armeabi[-_]v7a|x86[-_]64|x86)(?=[-_]|\\.apk$)/i;
-const UNIVERSAL_APK_PATTERN = /(?:^|[-_])universal(?=[-_]|\\.apk$)/i;
+const APK_ABI_PATTERN = /(?:^|[-_])(arm64[-_]v8a|armeabi[-_]v7a|x86[-_]64|x86)(?=[-_]|\.apk$)/i;
+const UNIVERSAL_APK_PATTERN = /(?:^|[-_])universal(?=[-_]|\.apk$)/i;
 
 export function parseSupportedAbis(value) {
   const candidates = Array.isArray(value)
@@ -28,7 +28,7 @@ export function parseSupportedAbis(value) {
 }
 
 function apkAbi(name) {
-  if (!/\\.apk$/i.test(name)) return null;
+  if (!/\.apk$/i.test(name)) return null;
   const match = APK_ABI_PATTERN.exec(name);
   if (!match) return null;
   const normalized = match[1].toLowerCase().replace(/_/g, "-");
@@ -36,7 +36,7 @@ function apkAbi(name) {
 }
 
 function isUniversalApk(name) {
-  return /\\.apk$/i.test(name) && UNIVERSAL_APK_PATTERN.test(name);
+  return /\.apk$/i.test(name) && UNIVERSAL_APK_PATTERN.test(name);
 }
 
 export function selectCompatibleApk(assets, supportedAbis) {
@@ -50,7 +50,7 @@ export function selectCompatibleApk(assets, supportedAbis) {
       typeof asset.name === "string" &&
       typeof asset.browser_download_url === "string" &&
       asset.browser_download_url.length > 0 &&
-      /\\.apk$/i.test(asset.name),
+      /\.apk$/i.test(asset.name),
   );
 
   for (const abi of supportedAbis) {
