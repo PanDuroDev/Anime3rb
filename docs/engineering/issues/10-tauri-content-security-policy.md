@@ -2,21 +2,21 @@
 
 ## Resolution
 
-The application now enables a production Content Security Policy in
-`src-tauri/tauri.conf.json`. The policy is based on the current frontend and Rust
-request paths rather than allowing every HTTPS origin.
+The application enables a production Content Security Policy in
+`src-tauri/tauri.conf.json`. The policy separates bundled frontend resources,
+direct browser media, and Tauri's native IPC transport.
 
 ## Runtime source inventory
 
 | Directive | Allowed sources | Reason |
 | --- | --- | --- |
 | `default-src` | `'self'` | Bundled application resources use the local Tauri origin. |
-| `script-src` | `'self'` | The frontend ships local scripts only. Tauri adds the required hashes/nonces to bundled assets at build time. No remote script host or unsafe script execution is enabled. |
+| `script-src` | `'self'` | The frontend ships local scripts only. No remote script host, inline script or eval exception is enabled. |
 | `style-src` | `'self'` | Production styles are bundled with the application. |
-| `style-src-attr` | `'unsafe-inline'` | React uses runtime style attributes for seek/progress positions, volume state and thumbnail sprite cropping. The exception is limited to style attributes; inline scripts and inline style elements remain disallowed in production. |
+| `style-src-attr` | `'unsafe-inline'` | React uses runtime style attributes for seek/progress positions, volume state and thumbnail sprite cropping. The exception is limited to style attributes; inline style elements and scripts remain disallowed in production. |
 | `img-src` | `'self'`, `data:`, Kitsu, TVDB, TMDB, AniDB, Nogitsu and the Vid3rb thumbnail host | Episode artwork is loaded directly from the provider hosts validated in Rust. Player posters and sprite sheets use `thumbnails.vid3rb.com`. Catalogue posters are fetched by Rust and returned as data URLs. |
-| `media-src` | `'self'`, `https://video.vid3rb.com` | The player assigns the signed Vid3rb stream URL directly to its video element. |
-| `connect-src` | `'self'`, `ipc:`, `http://ipc.localhost` | The frontend communicates with Rust through Tauri IPC. Provider API requests and image/VTT proxy requests run in Rust, not through browser fetch/XHR. |
+| `media-src` | `'self'`, `https:` | Rust validates each player source as HTTPS and rejects credentials, non-default ports, URL fragments, IP-literal hosts and local/private-name suffixes. Accepted video sources may use provider-specific CDN hostnames, so a hostname-by-hostname list would break supported streams when providers change CDN domains. The HTTPS scheme is the necessary exception; plain HTTP and wildcard sources are not allowed. |
+| `connect-src` | `'self'`, `ipc:`, `http://ipc.localhost` | The frontend communicates with Rust through Tauri IPC. Provider API, image proxy and thumbnail VTT requests run in Rust, not through browser fetch/XHR. |
 | `font-src` | `'self'`, `data:` | Bundled/local fonts and data-encoded fonts only. |
 | `object-src`, `frame-src` | `'none'` | The application does not embed plugins or frames. |
 | `base-uri`, `form-action` | `'self'` | Prevents foreign base URLs and form submissions. |
@@ -44,25 +44,20 @@ inline-style exception. No `unsafe-eval` exception is added.
 
 ## Automated validation
 
-`scripts/test-csp.mjs` checks that:
-- CSP is enabled and the essential Tauri IPC sources are present.
-- Image and media sources remain limited to the inventory above.
-- Production scripts do not permit `'unsafe-inline'` or `'unsafe-eval'`.
-- Inline styles are allowed only for attributes in production.
-- Development HMR allowances remain in `devCsp`, not the production policy.
-
-The Windows and Android CI jobs execute this check before building.
+`scripts/test-csp.mjs` checks the exact production source lists, verifies the media
+scheme exception, rejects HTTP/wildcard sources, and keeps Vite-only allowances inside
+`devCsp`. The Windows and Android CI jobs execute this check before building.
 
 ## Runtime validation still required
 
-Build-time checks cannot prove that every upstream host behaves as expected at runtime.
+Build-time checks do not prove that every upstream host behaves as expected at runtime.
 After CI, verify on Windows and Android with representative content:
 - Home/catalogue posters and episode artwork.
 - Player poster and hover-preview sprite loading.
-- Video playback from a signed `video.vid3rb.com` stream.
+- Video playback from both `video.vid3rb.com` and another valid HTTPS provider CDN.
 - Tauri IPC-backed home, search, catalogue, episode and skip requests.
 - Desktop updater check/download behavior.
 
-Inspect WebView CSP console violations during those checks. If a provider changes its
-host, add only the exact required origin to the relevant directive and add it to the
-automated allowlist test; do not replace the allowlist with a wildcard.
+Inspect WebView CSP console violations during those checks. If an image provider changes
+its host, add only the exact required origin to `img-src` and the automated allowlist
+test. Do not broaden image, script or connection directives to work around a violation.

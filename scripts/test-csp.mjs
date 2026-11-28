@@ -11,28 +11,24 @@ function sources(policy, directive) {
   return new Set(value.trim().split(/\s+/));
 }
 
-function requireSources(policy, directive, expected) {
+function assertExactSources(policy, directive, expected) {
   const actual = sources(policy, directive);
-  for (const source of expected) {
-    assert.ok(actual.has(source), `${directive} is missing ${source}`);
-  }
-  return actual;
+  assert.deepEqual(actual, new Set(expected), `${directive} must match its explicit allowlist`);
 }
 
 const production = security.csp;
 assert.ok(production && typeof production === "object", "Production CSP must be enabled");
-requireSources(production, "default-src", ["'self'"]);
-requireSources(production, "base-uri", ["'self'"]);
-requireSources(production, "object-src", ["'none'"]);
-requireSources(production, "frame-src", ["'none'"]);
-requireSources(production, "form-action", ["'self'"]);
-requireSources(production, "script-src", ["'self'"]);
-requireSources(production, "style-src", ["'self'"]);
-requireSources(production, "style-src-attr", ["'unsafe-inline'"]);
-requireSources(production, "font-src", ["'self'", "data:"]);
-requireSources(production, "connect-src", ["'self'", "ipc:", "http://ipc.localhost"]);
-
-const images = requireSources(production, "img-src", [
+assertExactSources(production, "default-src", ["'self'"]);
+assertExactSources(production, "base-uri", ["'self'"]);
+assertExactSources(production, "object-src", ["'none'"]);
+assertExactSources(production, "frame-src", ["'none'"]);
+assertExactSources(production, "form-action", ["'self'"]);
+assertExactSources(production, "script-src", ["'self'"]);
+assertExactSources(production, "style-src", ["'self'"]);
+assertExactSources(production, "style-src-attr", ["'unsafe-inline'"]);
+assertExactSources(production, "font-src", ["'self'", "data:"]);
+assertExactSources(production, "connect-src", ["'self'", "ipc:", "http://ipc.localhost"]);
+assertExactSources(production, "img-src", [
   "'self'",
   "data:",
   "https://media.kitsu.app",
@@ -43,25 +39,30 @@ const images = requireSources(production, "img-src", [
   "https://cdn.nogitsu.com",
   "https://thumbnails.vid3rb.com"
 ]);
-assert.ok(images.size <= 10, "Image sources should remain an explicit allowlist");
 
-const media = requireSources(production, "media-src", ["'self'", "https://video.vid3rb.com"]);
-assert.ok(media.size <= 2, "Media sources should remain limited to the app and its video host");
-
-const productionConnections = sources(production, "connect-src");
-assert.ok(!productionConnections.has("https:"), "Production connections must not allow every HTTPS origin");
-assert.ok(!productionConnections.has("*"), "Production connections must not use a wildcard");
+// Anime3rb's Rust parser accepts media sources from dynamic HTTPS CDNs, while
+// rejecting non-HTTPS URLs, credentials, non-default ports, IP literals and local hostnames.
+// The scheme source is therefore intentionally broad, but HTTP and wildcard sources remain denied.
+assertExactSources(production, "media-src", ["'self'", "https:"]);
+assert.ok(!sources(production, "media-src").has("http:"), "Media must not allow plain HTTP");
 for (const directive of ["script-src", "style-src"]) {
   const allowed = sources(production, directive);
   assert.ok(!allowed.has("'unsafe-inline'"), `${directive} must not allow unsafe inline content`);
   assert.ok(!allowed.has("'unsafe-eval'"), `${directive} must not allow eval`);
 }
+for (const [directive, policy] of Object.entries(production)) {
+  assert.ok(!sources(production, directive).has("*"), `${directive} must not use wildcard sources`);
+}
 
 const development = security.devCsp;
 assert.ok(development && typeof development === "object", "Development CSP must be explicit");
-requireSources(development, "connect-src", ["'self'", "ipc:", "http://ipc.localhost", "ws:"]);
-requireSources(development, "style-src", ["'self'", "'unsafe-inline'"]);
-requireSources(development, "img-src", [
+assertExactSources(development, "connect-src", ["'self'", "ipc:", "http://ipc.localhost", "ws:"]);
+assertExactSources(development, "style-src", ["'self'", "'unsafe-inline'"]);
+assertExactSources(development, "script-src", ["'self'"]);
+assertExactSources(development, "media-src", ["'self'", "https:"]);
+assertExactSources(development, "img-src", [
+  "'self'",
+  "data:",
   "https://media.kitsu.app",
   "https://media.kitsu.io",
   "https://artworks.thetvdb.com",
@@ -70,6 +71,5 @@ requireSources(development, "img-src", [
   "https://cdn.nogitsu.com",
   "https://thumbnails.vid3rb.com"
 ]);
-requireSources(development, "media-src", ["https://video.vid3rb.com"]);
 
 console.log("CSP configuration checks passed.");

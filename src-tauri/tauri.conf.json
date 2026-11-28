@@ -31,7 +31,7 @@
         "style-src-attr": "'unsafe-inline'",
         "font-src": "'self' data:",
         "img-src": "'self' data: https://media.kitsu.app https://media.kitsu.io https://artworks.thetvdb.com https://image.tmdb.org https://cdn.anidb.net https://cdn.nogitsu.com https://thumbnails.vid3rb.com",
-        "media-src": "'self' https://video.vid3rb.com",
+        "media-src": "'self' https:",
         "connect-src": "'self' ipc: http://ipc.localhost"
       },
       "devCsp": {
@@ -45,7 +45,7 @@
         "style-src-attr": "'unsafe-inline'",
         "font-src": "'self' data:",
         "img-src": "'self' data: https://media.kitsu.app https://media.kitsu.io https://artworks.thetvdb.com https://image.tmdb.org https://cdn.anidb.net https://cdn.nogitsu.com https://thumbnails.vid3rb.com",
-        "media-src": "'self' https://video.vid3rb.com",
+        "media-src": "'self' https:",
         "connect-src": "'self' ipc: http://ipc.localhost ws:"
       }
     }

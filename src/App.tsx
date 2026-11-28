@@ -382,6 +382,12 @@ function HomeView({ open, resume }: { open: (url: string) => void; resume: (url:
 
   return (
     <>
+      {data.warnings?.length ? (
+        <div className="home-warning" role="status">
+          <strong>Some catalog pages could not be loaded.</strong>
+          <span>Showing available results. {data.warnings.join(" ")}</span>
+        </div>
+      ) : null}
       {watching.length > 0 && (
         <Rail
           title="Continue watching"

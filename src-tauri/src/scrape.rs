@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::future::Future;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -10,6 +11,7 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const BASE: &str = "https://anime3rb.com";
+const IMAGE_MAX_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Card {
@@ -28,6 +30,15 @@ pub struct Rail {
 #[derive(Serialize)]
 pub struct Home {
     pub rails: Vec<Rail>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+#[derive(Default)]
+struct HomeCatalogLoad {
+    titles: Vec<Card>,
+    warnings: Vec<String>,
+    failed_pages: usize,
 }
 
 #[derive(Serialize)]
@@ -87,6 +98,7 @@ struct ArtworkCacheEntry {
 }
 
 static ARTWORK_CACHE: OnceLock<Mutex<HashMap<String, ArtworkCacheEntry>>> = OnceLock::new();
+static SCRAPER_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static EPISODE_ARTWORK_SEMAPHORE: OnceLock<Arc<tokio::sync::Semaphore>> = OnceLock::new();
 static KITSU_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static ANIZIP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -249,24 +261,111 @@ fn kitsu_episode_page_offset(episode_number: u32) -> u32 {
     episode_number.saturating_sub(1) / KITSU_PAGE_SIZE * KITSU_PAGE_SIZE
 }
 
+fn valid_anime3rb_url(url: &reqwest::Url, route: &str) -> bool {
+    matches!(url.scheme(), "https")
+        && matches!(url.host_str(), Some("anime3rb.com" | "www.anime3rb.com"))
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+        && url.path().strip_prefix(route).is_some_and(|slug| {
+            !slug.is_empty()
+                && !slug.contains('/')
+                && slug
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '-')
+        })
+}
+
 fn anime3rb_title_slug(anime_url: &str) -> Result<String, String> {
     let parsed = reqwest::Url::parse(anime_url).map_err(|error| error.to_string())?;
-    let host = parsed.host_str().unwrap_or_default();
-    if parsed.scheme() != "https"
-        || !(host == "anime3rb.com" || host == "www.anime3rb.com")
-    {
+    if !valid_anime3rb_url(&parsed, "/titles/") {
         return Err("Unsupported anime page URL".to_string());
     }
+    Ok(parsed.path().trim_start_matches("/titles/").to_string())
+}
 
-    let slug = parsed
-        .path()
-        .strip_prefix("/titles/")
-        .and_then(|path| path.split('/').next())
-        .unwrap_or_default();
-    if slug.is_empty() || !slug.chars().all(|character| character.is_ascii_alphanumeric() || character == '-') {
-        return Err("Invalid anime page URL".to_string());
-    }
-    Ok(slug.to_string())
+fn valid_anime3rb_episode_url(value: &str) -> bool {
+    reqwest::Url::parse(value)
+        .map(|url| valid_anime3rb_url(&url, "/episode/"))
+        .unwrap_or(false)
+}
+
+fn valid_vid3rb_player_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default();
+    let path = url.path();
+    let supported_path = ["/player", "/embed"].iter().any(|prefix| {
+        let prefix = *prefix;
+        path == prefix
+            || path
+                .strip_prefix(prefix)
+                .is_some_and(|suffix| suffix.starts_with('/'))
+    });
+    url.scheme() == "https"
+        && (host == "vid3rb.com" || host.ends_with(".vid3rb.com"))
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+        && supported_path
+}
+
+fn valid_vid3rb_thumbnail_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    url.scheme() == "https"
+        && url.host_str() == Some("thumbnails.vid3rb.com")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+        && url.path().starts_with('/')
+        && url.path().ends_with("/thumbnails.vtt")
+}
+
+fn valid_anime3rb_image_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    url.scheme() == "https"
+        && url.host_str() == Some("images.anime3rb.com")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+}
+
+/// Video hosts are provider/CDN controlled and can change independently of Anime3rb.
+/// Keep the native boundary strict about transport and URL authority without pinning
+/// playback to one provider hostname.
+fn valid_video_source_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    // URL parsers may retain brackets around IPv6 literals and accept a trailing
+    // DNS dot. Normalize both before rejecting local names and IP-literal hosts.
+    let host = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(host)
+        .trim_end_matches('.');
+    let local_suffixes = [".localhost", ".local", ".internal", ".lan", ".home.arpa"];
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+        && !host.eq_ignore_ascii_case("localhost")
+        && !local_suffixes.iter().any(|suffix| host.ends_with(suffix))
+        && host.parse::<std::net::IpAddr>().is_err()
+        && host.split('.').count() >= 2
 }
 
 async fn resolve_kitsu_anime_id(anime_url: &str, anime_name: &str) -> Result<String, String> {
@@ -1053,18 +1152,26 @@ fn thumbnail_data(page: &str) -> ThumbnailData {
     }
 }
 
+fn scraper_client() -> &'static reqwest::Client {
+    SCRAPER_CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .user_agent(UA)
+            .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(30))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    })
+}
+
 async fn get(url: &str) -> Result<String, String> {
-    let client = reqwest::Client::builder()
-        .user_agent(UA)
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = scraper_client();
     // The CDN occasionally drops a connection; one retry is enough.
     let mut last = String::new();
     for _ in 0..2 {
         match client
             .get(url)
+            .timeout(Duration::from_secs(20))
             .header("accept-language", "ar,en;q=0.8")
             .header("referer", BASE)
             .send()
@@ -1155,6 +1262,60 @@ fn list_items(node: &Value) -> Vec<Card> {
         .unwrap_or_default()
 }
 
+/// Fetch the three independent catalog pages together. The fixed fan-out bounds concurrency to three requests.
+async fn load_home_catalog_pages<F, Fut>(fetch_page: F) -> HomeCatalogLoad
+where
+    F: Fn(u32) -> Fut,
+    Fut: Future<Output = Result<Vec<Card>, String>>,
+{
+    let (page_one, page_two, page_three) =
+        tokio::join!(fetch_page(1), fetch_page(2), fetch_page(3));
+    merge_home_catalog_pages(vec![(1, page_one), (2, page_two), (3, page_three)])
+}
+
+fn merge_home_catalog_pages(
+    mut page_results: Vec<(u32, Result<Vec<Card>, String>)>,
+) -> HomeCatalogLoad {
+    // Completion order must not affect the visible catalog order.
+    page_results.sort_by_key(|(page, _)| *page);
+
+    let mut catalog = HomeCatalogLoad::default();
+    for (page, result) in page_results {
+        match result {
+            Ok(mut items) => catalog.titles.append(&mut items),
+            Err(error) => {
+                eprintln!("[home] Catalog page {page} failed: {error}");
+                catalog.failed_pages += 1;
+                // Keep diagnostics useful without forwarding upstream error details to the UI.
+                catalog.warnings.push(format!("Catalog page {page} could not be loaded."));
+            }
+        }
+    }
+    catalog.titles.truncate(60);
+    catalog
+}
+
+fn build_home(episodes: Vec<Card>, catalog: HomeCatalogLoad) -> Result<Home, String> {
+    let HomeCatalogLoad {
+        titles,
+        warnings,
+        failed_pages,
+    } = catalog;
+
+    if episodes.is_empty() && titles.is_empty() && failed_pages > 0 {
+        return Err("Home content could not be loaded. Please check your connection and try again.".to_string());
+    }
+
+    let mut rails = Vec::new();
+    if !episodes.is_empty() {
+        rails.push(Rail { title: "Latest episodes".into(), items: episodes });
+    }
+    if !titles.is_empty() {
+        rails.push(Rail { title: "Recently added".into(), items: titles });
+    }
+    Ok(Home { rails, warnings })
+}
+
 #[tauri::command]
 pub async fn home() -> Result<Home, String> {
     let html = get(&format!("{BASE}/")).await?;
@@ -1170,30 +1331,16 @@ pub async fn home() -> Result<Home, String> {
         .unwrap_or_default();
     episodes.truncate(30);
 
-    // The home page only lists 8 new titles; the catalog has 20 per page, so take a few pages.
-    let mut titles = Vec::new();
-    for page in 1..=3 {
-        titles.extend(browse_page(page).await.unwrap_or_default());
-    }
-    titles.truncate(60);
-
-    let mut rails = Vec::new();
-    if !episodes.is_empty() {
-        rails.push(Rail { title: "Latest episodes".into(), items: episodes });
-    }
-    if !titles.is_empty() {
-        rails.push(Rail { title: "Recently added".into(), items: titles });
-    }
-    Ok(Home { rails })
+    // Keep the latest-episodes rail usable even if one or more catalog pages fail.
+    let catalog = load_home_catalog_pages(browse_page).await;
+    build_home(episodes, catalog)
 }
 
 /// Posters only load from a page whose referer is anime3rb itself, so the webview proxies them.
 /// Fetch the thumbnail WebVTT through Rust so the player is not blocked by CDN CORS rules.
 #[tauri::command]
 pub async fn thumbnail_info(url: String) -> Result<ThumbnailData, String> {
-    let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
-    let host = parsed.host_str().unwrap_or_default();
-    if parsed.scheme() != "https" || !(host == "vid3rb.com" || host.ends_with(".vid3rb.com")) {
+    if !valid_vid3rb_player_url(&url) {
         return Err("Unsupported player page URL".to_string());
     }
 
@@ -1220,25 +1367,45 @@ pub async fn thumbnail_info(url: String) -> Result<ThumbnailData, String> {
 
 #[tauri::command]
 pub async fn thumbnail_vtt(url: String) -> Result<String, String> {
-    let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
-    if parsed.scheme() != "https" || parsed.host_str() != Some("thumbnails.vid3rb.com") {
+    if !valid_vid3rb_thumbnail_url(&url) {
         return Err("Unsupported thumbnail URL".to_string());
     }
     get(&url).await
 }
 
+fn validate_image_content_length(content_length: Option<u64>) -> Result<(), String> {
+    if content_length.is_some_and(|length| length > IMAGE_MAX_BYTES as u64) {
+        return Err(format!(
+            "Image exceeds the maximum allowed size of {} MiB",
+            IMAGE_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+    Ok(())
+}
+
+fn append_limited_image_chunk(buffer: &mut Vec<u8>, chunk: &[u8]) -> Result<(), String> {
+    let new_len = buffer
+        .len()
+        .checked_add(chunk.len())
+        .ok_or_else(|| "Image response size overflow".to_string())?;
+    if new_len > IMAGE_MAX_BYTES {
+        return Err(format!(
+            "Image exceeds the maximum allowed size of {} MiB",
+            IMAGE_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+    buffer.extend_from_slice(chunk);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn image(url: String) -> Result<String, String> {
-    if !url.starts_with("https://images.anime3rb.com/") {
+    if !valid_anime3rb_image_url(&url) {
         return Err("Unsupported image URL".to_string());
     }
-    let res = reqwest::Client::builder()
-        .user_agent(UA)
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())?
+    let mut res = scraper_client()
         .get(&url)
+        .timeout(Duration::from_secs(15))
         .header("referer", BASE)
         .send()
         .await
@@ -1246,6 +1413,8 @@ pub async fn image(url: String) -> Result<String, String> {
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
+    validate_image_content_length(res.content_length())?;
+
     let mime = res
         .headers()
         .get("content-type")
@@ -1255,12 +1424,79 @@ pub async fn image(url: String) -> Result<String, String> {
     if !mime.to_ascii_lowercase().starts_with("image/") {
         return Err(format!("Unexpected image content type: {mime}"));
     }
-    let bytes = res.bytes().await.map_err(|e| e.to_string())?;
+
+    // Count each chunk before appending it, so absent or inaccurate Content-Length
+    // headers cannot bypass the response-size limit.
+    let mut bytes = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+        append_limited_image_chunk(&mut bytes, &chunk)?;
+    }
     if bytes.is_empty() {
         return Err("The image response was empty".to_string());
     }
+
     use base64::Engine;
-    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    Ok(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
+#[cfg(test)]
+mod image_response_limit_tests {
+    use super::{
+        append_limited_image_chunk, validate_image_content_length, IMAGE_MAX_BYTES,
+    };
+
+    #[test]
+    fn accepts_declared_lengths_at_or_below_the_limit() {
+        assert!(validate_image_content_length(Some(IMAGE_MAX_BYTES as u64)).is_ok());
+        assert!(validate_image_content_length(Some((IMAGE_MAX_BYTES - 1) as u64)).is_ok());
+        assert!(validate_image_content_length(None).is_ok());
+    }
+
+    #[test]
+    fn rejects_oversized_declared_lengths() {
+        assert!(validate_image_content_length(Some(IMAGE_MAX_BYTES as u64 + 1)).is_err());
+    }
+
+    #[test]
+    fn accepts_chunked_bodies_below_and_exactly_at_the_limit() {
+        let mut below = Vec::new();
+        append_limited_image_chunk(&mut below, &vec![0; IMAGE_MAX_BYTES - 1]).unwrap();
+        assert_eq!(below.len(), IMAGE_MAX_BYTES - 1);
+
+        let mut exact = Vec::new();
+        append_limited_image_chunk(&mut exact, &vec![0; IMAGE_MAX_BYTES / 2]).unwrap();
+        append_limited_image_chunk(&mut exact, &vec![0; IMAGE_MAX_BYTES / 2]).unwrap();
+        assert_eq!(exact.len(), IMAGE_MAX_BYTES);
+    }
+
+    #[test]
+    fn rejects_a_chunk_that_crosses_the_limit() {
+        let mut body = Vec::new();
+        append_limited_image_chunk(&mut body, &vec![0; IMAGE_MAX_BYTES - 4]).unwrap();
+        assert!(append_limited_image_chunk(&mut body, &[0; 5]).is_err());
+        assert_eq!(body.len(), IMAGE_MAX_BYTES - 4);
+    }
+
+    #[test]
+    fn rejects_a_body_that_exceeds_an_inaccurate_content_length() {
+        // The server claims the body is within the limit, but sends one extra byte.
+        assert!(validate_image_content_length(Some((IMAGE_MAX_BYTES - 1) as u64)).is_ok());
+        let mut body = Vec::new();
+        append_limited_image_chunk(&mut body, &vec![0; IMAGE_MAX_BYTES]).unwrap();
+        assert!(append_limited_image_chunk(&mut body, &[1]).is_err());
+    }
+
+    #[test]
+    fn rejects_over_limit_without_content_length_across_multiple_chunks() {
+        let mut body = Vec::new();
+        for _ in 0..10 {
+            append_limited_image_chunk(&mut body, &vec![0; IMAGE_MAX_BYTES / 10]).unwrap();
+        }
+        assert!(append_limited_image_chunk(&mut body, &[1]).is_err());
+    }
 }
 
 #[tauri::command]
@@ -1285,9 +1521,10 @@ async fn browse_page(page: u32) -> Result<Vec<Card>, String> {
 /// pushed through its update endpoint with the snapshot taken from the catalog page.
 #[tauri::command]
 pub async fn search(query: String) -> Result<Vec<Card>, String> {
-    let client = reqwest::Client::builder().user_agent(UA).build().map_err(|e| e.to_string())?;
+    let client = scraper_client();
     let res = client
         .get(format!("{BASE}/titles/list"))
+        .timeout(Duration::from_secs(30))
         .header("accept-language", "ar,en;q=0.8")
         .send()
         .await
@@ -1373,6 +1610,10 @@ pub async fn search(query: String) -> Result<Vec<Card>, String> {
 
 #[tauri::command]
 pub async fn anime(url: String) -> Result<Anime, String> {
+    let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
+    if !valid_anime3rb_url(&parsed, "/titles/") {
+        return Err("Unsupported anime page URL".to_string());
+    }
     let html = get(&url).await?;
     let series = ld_nodes(&html)
         .into_iter()
@@ -1417,15 +1658,25 @@ pub async fn filler_classifications(
     Ok(anime_filler_classifications(&anime_url, &anime_name).await)
 }
 fn extract_episode_player_url(html: &str) -> Option<String> {
-    let player = regex::Regex::new(r#""video_url":"(https:[^"]+)""#).ok()?;
+    // Episode markup may contain a plain JSON object or a JSON-escaped object.
+    // Match an optional escape before JSON quote delimiters, then normalize escaped
+    // slashes before applying the strict Vid3rb URL validator.
+    let player = regex::Regex::new(
+        r#"\\?"video_url\\?"\s*:\s*\\?"(https:[^"]+)"#,
+    )
+    .ok()?;
     player
         .captures(html)
         .and_then(|cap| cap.get(1))
-        .map(|value| value.as_str().replace("\\/", "/"))
+        .map(|value| value.as_str().replace('\\', ""))
+        .filter(|url| valid_vid3rb_player_url(url))
 }
 
 #[tauri::command]
 pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String> {
+    if !valid_anime3rb_episode_url(&url) {
+        return Err("Unsupported episode page URL".to_string());
+    }
     let html = unescape(&get(&url).await?);
     let player_url = extract_episode_player_url(&html)
         .ok_or_else(|| "This episode has no player".to_string())?;
@@ -1469,6 +1720,18 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
 static WINDOW_ID: AtomicU64 = AtomicU64::new(0);
 
 const SOURCE_HOOK: &str = r#"(function () {
+  // Initialization scripts can run in subframes on some WebView implementations.
+  // Restrict the capture hook to the approved HTTPS Vid3rb player route.
+  var frameHost = (location.hostname || "").toLowerCase();
+  var framePath = location.pathname || "";
+  var trustedFrameHost = frameHost === "vid3rb.com" || frameHost.endsWith(".vid3rb.com");
+  var trustedPlayerPath = ["/player", "/embed"].some(function (prefix) {
+    return framePath === prefix || framePath.indexOf(prefix + "/") === 0;
+  });
+  if (location.protocol !== "https:" ||
+      (location.port && location.port !== "443") ||
+      !trustedFrameHost || !trustedPlayerPath) return;
+
   var captured = false;
   var sending = false;
   var sourceFound = false;
@@ -1816,8 +2079,12 @@ fn parse_video_sources(body: &str) -> Result<Vec<Value>, String> {
         .or_else(|| value.get("results").and_then(Value::as_array).cloned())
         .ok_or_else(|| "The player response did not contain a source list".to_string())?;
 
-    if !sources.iter().any(|item| !s(item.get("src")).is_empty()) {
-        return Err("The player returned no usable video sources".to_string());
+    let sources: Vec<Value> = sources
+        .into_iter()
+        .filter(|item| valid_video_source_url(&s(item.get("src"))))
+        .collect();
+    if sources.is_empty() {
+        return Err("The player returned no supported HTTPS video sources".to_string());
     }
     Ok(sources)
 }
@@ -1878,6 +2145,9 @@ async fn browser_sources_once(
     visible: bool,
     timeout: Duration,
 ) -> Result<Vec<Value>, String> {
+    if !valid_vid3rb_player_url(player_url) {
+        return Err("Unsupported player page URL".to_string());
+    }
     let (port, receiver) = callback_server(timeout)?;
     let label = format!("sources-{}", WINDOW_ID.fetch_add(1, Ordering::Relaxed));
     let script = SOURCE_HOOK
@@ -1886,6 +2156,9 @@ async fn browser_sources_once(
     let url = player_url.parse().map_err(|error| format!("{error}"))?;
 
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
+        // Do not allow a validated player page to navigate the capture window
+        // to another origin while the source-capture initialization script is installed.
+        .on_navigation(|url| valid_vid3rb_player_url(url.as_str()))
         .title(if visible {
             "Anime3rb - جاري التحقق"
         } else {
@@ -1933,6 +2206,125 @@ async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Value>
         }
     }
 }
+#[cfg(test)]
+mod home_catalog_loading_tests {
+    use super::{build_home, merge_home_catalog_pages, load_home_catalog_pages, Card};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    fn card(number: u32) -> Card {
+        Card {
+            name: format!("Title {number}"),
+            url: format!("https://anime3rb.com/titles/title-{number}"),
+            image: String::new(),
+            episode: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn requests_all_three_pages_concurrently_and_preserves_page_order() {
+        let barrier = Arc::new(tokio::sync::Barrier::new(3));
+        let catalog = tokio::time::timeout(
+            Duration::from_secs(2),
+            load_home_catalog_pages(|page| {
+                let barrier = Arc::clone(&barrier);
+                async move {
+                    barrier.wait().await;
+                    Ok(vec![card(page)])
+                }
+            }),
+        )
+        .await
+        .expect("all three independent page requests should run concurrently");
+
+        assert_eq!(
+            catalog.titles.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
+            vec!["Title 1", "Title 2", "Title 3"]
+        );
+        assert!(catalog.warnings.is_empty());
+        assert_eq!(catalog.failed_pages, 0);
+    }
+
+    #[test]
+    fn preserves_successful_pages_when_one_page_fails() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Ok(vec![card(1)])),
+            (2, Err("upstream unavailable".into())),
+            (3, Ok(vec![card(3)])),
+        ]);
+
+        assert_eq!(
+            catalog.titles.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
+            vec!["Title 1", "Title 3"]
+        );
+        assert_eq!(catalog.warnings, vec!["Catalog page 2 could not be loaded."]);
+        assert_eq!(catalog.failed_pages, 1);
+    }
+
+    #[test]
+    fn reports_multiple_page_failures_without_discarding_successes() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Err("timeout".into())),
+            (2, Ok(vec![card(2)])),
+            (3, Err("server error".into())),
+        ]);
+
+        assert_eq!(catalog.titles.len(), 1);
+        assert_eq!(catalog.titles[0].name, "Title 2");
+        assert_eq!(
+            catalog.warnings,
+            vec![
+                "Catalog page 1 could not be loaded.",
+                "Catalog page 3 could not be loaded."
+            ]
+        );
+        assert_eq!(catalog.failed_pages, 2);
+    }
+
+    #[test]
+    fn treats_successful_empty_pages_as_valid_empty_results() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Ok(Vec::new())),
+            (2, Ok(Vec::new())),
+            (3, Ok(Vec::new())),
+        ]);
+        let home = build_home(Vec::new(), catalog).expect("valid empty pages are not request failures");
+
+        assert!(home.rails.is_empty());
+        assert!(home.warnings.is_empty());
+    }
+
+    #[test]
+    fn returns_a_useful_error_when_every_catalog_page_fails_and_no_episodes_exist() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Err("timeout".into())),
+            (2, Err("timeout".into())),
+            (3, Err("timeout".into())),
+        ]);
+        let error = match build_home(Vec::new(), catalog) {
+            Ok(_) => panic!("home should fail when no usable content remains"),
+            Err(error) => error,
+        };
+
+        assert!(error.contains("Home content could not be loaded"));
+    }
+
+    #[test]
+    fn keeps_the_episode_rail_when_all_catalog_pages_fail() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Err("timeout".into())),
+            (2, Err("timeout".into())),
+            (3, Err("timeout".into())),
+        ]);
+        let home = build_home(vec![card(99)], catalog)
+            .expect("available episode content should survive catalog failures");
+
+        assert_eq!(home.rails.len(), 1);
+        assert_eq!(home.rails[0].title, "Latest episodes");
+        assert_eq!(home.warnings.len(), 3);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[tokio::test]
@@ -2028,6 +2420,111 @@ mod image_url_tests {
         assert_eq!(super::image_url(Some(&json!("  "))), "");
     }
 }
+
+#[cfg(test)]
+mod external_url_validation_tests {
+    use serde_json::json;
+
+    #[test]
+    fn accepts_only_expected_anime_and_episode_routes() {
+        assert!(super::anime3rb_title_slug("https://anime3rb.com/titles/one-piece").is_ok());
+        assert!(super::anime3rb_title_slug("https://www.anime3rb.com/titles/one-piece").is_ok());
+        assert!(super::valid_anime3rb_episode_url("https://anime3rb.com/episode/one-piece-1"));
+        assert!(!super::anime3rb_title_slug("http://anime3rb.com/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com.evil.test/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://user@anime3rb.com/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com:8443/titles/one-piece").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com/episode/one-piece-1").is_ok());
+        assert!(!super::anime3rb_title_slug("https://anime3rb.com/titles/one-piece/extra").is_ok());
+        assert!(!super::valid_anime3rb_episode_url("https://evil.test/episode/one-piece-1"));
+    }
+
+    #[test]
+    fn validates_player_pages_before_capture() {
+        assert!(super::valid_vid3rb_player_url("https://vid3rb.com/player?id=episode-1"));
+        assert!(super::valid_vid3rb_player_url("https://www.vid3rb.com/embed/episode-1"));
+        assert!(!super::valid_vid3rb_player_url("http://vid3rb.com/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com.evil.test/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://user@vid3rb.com/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com:8443/player?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com/unrelated"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com/player-evil?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com/embedder?id=1"));
+    }
+
+    #[test]
+    fn validates_thumbnail_and_image_proxy_urls() {
+        assert!(super::valid_vid3rb_thumbnail_url(
+            "https://thumbnails.vid3rb.com/episode-1/thumbnails.vtt"
+        ));
+        assert!(!super::valid_vid3rb_thumbnail_url(
+            "https://user@thumbnails.vid3rb.com/episode-1/thumbnails.vtt"
+        ));
+        assert!(!super::valid_vid3rb_thumbnail_url(
+            "https://thumbnails.vid3rb.com:8443/episode-1/thumbnails.vtt"
+        ));
+        assert!(!super::valid_vid3rb_thumbnail_url(
+            "https://thumbnails.vid3rb.com/episode-1/other.vtt"
+        ));
+
+        assert!(super::valid_anime3rb_image_url(
+            "https://images.anime3rb.com/posters/one-piece.jpg"
+        ));
+        assert!(!super::valid_anime3rb_image_url(
+            "https://images.anime3rb.com.evil.test/poster.jpg"
+        ));
+        assert!(!super::valid_anime3rb_image_url(
+            "https://user@images.anime3rb.com/poster.jpg"
+        ));
+        assert!(!super::valid_anime3rb_image_url(
+            "https://images.anime3rb.com:8443/poster.jpg"
+        ));
+    }
+
+    #[test]
+    fn accepts_https_provider_hosts_but_rejects_unsafe_source_authorities() {
+        assert!(super::valid_video_source_url("https://video.vid3rb.com/signed/stream.m3u8"));
+        assert!(super::valid_video_source_url("https://cdn.provider.example/video.m3u8?token=abc"));
+        assert!(!super::valid_video_source_url("http://cdn.provider.example/video.m3u8"));
+        assert!(!super::valid_video_source_url("javascript:alert(1)"));
+        assert!(!super::valid_video_source_url("https://user@cdn.provider.example/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://127.0.0.1/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://localhost/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://localhost./video.m3u8"));
+        assert!(!super::valid_video_source_url("https://router.home.arpa/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://service.internal/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://[::1]/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://2130706433/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://cdn.provider.example:8443/video.m3u8"));
+    }
+
+    #[test]
+    fn source_parser_discards_invalid_urls_and_requires_one_valid_source() {
+        let payload = json!([
+            {"label":"bad","res":"720","src":"http://bad.example/video.m3u8"},
+            {"label":"good","res":"1080","src":"https://cdn.provider.example/video.m3u8"}
+        ]);
+        let parsed = super::parse_video_sources(&payload.to_string()).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(super::s(parsed[0].get("label")), "good");
+
+        assert!(super::parse_video_sources(
+            r#"[{"label":"bad","res":"720","src":"http://bad.example/video.m3u8"}]"#
+        ).is_err());
+    }
+
+    #[test]
+    fn extracted_player_urls_are_validated_before_returning() {
+        let valid = r#"<script>window.data = {"video_url":"https:\\/\\/vid3rb.com\\/player?id=1"};</script>"#;
+        assert_eq!(
+            super::extract_episode_player_url(valid).as_deref(),
+            Some("https://vid3rb.com/player?id=1")
+        );
+        let invalid = r#"<script>window.data = {"video_url":"https:\\/\\/evil.example\\/player?id=1"};</script>"#;
+        assert!(super::extract_episode_player_url(invalid).is_none());
+    }
+}
+
 
 #[cfg(test)]
 mod episode_thumbnail_tests {
@@ -2283,5 +2780,16 @@ mod player_page_source_tests {
             json!([{"label":"missing src","res":"720"}])
         );
         assert!(super::extract_video_sources_from_page(&page).is_none());
+    }
+}
+
+#[cfg(test)]
+mod scraper_client_reuse_tests {
+    #[test]
+    fn reuses_one_process_wide_client() {
+        assert!(std::ptr::eq(
+            super::scraper_client(),
+            super::scraper_client()
+        ));
     }
 }
