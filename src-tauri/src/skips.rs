@@ -240,6 +240,9 @@ fn parse_aniskip_response(body: Value) -> Result<Option<Vec<Value>>, LookupError
 
     let results = body.get("results").and_then(Value::as_array)
         .ok_or_else(|| LookupError::retryable("AniSkip response did not contain a results array"))?;
+    if results.is_empty() {
+        return Err(LookupError::retryable("AniSkip marked results as found but returned an empty array"));
+    }
     if results.iter().any(|item| !is_valid_aniskip_result(item)) {
         return Err(LookupError::retryable("AniSkip returned malformed skip result data"));
     }
@@ -368,6 +371,11 @@ mod tests {
         assert_eq!(
             parse_aniskip_response(json!({ "found": false, "results": [] })).unwrap(),
             None
+        );
+        assert!(
+            parse_aniskip_response(json!({ "found": true, "results": [] }))
+                .unwrap_err()
+                .retryable
         );
     }
 
