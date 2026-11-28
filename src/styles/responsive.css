@@ -1,0 +1,146 @@
+/* ---------- Small screens ---------- */
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 28px 0 8px;
+}
+
+@media (max-width: 760px) {
+  .skeleton-detail-poster { max-width: 110px; }
+  .watch-player-skeleton { border-radius: 10px; }
+  .app { padding-inline: 14px; }
+  .topbar {
+    grid-template-columns: 1fr auto;
+    gap: 10px 14px;
+    padding: 12px 0;
+  }
+  .searchbox { grid-column: 1 / -1; max-width: none; order: 3; }
+  .topnav { grid-column: 2; grid-row: 1; }
+  .rail-item { flex-basis: 128px; width: 128px; }
+  .anime-head { grid-template-columns: 110px 1fr; gap: 14px; padding: 14px; }
+  .anime-info h1 { font-size: 20px; }
+  .episodes-toolbar { align-items: stretch; flex-direction: column; }
+  .episode-search { flex-basis: auto; width: 100%; }
+  .desc { -webkit-line-clamp: 3; }
+  .watch-bar { gap: 8px; }
+  .watch-title { order: 1; flex: 1 1 auto; }
+  .watch-title h1 { font-size: 17px; }
+  .watch-nav { order: 2; flex: 0 0 auto; margin-inline-start: auto; }
+  .watch-nav .ghost { padding: 7px 9px; font-size: 12px; }
+  .watch-main { min-width: 0; margin-inline: -14px; }
+  .watch-main .player { width: 100%; }
+  .watch-layout { grid-template-columns: 1fr; }
+  .watch-side { position: static; max-height: 420px; }
+  .ep-card.is-sidebar::after { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .ep-card.is-sidebar .ep-thumb img { transform: none; }
+  .ep-card.is-sidebar { contain: content; }
+  .controls { padding: 22px 8px 7px; }
+  .row { flex-wrap: wrap; row-gap: 3px; }
+  .btn { width: 34px; height: 34px; }
+  .volume-wrap .volume { flex: 0 1 62px; width: 62px; min-width: 40px; margin-inline: 2px 4px; opacity: 1; pointer-events: auto; }
+  .time { display: none; }
+  .panel { max-height: 45vh; }
+  .unlock { top: 8px; inset-inline-end: 8px; min-height: 38px; }
+}
+
+.ghost:disabled { opacity: 0.45; cursor: default; border-color: var(--line); color: var(--muted); }
+
+
+@media (max-width: 420px) {
+  .player .controls { padding-inline: 6px; }
+  .player .row { column-gap: 0; }
+  .player .btn { width: 32px; height: 32px; }
+  .player .volume-wrap .volume { flex: 0 1 52px; width: 52px; min-width: 40px; margin-inline: 0 4px; opacity: 1; pointer-events: auto; }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .rail-remove { opacity: 1; pointer-events: auto; }
+
+  .ep-card.is-grid .ep-text,
+  .ep-card.is-sidebar .ep-text { opacity: 1; transform: none; }
+  .ep-card.is-grid::after,
+  .ep-card.is-sidebar::after { opacity: 1; }
+
+  .player .volume-wrap .volume {
+    flex: 0 1 62px;
+    width: 62px;
+    min-width: 40px;
+    margin-inline-start: 2px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .player .pill.next .thumb { display: block; }
+}
+
+/* Compact phone layout: keep the entire control row on one line. */
+@media (max-width: 600px) {
+  .player .controls { gap: 0; padding: 14px 6px 5px; }
+  .player .row { flex-wrap: nowrap; gap: 0; width: 100%; }
+  .player .btn {
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+  }
+  .player .btn svg { width: 17px; height: 17px; }
+  .player .theater-toggle,
+  .player .time { display: none; }
+  .player .grow { flex: 1 1 0; min-width: 0; }
+  .player .volume-wrap { flex: 0 0 auto; }
+  .player .volume-wrap .volume {
+    flex: 0 0 36px;
+    width: 36px;
+    min-width: 0;
+    height: 14px;
+    margin: 0;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .player .panel {
+    bottom: calc(100% + 10px);
+    max-width: min(260px, calc(100vw - 24px));
+    max-height: min(45vh, 320px);
+    padding: 6px;
+  }
+  .player .panel-label { padding: 6px 8px 4px; font-size: 10px; }
+  .player .option { min-height: 32px; padding: 5px 8px; font-size: 12px; }
+  .player .pill { min-height: 30px; padding-inline: 10px; font-size: 12px; }
+  .player .seek { height: 14px; }
+}
+
+@media (max-width: 360px) {
+  .player .btn {
+    flex-basis: 26px;
+    width: 26px;
+    height: 26px;
+  }
+  .player .btn svg { width: 16px; height: 16px; }
+  .player .volume-wrap .volume { flex-basis: 30px; width: 30px; }
+}
+
+/* Respect reduced-motion preferences. */
+@media (prefers-reduced-motion: reduce) {
+  .image-placeholder, .skeleton-poster, .skeleton-line, .skeleton-heading, .skeleton-detail-poster, .skeleton-meta, .skeleton-copy, .skeleton-action, .episode-skeleton i, .episode-skeleton span, .episode-grid-skeleton, .watch-player-skeleton { animation: none; }
+  .ep-card.is-grid::after,
+  .ep-card.is-grid .ep-text,
+  .ep-card.is-grid .ep-thumb img,
+  .ep-card.is-sidebar::after,
+  .ep-card.is-sidebar .ep-text,
+  .ep-card.is-sidebar .ep-thumb img,
+  .ep-artwork-image,
+  .player .controls,
+  .player .seek-wrap,
+  .player .seek,
+  .player .chapters,
+  .player .row,
+  .player .volume,
+  .player .center,
+  .player .pill.next .thumb {
+    transition: none;
+  }
+}
+
+
