@@ -222,6 +222,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
     let live = true;
     let retryTimer: number | null = null;
+    let resolveRetry: (() => void) | null = null;
     skipLoadingFor.current = requestKey;
 
     const loadSkips = async () => {
@@ -229,6 +230,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         // Rust retries transient provider failures internally. Keep one bounded
         // frontend retry as a final guard against temporary command/network errors.
         for (let attempt = 0; attempt < 2; attempt += 1) {
+          if (!live) return;
+
           try {
             const result = await fetchSkips(animeName, episode.number, duration);
             if (
@@ -245,11 +248,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           } catch {
             if (!live || attempt === 1) return;
             await new Promise<void>((resolve) => {
+              resolveRetry = resolve;
               retryTimer = window.setTimeout(() => {
                 retryTimer = null;
+                resolveRetry = null;
                 resolve();
               }, 1200);
             });
+            if (!live) return;
           }
         }
       } finally {
@@ -261,7 +267,12 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
     return () => {
       live = false;
-      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+        resolveRetry?.();
+        resolveRetry = null;
+      }
       if (skipLoadingFor.current === requestKey) skipLoadingFor.current = "";
     };
   }, [url, animeName, episode.number, duration]);
