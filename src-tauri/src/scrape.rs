@@ -9,7 +9,73 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
 const BASE: &str = "https://anime3rb.com";
+
+fn validate_anime3rb_page_url(value: &str, path_prefix: &str) -> Result<reqwest::Url, String> {
+    let parsed = reqwest::Url::parse(value).map_err(|_| "Invalid Anime3rb page URL".to_string())?;
+    let host = parsed.host_str().unwrap_or_default();
+    let slug = parsed.path().strip_prefix(&format!("{path_prefix}/")).unwrap_or_default().trim_matches('/');
+
+    if parsed.scheme() != "https"
+        || !(host == "anime3rb.com" || host == "www.anime3rb.com")
+        || parsed.username() != ""
+        || parsed.password().is_some()
+        || parsed.port().is_some()
+        || slug.is_empty()
+        || slug.contains('/')
+        || !slug.chars().all(|character| character.is_ascii_alphanumeric() || character == '-')
+    {
+        return Err("Unsupported Anime3rb page URL".to_string());
+    }
+
+    Ok(parsed)
+}
+
+fn validate_player_page_url(value: &str) -> Result<reqwest::Url, String> {
+    let parsed = reqwest::Url::parse(value).map_err(|_| "Invalid player page URL".to_string())?;
+    let host = parsed.host_str().unwrap_or_default();
+    if parsed.scheme() != "https"
+        || !(host == "vid3rb.com" || host.ends_with(".vid3rb.com"))
+        || parsed.username() != ""
+        || parsed.password().is_some()
+        || parsed.port().is_some()
+    {
+        return Err("Unsupported player page URL".to_string());
+    }
+    Ok(parsed)
+}
+
+fn is_public_https_url(value: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(value) else { return false };
+    if parsed.scheme() != "https"
+        || parsed.username() != ""
+        || parsed.password().is_some()
+        || parsed.port().is_some()
+    {
+        return false;
+    }
+
+    let host = parsed.host_str().unwrap_or_default();
+    if host.is_empty() || host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") {
+        return false;
+    }
+
+    if let Ok(address) = host.parse::<std::net::IpAddr>() {
+        return match address {
+            std::net::IpAddr::V4(ip) => {
+                !ip.is_private() && !ip.is_loopback() && !ip.is_link_local()
+                    && !ip.is_broadcast() && !ip.is_unspecified() && !ip.is_multicast()
+            }
+            std::net::IpAddr::V6(ip) => {
+                !ip.is_loopback() && !ip.is_unspecified() && !ip.is_unique_local()
+                    && !ip.is_unicast_link_local() && !ip.is_multicast()
+            }
+        };
+    }
+
+    true
+}
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Card {
@@ -1191,11 +1257,7 @@ pub async fn home() -> Result<Home, String> {
 /// Fetch the thumbnail WebVTT through Rust so the player is not blocked by CDN CORS rules.
 #[tauri::command]
 pub async fn thumbnail_info(url: String) -> Result<ThumbnailData, String> {
-    let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
-    let host = parsed.host_str().unwrap_or_default();
-    if parsed.scheme() != "https" || !(host == "vid3rb.com" || host.ends_with(".vid3rb.com")) {
-        return Err("Unsupported player page URL".to_string());
-    }
+    validate_player_page_url(&url)?;
 
     let mut latest = ThumbnailData { poster: String::new(), thumbs: String::new() };
     let mut last_error = String::from("Thumbnail metadata was not available");
@@ -1229,7 +1291,13 @@ pub async fn thumbnail_vtt(url: String) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn image(url: String) -> Result<String, String> {
-    if !url.starts_with("https://images.anime3rb.com/") {
+    let parsed = reqwest::Url::parse(&url).map_err(|_| "Invalid image URL".to_string())?;
+    if parsed.scheme() != "https"
+        || parsed.host_str() != Some("images.anime3rb.com")
+        || parsed.username() != ""
+        || parsed.password().is_some()
+        || parsed.port().is_some()
+    {
         return Err("Unsupported image URL".to_string());
     }
     let res = reqwest::Client::builder()
@@ -1373,6 +1441,7 @@ pub async fn search(query: String) -> Result<Vec<Card>, String> {
 
 #[tauri::command]
 pub async fn anime(url: String) -> Result<Anime, String> {
+    validate_anime3rb_page_url(&url, "/titles")?;
     let html = get(&url).await?;
     let series = ld_nodes(&html)
         .into_iter()
@@ -1426,9 +1495,11 @@ fn extract_episode_player_url(html: &str) -> Option<String> {
 
 #[tauri::command]
 pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String> {
+    validate_anime3rb_page_url(&url, "/episode")?;
     let html = unescape(&get(&url).await?);
     let player_url = extract_episode_player_url(&html)
         .ok_or_else(|| "This episode has no player".to_string())?;
+    validate_player_page_url(&player_url)?;
 
     // Some player responses already contain the populated source array. Use it first to
     // avoid opening a capture WebView when the server-rendered page has everything we need.
@@ -1816,10 +1887,18 @@ fn parse_video_sources(body: &str) -> Result<Vec<Value>, String> {
         .or_else(|| value.get("results").and_then(Value::as_array).cloned())
         .ok_or_else(|| "The player response did not contain a source list".to_string())?;
 
-    if !sources.iter().any(|item| !s(item.get("src")).is_empty()) {
-        return Err("The player returned no usable video sources".to_string());
+    let safe_sources: Vec<Value> = sources
+        .into_iter()
+        .filter(|item| {
+            let source = s(item.get("src"));
+            !source.is_empty() && is_public_https_url(&source)
+        })
+        .collect();
+
+    if safe_sources.is_empty() {
+        return Err("The player returned no safe HTTPS video sources".to_string());
     }
-    Ok(sources)
+    Ok(safe_sources)
 }
 
 /// Read a populated video_sources assignment from the player HTML without relying on
@@ -1878,6 +1957,7 @@ async fn browser_sources_once(
     visible: bool,
     timeout: Duration,
 ) -> Result<Vec<Value>, String> {
+    validate_player_page_url(player_url)?;
     let (port, receiver) = callback_server(timeout)?;
     let label = format!("sources-{}", WINDOW_ID.fetch_add(1, Ordering::Relaxed));
     let script = SOURCE_HOOK
@@ -1935,6 +2015,28 @@ async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Value>
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn validates_only_expected_anime_and_player_hosts() {
+        assert!(super::validate_anime3rb_page_url("https://anime3rb.com/titles/one-piece", "/titles").is_ok());
+        assert!(super::validate_anime3rb_page_url("https://www.anime3rb.com/episode/one-piece-1", "/episode").is_ok());
+        assert!(super::validate_anime3rb_page_url("http://anime3rb.com/titles/one-piece", "/titles").is_err());
+        assert!(super::validate_anime3rb_page_url("https://anime3rb.com.evil.example/titles/one-piece", "/titles").is_err());
+        assert!(super::validate_anime3rb_page_url("https://anime3rb.com@evil.example/titles/one-piece", "/titles").is_err());
+        assert!(super::validate_anime3rb_page_url("https://anime3rb.com/episode/a/b", "/episode").is_err());
+        assert!(super::validate_player_page_url("https://player.vid3rb.com/watch/123").is_ok());
+        assert!(super::validate_player_page_url("https://vid3rb.com.evil.example/watch/123").is_err());
+        assert!(super::validate_player_page_url("http://vid3rb.com/watch/123").is_err());
+    }
+
+    #[test]
+    fn rejects_non_https_and_private_video_sources() {
+        assert!(super::is_public_https_url("https://cdn.example/video.m3u8"));
+        assert!(!super::is_public_https_url("http://cdn.example/video.m3u8"));
+        assert!(!super::is_public_https_url("https://127.0.0.1/video.m3u8"));
+        assert!(!super::is_public_https_url("https://localhost/video.m3u8"));
+        assert!(!super::is_public_https_url("javascript:alert(1)"));
+    }
+
     #[tokio::test]
     async fn scrapes_home_search_and_anime() {
         let home = super::home().await.unwrap();
