@@ -10,6 +10,15 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const BASE: &str = "https://anime3rb.com";
+const MAX_IMAGE_BYTES: usize = 12 * 1024 * 1024;
+
+fn append_image_chunk(buffer: &mut Vec<u8>, chunk: &[u8]) -> Result<(), String> {
+    if buffer.len().saturating_add(chunk.len()) > MAX_IMAGE_BYTES {
+        return Err("The image exceeds the 12 MiB download limit".to_string());
+    }
+    buffer.extend_from_slice(chunk);
+    Ok(())
+}
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Card {
@@ -1232,7 +1241,7 @@ pub async fn image(url: String) -> Result<String, String> {
     if !url.starts_with("https://images.anime3rb.com/") {
         return Err("Unsupported image URL".to_string());
     }
-    let res = reqwest::Client::builder()
+    let mut res = reqwest::Client::builder()
         .user_agent(UA)
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(15))
@@ -1246,16 +1255,30 @@ pub async fn image(url: String) -> Result<String, String> {
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
+
+    if res.content_length().is_some_and(|length| length > MAX_IMAGE_BYTES as u64) {
+        return Err("The image exceeds the 12 MiB download limit".to_string());
+    }
+
     let mime = res
         .headers()
         .get("content-type")
         .and_then(|value| value.to_str().ok())
         .unwrap_or("image/jpeg")
-        .to_string();
-    if !mime.to_ascii_lowercase().starts_with("image/") {
+        .split(';')
+        .next()
+        .unwrap_or("image/jpeg")
+        .trim()
+        .to_ascii_lowercase();
+    if !mime.starts_with("image/") {
         return Err(format!("Unexpected image content type: {mime}"));
     }
-    let bytes = res.bytes().await.map_err(|e| e.to_string())?;
+
+    // Content-Length is optional and can be inaccurate. Enforce the cap while streaming too.
+    let mut bytes = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|error| error.to_string())? {
+        append_image_chunk(&mut bytes, &chunk)?;
+    }
     if bytes.is_empty() {
         return Err("The image response was empty".to_string());
     }
@@ -1933,6 +1956,26 @@ async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Value>
         }
     }
 }
+#[cfg(test)]
+mod image_limit_tests {
+    #[test]
+    fn accepts_images_up_to_the_limit_and_rejects_overflow() {
+        let mut bytes = Vec::new();
+        let allowed = vec![0u8; super::MAX_IMAGE_BYTES];
+        assert!(super::append_image_chunk(&mut bytes, &allowed).is_ok());
+        assert_eq!(bytes.len(), super::MAX_IMAGE_BYTES);
+        assert!(super::append_image_chunk(&mut bytes, &[1]).is_err());
+    }
+
+    #[test]
+    fn rejects_a_single_chunk_larger_than_the_limit() {
+        let mut bytes = Vec::new();
+        let oversized = vec![0u8; super::MAX_IMAGE_BYTES + 1];
+        assert!(super::append_image_chunk(&mut bytes, &oversized).is_err());
+        assert!(bytes.is_empty());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[tokio::test]
