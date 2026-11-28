@@ -1418,10 +1418,19 @@ pub async fn filler_classifications(
 }
 fn extract_episode_player_url(html: &str) -> Option<String> {
     let player = regex::Regex::new(r#""video_url":"(https:[^"]+)""#).ok()?;
-    player
-        .captures(html)
-        .and_then(|cap| cap.get(1))
-        .map(|value| value.as_str().replace("\\/", "/"))
+    let encoded = player.captures(html)?.get(1)?.as_str();
+
+    // The URL is nested inside an embedded JSON string. Decode JSON escapes first,
+    // then normalize escaped forward slashes that some page responses preserve twice.
+    let decoded = serde_json::from_str::<String>(&format!("\"{encoded}\""))
+        .unwrap_or_else(|_| encoded.to_string());
+    let normalized = decoded.replace("\\\\/", "/").replace("\\/", "/");
+    let url = reqwest::Url::parse(&normalized).ok()?;
+    let host = url.host_str().unwrap_or_default();
+    if url.scheme() != "https" || !(host == "vid3rb.com" || host.ends_with(".vid3rb.com")) {
+        return None;
+    }
+    Some(url.to_string())
 }
 
 #[tauri::command]
@@ -1935,7 +1944,9 @@ async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Value>
 }
 #[cfg(test)]
 mod tests {
+    // Live upstream smoke test; bot protection and rate limits make it unsuitable for CI.
     #[tokio::test]
+    #[ignore = "manual live Anime3rb scraper integration check"]
     async fn scrapes_home_search_and_anime() {
         let home = super::home().await.unwrap();
         assert!(!home.rails.is_empty(), "home has no rails");
@@ -2033,11 +2044,28 @@ mod image_url_tests {
 mod episode_thumbnail_tests {
     #[test]
     fn extracts_player_url_from_episode_page_markup() {
-        let html = r#"<script>window.data = {"video_url":"https:\\/\\/vid3rb.com\\/player?id=episode-1"};</script>"#;
+        let html = r#"<script>window.data = {"video_url":"https:\\\\/\\\\/vid3rb.com\\\\/player?id=episode-1"};</script>"#;
         assert_eq!(
             super::extract_episode_player_url(html).as_deref(),
             Some("https://vid3rb.com/player?id=episode-1")
         );
+    }
+
+    #[test]
+    fn extracts_player_url_with_single_escaped_slashes() {
+        let html = r#"<script>window.data = {"video_url":"https:\\/\\/vid3rb.com/player?id=episode-2"};</script>"#;
+        assert_eq!(
+            super::extract_episode_player_url(html).as_deref(),
+            Some("https://vid3rb.com/player?id=episode-2")
+        );
+    }
+
+    #[test]
+    fn rejects_untrusted_or_non_https_player_urls() {
+        let external = r#"<script>window.data = {"video_url":"https://evil.example/player"};</script>"#;
+        let insecure = r#"<script>window.data = {"video_url":"http://vid3rb.com/player"};</script>"#;
+        assert!(super::extract_episode_player_url(external).is_none());
+        assert!(super::extract_episode_player_url(insecure).is_none());
     }
 
     #[test]
