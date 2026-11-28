@@ -8,7 +8,7 @@ assert.ok(security, "Tauri security configuration must exist");
 function sources(policy, directive) {
   const value = policy?.[directive];
   assert.equal(typeof value, "string", `${directive} must be a string`);
-  return new Set(value.trim().split(/\\s+/));
+  return new Set(value.trim().split(/\s+/));
 }
 
 function requireSources(policy, directive, expected) {
