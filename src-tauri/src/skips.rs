@@ -65,6 +65,11 @@ impl LookupError {
     }
 }
 
+// AniSkip uses 404 when no skip records match the requested episode/duration.
+fn is_aniskip_no_data_status(status: reqwest::StatusCode) -> bool {
+    status == reqwest::StatusCode::NOT_FOUND
+}
+
 async fn retry_lookup<T, F, Fut>(
     mut operation: F,
     delays: &[Duration],
@@ -233,13 +238,16 @@ fn is_valid_aniskip_result(item: &Value) -> bool {
 fn parse_aniskip_response(body: Value) -> Result<Option<Vec<Value>>, LookupError> {
     let found = body.get("found").and_then(Value::as_bool)
         .ok_or_else(|| LookupError::retryable("AniSkip response did not contain a valid found flag"))?;
+    let results = body.get("results").and_then(Value::as_array)
+        .ok_or_else(|| LookupError::retryable("AniSkip response did not contain a results array"))?;
 
     if !found {
+        if !results.is_empty() {
+            return Err(LookupError::retryable("AniSkip returned results while found was false"));
+        }
         return Ok(None);
     }
 
-    let results = body.get("results").and_then(Value::as_array)
-        .ok_or_else(|| LookupError::retryable("AniSkip response did not contain a results array"))?;
     if results.is_empty() {
         return Err(LookupError::retryable("AniSkip marked results as found but returned an empty array"));
     }
@@ -261,6 +269,10 @@ async fn fetch_ranges(mal: u64, episode: u32, length: u32) -> Result<Option<Vec<
             .map_err(|error| LookupError::retryable(format!("AniSkip request failed: {error}")))?;
 
         let status = response.status();
+        if is_aniskip_no_data_status(status) {
+            // No records for this duration is expected; let the caller try the neighbouring lengths.
+            return Ok(None);
+        }
         if !status.is_success() {
             return Err(LookupError::from_status(status, "AniSkip"));
         }
@@ -372,8 +384,16 @@ mod tests {
             parse_aniskip_response(json!({ "found": false, "results": [] })).unwrap(),
             None
         );
+        assert!(is_aniskip_no_data_status(reqwest::StatusCode::NOT_FOUND));
+        assert!(!is_aniskip_no_data_status(reqwest::StatusCode::TOO_MANY_REQUESTS));
+        assert!(!is_aniskip_no_data_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR));
         assert!(
             parse_aniskip_response(json!({ "found": true, "results": [] }))
+                .unwrap_err()
+                .retryable
+        );
+        assert!(
+            parse_aniskip_response(json!({ "found": false, "results": [{ "unexpected": true }] }))
                 .unwrap_err()
                 .retryable
         );
@@ -383,6 +403,7 @@ mod tests {
     fn malformed_provider_responses_are_retryable_errors() {
         assert!(parse_mal_id_response(json!({})).unwrap_err().retryable);
         assert!(parse_aniskip_response(json!({ "results": [] })).unwrap_err().retryable);
+        assert!(parse_aniskip_response(json!({ "found": false })).unwrap_err().retryable);
         assert!(
             parse_aniskip_response(json!({
                 "found": true,
