@@ -123,6 +123,9 @@ jobs:
       - name: Test shared scraper HTTP client
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib scraper_client_reuse_tests
 
+      - name: Test native external URL validation
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib external_url_validation_tests
+
       - name: Verify updater signing key matches embedded public key
         env:
           VERSION: ${{ steps.app-version.outputs.version }}
