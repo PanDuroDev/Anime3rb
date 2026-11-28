@@ -202,6 +202,21 @@ input { font: inherit; }
 .empty-state.compact { min-height: 120px; margin-top: 16px; }
 .empty-state-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--panel); color: var(--accent-soft-text); }
 
+.home-warning {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+.home-warning strong { color: var(--text); font-weight: 600; }
+
 .section-head {
   display: flex;
   align-items: baseline;

@@ -1,27 +1,27 @@
 ## Problem
-The Rust `home()` command fetches catalog pages 1, 2 and 3 sequentially. Each page waits for the previous request to finish. Errors are converted to empty lists with `unwrap_or_default()`, so failed pages are silently omitted from the home feed.
 
-## Impact
-Home-page loading takes longer than necessary because the requests are independent. When one catalog page fails, the UI can look like it returned a complete but shorter feed, making upstream problems difficult to diagnose.
+The Rust `home()` command previously fetched catalog pages 1, 2 and 3 sequentially and converted request failures into empty lists. This made home loading slower and hid partial upstream failures.
 
-## Affected area
-- `src-tauri/src/scrape.rs`
-- `home()` and `browse_page()`
-- Home feed response and diagnostics
+## Implemented
 
-## Expected outcome
-Independent catalog pages should be fetched concurrently with a bounded strategy. Successful pages should remain available when another page fails, while partial failures should be observable through a deliberate diagnostic or error-reporting mechanism. A valid empty page must remain distinguishable from a failed request.
+- Fetch the three independent catalog pages concurrently with a fixed maximum of three in-flight requests.
+- Preserve catalog page order regardless of request completion order.
+- Keep successful page data when another page fails.
+- Distinguish a successful empty page from a failed request.
+- Log page-specific upstream failures in the native process and return sanitized, optional warnings to the frontend.
+- Keep the latest-episodes rail available when catalog requests fail.
+- Return a useful error only when catalog requests fail and no usable episode or catalog content remains.
+- Omit the optional `warnings` field from successful home responses, preserving the existing response shape when there are no partial failures.
 
-## Completion criteria
-- Catalog page requests no longer run in a serial loop.
-- Partial success preserves the data from successful pages.
-- A failed page is not silently represented as a valid empty page.
-- Total failure produces a useful error when no usable home data remains.
-- Error reporting does not expose sensitive data or break the existing `Home` response unexpectedly.
+## Validation
 
-## Validation to perform
-Use deterministic tests for all-pages success, one-page failure, multiple failures, empty valid pages and total failure. Exercise the home page under delayed and failed upstream responses.
+The deterministic `home_catalog_loading_tests` suite covers:
 
----
+- Concurrent loading of all three pages and stable page ordering.
+- One-page failure with successful data preserved.
+- Multiple page failures with successful data preserved.
+- Valid empty pages without false failure reporting.
+- Total catalog failure when no episode data remains.
+- Episode-rail fallback when every catalog page fails.
 
-**Tracking only:** this file records the problem and expected outcome. It does not change home loading.
+A dedicated Windows GitHub Actions workflow runs this focused test suite whenever the Rust scraper or its build inputs change. The regular pull-request workflow continues to build the Windows and Android application targets.

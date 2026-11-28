@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::future::Future;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,6 +29,15 @@ pub struct Rail {
 #[derive(Serialize)]
 pub struct Home {
     pub rails: Vec<Rail>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+#[derive(Default)]
+struct HomeCatalogLoad {
+    titles: Vec<Card>,
+    warnings: Vec<String>,
+    failed_pages: usize,
 }
 
 #[derive(Serialize)]
@@ -1155,6 +1165,60 @@ fn list_items(node: &Value) -> Vec<Card> {
         .unwrap_or_default()
 }
 
+/// Fetch the three independent catalog pages together. The fixed fan-out bounds concurrency to three requests.
+async fn load_home_catalog_pages<F, Fut>(fetch_page: F) -> HomeCatalogLoad
+where
+    F: Fn(u32) -> Fut,
+    Fut: Future<Output = Result<Vec<Card>, String>>,
+{
+    let (page_one, page_two, page_three) =
+        tokio::join!(fetch_page(1), fetch_page(2), fetch_page(3));
+    merge_home_catalog_pages(vec![(1, page_one), (2, page_two), (3, page_three)])
+}
+
+fn merge_home_catalog_pages(
+    mut page_results: Vec<(u32, Result<Vec<Card>, String>)>,
+) -> HomeCatalogLoad {
+    // Completion order must not affect the visible catalog order.
+    page_results.sort_by_key(|(page, _)| *page);
+
+    let mut catalog = HomeCatalogLoad::default();
+    for (page, result) in page_results {
+        match result {
+            Ok(mut items) => catalog.titles.append(&mut items),
+            Err(error) => {
+                eprintln!("[home] Catalog page {page} failed: {error}");
+                catalog.failed_pages += 1;
+                // Keep diagnostics useful without forwarding upstream error details to the UI.
+                catalog.warnings.push(format!("Catalog page {page} could not be loaded."));
+            }
+        }
+    }
+    catalog.titles.truncate(60);
+    catalog
+}
+
+fn build_home(episodes: Vec<Card>, catalog: HomeCatalogLoad) -> Result<Home, String> {
+    let HomeCatalogLoad {
+        titles,
+        warnings,
+        failed_pages,
+    } = catalog;
+
+    if episodes.is_empty() && titles.is_empty() && failed_pages > 0 {
+        return Err("Home content could not be loaded. Please check your connection and try again.".to_string());
+    }
+
+    let mut rails = Vec::new();
+    if !episodes.is_empty() {
+        rails.push(Rail { title: "Latest episodes".into(), items: episodes });
+    }
+    if !titles.is_empty() {
+        rails.push(Rail { title: "Recently added".into(), items: titles });
+    }
+    Ok(Home { rails, warnings })
+}
+
 #[tauri::command]
 pub async fn home() -> Result<Home, String> {
     let html = get(&format!("{BASE}/")).await?;
@@ -1170,21 +1234,9 @@ pub async fn home() -> Result<Home, String> {
         .unwrap_or_default();
     episodes.truncate(30);
 
-    // The home page only lists 8 new titles; the catalog has 20 per page, so take a few pages.
-    let mut titles = Vec::new();
-    for page in 1..=3 {
-        titles.extend(browse_page(page).await.unwrap_or_default());
-    }
-    titles.truncate(60);
-
-    let mut rails = Vec::new();
-    if !episodes.is_empty() {
-        rails.push(Rail { title: "Latest episodes".into(), items: episodes });
-    }
-    if !titles.is_empty() {
-        rails.push(Rail { title: "Recently added".into(), items: titles });
-    }
-    Ok(Home { rails })
+    // Keep the latest-episodes rail usable even if one or more catalog pages fail.
+    let catalog = load_home_catalog_pages(browse_page).await;
+    build_home(episodes, catalog)
 }
 
 /// Posters only load from a page whose referer is anime3rb itself, so the webview proxies them.
@@ -1933,6 +1985,125 @@ async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Value>
         }
     }
 }
+#[cfg(test)]
+mod home_catalog_loading_tests {
+    use super::{build_home, merge_home_catalog_pages, load_home_catalog_pages, Card};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    fn card(number: u32) -> Card {
+        Card {
+            name: format!("Title {number}"),
+            url: format!("https://anime3rb.com/titles/title-{number}"),
+            image: String::new(),
+            episode: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn requests_all_three_pages_concurrently_and_preserves_page_order() {
+        let barrier = Arc::new(tokio::sync::Barrier::new(3));
+        let catalog = tokio::time::timeout(
+            Duration::from_secs(2),
+            load_home_catalog_pages(|page| {
+                let barrier = Arc::clone(&barrier);
+                async move {
+                    barrier.wait().await;
+                    Ok(vec![card(page)])
+                }
+            }),
+        )
+        .await
+        .expect("all three independent page requests should run concurrently");
+
+        assert_eq!(
+            catalog.titles.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
+            vec!["Title 1", "Title 2", "Title 3"]
+        );
+        assert!(catalog.warnings.is_empty());
+        assert_eq!(catalog.failed_pages, 0);
+    }
+
+    #[test]
+    fn preserves_successful_pages_when_one_page_fails() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Ok(vec![card(1)])),
+            (2, Err("upstream unavailable".into())),
+            (3, Ok(vec![card(3)])),
+        ]);
+
+        assert_eq!(
+            catalog.titles.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
+            vec!["Title 1", "Title 3"]
+        );
+        assert_eq!(catalog.warnings, vec!["Catalog page 2 could not be loaded."]);
+        assert_eq!(catalog.failed_pages, 1);
+    }
+
+    #[test]
+    fn reports_multiple_page_failures_without_discarding_successes() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Err("timeout".into())),
+            (2, Ok(vec![card(2)])),
+            (3, Err("server error".into())),
+        ]);
+
+        assert_eq!(catalog.titles.len(), 1);
+        assert_eq!(catalog.titles[0].name, "Title 2");
+        assert_eq!(
+            catalog.warnings,
+            vec![
+                "Catalog page 1 could not be loaded.",
+                "Catalog page 3 could not be loaded."
+            ]
+        );
+        assert_eq!(catalog.failed_pages, 2);
+    }
+
+    #[test]
+    fn treats_successful_empty_pages_as_valid_empty_results() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Ok(Vec::new())),
+            (2, Ok(Vec::new())),
+            (3, Ok(Vec::new())),
+        ]);
+        let home = build_home(Vec::new(), catalog).expect("valid empty pages are not request failures");
+
+        assert!(home.rails.is_empty());
+        assert!(home.warnings.is_empty());
+    }
+
+    #[test]
+    fn returns_a_useful_error_when_every_catalog_page_fails_and_no_episodes_exist() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Err("timeout".into())),
+            (2, Err("timeout".into())),
+            (3, Err("timeout".into())),
+        ]);
+        let error = match build_home(Vec::new(), catalog) {
+            Ok(_) => panic!("home should fail when no usable content remains"),
+            Err(error) => error,
+        };
+
+        assert!(error.contains("Home content could not be loaded"));
+    }
+
+    #[test]
+    fn keeps_the_episode_rail_when_all_catalog_pages_fail() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Err("timeout".into())),
+            (2, Err("timeout".into())),
+            (3, Err("timeout".into())),
+        ]);
+        let home = build_home(vec![card(99)], catalog)
+            .expect("available episode content should survive catalog failures");
+
+        assert_eq!(home.rails.len(), 1);
+        assert_eq!(home.rails[0].title, "Latest episodes");
+        assert_eq!(home.warnings.len(), 3);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[tokio::test]
