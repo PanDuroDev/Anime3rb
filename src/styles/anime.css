@@ -1,3 +1,18 @@
+/* ---------- Anime page ---------- */
+
+.anime-head {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 24px;
+  margin: 8px 0 8px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: linear-gradient(150deg, var(--surface-raised), var(--bg-deep));
+}
+
+.poster-lg {
+  display: block;
   width: 100%;
   max-width: 180px;
   height: auto;
@@ -355,18 +370,3 @@
   white-space: nowrap;
 }
 
-/* ---------- Watch page ---------- */
-
-.watch-page { padding-top: 8px; }
-
-.watch-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 10px;
-  min-width: 0;
-  margin-bottom: 14px;
-}
-
-.watch-bar .back {
-  display: inline-grid;

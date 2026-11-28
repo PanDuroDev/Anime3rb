@@ -1,3 +1,18 @@
+/* ---------- Player ---------- */
+
+/* Prevent Android WebView from flashing its native tap highlight over controls. */
+.player,
+.player * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.player {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  /* Menus and seek-preview frames must be able to extend beyond the video frame. */
+  overflow: visible;
+  border-radius: 0;
+  background: var(--black);
   cursor: pointer;
   user-select: none;
 }
@@ -554,18 +569,3 @@
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ---------- Small screens ---------- */
-
-.pager {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin: 28px 0 8px;
-}
-
-@media (max-width: 760px) {
-  .skeleton-detail-poster { max-width: 110px; }
-  .watch-player-skeleton { border-radius: 10px; }
-  .app { padding-inline: 14px; }
-  .topbar {

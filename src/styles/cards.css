@@ -1,3 +1,18 @@
+/* ---------- Cards ---------- */
+
+.rail-wrap { position: relative; }
+
+.rail-scroll {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  /* Give the first and last cards room for their focus outline without shifting shelf alignment. */
+  margin-inline: -4px;
+  padding: 6px 4px 8px;
+  scroll-padding-inline: 4px;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+}
 
 .rail-scroll::-webkit-scrollbar { display: none; }
 
@@ -290,18 +305,3 @@
 .watch-player-skeleton { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-md); background: var(--soft); animation: placeholder-pulse 1.35s ease-in-out infinite alternate; }
 .watch-back-skeleton { width: 160px; height: 18px; }
 .state-error { border-style: solid; border-color: var(--line); }
-/* ---------- Anime page ---------- */
-
-.anime-head {
-  display: grid;
-  grid-template-columns: 180px 1fr;
-  gap: 24px;
-  margin: 8px 0 8px;
-  padding: 22px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-xl);
-  background: linear-gradient(150deg, var(--surface-raised), var(--bg-deep));
-}
-
-.poster-lg {
-  display: block;

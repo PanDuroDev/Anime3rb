@@ -1,3 +1,18 @@
+/* ---------- Watch page ---------- */
+
+.watch-page { padding-top: 8px; }
+
+.watch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 14px;
+}
+
+.watch-bar .back {
+  display: inline-grid;
   flex: 0 0 36px;
   place-items: center;
   width: 36px;
@@ -204,18 +219,3 @@
 
 .ep-card.is-sidebar .ep-bar i { display: block; height: 100%; background: var(--accent); }
 
-/* ---------- Player ---------- */
-
-/* Prevent Android WebView from flashing its native tap highlight over controls. */
-.player,
-.player * {
-  -webkit-tap-highlight-color: transparent;
-}
-
-.player {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  /* Menus and seek-preview frames must be able to extend beyond the video frame. */
-  overflow: visible;
-  border-radius: 0;
-  background: var(--black);

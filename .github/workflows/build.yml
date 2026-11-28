@@ -9,13 +9,20 @@ on:
     tags:
       - "v*"
     paths:
+      # Workflow and build configuration
+      - ".github/workflows/**"
       - "package.json"
       - "package-lock.json"
-      - "src-tauri/Cargo.toml"
-      - "src-tauri/Cargo.lock"
-      - "src-tauri/tauri.conf.json"
+      - "vite.config.*"
+      - "tsconfig*.json"
+      - "index.html"
+      # Frontend source and static assets
+      - "src/**"
+      - "public/**"
+      # Tauri, Rust, Android, and native build inputs
+      - "src-tauri/**"
+      # Build and release helper scripts
       - "scripts/**"
-      - ".github/workflows/build.yml"
   pull_request:
     branches:
       - main
@@ -113,6 +120,9 @@ jobs:
       - name: Test updater signature verifier
         run: node scripts/test-updater-signatures.mjs
 
+      - name: Test shared scraper HTTP client
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib scraper_client_reuse_tests
+
       - name: Verify updater signing key matches embedded public key
         env:
           VERSION: ${{ steps.app-version.outputs.version }}
@@ -164,6 +174,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - name: Test Android updater ABI selection
+        run: npm run test:android-updater-abi
 
       - uses: actions/setup-java@v4
         with:
