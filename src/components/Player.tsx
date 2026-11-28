@@ -56,7 +56,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const lastUiTimeSecond = useRef(-1);
   const dataEpisodeUrl = useRef("");
   const skipRequestFor = useRef("");
-  const skipLoadingFor = useRef("");
+  const skipLoadingFor = useRef<{ key: string } | null>(null);
   const cueLoadingFor = useRef<string | null>(null);
   const cueRetryAt = useRef(0);
   activeEpisodeUrl.current = url;
@@ -120,7 +120,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     setCues([]);
     dataEpisodeUrl.current = "";
     skipRequestFor.current = "";
-    skipLoadingFor.current = "";
+    skipLoadingFor.current = null;
     cueLoadingFor.current = null;
     cueRetryAt.current = 0;
     setRanges([]);
@@ -216,14 +216,15 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       dataEpisodeUrl.current !== episodeUrl ||
       !Number.isFinite(duration) ||
       duration <= 0 ||
-      skipRequestFor.current === episodeUrl ||
-      skipLoadingFor.current === requestKey
+      skipRequestFor.current === requestKey ||
+      skipLoadingFor.current?.key === requestKey
     ) return;
 
     let live = true;
     let retryTimer: number | null = null;
     let resolveRetry: (() => void) | null = null;
-    skipLoadingFor.current = requestKey;
+    const loadingRequest = { key: requestKey };
+    skipLoadingFor.current = loadingRequest;
 
     const loadSkips = async () => {
       try {
@@ -243,7 +244,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
             setRanges(result.ranges);
             setContentEnd(result.content_end);
             // A valid empty result is still a completed lookup. Rejections are not.
-            skipRequestFor.current = episodeUrl;
+            skipRequestFor.current = requestKey;
             return;
           } catch {
             if (!live || attempt === 1) return;
@@ -259,7 +260,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           }
         }
       } finally {
-        if (skipLoadingFor.current === requestKey) skipLoadingFor.current = "";
+        if (skipLoadingFor.current === loadingRequest) skipLoadingFor.current = null;
       }
     };
 
@@ -273,7 +274,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         resolveRetry?.();
         resolveRetry = null;
       }
-      if (skipLoadingFor.current === requestKey) skipLoadingFor.current = "";
+      if (skipLoadingFor.current === loadingRequest) skipLoadingFor.current = null;
     };
   }, [url, animeName, episode.number, duration]);
 
