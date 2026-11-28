@@ -211,7 +211,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   useEffect(() => {
     // AniSkip needs the real media duration; zero is only the pre-metadata state.
     const episodeUrl = url;
-    const requestKey = [episodeUrl, episode.number, duration].join("|");
+    const requestKey = JSON.stringify([episodeUrl, animeName, episode.number, duration]);
     if (
       dataEpisodeUrl.current !== episodeUrl ||
       !Number.isFinite(duration) ||
