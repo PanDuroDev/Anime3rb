@@ -1,27 +1,18 @@
 ## Problem
-The Rust `image` command reads the complete response body into memory with `res.bytes()` and then Base64-encodes it. The response is checked for status and image MIME type, but there is no maximum download size.
 
-## Impact
-An unusually large or malicious response can cause excessive memory use in the desktop or Android process. Base64 encoding increases the memory required beyond the original response size.
+The Rust `image` command previously buffered the complete response with `res.bytes()` and then Base64-encoded it without a maximum download size. A large or malicious response could therefore consume excessive memory.
 
-## Affected area
-- `src-tauri/src/scrape.rs`
-- Tauri `image` command
-- Frontend image loading in `src/components/Img.tsx`
+## Implemented behavior
 
-## Expected outcome
-The image proxy should enforce a documented maximum size before buffering or encoding the entire response. The limit must remain effective when Content-Length is missing or inaccurate.
+- Enforces a 10 MiB maximum image response size.
+- Rejects a declared `Content-Length` above the limit before reading the body.
+- Reads the response incrementally and checks the cumulative byte count before appending every chunk. This also enforces the limit when `Content-Length` is missing or inaccurate.
+- Preserves successful-status and image MIME-type validation, and continues to reject empty responses.
+- Keeps the existing frontend image-loading interface unchanged.
 
-## Completion criteria
-- Oversized declared Content-Length values are rejected early.
-- Streamed bytes are counted and capped while downloading.
-- Empty and non-image responses continue to be rejected.
-- The selected limit is compatible with the artwork sizes the application actually uses.
-- Tests cover below-limit, exact-limit and over-limit responses.
+## Validation
 
-## Validation to perform
-Exercise responses with and without Content-Length, including a body that crosses the limit after multiple chunks. Confirm the normal catalog and episode artwork still loads.
+Unit tests cover declared lengths below, exactly at, and above the limit; chunked bodies below and exactly at the limit; and a body that crosses the limit over multiple chunks without relying on `Content-Length`.
 
----
+The selected 10 MiB cap is intended to leave room for normal catalog and episode artwork while preventing unbounded response buffering.
 
-**Tracking only:** this file records the problem and expected outcome. It does not change the image proxy.
