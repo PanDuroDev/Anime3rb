@@ -1,7 +1,13 @@
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::sync::OnceLock;
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+static SKIP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
+fn client() -> &'static reqwest::Client {
+    SKIP_CLIENT.get_or_init(reqwest::Client::new)
+}
 
 #[derive(Serialize, Clone)]
 pub struct Skip {
@@ -16,7 +22,7 @@ pub struct Skips {
 }
 
 async fn mal_id(title: &str) -> Option<u64> {
-    let res = reqwest::Client::new()
+    let res = client()
         .post("https://graphql.anilist.co")
         .json(&json!({
             "query": "query($s:String){Media(search:$s,type:ANIME){idMal}}",
@@ -34,7 +40,7 @@ async fn fetch_ranges(mal: u64, episode: u32, length: u32) -> Vec<Value> {
     let url = format!(
         "https://api.aniskip.com/v2/skip-times/{mal}/{episode}?types[]=op&types[]=ed&types[]=recap&types[]=mixed-op&types[]=mixed-ed&episodeLength={length}"
     );
-    let Ok(res) = reqwest::Client::new().get(&url).header("user-agent", UA).send().await else {
+    let Ok(res) = client().get(&url).header("user-agent", UA).send().await else {
         return Vec::new();
     };
     if !res.status().is_success() {
@@ -52,6 +58,10 @@ async fn fetch_ranges(mal: u64, episode: u32, length: u32) -> Vec<Value> {
 
 #[tauri::command]
 pub async fn skips(title: String, episode: u32, length: f64) -> Result<Skips, String> {
+    if !length.is_finite() || length <= 0.0 {
+        return Ok(Skips { ranges: Vec::new(), content_end: 0.0 });
+    }
+
     let Some(mal) = mal_id(&title).await else {
         return Ok(Skips { ranges: Vec::new(), content_end: 0.0 });
     };
@@ -106,6 +116,15 @@ pub async fn skips(title: String, episode: u32, length: f64) -> Result<Skips, St
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn skips_invalid_lengths_without_network_requests() {
+        for length in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            let result = super::skips("One Piece".into(), 1071, length).await.unwrap();
+            assert!(result.ranges.is_empty());
+            assert_eq!(result.content_end, 0.0);
+        }
+    }
+
     #[tokio::test]
     async fn finds_one_piece_1071_opening() {
         let result = super::skips("One Piece".into(), 1071, 1434.87).await.unwrap();
