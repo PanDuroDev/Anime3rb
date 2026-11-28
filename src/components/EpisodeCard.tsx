@@ -7,7 +7,7 @@ import { Img } from "./Img";
 export const episodeTitle = (name: string, number: number) =>
   name.replace(new RegExp(`^الحلقة\\s*${number}\\s*[-–—:]?\\s*`), "").trim();
 
-const FILLER_LABELS: Record<import("./lib/api").FillerStatus, string> = {
+const FILLER_LABELS: Record<FillerStatus, string> = {
   filler: "Filler",
   mixed: "Mixed",
   "anime-canon": "Anime Canon",

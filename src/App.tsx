@@ -33,12 +33,8 @@ const normalizeEpisodeNumberQuery = (query: string) =>
     .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
     .trim();
 
-
-
 const EPISODES_PER_PAGE = 25;
 const WATCH_SIDEBAR_PAGE_SIZE = 24;
-
-
 
 export default function App() {
   const [view, setView] = useState<View>({ kind: "home" });
