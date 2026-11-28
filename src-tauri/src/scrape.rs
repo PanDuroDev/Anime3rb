@@ -1520,7 +1520,7 @@ fn extract_episode_player_url(html: &str) -> Option<String> {
     player
         .captures(html)
         .and_then(|cap| cap.get(1))
-        .map(|value| value.as_str().replace("\\\\/", "/").replace("\\/", "/"))
+        .map(|value| value.as_str().trim_end_matches('\\').replace("\\\\/", "/").replace("\\/", "/"))
         .filter(|url| valid_vid3rb_player_url(url))
 }
 
