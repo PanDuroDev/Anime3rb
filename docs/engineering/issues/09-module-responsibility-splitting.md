@@ -8,6 +8,7 @@ Large mixed-responsibility modules make changes harder to review, increase the c
 
 ## Affected area
 - `src/App.tsx`
+- `src/components/EpisodeCard.tsx`
 - `src/components/Player.tsx`
 - `src/styles.css` and `src/styles/`
 - `src-tauri/src/scrape.rs`
@@ -18,11 +19,12 @@ Large mixed-responsibility modules make changes harder to review, increase the c
 ### Completed in PR 45
 - Split the monolithic stylesheet into ordered foundation, layout, cards, anime, watch, player, responsive and update-banner files.
 - Kept `src/styles.css` as the single stylesheet entry point.
-- Rebased the extraction on the latest `main` stylesheet, preserving all of its current declarations and original section order.
-- Verified that concatenating the eight extracted files reproduces the current `main` stylesheet byte-for-byte. No selector or declaration was intentionally changed.
+- Rebased the stylesheet extraction on the latest `main` version and verified that the eight extracted files concatenate to the current stylesheet byte-for-byte.
+- Extracted the shared episode card, lazy artwork loading and shared artwork observer from `src/App.tsx` into `src/components/EpisodeCard.tsx`.
+- Exported the shared episode-title formatter from that component module so both Anime and Watch views continue using the same formatting logic.
 
 ### Remaining incremental work
-- Extract Home, Search, Browse, Anime and Watch views from `src/App.tsx`, keeping shared navigation, cards and rails in reusable modules.
+- Extract Home, Search, Browse, Anime and Watch page views from `src/App.tsx`, keeping shared navigation, cards and rails in reusable modules.
 - Separate Player state, media events, keyboard handling and touch gestures from control markup.
 - Split Rust site scraping, artwork providers, filler metadata and player capture into focused modules while preserving public Tauri command contracts.
 
