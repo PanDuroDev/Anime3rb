@@ -56,6 +56,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const lastUiTimeSecond = useRef(-1);
   const dataEpisodeUrl = useRef("");
   const skipRequestFor = useRef("");
+  const skipLoadingFor = useRef<{ key: string } | null>(null);
   const cueLoadingFor = useRef<string | null>(null);
   const cueRetryAt = useRef(0);
   activeEpisodeUrl.current = url;
@@ -119,6 +120,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     setCues([]);
     dataEpisodeUrl.current = "";
     skipRequestFor.current = "";
+    skipLoadingFor.current = null;
     cueLoadingFor.current = null;
     cueRetryAt.current = 0;
     setRanges([]);
@@ -208,22 +210,72 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
   useEffect(() => {
     // AniSkip needs the real media duration; zero is only the pre-metadata state.
+    const episodeUrl = url;
+    const requestKey = JSON.stringify([episodeUrl, animeName, episode.number, duration]);
     if (
-      dataEpisodeUrl.current !== url ||
+      dataEpisodeUrl.current !== episodeUrl ||
       !Number.isFinite(duration) ||
       duration <= 0 ||
-      skipRequestFor.current === url
+      skipRequestFor.current === requestKey ||
+      skipLoadingFor.current?.key === requestKey
     ) return;
 
-    // Run once per episode even if metadata or artwork updates trigger more renders.
-    skipRequestFor.current = url;
-    fetchSkips(animeName, episode.number, duration)
-      .then((result) => {
-        if (activeEpisodeUrl.current !== url) return;
-        setRanges(result.ranges);
-        setContentEnd(result.content_end);
-      })
-      .catch(() => {});
+    let live = true;
+    let retryTimer: number | null = null;
+    let resolveRetry: (() => void) | null = null;
+    const loadingRequest = { key: requestKey };
+    skipLoadingFor.current = loadingRequest;
+
+    const loadSkips = async () => {
+      try {
+        // Rust retries transient provider failures internally. Keep one bounded
+        // frontend retry as a final guard against temporary command/network errors.
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          if (!live) return;
+
+          try {
+            const result = await fetchSkips(animeName, episode.number, duration);
+            if (
+              !live ||
+              activeEpisodeUrl.current !== episodeUrl ||
+              dataEpisodeUrl.current !== episodeUrl
+            ) return;
+
+            setRanges(result.ranges);
+            setContentEnd(result.content_end);
+            // A valid empty result is still a completed lookup. Rejections are not.
+            skipRequestFor.current = requestKey;
+            return;
+          } catch {
+            if (!live || attempt === 1) return;
+            await new Promise<void>((resolve) => {
+              resolveRetry = resolve;
+              retryTimer = window.setTimeout(() => {
+                retryTimer = null;
+                resolveRetry = null;
+                resolve();
+              }, 1200);
+            });
+            if (!live) return;
+          }
+        }
+      } finally {
+        if (skipLoadingFor.current === loadingRequest) skipLoadingFor.current = null;
+      }
+    };
+
+    void loadSkips();
+
+    return () => {
+      live = false;
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+        resolveRetry?.();
+        resolveRetry = null;
+      }
+      if (skipLoadingFor.current === loadingRequest) skipLoadingFor.current = null;
+    };
   }, [url, animeName, episode.number, duration]);
 
   const save = useCallback(
