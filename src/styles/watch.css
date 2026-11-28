@@ -1,0 +1,221 @@
+  flex: 0 0 36px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
+.watch-bar .back svg { transform: rotate(180deg); fill: currentColor; }
+
+.watch-title { display: grid; gap: 2px; min-width: 0; }
+
+.watch-title h1 { margin: 0; font-size: 20px; letter-spacing: -.015em; }
+
+.watch-title span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.watch-nav { display: flex; gap: 8px; margin-inline-start: auto; }
+
+.watch-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+  align-items: start;
+}
+
+.watch-side {
+  position: sticky;
+  top: 76px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  max-height: calc(100vh - 96px);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.watch-side > .section-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.side-episode-search {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
+.side-episode-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  outline: none;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.side-episode-search input::placeholder { color: var(--muted); }
+.side-episode-search input:focus { border-color: var(--line-strong); box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+
+.side-episode-empty {
+  padding: 24px 12px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.side-list {
+  display: grid;
+  gap: 0;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: 0;
+}
+
+.side-list::-webkit-scrollbar { display: none; }
+
+.side-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+}
+.side-pagination .ghost { padding: 6px 9px; font-size: 12px; }
+
+.ep-card.is-sidebar {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  min-width: 0;
+  min-height: 88px;
+  padding: 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: var(--panel);
+  text-align: start;
+  isolation: isolate;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 88px;
+}
+
+.ep-card.is-sidebar:not(:last-child) { border-bottom: 1px solid var(--line); }
+.ep-card.is-sidebar:hover,
+.ep-card.is-sidebar:focus-visible,
+.ep-card.is-sidebar.is-current { background: var(--panel); }
+
+.ep-card.is-sidebar .ep-thumb {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  flex: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.ep-card.is-sidebar .ep-text {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  color: var(--white);
+  opacity: .94;
+  transform: translateY(0);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, .92);
+  transition: opacity .18s ease, transform .18s ease;
+}
+
+.ep-card.is-sidebar .ep-num { font-size: 13px; font-weight: 700; }
+
+.ep-card.is-sidebar .ep-name {
+  color: rgba(255, 255, 255, .9);
+  font-size: 11px;
+  line-height: 1.4;
+  -webkit-line-clamp: 2;
+}
+
+.ep-card.is-sidebar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(12, 16, 27, .28) 0%, rgba(8, 10, 18, .76) 100%);
+  opacity: 1;
+  -webkit-backdrop-filter: blur(1.5px) saturate(.78);
+  backdrop-filter: blur(1.5px) saturate(.78);
+  pointer-events: none;
+  transition: background .18s ease, backdrop-filter .18s ease, -webkit-backdrop-filter .18s ease;
+}
+
+.ep-card.is-sidebar:hover::after,
+.ep-card.is-sidebar:focus-visible::after {
+  background: linear-gradient(180deg, rgba(8, 11, 20, .42) 0%, rgba(5, 7, 13, .88) 100%);
+  -webkit-backdrop-filter: blur(4px) saturate(.72);
+  backdrop-filter: blur(4px) saturate(.72);
+}
+
+.ep-card.is-sidebar.is-current::after {
+  background: linear-gradient(180deg, rgba(12, 16, 27, .34) 0%, rgba(8, 10, 18, .82) 100%);
+}
+
+.ep-card.is-sidebar .ep-thumb img { transition: transform .24s ease, filter .24s ease; }
+.ep-card.is-sidebar:hover .ep-thumb img { transform: scale(1.05); }
+
+.ep-card.is-sidebar .ep-bar {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 3;
+  height: 3px;
+  background: rgba(255, 255, 255, .22);
+}
+
+.ep-card.is-sidebar .ep-bar i { display: block; height: 100%; background: var(--accent); }
+
+/* ---------- Player ---------- */
+
+/* Prevent Android WebView from flashing its native tap highlight over controls. */
+.player,
+.player * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.player {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  /* Menus and seek-preview frames must be able to extend beyond the video frame. */
+  overflow: visible;
+  border-radius: 0;
+  background: var(--black);

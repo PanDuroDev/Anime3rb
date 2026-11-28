@@ -9,12 +9,24 @@ Large mixed-responsibility modules make changes harder to review, increase the c
 ## Affected area
 - `src/App.tsx`
 - `src/components/Player.tsx`
-- `src/styles.css`
+- `src/styles.css` and `src/styles/`
 - `src-tauri/src/scrape.rs`
 - Module boundaries and imports
 
+## Implementation progress
+
+### Completed in PR 45
+- Split the monolithic stylesheet into ordered foundation, layout, cards, anime, watch, player, responsive and update-banner files.
+- Kept `src/styles.css` as the single stylesheet entry point and preserved the original CSS section order and declarations.
+- This extraction is structural only: selectors and declarations were moved without intentional visual or behavior changes.
+
+### Remaining incremental work
+- Extract Home, Search, Browse, Anime and Watch views from `src/App.tsx`, keeping shared navigation, cards and rails in reusable modules.
+- Separate Player state, media events, keyboard handling and touch gestures from control markup.
+- Split Rust scraping, artwork providers, filler metadata and player capture into focused modules while preserving public Tauri command contracts.
+
 ## Expected outcome
-Responsibilities should be separated incrementally by feature and layer while preserving existing behavior and public Tauri command contracts. This should be a sequence of small refactors, not a single broad rewrite.
+Responsibilities should be separated incrementally by feature and layer while preserving existing behavior and public Tauri command contracts. This is a sequence of small, reviewable refactors, not a single broad rewrite.
 
 ## Completion criteria
 - Page-level React views are separated from shared navigation/cards/rails where appropriate.
@@ -24,8 +36,7 @@ Responsibilities should be separated incrementally by feature and layer while pr
 - Refactors retain clear ownership, minimal API churn and regression coverage.
 
 ## Validation to perform
-Split one responsibility at a time, run existing build and test checks after each extraction, and compare behavior on desktop and Android. Avoid moving code solely to reduce line counts.
-
----
-
-**Tracking only:** this file records the architectural problem and desired direction. It does not move or rewrite any modules.
+- Run `npm run build` after frontend extractions.
+- Run the Rust library tests after scraper/player-capture extractions.
+- Compare the affected screens and player behavior on desktop and Android after each relevant extraction.
+- Avoid moving code solely to reduce line counts; keep each change focused on one responsibility.
