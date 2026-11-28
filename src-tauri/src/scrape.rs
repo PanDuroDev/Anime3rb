@@ -261,6 +261,13 @@ fn kitsu_episode_page_offset(episode_number: u32) -> u32 {
     episode_number.saturating_sub(1) / KITSU_PAGE_SIZE * KITSU_PAGE_SIZE
 }
 
+fn valid_anime3rb_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+}
+
 fn valid_anime3rb_url(url: &reqwest::Url, route: &str) -> bool {
     matches!(url.scheme(), "https")
         && matches!(url.host_str(), Some("anime3rb.com" | "www.anime3rb.com"))
@@ -268,13 +275,10 @@ fn valid_anime3rb_url(url: &reqwest::Url, route: &str) -> bool {
         && url.password().is_none()
         && url.port_or_known_default() == Some(443)
         && url.fragment().is_none()
-        && url.path().strip_prefix(route).is_some_and(|slug| {
-            !slug.is_empty()
-                && !slug.contains('/')
-                && slug
-                    .chars()
-                    .all(|character| character.is_ascii_alphanumeric() || character == '-')
-        })
+        && url
+            .path()
+            .strip_prefix(route)
+            .is_some_and(valid_anime3rb_slug)
 }
 
 fn anime3rb_title_slug(anime_url: &str) -> Result<String, String> {
@@ -286,9 +290,39 @@ fn anime3rb_title_slug(anime_url: &str) -> Result<String, String> {
 }
 
 fn valid_anime3rb_episode_url(value: &str) -> bool {
-    reqwest::Url::parse(value)
-        .map(|url| valid_anime3rb_url(&url, "/episode/"))
-        .unwrap_or(false)
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+
+    if url.scheme() != "https"
+        || !matches!(url.host_str(), Some("anime3rb.com" | "www.anime3rb.com"))
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port_or_known_default() != Some(443)
+        || url.fragment().is_some()
+    {
+        return false;
+    }
+
+    let Some(route) = url.path().strip_prefix("/episode/") else {
+        return false;
+    };
+    let segments: Vec<_> = route.split('/').collect();
+
+    // The live site uses /episode/{anime-slug}/{episode-number}.
+    // Single-segment legacy-looking URLs redirect to the homepage and are not valid episodes.
+    match segments.as_slice() {
+        [anime_slug, episode_number] => {
+            valid_anime3rb_slug(anime_slug)
+                && !episode_number.is_empty()
+                && episode_number.chars().all(|character| character.is_ascii_digit())
+                && episode_number
+                    .parse::<u32>()
+                    .map(|number| number > 0)
+                    .unwrap_or(false)
+        }
+        _ => false,
+    }
 }
 
 fn valid_vid3rb_player_url(value: &str) -> bool {
@@ -2430,7 +2464,41 @@ mod external_url_validation_tests {
     fn accepts_only_expected_anime_and_episode_routes() {
         assert!(super::anime3rb_title_slug("https://anime3rb.com/titles/one-piece").is_ok());
         assert!(super::anime3rb_title_slug("https://www.anime3rb.com/titles/one-piece").is_ok());
-        assert!(super::valid_anime3rb_episode_url("https://anime3rb.com/episode/one-piece-1"));
+        // Current Anime3rb episode pages use /episode/{anime-slug}/{episode-number}.
+        assert!(super::valid_anime3rb_episode_url(
+            "https://anime3rb.com/episode/kashita-maryoku-wa-revo-barai-de-kyousei-choushuu/9"
+        ));
+        assert!(super::valid_anime3rb_episode_url(
+            "https://www.anime3rb.com/episode/one-piece/101"
+        ));
+        // This old one-segment URL redirects to the homepage, so reject it.
+        assert!(!super::valid_anime3rb_episode_url(
+            "https://anime3rb.com/episode/one-piece-1"
+        ));
+        assert!(!super::valid_anime3rb_episode_url(
+            "https://anime3rb.com/episode/one-piece/not-a-number"
+        ));
+        assert!(!super::valid_anime3rb_episode_url(
+            "https://anime3rb.com/episode/one-piece/0"
+        ));
+        assert!(!super::valid_anime3rb_episode_url(
+            "https://anime3rb.com/episode/one-piece/9/extra"
+        ));
+        assert!(!super::valid_anime3rb_episode_url(
+            "https://anime3rb.com/episode//9"
+        ));
+        assert!(!super::valid_anime3rb_episode_url(
+            "https://anime3rb.com/episode/one-piece/9/"
+        ));
+        assert!(!super::valid_anime3rb_episode_url(
+            "https://anime3rb.com:8443/episode/one-piece/9"
+        ));
+        assert!(!super::valid_anime3rb_episode_url(
+            "https://user@anime3rb.com/episode/one-piece/9"
+        ));
+        assert!(!super::valid_anime3rb_episode_url(
+            "http://anime3rb.com/episode/one-piece/9"
+        ));
         assert!(!super::anime3rb_title_slug("http://anime3rb.com/titles/one-piece").is_ok());
         assert!(!super::anime3rb_title_slug("https://anime3rb.com.evil.test/titles/one-piece").is_ok());
         assert!(!super::anime3rb_title_slug("https://user@anime3rb.com/titles/one-piece").is_ok());
