@@ -215,15 +215,35 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       skipRequestFor.current === url
     ) return;
 
-    // Run once per episode even if metadata or artwork updates trigger more renders.
+    // Mark the episode while a request is active, but clear it after exhausted retries.
     skipRequestFor.current = url;
-    fetchSkips(animeName, episode.number, duration)
-      .then((result) => {
-        if (activeEpisodeUrl.current !== url) return;
-        setRanges(result.ranges);
-        setContentEnd(result.content_end);
-      })
-      .catch(() => {});
+    let live = true;
+    let retryTimer: number | null = null;
+
+    const loadSkips = async () => {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          const result = await fetchSkips(animeName, episode.number, duration);
+          if (!live || activeEpisodeUrl.current !== url) return;
+          setRanges(result.ranges);
+          setContentEnd(result.content_end);
+          return;
+        } catch {
+          if (!live || attempt === 2) break;
+          await new Promise<void>((resolve) => {
+            retryTimer = window.setTimeout(resolve, attempt === 0 ? 1000 : 2500);
+          });
+          retryTimer = null;
+        }
+      }
+      if (live && skipRequestFor.current === url) skipRequestFor.current = "";
+    };
+
+    void loadSkips();
+    return () => {
+      live = false;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+    };
   }, [url, animeName, episode.number, duration]);
 
   const save = useCallback(
