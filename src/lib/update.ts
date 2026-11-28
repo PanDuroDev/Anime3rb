@@ -2,6 +2,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
+import { parseSupportedAbis, selectCompatibleApk } from "./android-updater-abi.js";
 
 const RELEASE_API = "https://api.github.com/repos/PanDuroDev/Anime3rb/releases/latest";
 const ANDROID = /Android/i.test(navigator.userAgent);
@@ -64,7 +65,7 @@ export async function findUpdate(): Promise<PendingUpdate | null> {
   };
 }
 
-// The updater plugin is desktop-only, so Android compares the release tag and opens the APK.
+// The updater plugin is desktop-only, so Android compares the release tag and opens a compatible APK.
 async function androidUpdate(): Promise<PendingUpdate | null> {
   const [current, response] = await Promise.all([
     getVersion(),
@@ -76,11 +77,27 @@ async function androidUpdate(): Promise<PendingUpdate | null> {
   const version = (release.tag_name || "").replace(/^v/, "");
   if (!version || !isNewer(version, current)) return null;
 
-  const assets = release.assets || [];
-  const apk =
-    assets.find((asset) => /arm64.*\.apk$/i.test(asset.name)) ??
-    assets.find((asset) => /\.apk$/i.test(asset.name));
-  if (!apk) return null;
+  const bridge = (
+    window as Window & {
+      Anime3rbAndroid?: {
+        getSupportedAbis?: () => string;
+      };
+    }
+  ).Anime3rbAndroid;
+  const supportedAbis = parseSupportedAbis(bridge?.getSupportedAbis?.());
+
+  if (supportedAbis.length === 0) {
+    throw new Error(
+      "This app could not read the device's supported Android ABIs. No APK was selected. Install a release APK manually once to enable ABI-aware update checks.",
+    );
+  }
+
+  const apk = selectCompatibleApk(release.assets, supportedAbis);
+  if (!apk) {
+    throw new Error(
+      `No APK in release ${version} matches this device's supported ABI(s): ${supportedAbis.join(", ")}. No APK was selected.`,
+    );
+  }
 
   return {
     version,

@@ -175,6 +175,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Test Android updater ABI selection
+        run: npm run test:android-updater-abi
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
