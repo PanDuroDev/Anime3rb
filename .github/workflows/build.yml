@@ -11,6 +11,13 @@ on:
     paths:
       - "package.json"
       - "package-lock.json"
+      - "src/**"
+      - "src-tauri/src/**"
+      - "src-tauri/android/**"
+      - "index.html"
+      - "vite.config.ts"
+      - "tsconfig.json"
+      - "public/**"
       - "src-tauri/Cargo.toml"
       - "src-tauri/Cargo.lock"
       - "src-tauri/tauri.conf.json"
