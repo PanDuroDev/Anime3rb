@@ -1510,11 +1510,17 @@ pub async fn filler_classifications(
     Ok(anime_filler_classifications(&anime_url, &anime_name).await)
 }
 fn extract_episode_player_url(html: &str) -> Option<String> {
-    let player = regex::Regex::new(r#""video_url":"(https:[^"]+)""#).ok()?;
+    // Episode markup may contain a plain JSON object or a JSON-escaped object.
+    // Accept an optional escape before each quote delimiter, then normalize
+    // escaped slashes before applying the strict Vid3rb URL validator.
+    let player = regex::Regex::new(
+        r#"\\?"video_url\\?"\\s*:\\s*\\?"(https:[^"]+)\\?""#,
+    )
+    .ok()?;
     player
         .captures(html)
         .and_then(|cap| cap.get(1))
-        .map(|value| value.as_str().replace("\\/", "/"))
+        .map(|value| value.as_str().replace("\\\\/", "/").replace("\\/", "/"))
         .filter(|url| valid_vid3rb_player_url(url))
 }
 
