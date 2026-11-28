@@ -9,13 +9,20 @@ on:
     tags:
       - "v*"
     paths:
+      # Workflow and build configuration
+      - ".github/workflows/**"
       - "package.json"
       - "package-lock.json"
-      - "src-tauri/Cargo.toml"
-      - "src-tauri/Cargo.lock"
-      - "src-tauri/tauri.conf.json"
+      - "vite.config.*"
+      - "tsconfig*.json"
+      - "index.html"
+      # Frontend source and static assets
+      - "src/**"
+      - "public/**"
+      # Tauri, Rust, Android, and native build inputs
+      - "src-tauri/**"
+      # Build and release helper scripts
       - "scripts/**"
-      - ".github/workflows/build.yml"
   pull_request:
     branches:
       - main
