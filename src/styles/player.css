@@ -131,6 +131,7 @@
 
 /* Match the rounded light pills while keeping their labels readable over the video. */
 .player.hide .controls .pills .pill {
+  background: transparent !important;
   color: #f1f1f1 !important;
   border-color: transparent !important;
   box-shadow: none !important;
