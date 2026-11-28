@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::future::Future;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -10,6 +11,7 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const BASE: &str = "https://anime3rb.com";
+const IMAGE_MAX_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Card {
@@ -28,6 +30,15 @@ pub struct Rail {
 #[derive(Serialize)]
 pub struct Home {
     pub rails: Vec<Rail>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+#[derive(Default)]
+struct HomeCatalogLoad {
+    titles: Vec<Card>,
+    warnings: Vec<String>,
+    failed_pages: usize,
 }
 
 #[derive(Serialize)]
@@ -87,6 +98,7 @@ struct ArtworkCacheEntry {
 }
 
 static ARTWORK_CACHE: OnceLock<Mutex<HashMap<String, ArtworkCacheEntry>>> = OnceLock::new();
+static SCRAPER_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static EPISODE_ARTWORK_SEMAPHORE: OnceLock<Arc<tokio::sync::Semaphore>> = OnceLock::new();
 static KITSU_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static ANIZIP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -1053,18 +1065,25 @@ fn thumbnail_data(page: &str) -> ThumbnailData {
     }
 }
 
+fn scraper_client() -> &'static reqwest::Client {
+    SCRAPER_CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .user_agent(UA)
+            .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(30))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    })
+}
+
 async fn get(url: &str) -> Result<String, String> {
-    let client = reqwest::Client::builder()
-        .user_agent(UA)
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = scraper_client();
     // The CDN occasionally drops a connection; one retry is enough.
     let mut last = String::new();
     for _ in 0..2 {
         match client
             .get(url)
+            .timeout(Duration::from_secs(20))
             .header("accept-language", "ar,en;q=0.8")
             .header("referer", BASE)
             .send()
@@ -1155,6 +1174,60 @@ fn list_items(node: &Value) -> Vec<Card> {
         .unwrap_or_default()
 }
 
+/// Fetch the three independent catalog pages together. The fixed fan-out bounds concurrency to three requests.
+async fn load_home_catalog_pages<F, Fut>(fetch_page: F) -> HomeCatalogLoad
+where
+    F: Fn(u32) -> Fut,
+    Fut: Future<Output = Result<Vec<Card>, String>>,
+{
+    let (page_one, page_two, page_three) =
+        tokio::join!(fetch_page(1), fetch_page(2), fetch_page(3));
+    merge_home_catalog_pages(vec![(1, page_one), (2, page_two), (3, page_three)])
+}
+
+fn merge_home_catalog_pages(
+    mut page_results: Vec<(u32, Result<Vec<Card>, String>)>,
+) -> HomeCatalogLoad {
+    // Completion order must not affect the visible catalog order.
+    page_results.sort_by_key(|(page, _)| *page);
+
+    let mut catalog = HomeCatalogLoad::default();
+    for (page, result) in page_results {
+        match result {
+            Ok(mut items) => catalog.titles.append(&mut items),
+            Err(error) => {
+                eprintln!("[home] Catalog page {page} failed: {error}");
+                catalog.failed_pages += 1;
+                // Keep diagnostics useful without forwarding upstream error details to the UI.
+                catalog.warnings.push(format!("Catalog page {page} could not be loaded."));
+            }
+        }
+    }
+    catalog.titles.truncate(60);
+    catalog
+}
+
+fn build_home(episodes: Vec<Card>, catalog: HomeCatalogLoad) -> Result<Home, String> {
+    let HomeCatalogLoad {
+        titles,
+        warnings,
+        failed_pages,
+    } = catalog;
+
+    if episodes.is_empty() && titles.is_empty() && failed_pages > 0 {
+        return Err("Home content could not be loaded. Please check your connection and try again.".to_string());
+    }
+
+    let mut rails = Vec::new();
+    if !episodes.is_empty() {
+        rails.push(Rail { title: "Latest episodes".into(), items: episodes });
+    }
+    if !titles.is_empty() {
+        rails.push(Rail { title: "Recently added".into(), items: titles });
+    }
+    Ok(Home { rails, warnings })
+}
+
 #[tauri::command]
 pub async fn home() -> Result<Home, String> {
     let html = get(&format!("{BASE}/")).await?;
@@ -1170,21 +1243,9 @@ pub async fn home() -> Result<Home, String> {
         .unwrap_or_default();
     episodes.truncate(30);
 
-    // The home page only lists 8 new titles; the catalog has 20 per page, so take a few pages.
-    let mut titles = Vec::new();
-    for page in 1..=3 {
-        titles.extend(browse_page(page).await.unwrap_or_default());
-    }
-    titles.truncate(60);
-
-    let mut rails = Vec::new();
-    if !episodes.is_empty() {
-        rails.push(Rail { title: "Latest episodes".into(), items: episodes });
-    }
-    if !titles.is_empty() {
-        rails.push(Rail { title: "Recently added".into(), items: titles });
-    }
-    Ok(Home { rails })
+    // Keep the latest-episodes rail usable even if one or more catalog pages fail.
+    let catalog = load_home_catalog_pages(browse_page).await;
+    build_home(episodes, catalog)
 }
 
 /// Posters only load from a page whose referer is anime3rb itself, so the webview proxies them.
@@ -1227,18 +1288,39 @@ pub async fn thumbnail_vtt(url: String) -> Result<String, String> {
     get(&url).await
 }
 
+fn validate_image_content_length(content_length: Option<u64>) -> Result<(), String> {
+    if content_length.is_some_and(|length| length > IMAGE_MAX_BYTES as u64) {
+        return Err(format!(
+            "Image exceeds the maximum allowed size of {} MiB",
+            IMAGE_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+    Ok(())
+}
+
+fn append_limited_image_chunk(buffer: &mut Vec<u8>, chunk: &[u8]) -> Result<(), String> {
+    let new_len = buffer
+        .len()
+        .checked_add(chunk.len())
+        .ok_or_else(|| "Image response size overflow".to_string())?;
+    if new_len > IMAGE_MAX_BYTES {
+        return Err(format!(
+            "Image exceeds the maximum allowed size of {} MiB",
+            IMAGE_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+    buffer.extend_from_slice(chunk);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn image(url: String) -> Result<String, String> {
     if !url.starts_with("https://images.anime3rb.com/") {
         return Err("Unsupported image URL".to_string());
     }
-    let res = reqwest::Client::builder()
-        .user_agent(UA)
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())?
+    let mut res = scraper_client()
         .get(&url)
+        .timeout(Duration::from_secs(15))
         .header("referer", BASE)
         .send()
         .await
@@ -1246,6 +1328,8 @@ pub async fn image(url: String) -> Result<String, String> {
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
+    validate_image_content_length(res.content_length())?;
+
     let mime = res
         .headers()
         .get("content-type")
@@ -1255,12 +1339,79 @@ pub async fn image(url: String) -> Result<String, String> {
     if !mime.to_ascii_lowercase().starts_with("image/") {
         return Err(format!("Unexpected image content type: {mime}"));
     }
-    let bytes = res.bytes().await.map_err(|e| e.to_string())?;
+
+    // Count each chunk before appending it, so absent or inaccurate Content-Length
+    // headers cannot bypass the response-size limit.
+    let mut bytes = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+        append_limited_image_chunk(&mut bytes, &chunk)?;
+    }
     if bytes.is_empty() {
         return Err("The image response was empty".to_string());
     }
+
     use base64::Engine;
-    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    Ok(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
+#[cfg(test)]
+mod image_response_limit_tests {
+    use super::{
+        append_limited_image_chunk, validate_image_content_length, IMAGE_MAX_BYTES,
+    };
+
+    #[test]
+    fn accepts_declared_lengths_at_or_below_the_limit() {
+        assert!(validate_image_content_length(Some(IMAGE_MAX_BYTES as u64)).is_ok());
+        assert!(validate_image_content_length(Some((IMAGE_MAX_BYTES - 1) as u64)).is_ok());
+        assert!(validate_image_content_length(None).is_ok());
+    }
+
+    #[test]
+    fn rejects_oversized_declared_lengths() {
+        assert!(validate_image_content_length(Some(IMAGE_MAX_BYTES as u64 + 1)).is_err());
+    }
+
+    #[test]
+    fn accepts_chunked_bodies_below_and_exactly_at_the_limit() {
+        let mut below = Vec::new();
+        append_limited_image_chunk(&mut below, &vec![0; IMAGE_MAX_BYTES - 1]).unwrap();
+        assert_eq!(below.len(), IMAGE_MAX_BYTES - 1);
+
+        let mut exact = Vec::new();
+        append_limited_image_chunk(&mut exact, &vec![0; IMAGE_MAX_BYTES / 2]).unwrap();
+        append_limited_image_chunk(&mut exact, &vec![0; IMAGE_MAX_BYTES / 2]).unwrap();
+        assert_eq!(exact.len(), IMAGE_MAX_BYTES);
+    }
+
+    #[test]
+    fn rejects_a_chunk_that_crosses_the_limit() {
+        let mut body = Vec::new();
+        append_limited_image_chunk(&mut body, &vec![0; IMAGE_MAX_BYTES - 4]).unwrap();
+        assert!(append_limited_image_chunk(&mut body, &[0; 5]).is_err());
+        assert_eq!(body.len(), IMAGE_MAX_BYTES - 4);
+    }
+
+    #[test]
+    fn rejects_a_body_that_exceeds_an_inaccurate_content_length() {
+        // The server claims the body is within the limit, but sends one extra byte.
+        assert!(validate_image_content_length(Some((IMAGE_MAX_BYTES - 1) as u64)).is_ok());
+        let mut body = Vec::new();
+        append_limited_image_chunk(&mut body, &vec![0; IMAGE_MAX_BYTES]).unwrap();
+        assert!(append_limited_image_chunk(&mut body, &[1]).is_err());
+    }
+
+    #[test]
+    fn rejects_over_limit_without_content_length_across_multiple_chunks() {
+        let mut body = Vec::new();
+        for _ in 0..10 {
+            append_limited_image_chunk(&mut body, &vec![0; IMAGE_MAX_BYTES / 10]).unwrap();
+        }
+        assert!(append_limited_image_chunk(&mut body, &[1]).is_err());
+    }
 }
 
 #[tauri::command]
@@ -1285,9 +1436,10 @@ async fn browse_page(page: u32) -> Result<Vec<Card>, String> {
 /// pushed through its update endpoint with the snapshot taken from the catalog page.
 #[tauri::command]
 pub async fn search(query: String) -> Result<Vec<Card>, String> {
-    let client = reqwest::Client::builder().user_agent(UA).build().map_err(|e| e.to_string())?;
+    let client = scraper_client();
     let res = client
         .get(format!("{BASE}/titles/list"))
+        .timeout(Duration::from_secs(30))
         .header("accept-language", "ar,en;q=0.8")
         .send()
         .await
@@ -1943,6 +2095,125 @@ async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Value>
     }
 }
 #[cfg(test)]
+mod home_catalog_loading_tests {
+    use super::{build_home, merge_home_catalog_pages, load_home_catalog_pages, Card};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    fn card(number: u32) -> Card {
+        Card {
+            name: format!("Title {number}"),
+            url: format!("https://anime3rb.com/titles/title-{number}"),
+            image: String::new(),
+            episode: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn requests_all_three_pages_concurrently_and_preserves_page_order() {
+        let barrier = Arc::new(tokio::sync::Barrier::new(3));
+        let catalog = tokio::time::timeout(
+            Duration::from_secs(2),
+            load_home_catalog_pages(|page| {
+                let barrier = Arc::clone(&barrier);
+                async move {
+                    barrier.wait().await;
+                    Ok(vec![card(page)])
+                }
+            }),
+        )
+        .await
+        .expect("all three independent page requests should run concurrently");
+
+        assert_eq!(
+            catalog.titles.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
+            vec!["Title 1", "Title 2", "Title 3"]
+        );
+        assert!(catalog.warnings.is_empty());
+        assert_eq!(catalog.failed_pages, 0);
+    }
+
+    #[test]
+    fn preserves_successful_pages_when_one_page_fails() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Ok(vec![card(1)])),
+            (2, Err("upstream unavailable".into())),
+            (3, Ok(vec![card(3)])),
+        ]);
+
+        assert_eq!(
+            catalog.titles.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
+            vec!["Title 1", "Title 3"]
+        );
+        assert_eq!(catalog.warnings, vec!["Catalog page 2 could not be loaded."]);
+        assert_eq!(catalog.failed_pages, 1);
+    }
+
+    #[test]
+    fn reports_multiple_page_failures_without_discarding_successes() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Err("timeout".into())),
+            (2, Ok(vec![card(2)])),
+            (3, Err("server error".into())),
+        ]);
+
+        assert_eq!(catalog.titles.len(), 1);
+        assert_eq!(catalog.titles[0].name, "Title 2");
+        assert_eq!(
+            catalog.warnings,
+            vec![
+                "Catalog page 1 could not be loaded.",
+                "Catalog page 3 could not be loaded."
+            ]
+        );
+        assert_eq!(catalog.failed_pages, 2);
+    }
+
+    #[test]
+    fn treats_successful_empty_pages_as_valid_empty_results() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Ok(Vec::new())),
+            (2, Ok(Vec::new())),
+            (3, Ok(Vec::new())),
+        ]);
+        let home = build_home(Vec::new(), catalog).expect("valid empty pages are not request failures");
+
+        assert!(home.rails.is_empty());
+        assert!(home.warnings.is_empty());
+    }
+
+    #[test]
+    fn returns_a_useful_error_when_every_catalog_page_fails_and_no_episodes_exist() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Err("timeout".into())),
+            (2, Err("timeout".into())),
+            (3, Err("timeout".into())),
+        ]);
+        let error = match build_home(Vec::new(), catalog) {
+            Ok(_) => panic!("home should fail when no usable content remains"),
+            Err(error) => error,
+        };
+
+        assert!(error.contains("Home content could not be loaded"));
+    }
+
+    #[test]
+    fn keeps_the_episode_rail_when_all_catalog_pages_fail() {
+        let catalog = merge_home_catalog_pages(vec![
+            (1, Err("timeout".into())),
+            (2, Err("timeout".into())),
+            (3, Err("timeout".into())),
+        ]);
+        let home = build_home(vec![card(99)], catalog)
+            .expect("available episode content should survive catalog failures");
+
+        assert_eq!(home.rails.len(), 1);
+        assert_eq!(home.rails[0].title, "Latest episodes");
+        assert_eq!(home.warnings.len(), 3);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     // Live upstream smoke test; bot protection and rate limits make it unsuitable for CI.
     #[tokio::test]
@@ -2311,5 +2582,16 @@ mod player_page_source_tests {
             json!([{"label":"missing src","res":"720"}])
         );
         assert!(super::extract_video_sources_from_page(&page).is_none());
+    }
+}
+
+#[cfg(test)]
+mod scraper_client_reuse_tests {
+    #[test]
+    fn reuses_one_process_wide_client() {
+        assert!(std::ptr::eq(
+            super::scraper_client(),
+            super::scraper_client()
+        ));
     }
 }
