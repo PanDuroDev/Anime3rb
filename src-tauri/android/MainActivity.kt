@@ -117,4 +117,10 @@ class PlayerUiBridge(private val activity: MainActivity) {
   fun setPlayerUiState(fullscreen: Boolean, controlsHidden: Boolean) {
     activity.setPlayerUiState(fullscreen, controlsHidden)
   }
+
+  @JavascriptInterface
+  fun getSupportedAbis(): String {
+    // Android reports this list in device preference order.
+    return Build.SUPPORTED_ABIS.joinToString(",")
+  }
 }

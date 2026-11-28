@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "android:init": "tauri android init --ci && node scripts/prepare-android.mjs",
+    "test:android-updater-abi": "node scripts/test-android-updater-abi.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
