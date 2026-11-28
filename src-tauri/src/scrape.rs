@@ -1565,6 +1565,18 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
 static WINDOW_ID: AtomicU64 = AtomicU64::new(0);
 
 const SOURCE_HOOK: &str = r#"(function () {
+  // Tauri may inject initialization scripts into subframes on some platforms.
+  // Never expose the loopback capture port or hook APIs to third-party frames.
+  var frameHost = (location.hostname || "").toLowerCase();
+  var framePath = location.pathname || "";
+  var trustedFrameHost = frameHost === "vid3rb.com" || frameHost.endsWith(".vid3rb.com");
+  var trustedPlayerPath = ["/player", "/embed"].some(function (prefix) {
+    return framePath === prefix || framePath.indexOf(prefix + "/") === 0;
+  });
+  if (location.protocol !== "https:" ||
+      (location.port && location.port !== "443") ||
+      !trustedFrameHost || !trustedPlayerPath) return;
+
   var captured = false;
   var sending = false;
   var sourceFound = false;
