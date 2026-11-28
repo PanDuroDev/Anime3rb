@@ -2531,7 +2531,7 @@ mod external_url_validation_tests {
 mod episode_thumbnail_tests {
     #[test]
     fn extracts_player_url_from_episode_page_markup() {
-        let html = r#"<script>window.data = {"video_url":"https:\\/\\/vid3rb.com\\/player?id=episode-1"};</script>"#;
+        let html = r#"<script>window.data = {"video_url":"https:\\\\/\\\\/vid3rb.com\\\\/player?id=episode-1"};</script>"#;
         assert_eq!(
             super::extract_episode_player_url(html).as_deref(),
             Some("https://vid3rb.com/player?id=episode-1")
@@ -2539,12 +2539,27 @@ mod episode_thumbnail_tests {
     }
 
     #[test]
+    fn extracts_player_url_with_single_escaped_slashes() {
+        let html = r#"<script>window.data = {"video_url":"https:\\/\\/vid3rb.com/player?id=episode-2"};</script>"#;
+        assert_eq!(
+            super::extract_episode_player_url(html).as_deref(),
+            Some("https://vid3rb.com/player?id=episode-2")
+        );
+    }
+
+    #[test]
+    fn rejects_untrusted_or_non_https_player_urls() {
+        let external = r#"<script>window.data = {"video_url":"https://evil.example/player"};</script>"#;
+        let insecure = r#"<script>window.data = {"video_url":"http://vid3rb.com/player"};</script>"#;
+        assert!(super::extract_episode_player_url(external).is_none());
+        assert!(super::extract_episode_player_url(insecure).is_none());
+    }
+
+    #[test]
     fn ignores_markup_without_a_player_url() {
         assert!(super::extract_episode_player_url("<html></html>").is_none());
     }
 }
-
-
 
 #[cfg(test)]
 mod kitsu_thumbnail_tests {
