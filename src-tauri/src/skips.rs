@@ -41,7 +41,6 @@ pub struct Skips {
     /// True only when AniSkip returned at least one usable skip marker.
     pub found: bool,
     pub ranges: Vec<Skip>,
-    pub content_end: f64,
 }
 
 #[derive(Debug)]
@@ -288,7 +287,6 @@ async fn fetch_ranges(mal: u64, episode: u32, length: u32) -> Result<Option<Vec<
 
 fn parse_skip_results(results: &[Value], length: f64) -> Skips {
     let mut ranges: Vec<Skip> = Vec::new();
-    let mut endings: Vec<f64> = Vec::new();
     for item in results {
         let kind = item.pointer("/skipType").and_then(Value::as_str).unwrap_or("");
         let start = item.pointer("/interval/startTime").and_then(Value::as_f64);
@@ -299,17 +297,9 @@ fn parse_skip_results(results: &[Value], length: f64) -> Skips {
         if end <= start {
             continue;
         }
-        if matches!(kind, "ed" | "mixed-ed") {
-            // A mismatched early ED marker can make the Next pill appear during the episode.
-            // Ignore it for both Next timing and the Skip control; without a trusted ED marker,
-            // the player falls back to the actual media duration.
-            if start < length * MIN_ED_START_RATIO {
-                continue;
-            }
-
-            // The ending normally runs into the next-episode preview; cap it so the Next pill
-            // still lands near the real content end.
-            endings.push((start + 90.0).min(end));
+        if matches!(kind, "ed" | "mixed-ed") && start < length * MIN_ED_START_RATIO {
+            // Reject implausibly early ED records so they cannot create an early Skip action.
+            continue;
         }
         ranges.push(Skip { start, end });
     }
@@ -323,25 +313,18 @@ fn parse_skip_results(results: &[Value], length: f64) -> Skips {
         }
     }
 
-    endings.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let content_end = endings
-        .get(endings.len().saturating_sub(1) / 2)
-        .copied()
-        .filter(|end| *end > 0.0 && *end < length - 3.0)
-        .unwrap_or(0.0);
-
-    Skips { found: !merged.is_empty(), ranges: merged, content_end }
+    Skips { found: !merged.is_empty(), ranges: merged }
 }
 
 #[tauri::command]
 pub async fn skips(title: String, episode: u32, length: f64) -> Result<Skips, String> {
     if !length.is_finite() || length <= 0.0 {
-        return Ok(Skips { found: false, ranges: Vec::new(), content_end: 0.0 });
+        return Ok(Skips { found: false, ranges: Vec::new() });
     }
 
     let Some(mal) = mal_id(&title).await? else {
         // A successful AniList response without a MAL mapping is valid no-data, not a request error.
-        return Ok(Skips { found: false, ranges: Vec::new(), content_end: 0.0 });
+        return Ok(Skips { found: false, ranges: Vec::new() });
     };
     let size = length.round().max(0.0) as u32;
 
@@ -528,7 +511,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_fixture_ranges_merges_overlaps_and_finds_content_end() {
+    fn parses_fixture_ranges_and_merges_overlaps() {
         let result = parse_skip_results(
             &[
                 json!({"skipType":"op","interval":{"startTime":0.0,"endTime":80.0}}),
@@ -543,7 +526,6 @@ mod tests {
         assert_eq!(result.ranges.len(), 2);
         assert_eq!((result.ranges[0].start, result.ranges[0].end), (0.0, 100.0));
         assert_eq!((result.ranges[1].start, result.ranges[1].end), (1200.0, 1430.0));
-        assert_eq!(result.content_end, 1290.0);
     }
 
     #[test]
@@ -562,7 +544,6 @@ mod tests {
         assert_eq!((result.ranges[0].start, result.ranges[0].end), (0.0, 20.0));
         assert_eq!((result.ranges[1].start, result.ranges[1].end), (30.0, 100.0));
         assert_eq!((result.ranges[2].start, result.ranges[2].end), (350.0, 500.0));
-        assert_eq!(result.content_end, 440.0);
     }
 
     #[test]
@@ -580,7 +561,6 @@ mod tests {
         assert!(result.found);
         assert_eq!(result.ranges.len(), 1);
         assert_eq!((result.ranges[0].start, result.ranges[0].end), (0.0, 80.0));
-        assert_eq!(result.content_end, 0.0);
     }
 
     #[test]
@@ -597,7 +577,6 @@ mod tests {
 
         assert!(!result.found);
         assert!(result.ranges.is_empty());
-        assert_eq!(result.content_end, 0.0);
     }
 
     #[tokio::test]
@@ -606,8 +585,7 @@ mod tests {
             let result = super::skips("One Piece".into(), 1071, length).await.unwrap();
             assert!(!result.found);
             assert!(result.ranges.is_empty());
-            assert_eq!(result.content_end, 0.0);
-        }
+            }
     }
 
     // Keep real upstream checks available for manual use, not as flaky unit-test dependencies.
