@@ -8,6 +8,8 @@ use std::{
 };
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const MAL_ID_CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const MAL_ID_CACHE_CAPACITY: usize = 128;
 const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(250), Duration::from_millis(750)];
@@ -16,7 +18,13 @@ static SKIP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static MAL_ID_CACHE: OnceLock<RwLock<MalIdCache>> = OnceLock::new();
 
 fn client() -> &'static reqwest::Client {
-    SKIP_CLIENT.get_or_init(reqwest::Client::new)
+    SKIP_CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(REQUEST_TIMEOUT)
+            .build()
+            .expect("valid skip lookup HTTP client configuration")
+    })
 }
 
 #[derive(Serialize, Clone)]
@@ -203,6 +211,25 @@ async fn mal_id(title: &str) -> Result<Option<u64>, String> {
     Ok(result)
 }
 
+fn is_valid_aniskip_result(item: &Value) -> bool {
+    let has_skip_type = item
+        .get("skipType")
+        .and_then(Value::as_str)
+        .is_some_and(|kind| !kind.trim().is_empty());
+    let interval = item.get("interval").and_then(Value::as_object);
+    let start = interval
+        .and_then(|value| value.get("startTime"))
+        .and_then(Value::as_f64);
+    let end = interval
+        .and_then(|value| value.get("endTime"))
+        .and_then(Value::as_f64);
+
+    has_skip_type
+        && start.is_some_and(f64::is_finite)
+        && end.is_some_and(f64::is_finite)
+        && matches!((start, end), (Some(start), Some(end)) if end > start)
+}
+
 fn parse_aniskip_response(body: Value) -> Result<Option<Vec<Value>>, LookupError> {
     let found = body.get("found").and_then(Value::as_bool)
         .ok_or_else(|| LookupError::retryable("AniSkip response did not contain a valid found flag"))?;
@@ -213,6 +240,10 @@ fn parse_aniskip_response(body: Value) -> Result<Option<Vec<Value>>, LookupError
 
     let results = body.get("results").and_then(Value::as_array)
         .ok_or_else(|| LookupError::retryable("AniSkip response did not contain a results array"))?;
+    if results.iter().any(|item| !is_valid_aniskip_result(item)) {
+        return Err(LookupError::retryable("AniSkip returned malformed skip result data"));
+    }
+
     Ok(Some(results.clone()))
 }
 
@@ -315,14 +346,17 @@ mod tests {
     }
 
     #[test]
-    fn mal_id_cache_is_bounded() {
+    fn mal_id_cache_is_bounded_and_evicts_the_oldest_entry() {
         let now = Instant::now();
         let mut cache = MalIdCache::default();
         for id in 1..=(MAL_ID_CACHE_CAPACITY as u64 + 1) {
-            cache.insert(&format!("anime {id}"), id, now);
+            cache.insert(&format!("anime {id}"), id, now + Duration::from_secs(id));
         }
 
         assert_eq!(cache.entries.len(), MAL_ID_CACHE_CAPACITY);
+        let check_at = now + Duration::from_secs(MAL_ID_CACHE_CAPACITY as u64 + 2);
+        assert_eq!(cache.get("anime 1", check_at), None);
+        assert_eq!(cache.get("anime 129", check_at), Some(129));
     }
 
     #[test]
@@ -341,6 +375,53 @@ mod tests {
     fn malformed_provider_responses_are_retryable_errors() {
         assert!(parse_mal_id_response(json!({})).unwrap_err().retryable);
         assert!(parse_aniskip_response(json!({ "results": [] })).unwrap_err().retryable);
+        assert!(
+            parse_aniskip_response(json!({
+                "found": true,
+                "results": [{
+                    "skipType": "op",
+                    "interval": { "startTime": 10.0 }
+                }]
+            }))
+            .unwrap_err()
+            .retryable
+        );
+    }
+
+    #[test]
+    fn valid_aniskip_results_are_preserved() {
+        let parsed = parse_aniskip_response(json!({
+            "found": true,
+            "results": [{
+                "skipType": "op",
+                "interval": { "startTime": 90.5, "endTime": 180.3 }
+            }]
+        }))
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(parsed.len(), 1);
+    }
+
+    #[test]
+    fn only_transient_http_statuses_are_retried() {
+        for status in [
+            reqwest::StatusCode::REQUEST_TIMEOUT,
+            reqwest::StatusCode::TOO_MANY_REQUESTS,
+            reqwest::StatusCode::INTERNAL_SERVER_ERROR,
+            reqwest::StatusCode::BAD_GATEWAY,
+            reqwest::StatusCode::SERVICE_UNAVAILABLE,
+        ] {
+            assert!(LookupError::from_status(status, "provider").retryable);
+        }
+
+        for status in [
+            reqwest::StatusCode::BAD_REQUEST,
+            reqwest::StatusCode::UNAUTHORIZED,
+            reqwest::StatusCode::NOT_FOUND,
+        ] {
+            assert!(!LookupError::from_status(status, "provider").retryable);
+        }
     }
 
     #[tokio::test]
