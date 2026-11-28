@@ -10,6 +10,7 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const BASE: &str = "https://anime3rb.com";
+const IMAGE_MAX_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Card {
@@ -1227,12 +1228,37 @@ pub async fn thumbnail_vtt(url: String) -> Result<String, String> {
     get(&url).await
 }
 
+fn validate_image_content_length(content_length: Option<u64>) -> Result<(), String> {
+    if content_length.is_some_and(|length| length > IMAGE_MAX_BYTES as u64) {
+        return Err(format!(
+            "Image exceeds the maximum allowed size of {} MiB",
+            IMAGE_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+    Ok(())
+}
+
+fn append_limited_image_chunk(buffer: &mut Vec<u8>, chunk: &[u8]) -> Result<(), String> {
+    let new_len = buffer
+        .len()
+        .checked_add(chunk.len())
+        .ok_or_else(|| "Image response size overflow".to_string())?;
+    if new_len > IMAGE_MAX_BYTES {
+        return Err(format!(
+            "Image exceeds the maximum allowed size of {} MiB",
+            IMAGE_MAX_BYTES / (1024 * 1024)
+        ));
+    }
+    buffer.extend_from_slice(chunk);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn image(url: String) -> Result<String, String> {
     if !url.starts_with("https://images.anime3rb.com/") {
         return Err("Unsupported image URL".to_string());
     }
-    let res = reqwest::Client::builder()
+    let mut res = reqwest::Client::builder()
         .user_agent(UA)
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(15))
@@ -1246,6 +1272,8 @@ pub async fn image(url: String) -> Result<String, String> {
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
+    validate_image_content_length(res.content_length())?;
+
     let mime = res
         .headers()
         .get("content-type")
@@ -1255,12 +1283,79 @@ pub async fn image(url: String) -> Result<String, String> {
     if !mime.to_ascii_lowercase().starts_with("image/") {
         return Err(format!("Unexpected image content type: {mime}"));
     }
-    let bytes = res.bytes().await.map_err(|e| e.to_string())?;
+
+    // Count each chunk before appending it, so absent or inaccurate Content-Length
+    // headers cannot bypass the response-size limit.
+    let mut bytes = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+        append_limited_image_chunk(&mut bytes, &chunk)?;
+    }
     if bytes.is_empty() {
         return Err("The image response was empty".to_string());
     }
+
     use base64::Engine;
-    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    Ok(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
+#[cfg(test)]
+mod image_response_limit_tests {
+    use super::{
+        append_limited_image_chunk, validate_image_content_length, IMAGE_MAX_BYTES,
+    };
+
+    #[test]
+    fn accepts_declared_lengths_at_or_below_the_limit() {
+        assert!(validate_image_content_length(Some(IMAGE_MAX_BYTES as u64)).is_ok());
+        assert!(validate_image_content_length(Some((IMAGE_MAX_BYTES - 1) as u64)).is_ok());
+        assert!(validate_image_content_length(None).is_ok());
+    }
+
+    #[test]
+    fn rejects_oversized_declared_lengths() {
+        assert!(validate_image_content_length(Some(IMAGE_MAX_BYTES as u64 + 1)).is_err());
+    }
+
+    #[test]
+    fn accepts_chunked_bodies_below_and_exactly_at_the_limit() {
+        let mut below = Vec::new();
+        append_limited_image_chunk(&mut below, &vec![0; IMAGE_MAX_BYTES - 1]).unwrap();
+        assert_eq!(below.len(), IMAGE_MAX_BYTES - 1);
+
+        let mut exact = Vec::new();
+        append_limited_image_chunk(&mut exact, &vec![0; IMAGE_MAX_BYTES / 2]).unwrap();
+        append_limited_image_chunk(&mut exact, &vec![0; IMAGE_MAX_BYTES / 2]).unwrap();
+        assert_eq!(exact.len(), IMAGE_MAX_BYTES);
+    }
+
+    #[test]
+    fn rejects_a_chunk_that_crosses_the_limit() {
+        let mut body = Vec::new();
+        append_limited_image_chunk(&mut body, &vec![0; IMAGE_MAX_BYTES - 4]).unwrap();
+        assert!(append_limited_image_chunk(&mut body, &[0; 5]).is_err());
+        assert_eq!(body.len(), IMAGE_MAX_BYTES - 4);
+    }
+
+    #[test]
+    fn rejects_a_body_that_exceeds_an_inaccurate_content_length() {
+        // The server claims the body is within the limit, but sends one extra byte.
+        assert!(validate_image_content_length(Some((IMAGE_MAX_BYTES - 1) as u64)).is_ok());
+        let mut body = Vec::new();
+        append_limited_image_chunk(&mut body, &vec![0; IMAGE_MAX_BYTES]).unwrap();
+        assert!(append_limited_image_chunk(&mut body, &[1]).is_err());
+    }
+
+    #[test]
+    fn rejects_over_limit_without_content_length_across_multiple_chunks() {
+        let mut body = Vec::new();
+        for _ in 0..10 {
+            append_limited_image_chunk(&mut body, &vec![0; IMAGE_MAX_BYTES / 10]).unwrap();
+        }
+        assert!(append_limited_image_chunk(&mut body, &[1]).is_err());
+    }
 }
 
 #[tauri::command]
