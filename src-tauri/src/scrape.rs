@@ -284,13 +284,43 @@ fn valid_vid3rb_player_url(value: &str) -> bool {
         return false;
     };
     let host = url.host_str().unwrap_or_default();
+    let path = url.path();
+    let supported_path = ["/player", "/embed"].iter().any(|prefix| {
+        path == *prefix || path.starts_with(&format!("{prefix}/"))
+    });
     url.scheme() == "https"
         && (host == "vid3rb.com" || host.ends_with(".vid3rb.com"))
         && url.username().is_empty()
         && url.password().is_none()
         && url.port_or_known_default() == Some(443)
         && url.fragment().is_none()
-        && (url.path().starts_with("/player") || url.path().starts_with("/embed"))
+        && supported_path
+}
+
+fn valid_vid3rb_thumbnail_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    url.scheme() == "https"
+        && url.host_str() == Some("thumbnails.vid3rb.com")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+        && url.path().starts_with('/')
+        && url.path().ends_with("/thumbnails.vtt")
+}
+
+fn valid_anime3rb_image_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else {
+        return false;
+    };
+    url.scheme() == "https"
+        && url.host_str() == Some("images.anime3rb.com")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
 }
 
 /// Video hosts are provider/CDN controlled and can change independently of Anime3rb.
@@ -303,14 +333,21 @@ fn valid_video_source_url(value: &str) -> bool {
     let Some(host) = url.host_str() else {
         return false;
     };
+    // URL parsers may retain brackets around IPv6 literals and accept a trailing
+    // DNS dot. Normalize both before rejecting local names and IP-literal hosts.
+    let host = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(host)
+        .trim_end_matches('.');
+    let local_suffixes = [".localhost", ".local", ".internal", ".lan", ".home.arpa"];
     url.scheme() == "https"
         && url.username().is_empty()
         && url.password().is_none()
         && url.port_or_known_default() == Some(443)
         && url.fragment().is_none()
         && !host.eq_ignore_ascii_case("localhost")
-        && !host.ends_with(".localhost")
-        && !host.ends_with(".local")
+        && !local_suffixes.iter().any(|suffix| host.ends_with(suffix))
         && host.parse::<std::net::IpAddr>().is_err()
         && host.split('.').count() >= 2
 }
@@ -1266,8 +1303,7 @@ pub async fn thumbnail_info(url: String) -> Result<ThumbnailData, String> {
 
 #[tauri::command]
 pub async fn thumbnail_vtt(url: String) -> Result<String, String> {
-    let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
-    if parsed.scheme() != "https" || parsed.host_str() != Some("thumbnails.vid3rb.com") {
+    if !valid_vid3rb_thumbnail_url(&url) {
         return Err("Unsupported thumbnail URL".to_string());
     }
     get(&url).await
@@ -1275,10 +1311,13 @@ pub async fn thumbnail_vtt(url: String) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn image(url: String) -> Result<String, String> {
-    if !url.starts_with("https://images.anime3rb.com/") {
+    if !valid_anime3rb_image_url(&url) {
         return Err("Unsupported image URL".to_string());
     }
     let res = reqwest::Client::builder()
+        // Images are fetched only from the approved image host. Do not follow redirects
+        // to a different origin from this native request boundary.
+        .redirect(reqwest::redirect::Policy::none())
         .user_agent(UA)
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(15))
@@ -1947,6 +1986,9 @@ async fn browser_sources_once(
     let url = player_url.parse().map_err(|error| format!("{error}"))?;
 
     let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
+        // A trusted initial player URL must not be allowed to redirect the capture window
+        // to an arbitrary origin that would inherit the injected capture script.
+        .on_navigation(|url| valid_vid3rb_player_url(url.as_str()))
         .title(if visible {
             "Anime3rb - جاري التحقق"
         } else {
@@ -2117,6 +2159,37 @@ mod external_url_validation_tests {
         assert!(!super::valid_vid3rb_player_url("https://user@vid3rb.com/player?id=1"));
         assert!(!super::valid_vid3rb_player_url("https://vid3rb.com:8443/player?id=1"));
         assert!(!super::valid_vid3rb_player_url("https://vid3rb.com/unrelated"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com/player-evil?id=1"));
+        assert!(!super::valid_vid3rb_player_url("https://vid3rb.com/embedder?id=1"));
+    }
+
+    #[test]
+    fn validates_thumbnail_and_image_proxy_urls() {
+        assert!(super::valid_vid3rb_thumbnail_url(
+            "https://thumbnails.vid3rb.com/episode-1/thumbnails.vtt"
+        ));
+        assert!(!super::valid_vid3rb_thumbnail_url(
+            "https://user@thumbnails.vid3rb.com/episode-1/thumbnails.vtt"
+        ));
+        assert!(!super::valid_vid3rb_thumbnail_url(
+            "https://thumbnails.vid3rb.com:8443/episode-1/thumbnails.vtt"
+        ));
+        assert!(!super::valid_vid3rb_thumbnail_url(
+            "https://thumbnails.vid3rb.com/episode-1/other.vtt"
+        ));
+
+        assert!(super::valid_anime3rb_image_url(
+            "https://images.anime3rb.com/posters/one-piece.jpg"
+        ));
+        assert!(!super::valid_anime3rb_image_url(
+            "https://images.anime3rb.com.evil.test/poster.jpg"
+        ));
+        assert!(!super::valid_anime3rb_image_url(
+            "https://user@images.anime3rb.com/poster.jpg"
+        ));
+        assert!(!super::valid_anime3rb_image_url(
+            "https://images.anime3rb.com:8443/poster.jpg"
+        ));
     }
 
     #[test]
@@ -2128,6 +2201,11 @@ mod external_url_validation_tests {
         assert!(!super::valid_video_source_url("https://user@cdn.provider.example/video.m3u8"));
         assert!(!super::valid_video_source_url("https://127.0.0.1/video.m3u8"));
         assert!(!super::valid_video_source_url("https://localhost/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://localhost./video.m3u8"));
+        assert!(!super::valid_video_source_url("https://router.home.arpa/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://service.internal/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://[::1]/video.m3u8"));
+        assert!(!super::valid_video_source_url("https://2130706433/video.m3u8"));
         assert!(!super::valid_video_source_url("https://cdn.provider.example:8443/video.m3u8"));
     }
 
