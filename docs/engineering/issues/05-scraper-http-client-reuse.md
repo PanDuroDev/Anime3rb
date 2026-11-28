@@ -1,26 +1,13 @@
-## Problem
-The shared Rust `get()` helper constructs a new `reqwest::Client` for every call. Search and image-proxy paths also build short-lived clients. This prevents the main Anime3rb scraper requests from consistently reusing a connection pool.
+## Implemented
 
-## Impact
-Repeated home, catalog, anime and player-page requests lose connection-pooling benefits and repeatedly initialize client configuration. This adds avoidable connection overhead and makes shared timeout/header policy harder to maintain.
+- Added one process-wide reqwest::Client for the primary Anime3rb scraper.
+- Reused the same client in the page-fetch helper, Livewire search flow, and image proxy so requests can share a connection pool.
+- Preserved the scraper user agent, referer and language headers, the 8-second connection timeout, the 20-second page-fetch timeout, and the 15-second image-proxy timeout. The search flow retains its previous lack of a total request timeout.
+- Kept Kitsu, AniZip, FillerLists/AniFillerPedia, and Nogitsu clients separate because they have provider-specific user-agent, timeout, or rate-limit policies.
+- Added a unit test that verifies the scraper client accessor returns the same process-wide client.
 
-## Affected area
-- `src-tauri/src/scrape.rs`
-- `get()` helper
-- Search and image proxy commands
+## Validation
 
-## Expected outcome
-Requests to the primary Anime3rb service should share a configured client and connection pool. Provider-specific clients may remain separate when they need distinct user agents, timeouts, headers or rate limits.
-
-## Completion criteria
-- The main scraper client is initialized once and reused by the primary site requests.
-- Existing timeout, user-agent, referer and language behavior is preserved.
-- Provider-specific client policies remain explicit rather than being forced into one global configuration.
-- Tests or inspection confirm the helper no longer creates a client per request.
-
-## Validation to perform
-Build Windows and Android targets and exercise home, search, anime, episode and image-loading flows. Check that provider-specific requests retain their required headers and timeout behavior.
-
----
-
-**Tracking only:** this file records the problem and expected outcome. It does not modify HTTP client construction.
+- The Windows CI job runs the focused scraper_client_reuse_tests Rust test before packaging.
+- The existing Windows and Android build jobs compile the updated application.
+- Manual home, search, anime, episode, and image-loading smoke tests on desktop and a physical Android device remain runtime checks beyond CI.
