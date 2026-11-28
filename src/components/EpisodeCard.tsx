@@ -134,7 +134,7 @@ function EpisodeArtwork({
   );
 }
 
-function EpisodeCard({
+export default function EpisodeCard({
   animeUrl,
   animeName,
   fallbackImage,
