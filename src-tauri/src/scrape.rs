@@ -93,6 +93,18 @@ static ANIZIP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static FILLER_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static NOGITSU_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static NOGITSU_RATE_LOCK: OnceLock<tokio::sync::Mutex<Option<Instant>>> = OnceLock::new();
+static SCRAPER_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+
+fn scraper_client() -> &'static reqwest::Client {
+    SCRAPER_CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .user_agent(UA)
+            .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(20))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    })
+}
 
 const KITSU_API: &str = "https://kitsu.io/api/edge";
 const ANIZIP_API: &str = "https://api.ani.zip";
@@ -1054,16 +1066,11 @@ fn thumbnail_data(page: &str) -> ThumbnailData {
 }
 
 async fn get(url: &str) -> Result<String, String> {
-    let client = reqwest::Client::builder()
-        .user_agent(UA)
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    // Keep one connection pool for home, catalog, title and player-page requests.
     // The CDN occasionally drops a connection; one retry is enough.
     let mut last = String::new();
     for _ in 0..2 {
-        match client
+        match scraper_client()
             .get(url)
             .header("accept-language", "ar,en;q=0.8")
             .header("referer", BASE)
@@ -1285,7 +1292,7 @@ async fn browse_page(page: u32) -> Result<Vec<Card>, String> {
 /// pushed through its update endpoint with the snapshot taken from the catalog page.
 #[tauri::command]
 pub async fn search(query: String) -> Result<Vec<Card>, String> {
-    let client = reqwest::Client::builder().user_agent(UA).build().map_err(|e| e.to_string())?;
+    let client = scraper_client();
     let res = client
         .get(format!("{BASE}/titles/list"))
         .header("accept-language", "ar,en;q=0.8")
