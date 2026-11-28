@@ -1239,12 +1239,7 @@ pub async fn image(url: String) -> Result<String, String> {
     if !url.starts_with("https://images.anime3rb.com/") {
         return Err("Unsupported image URL".to_string());
     }
-    let res = reqwest::Client::builder()
-        .user_agent(UA)
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())?
+    let res = scraper_client()
         .get(&url)
         .header("referer", BASE)
         .send()
