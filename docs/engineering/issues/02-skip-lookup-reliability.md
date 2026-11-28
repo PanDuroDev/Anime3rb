@@ -17,4 +17,4 @@ The player previously marked an episode's skip lookup as attempted before confir
 ## Validation
 Deterministic Rust tests cover valid no-data responses, malformed responses, transient retry success, retry exhaustion, non-retryable errors, MAL-ID cache hits/expiry/capacity and invalid episode lengths. The live AniList/AniSkip check remains available as an ignored manual test.
 
-The frontend build/TypeScript check and the repository CI should be run on this branch before merge.
+The Windows pull-request workflow runs `cargo test --manifest-path src-tauri/Cargo.toml --lib` after the Tauri build, in addition to compiling the frontend and native application.
