@@ -6,7 +6,7 @@ The native Tauri boundary previously trusted URLs supplied by the frontend and U
 
 - Validate anime page URLs as HTTPS URLs on `anime3rb.com` or `www.anime3rb.com`, with the exact `/titles/{slug}` route shape.
 - Validate episode page URLs against the same host and authority rules, with the exact `/episode/{slug}` route shape, before making a request.
-- Validate extracted player URLs before the HTTP request and again at the WebView creation boundary. Only HTTPS `vid3rb.com` hosts and exact `/player` or `/embed` route boundaries are accepted. The temporary capture WebView also blocks top-level navigation outside those approved player routes.
+- Validate extracted player URLs before the HTTP request and again at the WebView creation boundary. Only HTTPS `vid3rb.com` hosts and exact `/player` or `/embed` route boundaries are accepted. The temporary capture WebView blocks top-level navigation outside those approved player routes, and the capture script exits immediately in untrusted subframes.
 - Validate video source URLs as HTTPS URLs with a public domain authority, no embedded credentials, no non-default port, no fragment, and no localhost, common local-network suffix, or IP-literal host (including bracketed IPv6 and shorthand IPv4 forms). This deliberately avoids pinning stream playback to a single provider CDN hostname.
 - Apply equivalent exact-host and authority checks to Vid3rb thumbnail VTT URLs and Anime3rb image-proxy URLs. The image proxy refuses redirects rather than following a trusted image URL to another origin.
 - Reject automatic HTTP redirects in the shared native page-fetch helper so a validated starting URL cannot silently redirect the native client to another destination.
