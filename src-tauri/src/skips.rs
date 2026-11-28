@@ -12,6 +12,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const MAL_ID_CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const MAL_ID_CACHE_CAPACITY: usize = 128;
+
+// Ending markers should only occur near the end of an episode. Reject mismatched AniSkip records.
+const MIN_ED_START_RATIO: f64 = 0.70;
 const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(250), Duration::from_millis(750)];
 
 static SKIP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -297,6 +300,13 @@ fn parse_skip_results(results: &[Value], length: f64) -> Skips {
             continue;
         }
         if matches!(kind, "ed" | "mixed-ed") {
+            // A mismatched early ED marker can make the Next pill appear during the episode.
+            // Ignore it for both Next timing and the Skip control; without a trusted ED marker,
+            // the player falls back to the actual media duration.
+            if start < length * MIN_ED_START_RATIO {
+                continue;
+            }
+
             // The ending normally runs into the next-episode preview; cap it so the Next pill
             // still lands near the real content end.
             endings.push((start + 90.0).min(end));
@@ -541,17 +551,36 @@ mod tests {
         let result = parse_skip_results(
             &[
                 json!({"skipType":"op","interval":{"startTime":-5.0,"endTime":20.0}}),
-                json!({"skipType":"op","interval":{"startTime":30.0,"endTime":450.0}}),
-                json!({"skipType":"ed","interval":{"startTime":150.0,"endTime":250.0}}),
+                json!({"skipType":"op","interval":{"startTime":30.0,"endTime":100.0}}),
+                json!({"skipType":"ed","interval":{"startTime":350.0,"endTime":550.0}}),
             ],
-            300.0,
+            500.0,
         );
 
         assert!(result.found);
-        assert_eq!(result.ranges.len(), 2);
+        assert_eq!(result.ranges.len(), 3);
         assert_eq!((result.ranges[0].start, result.ranges[0].end), (0.0, 20.0));
-        assert_eq!((result.ranges[1].start, result.ranges[1].end), (30.0, 300.0));
-        assert_eq!(result.content_end, 240.0);
+        assert_eq!((result.ranges[1].start, result.ranges[1].end), (30.0, 100.0));
+        assert_eq!((result.ranges[2].start, result.ranges[2].end), (350.0, 500.0));
+        assert_eq!(result.content_end, 440.0);
+    }
+
+    #[test]
+    fn ignores_early_ending_markers_that_would_show_next_during_the_episode() {
+        // 4:20 is only about 18% into a 23:40 episode, so this cannot be a valid ED marker.
+        let result = parse_skip_results(
+            &[
+                json!({"skipType":"op","interval":{"startTime":0.0,"endTime":80.0}}),
+                json!({"skipType":"ed","interval":{"startTime":260.0,"endTime":360.0}}),
+                json!({"skipType":"mixed-ed","interval":{"startTime":500.0,"endTime":590.0}}),
+            ],
+            1420.0,
+        );
+
+        assert!(result.found);
+        assert_eq!(result.ranges.len(), 1);
+        assert_eq!((result.ranges[0].start, result.ranges[0].end), (0.0, 80.0));
+        assert_eq!(result.content_end, 0.0);
     }
 
     #[test]
