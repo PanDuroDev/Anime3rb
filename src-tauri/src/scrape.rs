@@ -2471,8 +2471,8 @@ mod external_url_validation_tests {
         assert!(super::valid_anime3rb_episode_url(
             "https://www.anime3rb.com/episode/one-piece/101"
         ));
-        // Keep the older one-segment route compatible with previously returned links.
-        assert!(super::valid_anime3rb_episode_url(
+        // This old one-segment URL redirects to the homepage, so reject it.
+        assert!(!super::valid_anime3rb_episode_url(
             "https://anime3rb.com/episode/one-piece-1"
         ));
         assert!(!super::valid_anime3rb_episode_url(
