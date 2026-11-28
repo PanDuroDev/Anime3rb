@@ -211,17 +211,18 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   useEffect(() => {
     // AniSkip needs the real media duration; zero is only the pre-metadata state.
     const episodeUrl = url;
+    const requestKey = [episodeUrl, episode.number, duration].join("|");
     if (
       dataEpisodeUrl.current !== episodeUrl ||
       !Number.isFinite(duration) ||
       duration <= 0 ||
       skipRequestFor.current === episodeUrl ||
-      skipLoadingFor.current === episodeUrl
+      skipLoadingFor.current === requestKey
     ) return;
 
     let live = true;
     let retryTimer: number | null = null;
-    skipLoadingFor.current = episodeUrl;
+    skipLoadingFor.current = requestKey;
 
     const loadSkips = async () => {
       try {
@@ -252,7 +253,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           }
         }
       } finally {
-        if (skipLoadingFor.current === episodeUrl) skipLoadingFor.current = "";
+        if (skipLoadingFor.current === requestKey) skipLoadingFor.current = "";
       }
     };
 
@@ -261,7 +262,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     return () => {
       live = false;
       if (retryTimer !== null) window.clearTimeout(retryTimer);
-      if (skipLoadingFor.current === episodeUrl) skipLoadingFor.current = "";
+      if (skipLoadingFor.current === requestKey) skipLoadingFor.current = "";
     };
   }, [url, animeName, episode.number, duration]);
 
