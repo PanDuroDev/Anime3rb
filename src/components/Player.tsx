@@ -56,6 +56,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const lastUiTimeSecond = useRef(-1);
   const dataEpisodeUrl = useRef("");
   const skipRequestFor = useRef("");
+  const skipLoadingFor = useRef("");
   const cueLoadingFor = useRef<string | null>(null);
   const cueRetryAt = useRef(0);
   activeEpisodeUrl.current = url;
@@ -119,6 +120,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     setCues([]);
     dataEpisodeUrl.current = "";
     skipRequestFor.current = "";
+    skipLoadingFor.current = "";
     cueLoadingFor.current = null;
     cueRetryAt.current = 0;
     setRanges([]);
@@ -208,22 +210,59 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
   useEffect(() => {
     // AniSkip needs the real media duration; zero is only the pre-metadata state.
+    const episodeUrl = url;
     if (
-      dataEpisodeUrl.current !== url ||
+      dataEpisodeUrl.current !== episodeUrl ||
       !Number.isFinite(duration) ||
       duration <= 0 ||
-      skipRequestFor.current === url
+      skipRequestFor.current === episodeUrl ||
+      skipLoadingFor.current === episodeUrl
     ) return;
 
-    // Run once per episode even if metadata or artwork updates trigger more renders.
-    skipRequestFor.current = url;
-    fetchSkips(animeName, episode.number, duration)
-      .then((result) => {
-        if (activeEpisodeUrl.current !== url) return;
-        setRanges(result.ranges);
-        setContentEnd(result.content_end);
-      })
-      .catch(() => {});
+    let live = true;
+    let retryTimer: number | null = null;
+    skipLoadingFor.current = episodeUrl;
+
+    const loadSkips = async () => {
+      try {
+        // Rust retries transient provider failures internally. Keep one bounded
+        // frontend retry as a final guard against temporary command/network errors.
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            const result = await fetchSkips(animeName, episode.number, duration);
+            if (
+              !live ||
+              activeEpisodeUrl.current !== episodeUrl ||
+              dataEpisodeUrl.current !== episodeUrl
+            ) return;
+
+            setRanges(result.ranges);
+            setContentEnd(result.content_end);
+            // A valid empty result is still a completed lookup. Rejections are not.
+            skipRequestFor.current = episodeUrl;
+            return;
+          } catch {
+            if (!live || attempt === 1) return;
+            await new Promise<void>((resolve) => {
+              retryTimer = window.setTimeout(() => {
+                retryTimer = null;
+                resolve();
+              }, 1200);
+            });
+          }
+        }
+      } finally {
+        if (skipLoadingFor.current === episodeUrl) skipLoadingFor.current = "";
+      }
+    };
+
+    void loadSkips();
+
+    return () => {
+      live = false;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      if (skipLoadingFor.current === episodeUrl) skipLoadingFor.current = "";
+    };
   }, [url, animeName, episode.number, duration]);
 
   const save = useCallback(
