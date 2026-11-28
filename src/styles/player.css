@@ -129,21 +129,13 @@
 .player.hide .chapters i { background: none !important; }
 .player.hide .pills { pointer-events: auto; }
 
-/* Keep Skip / Next readable and tappable while the rest of the controls sleep. */
+/* Match the rounded light pills while keeping their labels readable over the video. */
 .player.hide .controls .pills .pill {
-  color: var(--white) !important;
-  border-color: rgba(255, 255, 255, .2);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, .34) !important;
+  background: transparent !important;
+  color: #f1f1f1 !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
-.player.hide .controls .pills .pill.skip {
-  background: linear-gradient(135deg, #3478f6, #245bd0) !important;
-  border-color: rgba(121, 170, 255, .58);
-}
-.player.hide .controls .pills .pill.next {
-  background: rgba(20, 22, 29, .9) !important;
-  border-color: rgba(255, 255, 255, .2);
-}
-.player.hide .controls .pills .pill svg { color: var(--white) !important; }
 
 .player.cursor-hidden,
 .player.cursor-hidden * { cursor: none !important; }
@@ -180,7 +172,7 @@
 .pills:has(.pill:not([hidden])) { margin-bottom: -4px; padding-bottom: 4px; }
 .pills .skip { margin-inline-end: auto; }
 
-.pill {
+.player .pill {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -188,33 +180,26 @@
   min-height: 36px;
   padding: 0 14px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, .16);
-  border-radius: 12px;
-  background: rgba(20, 22, 29, .88);
-  color: var(--white);
+  border: 0;
+  border-radius: 999px;
+  background: #f1f1f1;
+  color: #0f0f0f;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: .015em;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  transition: transform .15s ease, background .15s ease, border-color .15s ease;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: transform .15s ease, background .15s ease;
 }
 
-.pill.skip {
-  background: linear-gradient(135deg, #3478f6, #245bd0);
-  border-color: rgba(121, 170, 255, .58);
+.player .pill:hover {
+  transform: translateY(-1px);
+  background: #ffffff;
 }
-
-.pill.next {
-  background: rgba(20, 22, 29, .88);
-  border-color: rgba(255, 255, 255, .2);
-}
-
-.pill:hover { transform: translateY(-1px); }
-.pill:active { transform: scale(.97); }
-.pill svg { flex: 0 0 auto; fill: currentColor; }
-.pill[hidden] { display: none; }
+.player .pill:active { transform: scale(.97); }
+.player .pill svg { flex: 0 0 auto; fill: currentColor; }
+.player .pill[hidden] { display: none; }
 
 .pill .thumb {
   position: absolute;
@@ -237,8 +222,6 @@
 .pill.next .thumb { display: none; }
 .pill.next:hover .thumb { display: block; }
 .pill.next .thumb + svg, .pill.next .thumb ~ span { position: relative; z-index: 1; }
-.pill:hover > span:not(.thumb),
-.pill:hover > svg { color: var(--white); text-shadow: 0 1px 3px rgba(0, 0, 0, .85); }
 
 .seek-wrap {
   position: relative;

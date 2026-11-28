@@ -89,7 +89,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [cues, setCues] = useState<Cue[]>([]);
   const [hover, setHover] = useState<{ x: number; time: number } | null>(null);
   const [ranges, setRanges] = useState<{ start: number; end: number }[]>([]);
-  const [contentEnd, setContentEnd] = useState(0);
 
   const current = data?.sources[source];
   const ended = Boolean(video.current?.ended);
@@ -122,7 +121,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     cueLoadingFor.current = null;
     cueRetryAt.current = 0;
     setRanges([]);
-    setContentEnd(0);
     fetchEpisode(url)
       .then((result) => {
         if (!live) return;
@@ -221,7 +219,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       .then((result) => {
         if (activeEpisodeUrl.current !== url) return;
         setRanges(result.ranges);
-        setContentEnd(result.content_end);
       })
       .catch(() => {});
   }, [url, animeName, episode.number, duration]);
@@ -386,7 +383,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     ));
   }, []);
 
-  const nextAt = contentEnd > 0 && contentEnd < duration - 3 ? contentEnd : Math.max(0, duration - 20);
+  // Next is based on the actual media duration, never on external AniSkip ED metadata.
+  const nextAt = Math.max(0, duration - 20);
   const ready = duration > 30;
   const showNext = Boolean(next) && ready && (time >= nextAt || (!playing && time >= duration - 0.5));
   const skipNow = ranges.find((range) => time >= range.start && time < range.end);

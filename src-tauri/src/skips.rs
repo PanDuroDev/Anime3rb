@@ -12,6 +12,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const MAL_ID_CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const MAL_ID_CACHE_CAPACITY: usize = 128;
+
+// Ending markers should only occur near the end of an episode. Reject mismatched AniSkip records.
+const MIN_ED_START_RATIO: f64 = 0.70;
 const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(250), Duration::from_millis(750)];
 
 static SKIP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -38,7 +41,6 @@ pub struct Skips {
     /// True only when AniSkip returned at least one usable skip marker.
     pub found: bool,
     pub ranges: Vec<Skip>,
-    pub content_end: f64,
 }
 
 #[derive(Debug)]
@@ -285,7 +287,6 @@ async fn fetch_ranges(mal: u64, episode: u32, length: u32) -> Result<Option<Vec<
 
 fn parse_skip_results(results: &[Value], length: f64) -> Skips {
     let mut ranges: Vec<Skip> = Vec::new();
-    let mut endings: Vec<f64> = Vec::new();
     for item in results {
         let kind = item.pointer("/skipType").and_then(Value::as_str).unwrap_or("");
         let start = item.pointer("/interval/startTime").and_then(Value::as_f64);
@@ -296,10 +297,9 @@ fn parse_skip_results(results: &[Value], length: f64) -> Skips {
         if end <= start {
             continue;
         }
-        if matches!(kind, "ed" | "mixed-ed") {
-            // The ending normally runs into the next-episode preview; cap it so the Next pill
-            // still lands near the real content end.
-            endings.push((start + 90.0).min(end));
+        if matches!(kind, "ed" | "mixed-ed") && start < length * MIN_ED_START_RATIO {
+            // Reject implausibly early ED records so they cannot create an early Skip action.
+            continue;
         }
         ranges.push(Skip { start, end });
     }
@@ -313,25 +313,18 @@ fn parse_skip_results(results: &[Value], length: f64) -> Skips {
         }
     }
 
-    endings.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let content_end = endings
-        .get(endings.len().saturating_sub(1) / 2)
-        .copied()
-        .filter(|end| *end > 0.0 && *end < length - 3.0)
-        .unwrap_or(0.0);
-
-    Skips { found: !merged.is_empty(), ranges: merged, content_end }
+    Skips { found: !merged.is_empty(), ranges: merged }
 }
 
 #[tauri::command]
 pub async fn skips(title: String, episode: u32, length: f64) -> Result<Skips, String> {
     if !length.is_finite() || length <= 0.0 {
-        return Ok(Skips { found: false, ranges: Vec::new(), content_end: 0.0 });
+        return Ok(Skips { found: false, ranges: Vec::new() });
     }
 
     let Some(mal) = mal_id(&title).await? else {
         // A successful AniList response without a MAL mapping is valid no-data, not a request error.
-        return Ok(Skips { found: false, ranges: Vec::new(), content_end: 0.0 });
+        return Ok(Skips { found: false, ranges: Vec::new() });
     };
     let size = length.round().max(0.0) as u32;
 
@@ -518,7 +511,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_fixture_ranges_merges_overlaps_and_finds_content_end() {
+    fn parses_fixture_ranges_and_merges_overlaps() {
         let result = parse_skip_results(
             &[
                 json!({"skipType":"op","interval":{"startTime":0.0,"endTime":80.0}}),
@@ -533,7 +526,6 @@ mod tests {
         assert_eq!(result.ranges.len(), 2);
         assert_eq!((result.ranges[0].start, result.ranges[0].end), (0.0, 100.0));
         assert_eq!((result.ranges[1].start, result.ranges[1].end), (1200.0, 1430.0));
-        assert_eq!(result.content_end, 1290.0);
     }
 
     #[test]
@@ -541,17 +533,34 @@ mod tests {
         let result = parse_skip_results(
             &[
                 json!({"skipType":"op","interval":{"startTime":-5.0,"endTime":20.0}}),
-                json!({"skipType":"op","interval":{"startTime":30.0,"endTime":450.0}}),
-                json!({"skipType":"ed","interval":{"startTime":150.0,"endTime":250.0}}),
+                json!({"skipType":"op","interval":{"startTime":30.0,"endTime":100.0}}),
+                json!({"skipType":"ed","interval":{"startTime":350.0,"endTime":550.0}}),
             ],
-            300.0,
+            500.0,
         );
 
         assert!(result.found);
-        assert_eq!(result.ranges.len(), 2);
+        assert_eq!(result.ranges.len(), 3);
         assert_eq!((result.ranges[0].start, result.ranges[0].end), (0.0, 20.0));
-        assert_eq!((result.ranges[1].start, result.ranges[1].end), (30.0, 300.0));
-        assert_eq!(result.content_end, 240.0);
+        assert_eq!((result.ranges[1].start, result.ranges[1].end), (30.0, 100.0));
+        assert_eq!((result.ranges[2].start, result.ranges[2].end), (350.0, 500.0));
+    }
+
+    #[test]
+    fn ignores_early_ending_markers_for_skip_ranges() {
+        // 4:20 is only about 18% into a 23:40 episode, so reject this mismatched ED data.
+        let result = parse_skip_results(
+            &[
+                json!({"skipType":"op","interval":{"startTime":0.0,"endTime":80.0}}),
+                json!({"skipType":"ed","interval":{"startTime":260.0,"endTime":360.0}}),
+                json!({"skipType":"mixed-ed","interval":{"startTime":500.0,"endTime":590.0}}),
+            ],
+            1420.0,
+        );
+
+        assert!(result.found);
+        assert_eq!(result.ranges.len(), 1);
+        assert_eq!((result.ranges[0].start, result.ranges[0].end), (0.0, 80.0));
     }
 
     #[test]
@@ -568,7 +577,6 @@ mod tests {
 
         assert!(!result.found);
         assert!(result.ranges.is_empty());
-        assert_eq!(result.content_end, 0.0);
     }
 
     #[tokio::test]
@@ -577,7 +585,6 @@ mod tests {
             let result = super::skips("One Piece".into(), 1071, length).await.unwrap();
             assert!(!result.found);
             assert!(result.ranges.is_empty());
-            assert_eq!(result.content_end, 0.0);
         }
     }
 
