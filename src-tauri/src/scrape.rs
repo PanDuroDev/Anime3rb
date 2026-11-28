@@ -1059,6 +1059,7 @@ fn scraper_client() -> &'static reqwest::Client {
         reqwest::Client::builder()
             .user_agent(UA)
             .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(30))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new())
     })
