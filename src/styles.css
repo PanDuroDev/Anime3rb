@@ -249,9 +249,10 @@ input { font: inherit; }
   display: flex;
   gap: 14px;
   overflow-x: auto;
-  /* Reserve room inside the horizontal scrollport for the card's hover lift and outline. */
-  padding-top: 6px;
-  padding-bottom: 8px;
+  /* Give the first and last cards room for their focus outline without shifting shelf alignment. */
+  margin-inline: -4px;
+  padding: 6px 4px 8px;
+  scroll-padding-inline: 4px;
   scrollbar-width: none;
   scroll-behavior: smooth;
 }
