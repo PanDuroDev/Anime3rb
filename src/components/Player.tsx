@@ -346,10 +346,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     else node.pause();
   }, []);
 
-  const seekBy = (delta: number) => {
+  const seekBy = useCallback((delta: number) => {
     const node = video.current;
     if (node) node.currentTime = Math.min(Math.max(0, node.currentTime + delta), node.duration || 0);
-  };
+  }, []);
 
   const syncVolume = useCallback(() => {
     const node = video.current;
@@ -470,24 +470,52 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (latestLocked.current) return;
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-      if (event.key === " " || event.key === "k") {
+      if (
+        latestLocked.current ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            "input, textarea, select, button, a[href], summary, " +
+            "[contenteditable]:not([contenteditable='false']), " +
+            "[tabindex]:not([tabindex='-1']), " +
+            "[role='button'], [role='link'], [role='menuitem'], [role='slider'], " +
+            "[role='checkbox'], [role='radio'], [role='switch'], [role='tab'], " +
+            "[role='option'], [role='combobox'], [role='textbox']"
+          ))
+      ) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (key === " " || key === "k") {
+        if (event.repeat) return;
         event.preventDefault();
         toggle();
-      } else if (event.key === "ArrowLeft") seekBy(-5);
-      else if (event.key === "ArrowRight") seekBy(5);
-      else if (event.key === "f") {
-        if (document.fullscreenElement) document.exitFullscreen();
-        else wrap.current?.requestFullscreen().catch(() => {});
-      } else if (event.key === "m") {
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        seekBy(-5);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        seekBy(5);
+      } else if (key === "f") {
+        if (event.repeat) return;
+        event.preventDefault();
+        if (document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => {});
+        } else {
+          void wrap.current?.requestFullscreen().catch(() => {});
+        }
+      } else if (key === "m") {
+        if (event.repeat) return;
+        event.preventDefault();
         if (video.current) video.current.muted = !video.current.muted;
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, [seekBy, toggle]);
 
   useEffect(() => {
     const onFull = () => setFullscreen(Boolean(document.fullscreenElement));
