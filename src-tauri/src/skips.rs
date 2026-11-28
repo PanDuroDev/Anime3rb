@@ -547,8 +547,8 @@ mod tests {
     }
 
     #[test]
-    fn ignores_early_ending_markers_that_would_show_next_during_the_episode() {
-        // 4:20 is only about 18% into a 23:40 episode, so this cannot be a valid ED marker.
+    fn ignores_early_ending_markers_for_skip_ranges() {
+        // 4:20 is only about 18% into a 23:40 episode, so reject this mismatched ED data.
         let result = parse_skip_results(
             &[
                 json!({"skipType":"op","interval":{"startTime":0.0,"endTime":80.0}}),
@@ -585,7 +585,7 @@ mod tests {
             let result = super::skips("One Piece".into(), 1071, length).await.unwrap();
             assert!(!result.found);
             assert!(result.ranges.is_empty());
-            }
+        }
     }
 
     // Keep real upstream checks available for manual use, not as flaky unit-test dependencies.
