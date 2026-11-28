@@ -286,7 +286,10 @@ fn valid_vid3rb_player_url(value: &str) -> bool {
     let host = url.host_str().unwrap_or_default();
     let path = url.path();
     let supported_path = ["/player", "/embed"].iter().any(|prefix| {
-        path == *prefix || path.starts_with(&format!("{prefix}/"))
+        path == *prefix
+            || path
+                .strip_prefix(prefix)
+                .is_some_and(|suffix| suffix.starts_with('/'))
     });
     url.scheme() == "https"
         && (host == "vid3rb.com" || host.ends_with(".vid3rb.com"))
