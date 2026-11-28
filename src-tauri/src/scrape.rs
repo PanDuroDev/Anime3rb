@@ -296,7 +296,7 @@ fn valid_anime3rb_episode_url(value: &str) -> bool {
 
     if !matches!(url.scheme(), "https")
         || !matches!(url.host_str(), Some("anime3rb.com" | "www.anime3rb.com"))
-        || !url.username().is_empty().not()
+        || !url.username().is_empty()
         || url.password().is_some()
         || url.port_or_known_default() != Some(443)
         || url.fragment().is_some()
