@@ -39,7 +39,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const idle = useRef<number | null>(null);
   const cursorIdle = useRef<number | null>(null);
   const latestMenu = useRef(false);
-  const wakeControls = useRef<(force?: boolean, pointerActivity?: boolean) => void>(() => {});
   const lastTouch = useRef<{ at: number; side: "left" | "right" } | null>(null);
   const tapCandidate = useRef<{ pointerId: number; startX: number; startY: number; side: "left" | "right"; moved: boolean } | null>(null);
   const touchGesture = useRef<{ pointerId: number; startY: number; startVolume: number; active: boolean } | null>(null);
@@ -415,7 +414,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       }, 2500);
     }
   }, []);
-  wakeControls.current = wake;
 
   const lockControls = () => {
     if (idle.current !== null) window.clearTimeout(idle.current);
