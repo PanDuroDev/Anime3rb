@@ -37,10 +37,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const bar = useRef<HTMLDivElement>(null);
   const settingsRoot = useRef<HTMLDivElement>(null);
   const idle = useRef<number | null>(null);
-  const reveal = useRef<number | null>(null);
   const cursorIdle = useRef<number | null>(null);
-  const latestHidden = useRef(false);
-  const latestPillsVisible = useRef(false);
+  const latestMenu = useRef(false);
   const wakeControls = useRef<(force?: boolean, pointerActivity?: boolean) => void>(() => {});
   const lastTouch = useRef<{ at: number; side: "left" | "right" } | null>(null);
   const tapCandidate = useRef<{ pointerId: number; startX: number; startY: number; side: "left" | "right"; moved: boolean } | null>(null);
@@ -93,6 +91,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const current = data?.sources[source];
   const ended = Boolean(video.current?.ended);
   latestLocked.current = locked;
+  latestMenu.current = menu;
 
   useEffect(() => {
     let live = true;
@@ -388,43 +387,31 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const ready = duration > 30;
   const showNext = Boolean(next) && ready && (time >= nextAt || (!playing && time >= duration - 0.5));
   const skipNow = ranges.find((range) => time >= range.start && time < range.end);
-  latestHidden.current = hidden;
-  latestPillsVisible.current = Boolean(skipNow || showNext);
-
-  // Match Skin: keep a visible Skip / Next pill clickable before restoring the full bar.
+  // Reveal controls immediately; an open settings menu suspends both idle timers.
   const wake = useCallback((force = false, pointerActivity = true) => {
     if (latestLocked.current && !force) return;
     if (pointerActivity) {
       setCursorHidden(false);
       if (cursorIdle.current !== null) window.clearTimeout(cursorIdle.current);
       cursorIdle.current = null;
-      if (!video.current?.paused) {
+      if (!latestMenu.current && !video.current?.paused) {
         cursorIdle.current = window.setTimeout(() => {
           cursorIdle.current = null;
-          if (!video.current?.paused && !latestLocked.current) setCursorHidden(true);
+          if (!video.current?.paused && !latestLocked.current && !latestMenu.current) setCursorHidden(true);
         }, 2500);
       }
-    }
-    if (!force && latestHidden.current && latestPillsVisible.current) {
-      if (reveal.current === null) {
-        reveal.current = window.setTimeout(() => {
-          reveal.current = null;
-          wakeControls.current(true, false);
-        }, 1500);
-      }
-      return;
-    }
-    if (reveal.current !== null) {
-      window.clearTimeout(reveal.current);
-      reveal.current = null;
     }
     if (idle.current !== null) window.clearTimeout(idle.current);
     idle.current = null;
     setHidden(false);
+    if (latestMenu.current) return;
     if (!video.current?.paused) {
       idle.current = window.setTimeout(() => {
         idle.current = null;
-        if (!video.current?.paused && !latestLocked.current) setHidden(true);
+        if (!video.current?.paused && !latestLocked.current && !latestMenu.current) {
+          setHidden(true);
+          setMenu(false);
+        }
       }, 2500);
     }
   }, []);
@@ -432,10 +419,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
   const lockControls = () => {
     if (idle.current !== null) window.clearTimeout(idle.current);
-    if (reveal.current !== null) window.clearTimeout(reveal.current);
     if (cursorIdle.current !== null) window.clearTimeout(cursorIdle.current);
     idle.current = null;
-    reveal.current = null;
     cursorIdle.current = null;
     latestLocked.current = true;
     setCursorHidden(false);
@@ -451,27 +436,23 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   };
 
   useEffect(() => {
-    if (playing) {
+    if (playing && !menu) {
       wake();
     } else {
       if (idle.current !== null) window.clearTimeout(idle.current);
-      if (reveal.current !== null) window.clearTimeout(reveal.current);
       if (cursorIdle.current !== null) window.clearTimeout(cursorIdle.current);
       idle.current = null;
-      reveal.current = null;
       cursorIdle.current = null;
       setHidden(false);
       setCursorHidden(false);
     }
     return () => {
       if (idle.current !== null) window.clearTimeout(idle.current);
-      if (reveal.current !== null) window.clearTimeout(reveal.current);
       if (cursorIdle.current !== null) window.clearTimeout(cursorIdle.current);
       idle.current = null;
-      reveal.current = null;
       cursorIdle.current = null;
     };
-  }, [playing, wake]);
+  }, [playing, menu, wake]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -594,9 +575,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (latestLocked.current) return;
     pointerType.current = event.pointerType;
-    // Touch users should get the full control bar immediately; the 1.5s
-    // deferred reveal is only useful for hover-based desktop interaction.
-    wake(event.pointerType === "touch");
+    // Pointer activity reveals the control bar immediately on every device.
+    wake();
     if (event.pointerType !== "touch") return;
 
     const target = event.target as HTMLElement;
