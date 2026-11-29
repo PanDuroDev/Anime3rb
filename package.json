@@ -11,7 +11,8 @@
     "android:init": "tauri android init --ci && node scripts/prepare-android.mjs",
     "test:android-updater-abi": "node scripts/test-android-updater-abi.mjs",
     "test:progress-retention": "node scripts/test-progress-retention.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test:progress-checkpoints": "node --experimental-strip-types --test scripts/test-progress-checkpoints.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
