@@ -111,6 +111,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Test playback progress checkpoints
+        run: npm run test:progress-checkpoints
+
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
 
@@ -207,6 +210,9 @@ jobs:
           workspaces: src-tauri
 
       - run: npm ci
+
+      - name: Test playback progress checkpoints
+        run: npm run test:progress-checkpoints
 
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
