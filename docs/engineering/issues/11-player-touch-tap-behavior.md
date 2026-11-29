@@ -39,4 +39,4 @@ Give the video surface a single-tap play/pause on touch and keep the double-tap 
 
 ## How to verify
 
-On Android: start an episode, wait until the control bar hides, then tap the middle of the video. Expected: playback pauses. Current: the bar appears and playback continues.
+On Android: start an episode, wait until the control bar hides, then tap the middle of the video. Expected: playback pauses. Before this change: the bar appeared and playback continued.
