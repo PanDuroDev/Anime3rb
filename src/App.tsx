@@ -709,9 +709,12 @@ function WatchView({
 
   const sidebarPageCount = Math.max(1, Math.ceil(filteredEpisodes.length / WATCH_SIDEBAR_PAGE_SIZE));
   const activeSidebarPage = Math.min(sidebarPage, sidebarPageCount);
-  const visibleSidebarEpisodes = filteredEpisodes.slice(
-    (activeSidebarPage - 1) * WATCH_SIDEBAR_PAGE_SIZE,
-    activeSidebarPage * WATCH_SIDEBAR_PAGE_SIZE
+  const visibleSidebarEpisodes = useMemo(
+    () => filteredEpisodes.slice(
+      (activeSidebarPage - 1) * WATCH_SIDEBAR_PAGE_SIZE,
+      activeSidebarPage * WATCH_SIDEBAR_PAGE_SIZE
+    ),
+    [filteredEpisodes, activeSidebarPage]
   );
 
   useEffect(() => {
