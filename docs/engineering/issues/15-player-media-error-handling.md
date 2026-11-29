@@ -30,7 +30,7 @@ Handle `error` and `stalled`, stop the spinner, and surface a short message. On 
 
 ## Implementation
 
-PR 53 now handles media `error` and unexpected `abort` events, and treats a sustained `stalled` state as a failed source only after a 12-second grace period. Failed sources are marked in the quality menu and the player automatically tries the next eligible source. When every eligible source fails, buffering stops and the player displays a recovery message.
+PR 53 now handles media `error` and unexpected `abort` events, and treats sustained `waiting`/`stalled` states as failed sources only after a 12-second grace period. Media errors are checked against the active source URL so delayed events from a previous source cannot incorrectly fail the replacement. Failed sources are marked in the quality menu and the player automatically tries the next eligible source. When every eligible source fails, buffering stops and the player displays a recovery message.
 
 Rejected `play()` calls are no longer discarded. Autoplay-policy failures leave the video paused and tell the user to tap Play. A failed selected source can also be retried with the Play control. Intentional source changes and episode changes are guarded so their normal load aborts do not count as media failures.
 

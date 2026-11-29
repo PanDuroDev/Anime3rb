@@ -281,6 +281,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
     const node = video.current;
     resumeAfterSourceSwitchRef.current = playbackIntentRef.current || Boolean(node && !node.paused);
+    if (node && pendingSourceResumeRef.current) {
+      node.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
+      pendingSourceResumeRef.current = null;
+    }
     if (node && !node.paused) node.pause();
     setPlaying(false);
     setBuffered(0);
