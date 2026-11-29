@@ -233,19 +233,22 @@
 }
 
 .watch-home {
-  display: grid;
-  flex: 0 0 32px;
-  place-items: center;
-  width: 32px;
-  height: 34px;
-  padding: 0;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 5px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .watch-home:hover { background: var(--panel); }
-.watch-home .brand-dot { width: 28px; height: 28px; }
+.watch-home .brand-dot { width: 28px; height: 28px; flex: 0 0 28px; }
 
 .watch-browse {
   flex: 0 0 auto;
