@@ -10,7 +10,7 @@ The web player drives the Android activity through `setPlayerUiState(fullscreen,
 
 ### 1. Only the status bar is hidden
 
-`applyPlayerSystemUi()` calls `controller.hide(WindowInsetsCompat.Type.statusBars())` and never touches `navigationBars()` (`MainActivity.kt:97-107`). In landscape fullscreen the navigation bar or gesture pill stays on screen over the video, even when the player controls are hidden. The hide is also not tied to `controlsHidden`; the system UI is applied on `onResume` and on state changes only.
+`applyPlayerSystemUi()` calls `controller.hide(WindowInsetsCompat.Type.statusBars())` and never touches `navigationBars()` (`MainActivity.kt:97-107`). In landscape fullscreen the navigation bar or gesture pill stays on screen over the video, even when the player controls are hidden.
 
 ### 2. Exiting fullscreen does not restore the previous orientation
 
