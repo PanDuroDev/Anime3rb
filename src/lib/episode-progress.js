@@ -17,7 +17,7 @@ export function isEpisodeCompleted(time, duration) {
 
   return (
     time >= duration * EPISODE_COMPLETION_RATIO ||
-    duration - time <= EPISODE_COMPLETION_END_SECONDS
+    (time > 5 && duration - time <= EPISODE_COMPLETION_END_SECONDS)
   );
 }
 

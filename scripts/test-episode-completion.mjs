@@ -16,6 +16,12 @@ assert.equal(EPISODE_COMPLETION_END_SECONDS, 15);
 assert.equal(isEpisodeCompleted(84.999, 100), false);
 assert.equal(isEpisodeCompleted(85, 100), true);
 
+// A short clip must not look watched before meaningful playback progress.
+assert.equal(isEpisodeCompleted(0, 10), false);
+assert.equal(isEpisodeCompleted(5, 10), false);
+assert.equal(isEpisodeCompleted(5.001, 10), true);
+assert.equal(shouldResumeEpisode(5.001, 10), false);
+
 // The player follows the exact same completion decision as the UI.
 assert.equal(shouldResumeEpisode(50, 100), true);
 assert.equal(shouldResumeEpisode(84.999, 100), true);
