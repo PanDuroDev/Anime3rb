@@ -126,6 +126,9 @@ jobs:
       - name: Type-check frontend
         run: npm run typecheck
 
+      - name: Test progress history retention
+        run: npm run test:progress-retention
+
       - name: Run deterministic Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 
