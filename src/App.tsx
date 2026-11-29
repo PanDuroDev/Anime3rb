@@ -851,7 +851,6 @@ function WatchView({
                 progress={seen.get(item.url)}
                 onPlay={open}
                 layout="sidebar"
-                thumbnailRoot={window.matchMedia("(min-width: 921px)").matches ? side : null}
               />
             )) : (
               <div className="side-episode-empty" role="status">
