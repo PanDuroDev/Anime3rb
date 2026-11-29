@@ -114,6 +114,9 @@ jobs:
       - name: Test episode completion policy
         run: npm run test:episode-completion
 
+      - name: Test playback progress checkpoints
+        run: npm run test:progress-checkpoints
+
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
 
@@ -216,6 +219,9 @@ jobs:
 
       - name: Test episode completion policy
         run: npm run test:episode-completion
+
+      - name: Test playback progress checkpoints
+        run: npm run test:progress-checkpoints
 
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs

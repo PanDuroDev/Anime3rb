@@ -3,7 +3,8 @@ export const EPISODE_COMPLETION_END_SECONDS = 15;
 
 /**
  * Uses one completion rule across progress UI and player resume behavior.
- * An episode is complete at 92% progress or within the final 15 seconds.
+ * An episode is complete at 92% progress or within the final 15 seconds
+ * after playback has advanced beyond the five-second start guard.
  */
 export function isEpisodeCompleted(time, duration) {
   if (
