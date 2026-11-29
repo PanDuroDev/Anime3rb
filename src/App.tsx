@@ -789,6 +789,7 @@ function WatchView({
       <div className="watch-bar">
         <button className="watch-home" type="button" onClick={home} aria-label="Home" title="Home">
           <span className="brand-dot"><Icon name="play" size={14} /></span>
+          <span>Home</span>
         </button>
         <button className="nav-link watch-browse" type="button" onClick={browse}>
           Browse
