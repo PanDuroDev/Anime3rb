@@ -744,20 +744,32 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
             type="button"
             hidden={!skipNow}
             onClick={() => {
-              if (skipNow && video.current) video.current.currentTime = skipNow.end;
+              if (!latestLocked.current && skipNow && video.current) {
+                video.current.currentTime = skipNow.end;
+              }
             }}
           >
             <Icon name="skip-next" size={18} />
             <span>Skip</span>
           </button>
-          <button className="pill next" type="button" hidden={!showNext} onClick={() => next && onNext(next)} title={next?.name}>
+          <button
+            className="pill next"
+            type="button"
+            hidden={!showNext}
+            onClick={() => {
+              if (!latestLocked.current && next) onNext(next);
+            }}
+            title={next?.name}
+          >
             {nextCue && (
               <span className="thumb">
                 <i style={frameStyle(nextCue, 112, 30)} />
               </span>
             )}
-            <Icon name="skip-next" size={18} />
-            <span>Next {next?.number}</span>
+            <span className="next-label">
+              <Icon name="skip-next" size={18} />
+              <span className="next-text">Next {next?.number}</span>
+            </span>
           </button>
         </div>
 
