@@ -18,6 +18,7 @@ declare global {
   interface Window {
     Anime3rbAndroid?: {
       setPlayerUiState: (fullscreen: boolean, controlsHidden: boolean) => void;
+      setPlayerPlaybackActive: (active: boolean) => void;
     };
   }
 }
@@ -534,8 +535,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     window.Anime3rbAndroid?.setPlayerUiState(fullscreen, fullscreen && hidden);
   }, [fullscreen, hidden]);
 
+  // Keep the Android display awake only while the media element is playing.
+  useEffect(() => {
+    window.Anime3rbAndroid?.setPlayerPlaybackActive(playing);
+  }, [playing]);
+
   useEffect(() => () => {
     window.Anime3rbAndroid?.setPlayerUiState(false, false);
+    window.Anime3rbAndroid?.setPlayerPlaybackActive(false);
   }, []);
 
   useEffect(() => {

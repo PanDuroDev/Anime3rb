@@ -15,16 +15,19 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : TauriActivity() {
   private var playerFullscreen = false
   private var playerControlsHidden = false
+  private var playerPlaybackActive = false
+  private var orientationBeforePlayerFullscreen: Int? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
-    playerFullscreen = savedInstanceState?.getBoolean(STATE_PLAYER_FULLSCREEN) ?: false
-    playerControlsHidden = savedInstanceState?.getBoolean(STATE_PLAYER_CONTROLS_HIDDEN) ?: false
-    if (playerFullscreen) {
-      requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    // Android can retain a runtime orientation request across Activity process
+    // recreation. Restore only the pre-player policy, never the old fullscreen state.
+    savedInstanceState?.takeIf { it.containsKey(STATE_ORIENTATION_BEFORE_PLAYER_FULLSCREEN) }?.let {
+      requestedOrientation = it.getInt(STATE_ORIENTATION_BEFORE_PLAYER_FULLSCREEN)
     }
 
+    // Player fullscreen state is owned by the WebView and starts inactive.
     // Match the app's dark surface behind the status bar and keep its icons visible.
     val statusBarBackground = Color.rgb(15, 15, 15)
     window.statusBarColor = statusBarBackground
@@ -76,23 +79,29 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
-    outState.putBoolean(STATE_PLAYER_FULLSCREEN, playerFullscreen)
-    outState.putBoolean(STATE_PLAYER_CONTROLS_HIDDEN, playerControlsHidden)
+    orientationBeforePlayerFullscreen?.let {
+      outState.putInt(STATE_ORIENTATION_BEFORE_PLAYER_FULLSCREEN, it)
+    }
     super.onSaveInstanceState(outState)
   }
 
   override fun onResume() {
     super.onResume()
     applyPlayerSystemUi()
+    applyPlaybackScreenFlag()
   }
 
   internal fun setPlayerUiState(fullscreen: Boolean, controlsHidden: Boolean) {
     runOnUiThread {
-      if (playerFullscreen != fullscreen) {
-        requestedOrientation = if (fullscreen) {
-          ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-          ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+      when {
+        fullscreen && !playerFullscreen -> {
+          orientationBeforePlayerFullscreen = requestedOrientation
+          requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        !fullscreen && playerFullscreen -> {
+          requestedOrientation = orientationBeforePlayerFullscreen
+            ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+          orientationBeforePlayerFullscreen = null
         }
       }
 
@@ -102,21 +111,35 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  internal fun setPlayerPlaybackActive(active: Boolean) {
+    runOnUiThread {
+      playerPlaybackActive = active
+      applyPlaybackScreenFlag()
+    }
+  }
+
   private fun applyPlayerSystemUi() {
     val controller = WindowInsetsControllerCompat(window, window.decorView)
     controller.systemBarsBehavior =
       WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
+    val systemBars = WindowInsetsCompat.Type.systemBars()
     if (playerFullscreen && playerControlsHidden) {
-      controller.hide(WindowInsetsCompat.Type.statusBars())
+      controller.hide(systemBars)
     } else {
-      controller.show(WindowInsetsCompat.Type.statusBars())
+      controller.show(systemBars)
     }
   }
 
+  private fun applyPlaybackScreenFlag() {
+    // Android applies this flag only while the containing window is visible,
+    // including visible paused activities such as picture-in-picture windows.
+    window.decorView.keepScreenOn = playerPlaybackActive
+  }
+
   companion object {
-    private const val STATE_PLAYER_FULLSCREEN = "player_fullscreen"
-    private const val STATE_PLAYER_CONTROLS_HIDDEN = "player_controls_hidden"
+    private const val STATE_ORIENTATION_BEFORE_PLAYER_FULLSCREEN =
+      "orientation_before_player_fullscreen"
   }
 }
 
@@ -124,6 +147,11 @@ class PlayerUiBridge(private val activity: MainActivity) {
   @JavascriptInterface
   fun setPlayerUiState(fullscreen: Boolean, controlsHidden: Boolean) {
     activity.setPlayerUiState(fullscreen, controlsHidden)
+  }
+
+  @JavascriptInterface
+  fun setPlayerPlaybackActive(active: Boolean) {
+    activity.setPlayerPlaybackActive(active)
   }
 
   @JavascriptInterface
