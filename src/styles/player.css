@@ -180,7 +180,7 @@
 .player:fullscreen .unlock,
 .player:-webkit-full-screen .unlock,
 .player.theater .unlock {
-  top: max(12px, env(safe-area-inset-top, 0px));
+  top: 12px;
   inset-inline-end: max(12px, env(safe-area-inset-right, 0px));
 }
 

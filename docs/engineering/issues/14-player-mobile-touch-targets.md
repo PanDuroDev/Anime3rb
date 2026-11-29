@@ -51,6 +51,7 @@ Implemented in this pull request:
 - Very narrow layouts use two rows of four controls rather than shrinking targets to fit a single row.
 - The viewport opts into safe-area reporting, and fullscreen/theater controls reserve the top, bottom, and side insets.
 - The unlock button and quality-menu options also keep 44px touch targets; coarse-pointer phones and tablets use the same minimum target size.
-- The unlock control uses the correct physical safe-area edge in both LTR and RTL layouts.
+- The unlock control uses the correct navigation-bar safe-area edge in both LTR and RTL layouts.
+- Android's native host applies status-bar and display-cutout insets once, then clears those handled dimensions before forwarding insets to WebView. Navigation-bar insets remain available to the fullscreen player CSS, avoiding duplicate padding.
 
 The repository build workflow is the validation gate. Physical-device checks for gesture navigation and the seek interaction are still recommended because browser emulation cannot fully reproduce Android system UI insets.
