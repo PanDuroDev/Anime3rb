@@ -1,7 +1,7 @@
 import type { Progress } from "./api";
 
 const ANIME_SLUG_PATTERN = /^[a-z0-9-]+$/i;
-const EPISODE_NUMBER_PATTERN = /^[1-9][0-9]*$/;
+const EPISODE_NUMBER_PATTERN = /^[0-9]+$/;
 const COMPLETION_RATIO = 0.92;
 
 /**
@@ -22,7 +22,8 @@ export function canonicalAnimeUrlFromEpisode(episodeUrl: string): string | null 
     !["anime3rb.com", "www.anime3rb.com"].includes(parsed.hostname) ||
     parsed.username ||
     parsed.password ||
-    parsed.port
+    parsed.port ||
+    parsed.hash
   ) {
     return null;
   }
@@ -34,6 +35,7 @@ export function canonicalAnimeUrlFromEpisode(episodeUrl: string): string | null 
     segments[1] !== "episode" ||
     !ANIME_SLUG_PATTERN.test(segments[2]) ||
     !EPISODE_NUMBER_PATTERN.test(segments[3]) ||
+    Number(segments[3]) < 1 ||
     Number(segments[3]) > 0xffff_ffff
   ) {
     return null;

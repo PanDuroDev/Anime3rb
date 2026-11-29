@@ -22,6 +22,11 @@ test("normalizes host aliases and slug casing to one canonical anime URL", () =>
     canonicalAnimeUrlFromEpisode("https://www.anime3rb.com/episode/ONE-PIECE/101?source=history"),
     "https://anime3rb.com/titles/one-piece"
   );
+  assert.equal(
+    canonicalAnimeUrlFromEpisode("https://anime3rb.com/episode/one-piece/0007"),
+    "https://anime3rb.com/titles/one-piece"
+  );
+  assert.equal(canonicalAnimeUrlFromEpisode("https://anime3rb.com/episode/one-piece/7#episode"), null);
 });
 
 test("keeps only the most recently updated episode per anime", () => {
