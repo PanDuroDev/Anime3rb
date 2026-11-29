@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { episodeCatalogThumbnail } from "../lib/api";
 import type { Episode, FillerStatus, Progress } from "../lib/api";
 import { Img } from "./Img";
+import { isEpisodeCompleted } from "../lib/episode-progress.js";
 
 /** "الحلقة 1071 - قمة لوفي" reads better as just "قمة لوفي" next to the episode label. */
 export const episodeTitle = (name: string, number: number) =>
@@ -157,7 +158,7 @@ export default function EpisodeCard({
 }) {
   const title = episodeTitle(item.name, item.number);
   const percent = progress?.duration ? Math.min(100, (progress.time / progress.duration) * 100) : 0;
-  const watched = percent >= 92;
+  const watched = isEpisodeCompleted(progress?.time ?? 0, progress?.duration ?? 0);
   return (
     <button
       className={`ep-card${current ? " is-current" : ""}${layout === "grid" ? " is-grid" : ""}${layout === "sidebar" ? " is-sidebar" : ""}`}

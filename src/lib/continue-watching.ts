@@ -1,8 +1,8 @@
+import { isEpisodeCompleted } from "./episode-progress.js";
 import type { Progress } from "./api";
 
 const ANIME_SLUG_PATTERN = /^[a-z0-9-]+$/i;
 const EPISODE_NUMBER_PATTERN = /^[0-9]+$/;
-const COMPLETION_RATIO = 0.92;
 
 /**
  * Build a stable anime identity from a validated Anime3rb episode URL.
@@ -84,8 +84,7 @@ export function latestContinueWatchingProgress(entries: readonly Progress[]): Pr
   return Array.from(latestByAnime.values())
     .sort((left, right) => right.entry.at - left.entry.at || left.index - right.index)
     .filter(({ entry }) =>
-      entry.time > 5 &&
-      !(entry.duration > 0 && entry.time / entry.duration >= COMPLETION_RATIO)
+      entry.time > 5 && !isEpisodeCompleted(entry.time, entry.duration)
     )
     .map(({ entry }) => entry);
 }

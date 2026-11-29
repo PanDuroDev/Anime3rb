@@ -63,6 +63,14 @@ test("does not reveal an older episode when the newest episode is completed", ()
   assert.deepEqual(latestContinueWatchingProgress([older, completed]), []);
 });
 
+
+test("hides a short anime episode within the final 15 seconds even below 92%", () => {
+  const older = progress("https://anime3rb.com/episode/one-piece/100", 100);
+  const latestNearEnd = progress("https://anime3rb.com/episode/one-piece/101", 300, 87, 100);
+
+  assert.deepEqual(latestContinueWatchingProgress([older, latestNearEnd]), []);
+});
+
 test("does not fall back to an older episode when the newest record is not yet eligible", () => {
   const older = progress("https://anime3rb.com/episode/one-piece/100", 100);
   const newestAtStart = progress("https://anime3rb.com/episode/one-piece/101", 300, 5, 1200);
