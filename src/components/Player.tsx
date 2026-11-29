@@ -30,6 +30,7 @@ type Props = {
   episode: Episode;
   next?: Episode;
   onNext: (episode: Episode) => void;
+  onProgressSaved: () => void;
 };
 
 function preferredSourceOrder(sources: EpisodeData["sources"], isAndroid: boolean): number[] {
@@ -55,7 +56,7 @@ function preferredSourceOrder(sources: EpisodeData["sources"], isAndroid: boolea
 
 const DOUBLE_TAP_MS = 300;
 
-export default function Player({ url, animeName, animeImage, episode, next, onNext }: Props) {
+export default function Player({ url, animeName, animeImage, episode, next, onNext, onProgressSaved }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -268,8 +269,11 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   }, [url, animeName, episode.number, duration]);
 
   const save = useCallback(
-    (entry: Progress) => saveProgress({ ...entry, url, anime: animeName, image: animeImage, name: `Episode ${episode.number}` }),
-    [url, animeName, animeImage, episode]
+    (entry: Progress) => {
+      saveProgress({ ...entry, url, anime: animeName, image: animeImage, name: `Episode ${episode.number}` });
+      onProgressSaved();
+    },
+    [url, animeName, animeImage, episode, onProgressSaved]
   );
 
   const failSource = useCallback((failedIndex: number) => {
