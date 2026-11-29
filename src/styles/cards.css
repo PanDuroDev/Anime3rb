@@ -303,7 +303,9 @@
 .episode-skeleton i { display: block; flex: 0 0 54px; width: 54px; height: 81px; border-radius: var(--radius-sm); background: var(--soft); animation: placeholder-pulse 1.35s ease-in-out infinite alternate; }
 .episode-skeleton span { display: block; width: min(120px, 55%); height: 12px; border-radius: var(--radius-pill); background: var(--soft); animation: placeholder-pulse 1.35s ease-in-out infinite alternate; }
 .watch-player-skeleton { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-md); background: var(--soft); animation: placeholder-pulse 1.35s ease-in-out infinite alternate; }
-.watch-back-skeleton { width: 160px; height: 18px; }
+.watch-home-skeleton { width: 30px; height: 30px; }
+.watch-browse-skeleton { width: 54px; height: 32px; }
+.watch-back-skeleton { width: 34px; height: 34px; }
 .state-error { border-style: solid; border-color: var(--line); }
 
 
