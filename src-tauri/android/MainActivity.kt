@@ -20,8 +20,13 @@ class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
-    // Player state is owned by the WebView. Never restore fullscreen flags from
-    // a previous Activity instance because the player may no longer exist.
+    // Android can retain a runtime orientation request across Activity process
+    // recreation. Restore only the pre-player policy, never the old fullscreen state.
+    savedInstanceState?.takeIf { it.containsKey(STATE_ORIENTATION_BEFORE_PLAYER_FULLSCREEN) }?.let {
+      requestedOrientation = it.getInt(STATE_ORIENTATION_BEFORE_PLAYER_FULLSCREEN)
+    }
+
+    // Player fullscreen state is owned by the WebView and starts inactive.
     // Match the app's dark surface behind the status bar and keep its icons visible.
     val statusBarBackground = Color.rgb(15, 15, 15)
     window.statusBarColor = statusBarBackground
@@ -63,6 +68,13 @@ class MainActivity : TauriActivity() {
     super.onWebViewCreate(webView)
     // The app WebView loads the bundled local UI; video media is embedded as <video> sources.
     webView.addJavascriptInterface(PlayerUiBridge(this), "Anime3rbAndroid")
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    orientationBeforePlayerFullscreen?.let {
+      outState.putInt(STATE_ORIENTATION_BEFORE_PLAYER_FULLSCREEN, it)
+    }
+    super.onSaveInstanceState(outState)
   }
 
   override fun onResume() {
@@ -115,6 +127,11 @@ class MainActivity : TauriActivity() {
     // Android applies this flag only while the containing window is visible,
     // including visible paused activities such as picture-in-picture windows.
     window.decorView.keepScreenOn = playerPlaybackActive
+  }
+
+  companion object {
+    private const val STATE_ORIENTATION_BEFORE_PLAYER_FULLSCREEN =
+      "orientation_before_player_fullscreen"
   }
 }
 
