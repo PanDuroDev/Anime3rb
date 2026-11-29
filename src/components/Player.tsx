@@ -378,7 +378,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   useEffect(() => {
     const node = video.current;
     if (!node) return;
+    const isCurrentSource = (requireSelected = false) => {
+      const expectedSrc = activeSourceUrlRef.current;
+      if (!expectedSrc || node.src !== expectedSrc) return false;
+      const selectedSrc = node.currentSrc;
+      return selectedSrc === expectedSrc || (!requireSelected && !selectedSrc);
+    };
     const onMeta = () => {
+      if (!isCurrentSource(true)) return;
       const total = Number.isFinite(node.duration) ? node.duration : 0;
       setDuration(total);
       if (resumeAppliedForUrl.current !== url) {
@@ -389,9 +396,11 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       }
     };
     const onDuration = () => {
+      if (!isCurrentSource(true)) return;
       setDuration(Number.isFinite(node.duration) ? node.duration : 0);
     };
     const onTime = () => {
+      if (!isCurrentSource(true)) return;
       const second = Math.floor(node.currentTime);
       if (second !== lastUiTimeSecond.current) {
         lastUiTimeSecond.current = second;
@@ -403,13 +412,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
       }
     };
-    const isCurrentSource = () => {
-      const expectedSrc = activeSourceUrlRef.current;
-      if (!expectedSrc || node.src !== expectedSrc) return false;
-      return !node.currentSrc || node.currentSrc === expectedSrc;
-    };
     const armStalledTimer = () => {
-      if (stalledTimerRef.current !== null || !isCurrentSource()) return;
+      if (stalledTimerRef.current !== null || !isCurrentSource(true)) return;
       const stalledSource = activeSourceRef.current;
       const stalledSrc = activeSourceUrlRef.current;
       stalledTimerRef.current = window.setTimeout(() => {
@@ -417,7 +421,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         if (
           activeSourceRef.current !== stalledSource ||
           activeSourceUrlRef.current !== stalledSrc ||
-          !isCurrentSource()
+          !isCurrentSource(true)
         ) return;
         if (node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
           failSource(stalledSource);
@@ -425,14 +429,17 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       }, 12000);
     };
     const onProgress = () => {
+      if (!isCurrentSource(true)) return;
       setBuffered(node.buffered.length ? node.buffered.end(node.buffered.length - 1) : 0);
       if (node.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) clearStalledTimer();
     };
     const onPlay = () => {
+      if (node.paused || !isCurrentSource(true)) return;
       setPlaying(true);
       playbackIntentRef.current = true;
     };
     const onPause = () => {
+      if (!node.paused) return;
       setPlaying(false);
       const total = node.duration || 0;
       if (total > 0) {
@@ -441,21 +448,25 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       }
     };
     const onWait = () => {
+      if (!isCurrentSource(true)) return;
       setBuffering(true);
       armStalledTimer();
     };
     const onReady = () => {
+      if (!isCurrentSource(true)) return;
       setBuffering(false);
       clearStalledTimer();
       setPlaybackMessage((message) => message === "This source failed. Trying another quality…" ? "" : message);
     };
     const onPlaying = () => {
+      if (!isCurrentSource(true)) return;
       setBuffering(false);
       setPlaybackMessage("");
       playbackIntentRef.current = true;
       clearStalledTimer();
     };
     const onStalled = () => {
+      if (!isCurrentSource(true)) return;
       setBuffering(true);
       armStalledTimer();
     };
@@ -465,11 +476,13 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       failSource(activeSourceRef.current);
     };
     const onAbort = () => {
+      if (!isCurrentSource(true)) return;
       clearStalledTimer();
       // load()/pause() during an intentional source or episode switch also aborts a request.
       if (!node.paused) failSource(activeSourceRef.current);
     };
     const onEnd = () => {
+      if (!isCurrentSource(true) || !node.ended) return;
       setPlaying(false);
       playbackIntentRef.current = false;
       const total = node.duration || node.currentTime;
