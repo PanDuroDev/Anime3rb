@@ -15,7 +15,6 @@ class MainActivity : TauriActivity() {
   private var playerFullscreen = false
   private var playerControlsHidden = false
   private var playerPlaybackActive = false
-  private var activityResumed = false
   private var orientationBeforePlayerFullscreen: Int? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,15 +67,8 @@ class MainActivity : TauriActivity() {
 
   override fun onResume() {
     super.onResume()
-    activityResumed = true
     applyPlayerSystemUi()
     applyPlaybackScreenFlag()
-  }
-
-  override fun onPause() {
-    activityResumed = false
-    applyPlaybackScreenFlag()
-    super.onPause()
   }
 
   internal fun setPlayerUiState(fullscreen: Boolean, controlsHidden: Boolean) {
@@ -120,9 +112,9 @@ class MainActivity : TauriActivity() {
   }
 
   private fun applyPlaybackScreenFlag() {
-    // A playing WebView must not keep the display awake after its Activity
-    // leaves the foreground. Reapply the playback state when onResume runs.
-    window.decorView.keepScreenOn = activityResumed && playerPlaybackActive
+    // Android applies this flag only while the containing window is visible,
+    // including visible paused activities such as picture-in-picture windows.
+    window.decorView.keepScreenOn = playerPlaybackActive
   }
 }
 
