@@ -133,6 +133,7 @@
 
 /* Hidden pills remain usable during playback, but never bypass the player lock. */
 .player.is-locked .controls .pills {
+  visibility: hidden;
   pointer-events: none !important;
 }
 
