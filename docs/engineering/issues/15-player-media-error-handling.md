@@ -28,6 +28,16 @@ There is also no fallback. `data.sources` is fetched once, the highest-resolutio
 
 Handle `error` and `stalled`, stop the spinner, and surface a short message. On failure, advance to the next source automatically before giving up, and mark the failing source in the quality menu. Treat a rejected `play()` as "paused, needs a tap" rather than ignoring it.
 
-## How to verify
+## Implementation
 
-Point a selected source at an unreachable URL (or pick a 1080p source on a device that cannot decode it) and open the episode. The spinner runs forever with no error state and no automatic switch to another source.
+PR 53 now handles media `error` and unexpected `abort` events, and treats a sustained `stalled` state as a failed source only after a 12-second grace period. Failed sources are marked in the quality menu and the player automatically tries the next eligible source. When every eligible source fails, buffering stops and the player displays a recovery message.
+
+Rejected `play()` calls are no longer discarded. Autoplay-policy failures leave the video paused and tell the user to tap Play. A failed selected source can also be retried with the Play control. Intentional source changes and episode changes are guarded so their normal load aborts do not count as media failures.
+
+## Verification
+
+- Run `npm run build` to execute the TypeScript check and production build.
+- During playback, test an unreachable source with at least one alternate source and confirm the player switches automatically.
+- Test a source that remains stalled; confirm fallback occurs only after the grace period.
+- Make all eligible sources fail and confirm the spinner stops, the failed qualities are marked, and the recovery message is visible.
+- Test autoplay being blocked by the WebView and confirm playback stays paused with a tap-to-play message.

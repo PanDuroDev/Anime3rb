@@ -31,6 +31,28 @@ type Props = {
   onNext: (episode: Episode) => void;
 };
 
+function preferredSourceOrder(sources: EpisodeData["sources"], isAndroid: boolean): number[] {
+  const freeSources = sources
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => !item.premium);
+  const candidates = freeSources.length
+    ? freeSources
+    : sources.map((item, index) => ({ item, index }));
+  const androidCandidates = isAndroid
+    ? candidates.filter(({ item }) => Number(item.res) <= 720)
+    : candidates;
+  const pool = androidCandidates.length
+    ? androidCandidates
+    : isAndroid
+      ? candidates.slice().sort((a, b) => Number(a.item.res) - Number(b.item.res)).slice(0, 1)
+      : candidates;
+
+  return pool
+    .slice()
+    .sort((a, b) => (Number(b.item.res) || 0) - (Number(a.item.res) || 0))
+    .map(({ index }) => index);
+}
+
 export default function Player({ url, animeName, animeImage, episode, next, onNext }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -51,6 +73,13 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const activeEpisodeUrl = useRef(url);
   const videoEpisodeUrl = useRef("");
   const autoplayEpisodeRef = useRef(false);
+  const activeSourceRef = useRef(0);
+  const sourceOrderRef = useRef<number[]>([]);
+  const failedSourcesRef = useRef(new Set<number>());
+  const stalledTimerRef = useRef<number | null>(null);
+  const pendingSourceResumeRef = useRef<(() => void) | null>(null);
+  const resumeAfterSourceSwitchRef = useRef(false);
+  const playbackIntentRef = useRef(false);
   const resumeAppliedForUrl = useRef("");
   const lastProgressSavedTime = useRef(0);
   const lastUiTimeSecond = useRef(-1);
@@ -62,7 +91,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
   const [data, setData] = useState<EpisodeData | null>(null);
   const [error, setError] = useState("");
+  const [playbackMessage, setPlaybackMessage] = useState("");
+  const [failedSources, setFailedSources] = useState<number[]>([]);
   const [source, setSource] = useState(0);
+  const [sourceRetryKey, setSourceRetryKey] = useState(0);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -94,11 +126,24 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const ended = Boolean(video.current?.ended);
   latestLocked.current = locked;
 
+  const clearStalledTimer = useCallback(() => {
+    if (stalledTimerRef.current !== null) {
+      window.clearTimeout(stalledTimerRef.current);
+      stalledTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     let live = true;
     setData(null);
     setError("");
+    setPlaybackMessage("");
+    setFailedSources([]);
+    failedSourcesRef.current.clear();
+    sourceOrderRef.current = [];
+    activeSourceRef.current = 0;
     setSource(0);
+    setSourceRetryKey(0);
     setTime(0);
     setDuration(0);
     setPlaying(false);
@@ -110,6 +155,13 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     lastUiTimeSecond.current = -1;
     const videoNode = video.current;
     autoplayEpisodeRef.current = Boolean(videoNode && !videoNode.paused && !videoNode.ended);
+    playbackIntentRef.current = autoplayEpisodeRef.current;
+    resumeAfterSourceSwitchRef.current = false;
+    clearStalledTimer();
+    if (videoNode && pendingSourceResumeRef.current) {
+      videoNode.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
+      pendingSourceResumeRef.current = null;
+    }
     if (videoNode) {
       videoNode.pause();
       videoNode.removeAttribute("src");
@@ -125,26 +177,15 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       .then((result) => {
         if (!live) return;
         dataEpisodeUrl.current = url;
+        if (!result.sources.length) {
+          setError("No playable video sources were found.");
+          return;
+        }
+        const order = preferredSourceOrder(result.sources, /Android/i.test(navigator.userAgent || ""));
+        sourceOrderRef.current = order;
+        const best = order[0] ?? 0;
+        activeSourceRef.current = best;
         setData(result);
-        const freeSources = result.sources
-          .map((item, index) => ({ item, index }))
-          .filter(({ item }) => !item.premium);
-        const candidates = freeSources.length
-          ? freeSources
-          : result.sources.map((item, index) => ({ item, index }));
-        const isAndroid = /Android/i.test(navigator.userAgent || "");
-        const androidCandidates = isAndroid
-          ? candidates.filter(({ item }) => Number(item.res) <= 720)
-          : candidates;
-        const pool = androidCandidates.length
-          ? androidCandidates
-          : isAndroid
-            ? candidates.slice().sort((a, b) => Number(a.item.res) - Number(b.item.res)).slice(0, 1)
-            : candidates;
-        const best = pool.reduce(
-          (pick, entry) => Number(entry.item.res) > Number(result.sources[pick].res) ? entry.index : pick,
-          pool[0]?.index ?? 0
-        );
         setSource(best);
       })
       .catch((reason) => live && setError(String(reason)));
@@ -228,13 +269,81 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     [url, animeName, animeImage, episode]
   );
 
+  const failSource = useCallback((failedIndex: number) => {
+    if (dataEpisodeUrl.current !== activeEpisodeUrl.current) return;
+
+    const failed = new Set(failedSourcesRef.current);
+    if (failed.has(failedIndex)) return;
+    failed.add(failedIndex);
+    failedSourcesRef.current = failed;
+    setFailedSources(Array.from(failed));
+
+    const node = video.current;
+    resumeAfterSourceSwitchRef.current = playbackIntentRef.current || Boolean(node && !node.paused);
+    setPlaying(false);
+    setBuffered(0);
+
+    const nextIndex = sourceOrderRef.current.find((index) => !failed.has(index));
+    if (nextIndex !== undefined) {
+      activeSourceRef.current = nextIndex;
+      setPlaybackMessage("This source failed. Trying another quality…");
+      setBuffering(true);
+      setSource(nextIndex);
+      return;
+    }
+
+    playbackIntentRef.current = false;
+    resumeAfterSourceSwitchRef.current = false;
+    setBuffering(false);
+    setPlaybackMessage("Unable to play this video. Select another quality or tap Play to retry.");
+  }, []);
+
+  const requestPlay = useCallback((node: HTMLVideoElement | null = video.current) => {
+    if (!node) return;
+    const episodeUrl = activeEpisodeUrl.current;
+    playbackIntentRef.current = true;
+    setPlaybackMessage("");
+
+    void node.play().then(() => {
+      if (video.current === node && activeEpisodeUrl.current === episodeUrl) {
+        setPlaybackMessage("");
+      }
+    }).catch((reason: unknown) => {
+      if (video.current !== node || activeEpisodeUrl.current !== episodeUrl) return;
+      const name = typeof reason === "object" && reason !== null && "name" in reason
+        ? String((reason as { name?: unknown }).name ?? "")
+        : "";
+      if (name === "AbortError") return;
+      if (name === "NotSupportedError") {
+        failSource(activeSourceRef.current);
+        return;
+      }
+
+      playbackIntentRef.current = false;
+      resumeAfterSourceSwitchRef.current = false;
+      setPlaying(false);
+      setBuffering(false);
+      setPlaybackMessage("Playback is paused. Tap Play to start.");
+    });
+  }, [failSource]);
+
   useEffect(() => {
     const node = video.current;
     if (!node || !current) return;
 
     const episodeChanged = videoEpisodeUrl.current !== url;
-    const wasPlaying = episodeChanged ? autoplayEpisodeRef.current : !node.paused;
+    const wasPlaying = episodeChanged
+      ? autoplayEpisodeRef.current
+      : resumeAfterSourceSwitchRef.current || playbackIntentRef.current || !node.paused;
     const at = episodeChanged ? 0 : node.currentTime;
+    activeSourceRef.current = source;
+    resumeAfterSourceSwitchRef.current = false;
+    clearStalledTimer();
+
+    if (pendingSourceResumeRef.current) {
+      node.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
+      pendingSourceResumeRef.current = null;
+    }
 
     if (episodeChanged) {
       node.pause();
@@ -246,19 +355,18 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     }
 
     node.src = current.src;
-    node.load();
-
-    if (!episodeChanged && at > 0) {
-      const restoreQualityPosition = () => {
-        node.currentTime = at;
-        if (wasPlaying) node.play().catch(() => {});
+    if (at > 0 || wasPlaying) {
+      const resumeSource = () => {
+        pendingSourceResumeRef.current = null;
+        if (at > 0) node.currentTime = at;
+        if (wasPlaying) requestPlay(node);
       };
-      node.addEventListener("loadedmetadata", restoreQualityPosition, { once: true });
-    } else if (episodeChanged && wasPlaying) {
-      const resumeEpisode = () => node.play().catch(() => {});
-      node.addEventListener("loadedmetadata", resumeEpisode, { once: true });
+      pendingSourceResumeRef.current = resumeSource;
+      node.addEventListener("loadedmetadata", resumeSource, { once: true });
     }
-  }, [current, url]);
+    node.load();
+    setBuffering(true);
+  }, [current, source, url, sourceRetryKey, requestPlay, clearStalledTimer]);
 
   useEffect(() => {
     const node = video.current;
@@ -288,8 +396,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
       }
     };
-    const onProgress = () => setBuffered(node.buffered.length ? node.buffered.end(node.buffered.length - 1) : 0);
-    const onPlay = () => setPlaying(true);
+    const onProgress = () => {
+      setBuffered(node.buffered.length ? node.buffered.end(node.buffered.length - 1) : 0);
+      clearStalledTimer();
+    };
+    const onPlay = () => {
+      setPlaying(true);
+      playbackIntentRef.current = true;
+    };
     const onPause = () => {
       setPlaying(false);
       const total = node.duration || 0;
@@ -300,8 +414,37 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     };
     const onWait = () => setBuffering(true);
     const onReady = () => setBuffering(false);
+    const onPlaying = () => {
+      setBuffering(false);
+      setPlaybackMessage("");
+      playbackIntentRef.current = true;
+      clearStalledTimer();
+    };
+    const onStalled = () => {
+      setBuffering(true);
+      if (stalledTimerRef.current !== null) return;
+      const stalledSource = activeSourceRef.current;
+      stalledTimerRef.current = window.setTimeout(() => {
+        stalledTimerRef.current = null;
+        if (activeSourceRef.current !== stalledSource) return;
+        const hasNoFutureData = node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
+        if (hasNoFutureData && (!node.paused || node.readyState === HTMLMediaElement.HAVE_NOTHING)) {
+          failSource(stalledSource);
+        }
+      }, 12000);
+    };
+    const onError = () => {
+      clearStalledTimer();
+      failSource(activeSourceRef.current);
+    };
+    const onAbort = () => {
+      clearStalledTimer();
+      // load()/pause() during an intentional source or episode switch also aborts a request.
+      if (!node.paused) failSource(activeSourceRef.current);
+    };
     const onEnd = () => {
       setPlaying(false);
+      playbackIntentRef.current = false;
       const total = node.duration || node.currentTime;
       save({ url, name: "", anime: "", image: "", time: total, duration: total, at: Date.now() });
     };
@@ -321,8 +464,11 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     node.addEventListener("play", onPlay);
     node.addEventListener("pause", onPause);
     node.addEventListener("waiting", onWait);
-    node.addEventListener("playing", onReady);
+    node.addEventListener("playing", onPlaying);
     node.addEventListener("canplay", onReady);
+    node.addEventListener("stalled", onStalled);
+    node.addEventListener("error", onError);
+    node.addEventListener("abort", onAbort);
     node.addEventListener("ended", onEnd);
     node.addEventListener("volumechange", onVolume);
     return () => {
@@ -333,22 +479,42 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       node.removeEventListener("play", onPlay);
       node.removeEventListener("pause", onPause);
       node.removeEventListener("waiting", onWait);
-      node.removeEventListener("playing", onReady);
+      node.removeEventListener("playing", onPlaying);
       node.removeEventListener("canplay", onReady);
+      node.removeEventListener("stalled", onStalled);
+      node.removeEventListener("error", onError);
+      node.removeEventListener("abort", onAbort);
       node.removeEventListener("ended", onEnd);
       node.removeEventListener("volumechange", onVolume);
+      clearStalledTimer();
     };
-  }, [url, save]);
+  }, [url, save, failSource, clearStalledTimer]);
 
   const toggle = useCallback(() => {
     const node = video.current;
     if (!node) return;
     if (node.ended) {
       node.currentTime = 0;
-      node.play().catch(() => {});
-    } else if (node.paused) node.play().catch(() => {});
-    else node.pause();
-  }, []);
+      requestPlay(node);
+    } else if (node.paused) {
+      if (failedSourcesRef.current.has(activeSourceRef.current)) {
+        const failed = new Set(failedSourcesRef.current);
+        failed.delete(activeSourceRef.current);
+        failedSourcesRef.current = failed;
+        setFailedSources(Array.from(failed));
+        playbackIntentRef.current = true;
+        resumeAfterSourceSwitchRef.current = true;
+        setPlaybackMessage("Retrying video source…");
+        setBuffering(true);
+        setSourceRetryKey((key) => key + 1);
+      } else {
+        requestPlay(node);
+      }
+    } else {
+      playbackIntentRef.current = false;
+      node.pause();
+    }
+  }, [requestPlay]);
 
   const seekBy = useCallback((delta: number) => {
     const node = video.current;
@@ -688,7 +854,12 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
   useEffect(() => () => {
     if (seekFeedbackTimer.current !== null) window.clearTimeout(seekFeedbackTimer.current);
-  }, []);
+    clearStalledTimer();
+    if (pendingSourceResumeRef.current && video.current) {
+      video.current.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
+      pendingSourceResumeRef.current = null;
+    }
+  }, [clearStalledTimer]);
 
   // Do not force focus onto the entire player after a touch.
   // The window-level keyboard handler already supports player shortcuts,
@@ -715,6 +886,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       />
 
       {error && <div className="player-error">{error}</div>}
+      {playbackMessage && <div className="player-error player-message" role="status">{playbackMessage}</div>}
       {!data && !error && <div className="spinner is-visible" />}
       {data && buffering && <div className="spinner" />}
       {seekFeedback && (
@@ -915,25 +1087,31 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
               {data?.sources.length ? data.sources.map((item, index) => (
                 <button
                   key={item.src}
-                  className={`option${index === source ? " is-selected" : ""}${item.premium ? " is-premium" : ""}`}
+                  className={`option${index === source ? " is-selected" : ""}${item.premium ? " is-premium" : ""}${failedSources.includes(index) ? " is-failed" : ""}`}
                   type="button"
                   onClick={() => {
                     const node = video.current;
-                    if (node) {
-                      const at = node.currentTime;
-                      const paused = node.paused;
-                      setSource(index);
-                      requestAnimationFrame(() => {
-                        if (!video.current) return;
-                        video.current.currentTime = at;
-                        if (!paused) video.current.play().catch(() => {});
-                      });
-                    }
+                    resumeAfterSourceSwitchRef.current = playbackIntentRef.current || Boolean(node && !node.paused);
+                    activeSourceRef.current = index;
+                    const failed = new Set(failedSourcesRef.current);
+                    failed.delete(index);
+                    failedSourcesRef.current = failed;
+                    setFailedSources(Array.from(failed));
+                    sourceOrderRef.current = [
+                      index,
+                      ...preferredSourceOrder(data?.sources ?? [], /Android/i.test(navigator.userAgent || "")).filter((candidate) => candidate !== index),
+                    ];
+                    setPlaybackMessage("");
+                    setBuffering(true);
+                    setSource(index);
+                    if (index === source) setSourceRetryKey((key) => key + 1);
                     setMenu(false);
                   }}
                 >
                   <span>{item.premium && !/premium/i.test(item.label) ? `${item.label} Premium` : item.label}</span>
-                  <Icon name="check" size={16} />
+                  {failedSources.includes(index)
+                    ? <span className="option-status">Failed</span>
+                    : <Icon name="check" size={16} />}
                 </button>
               )) : <span className="panel-empty">No quality sources available</span>}
             </div>

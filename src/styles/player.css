@@ -65,6 +65,11 @@
   padding: 20px;
   color: var(--muted);
   text-align: center;
+  pointer-events: none;
+}
+
+.player-message {
+  z-index: 2;
 }
 
 .seek-feedback {
@@ -490,6 +495,13 @@
   fill: currentColor;
 }
 .option.is-selected svg { opacity: 1; }
+.option.is-failed { color: var(--muted); }
+.option-status {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
 .option.is-premium { background: var(--accent-tint); color: var(--accent-contrast); }
 .option.is-premium:hover { background: var(--accent-tint-strong); }
 .panel-empty {
