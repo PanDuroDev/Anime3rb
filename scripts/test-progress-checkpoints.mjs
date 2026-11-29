@@ -41,12 +41,25 @@ test("restarts the media-time baseline when a source switch returns to the start
   assert.equal(checkpoint.shouldSave(5), true);
 });
 
-test("does not checkpoint while the media element is seeking", () => {
+test("uses the restored position as the baseline after a source switch", () => {
+  const checkpoint = new ProgressCheckpoint();
+  checkpoint.reset(720);
+
+  checkpoint.reset(540);
+  assert.equal(checkpoint.shouldSave(544.99), false);
+  assert.equal(checkpoint.shouldSave(545), true);
+});
+
+test("does not checkpoint during a seek and waits five seconds after it completes", () => {
   const checkpoint = new ProgressCheckpoint();
   checkpoint.reset(30);
 
-  assert.equal(checkpoint.shouldSave(40, true), false);
-  assert.equal(checkpoint.shouldSave(35, false), true);
+  checkpoint.reset(40);
+  assert.equal(checkpoint.shouldSave(45, true), false);
+
+  checkpoint.reset(40);
+  assert.equal(checkpoint.shouldSave(44.99), false);
+  assert.equal(checkpoint.shouldSave(45), true);
 });
 
 test("ignores invalid media positions", () => {
