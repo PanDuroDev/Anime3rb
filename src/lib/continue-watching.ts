@@ -23,7 +23,7 @@ export function canonicalAnimeUrlFromEpisode(episodeUrl: string): string | null 
     parsed.username ||
     parsed.password ||
     parsed.port ||
-    parsed.hash
+    parsed.href.includes("#")
   ) {
     return null;
   }
