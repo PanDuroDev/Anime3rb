@@ -157,7 +157,12 @@ function AnimeSkeleton() {
 function WatchSkeleton() {
   return (
     <div className="watch-page" role="status" aria-label="Loading episode">
-      <div className="watch-bar"><span className="skeleton-line watch-back-skeleton" /><span className="skeleton-heading" /></div>
+      <div className="watch-bar">
+        <span className="skeleton-line watch-home-skeleton" />
+        <span className="skeleton-line watch-browse-skeleton" />
+        <span className="skeleton-line watch-back-skeleton" />
+        <span className="skeleton-heading" />
+      </div>
       <div className="watch-layout">
         <div className="watch-player-skeleton" />
         <aside className="watch-side">
@@ -747,13 +752,21 @@ function WatchView({
     if (episodeIndex >= 0) setSidebarPage(Math.floor(episodeIndex / WATCH_SIDEBAR_PAGE_SIZE) + 1);
   }, [data, number, episodeQuery]);
 
-  // Keep the active episode visible in the sidebar without scrolling the page.
+  // Keep the active episode visible in the desktop sidebar; mobile uses normal page flow.
   useEffect(() => {
-    if (!side || window.matchMedia("(max-width: 920px)").matches) return;
-    const card = side.querySelector<HTMLElement>(".is-current");
-    side.scrollTop = card
-      ? card.offsetTop - side.clientHeight / 2 + card.clientHeight / 2
-      : 0;
+    if (!side) return;
+
+    const alignCurrentEpisode = () => {
+      if (window.matchMedia("(max-width: 920px)").matches) return;
+      const card = side.querySelector<HTMLElement>(".is-current");
+      side.scrollTop = card
+        ? card.offsetTop - side.clientHeight / 2 + card.clientHeight / 2
+        : 0;
+    };
+
+    alignCurrentEpisode();
+    window.addEventListener("resize", alignCurrentEpisode);
+    return () => window.removeEventListener("resize", alignCurrentEpisode);
   }, [number, data, side, visibleSidebarEpisodes]);
 
   const seen = useMemo(() => new Map(readProgress().map((item) => [item.url, item])), [data, number]);
