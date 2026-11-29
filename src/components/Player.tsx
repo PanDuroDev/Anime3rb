@@ -13,6 +13,7 @@ import {
   skips as fetchSkips,
 } from "../lib/api";
 import { Icon } from "./Icon";
+import { ProgressCheckpoint } from "../lib/progress-checkpoint";
 
 declare global {
   interface Window {
@@ -82,7 +83,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const resumeAfterSourceSwitchRef = useRef(false);
   const playbackIntentRef = useRef(false);
   const resumeAppliedForUrl = useRef("");
-  const lastProgressSavedTime = useRef(0);
+  const progressCheckpoint = useRef(new ProgressCheckpoint());
   const lastUiTimeSecond = useRef(-1);
   const dataEpisodeUrl = useRef("");
   const skipRequestFor = useRef("");
@@ -154,7 +155,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     setBuffered(0);
     videoEpisodeUrl.current = "";
     resumeAppliedForUrl.current = "";
-    lastProgressSavedTime.current = 0;
+    progressCheckpoint.current.reset(0);
     lastUiTimeSecond.current = -1;
     const videoNode = video.current;
     autoplayEpisodeRef.current = Boolean(videoNode && !videoNode.paused && !videoNode.ended);
@@ -343,6 +344,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       ? autoplayEpisodeRef.current
       : resumeAfterSourceSwitchRef.current || playbackIntentRef.current || !node.paused;
     const at = episodeChanged ? 0 : node.currentTime;
+    progressCheckpoint.current.reset(at);
     activeSourceRef.current = source;
     resumeAfterSourceSwitchRef.current = false;
     clearStalledTimer();
@@ -368,6 +370,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       const resumeSource = () => {
         pendingSourceResumeRef.current = null;
         if (at > 0) node.currentTime = at;
+        progressCheckpoint.current.reset(node.currentTime);
         if (wasPlaying) requestPlay(node);
       };
       pendingSourceResumeRef.current = resumeSource;
@@ -394,12 +397,20 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         const resume = progressFor(url);
         if (resume > 5 && resume < total - 15) node.currentTime = resume;
         resumeAppliedForUrl.current = url;
-        lastProgressSavedTime.current = node.currentTime;
       }
+      progressCheckpoint.current.reset(node.currentTime);
     };
     const onDuration = () => {
       if (!isCurrentSource(true)) return;
       setDuration(Number.isFinite(node.duration) ? node.duration : 0);
+    };
+    const onSeeking = () => {
+      if (!isCurrentSource()) return;
+      progressCheckpoint.current.reset(node.currentTime);
+    };
+    const onSeeked = () => {
+      if (!isCurrentSource()) return;
+      progressCheckpoint.current.reset(node.currentTime);
     };
     const onTime = () => {
       if (!isCurrentSource(true)) return;
@@ -409,8 +420,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         setTime(node.currentTime);
       }
       const total = node.duration || 0;
-      if (total && node.currentTime - lastProgressSavedTime.current >= 5) {
-        lastProgressSavedTime.current = node.currentTime;
+      if (total && progressCheckpoint.current.shouldSave(node.currentTime, node.seeking)) {
+        progressCheckpoint.current.markSaved(node.currentTime);
         save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
       }
     };
@@ -445,7 +456,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       setPlaying(false);
       const total = node.duration || 0;
       if (total > 0) {
-        lastProgressSavedTime.current = node.currentTime;
+        progressCheckpoint.current.markSaved(node.currentTime);
         save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
       }
     };
@@ -488,6 +499,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       setPlaying(false);
       playbackIntentRef.current = false;
       const total = node.duration || node.currentTime;
+      progressCheckpoint.current.markSaved(total);
       save({ url, name: "", anime: "", image: "", time: total, duration: total, at: Date.now() });
     };
     const onVolume = () => {
@@ -501,6 +513,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     };
     node.addEventListener("loadedmetadata", onMeta);
     node.addEventListener("durationchange", onDuration);
+    node.addEventListener("seeking", onSeeking);
+    node.addEventListener("seeked", onSeeked);
     node.addEventListener("timeupdate", onTime);
     node.addEventListener("progress", onProgress);
     node.addEventListener("play", onPlay);
@@ -516,6 +530,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     return () => {
       node.removeEventListener("loadedmetadata", onMeta);
       node.removeEventListener("durationchange", onDuration);
+      node.removeEventListener("seeking", onSeeking);
+      node.removeEventListener("seeked", onSeeked);
       node.removeEventListener("timeupdate", onTime);
       node.removeEventListener("progress", onProgress);
       node.removeEventListener("play", onPlay);
