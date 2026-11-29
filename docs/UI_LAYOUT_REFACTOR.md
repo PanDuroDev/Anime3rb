@@ -35,7 +35,7 @@ The implementation uses established streaming and platform layout patterns as re
 ### Anime details
 
 - Place the primary Play action immediately after the title and metadata, before the synopsis.
-- Use a two-column episode-card grid on phone-sized viewports to reduce the vertical space consumed by the catalog.
+- Use compact thumbnail-and-text episode rows on phone-sized viewports, separating episode identity and labels from busy artwork.
 
 ### Browse
 
