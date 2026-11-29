@@ -12,7 +12,8 @@
     "test:android-updater-abi": "node scripts/test-android-updater-abi.mjs",
     "test:progress-retention": "node scripts/test-progress-retention.mjs",
     "test:continue-watching": "node --experimental-strip-types --test scripts/continue-watching.test.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test:progress-checkpoints": "node --experimental-strip-types --test scripts/test-progress-checkpoints.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
