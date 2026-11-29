@@ -134,9 +134,7 @@
 
 .player.hide .seek-wrap,
 .player.hide .row {
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
+  display: none;
 }
 
 .player.hide .controls * {
@@ -334,14 +332,14 @@
 
 .seek:focus-visible { outline: 2px solid var(--white); outline-offset: 3px; }
 
-.seek:focus-visible::-webkit-slider-thumb,
-.seek:active::-webkit-slider-thumb { opacity: 1; }
-.seek:focus-visible::-moz-range-thumb,
-.seek:active::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--white);
+/* Keep the seek thumb visually hidden in every state; the track remains interactive. */
+.seek::-webkit-slider-thumb { opacity: 0 !important; }
+.seek::-moz-range-thumb {
+  width: 1px !important;
+  height: 1px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
 }
 
 .chapters {
