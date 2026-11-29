@@ -1,40 +1,40 @@
-# Skip and Next pills collide with the seek preview and lose contrast
+# Skip and Next pill presentation
 
-**Severity:** P2 — the episode-navigation controls are the least readable controls in the player
-**Area:** Player overlay layout, Skip / Next presentation
+**Severity:** P2  
+**Area:** Player overlay layout, Skip / Next presentation  
 **Files:** `src/components/Player.tsx`, `src/styles/player.css`, `src/styles/responsive.css`
 
-## Problem
+## Original problem
 
-The Skip and Next pills share the bottom overlay with the seek bar, and the presentation breaks in three ways.
+The Skip and Next pills share the bottom overlay with the seek bar. Three presentation defects were identified:
 
-### 1. The hover preview covers the pills
+1. The seek hover preview used a higher stacking order than the pill row, so it could obscure Skip and Next while hovering the timeline.
+2. Touch layouts always displayed the Next thumbnail, but the label inherited the dark foreground intended for the light pill background. The dark thumbnail overlay made the label difficult to read.
+3. Hiding the seek and control rows with `display: none` collapsed their grid tracks. The pills moved when controls hid and returned. The hidden state also removed the pills' background, reducing contrast over bright video scenes.
 
-`.hover-frame` is anchored at `bottom: calc(100% + 1px)` of the seek bar with `z-index: 5` (`player.css:297-303`). The seek bar sits in the grid row directly below the pill row (`Player.tsx:740-818`), so the frame preview is drawn on top of the Skip and Next buttons. Hovering the last 20 seconds of the seek bar — exactly when Next becomes useful — paints the preview over it. The frame has `pointer-events: none`, so the pill still receives the click, but it is invisible while the user aims at it.
+## Root causes
 
-### 2. The Next thumbnail is permanently shown on touch and the label is unreadable
+- The preview used `z-index: 5` without reserving a higher stacking level for the pill row.
+- The touch-specific thumbnail rule showed the frame without changing the foreground treatment.
+- The hidden-state CSS removed grid items instead of preserving their layout space.
 
-`@media (hover: none), (pointer: coarse) { .pill.next .thumb { display: block } }` (`responsive.css:76`) keeps the thumbnail behind the label for the whole episode on a phone. The label keeps the pill's own colour, `#0f0f0f` (`player.css:187`), while `.thumb::after` lays a `rgba(0, 0, 0, 0.22) → 0.58` gradient over it (`player.css:215-220`). The result is near-black text on a darkened frame. On desktop the same combination appears on hover (`player.css:222-223`).
+## Implemented changes
 
-### 3. The pills lose their background when the bar hides, and move when it returns
+- The pill row now uses `position: relative` and `z-index: 6`, above the seek preview's `z-index: 5`.
+- On desktop, the Next label and icon switch to white with a text/drop shadow only while the thumbnail is visible on hover. With no thumbnail, the dark label remains on the light pill.
+- On coarse-pointer/touch devices, the Next label and icon use the contrasting white treatment because the thumbnail is always displayed there.
+- Hidden seek and control rows now use `visibility: hidden` and `opacity: 0`, preserving their grid tracks and the pill row's position.
+- Skip and Next retain a translucent dark background and a subtle border while the main control bar is hidden.
 
-`.player.hide .controls .pills .pill { background: transparent; color: #f1f1f1 }` (`player.css:133-138`). During playback the only persistent affordance is white text floating directly on the video; over a bright scene it disappears. The pills are also the first grid row of `.controls` (`player.css:100-112`), which is anchored at `bottom: 0` and grows upward. When `.seek-wrap` and `.row` are set to `display: none` while hidden (`player.css:119-122`), the pill row drops by roughly their combined height, then jumps back up when the bar is revealed. A user who taps a pill as the bar appears can hit it in a different place than where it was drawn.
+## Verification
 
-## Why it happens
+The source-level checks should cover these states:
 
-The three elements were styled independently: the preview was raised above the seek bar without considering the row above it, the coarse-pointer rule was added to make Next recognisable on touch without adjusting the label colour, and the hidden state was implemented by removing rows from the grid rather than by fading the overlay.
+- Desktop: hover the seek bar near the end of an episode with a next episode available. The preview must render behind the pill row, while the Next pill remains clickable.
+- Desktop: move the pointer away from Next. Its thumbnail hides and the dark label remains legible on the light pill.
+- Android/touch: the Next thumbnail stays visible and its label/icon remain white and readable.
+- Hidden controls: wait for the bar to hide, then reveal it. The Skip / Next row must keep the same vertical position and retain its dark translucent background.
+- No Next thumbnail metadata: the button must still use its normal light-pill/dark-label treatment on desktop.
+- No Next episode or no active Skip range: the corresponding hidden buttons must not leave empty visible controls.
 
-## Impact
-
-- On phones, Skip and Next are the primary interactions during an intro or outro, and they are the hardest controls to read.
-- On desktop, the Next pill is obscured exactly when it becomes available.
-- The vertical jump makes the pill row feel unstable and causes mis-taps at the moment of reveal.
-
-## Suggested direction
-
-Reserve a lane for the pills that the preview cannot cover (raise the pill row's stacking order or anchor the preview above the pill lane), give the Next label a readable treatment whenever a thumbnail is shown, keep a translucent pill background while the bar is hidden, and reveal the bar without reflowing the pill row.
-
-## How to verify
-
-- Desktop: hover the last 20 seconds of the seek bar with a next episode available — the preview covers the Next pill.
-- Android: the Next pill shows a dark frame behind near-black text, and the row shifts vertically each time the bar appears or disappears.
+**Status:** CSS implementation is committed in PR #51. Automated builds are pending. Actual desktop and Android visual checks have not yet been performed.
