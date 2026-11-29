@@ -768,7 +768,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
             )}
             <span className="next-label">
               <Icon name="skip-next" size={18} />
-              <span>Next {next?.number}</span>
+              <span className="next-text">Next {next?.number}</span>
             </span>
           </button>
         </div>
