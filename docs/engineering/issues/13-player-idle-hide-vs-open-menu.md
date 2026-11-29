@@ -32,6 +32,17 @@ When the bar is hidden and a Skip or Next pill is visible, `wake()` does not rev
 
 Treat an open menu (and any other transient panel) as a reason to suspend the idle hide, and close the menu when the bar is intentionally hidden so state and markup agree. Reconsider whether a visible pill really justifies delaying the whole bar reveal.
 
-## How to verify
+## Verification
 
-Desktop: play an episode, open the quality menu, and keep the pointer still. The menu disappears after about 2.5 s while the video keeps playing; move the pointer and it returns, then disappears again.
+- Desktop: start playback, open Settings, and leave the pointer still for longer than 2.5 seconds. The quality panel and control bar must remain visible.
+- Touch: open Settings and leave the list untouched for longer than 2.5 seconds. The panel must remain visible and the cursor must not be hidden over it.
+- Close Settings during playback. The normal 2.5-second idle hide timer must resume.
+- When the bar is hidden and a Skip or Next pill is visible, the first pointer movement must reveal the full control bar immediately.
+
+## Resolution
+
+Implemented in PR #55:
+
+- Opening Settings suspends the control-bar and cursor idle timers; closing it resumes the normal timer.
+- The idle-hide callback checks the latest menu state and keeps the menu state closed whenever controls are hidden.
+- Removed the 1.5-second Skip/Next-dependent reveal delay so mouse and touch interactions reveal controls consistently.
