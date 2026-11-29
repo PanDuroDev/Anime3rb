@@ -13,6 +13,7 @@ import {
   skips as fetchSkips,
 } from "../lib/api";
 import { Icon } from "./Icon";
+import { shouldResumeEpisode } from "../lib/episode-progress.js";
 
 declare global {
   interface Window {
@@ -392,7 +393,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       setDuration(total);
       if (resumeAppliedForUrl.current !== url) {
         const resume = progressFor(url);
-        if (resume > 5 && resume < total - 15) node.currentTime = resume;
+        if (shouldResumeEpisode(resume, total)) node.currentTime = resume;
         resumeAppliedForUrl.current = url;
         lastProgressSavedTime.current = node.currentTime;
       }
