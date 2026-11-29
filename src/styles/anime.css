@@ -55,7 +55,7 @@
   -webkit-box-orient: vertical;
 }
 
-.anime-actions { margin-top: auto; }
+.anime-actions { margin-top: 0; }
 
 /* ---------- Series page ---------- */
 
@@ -370,3 +370,29 @@
   white-space: nowrap;
 }
 
+
+
+/* A two-column episode catalogue keeps more choices visible on phones. */
+@media (max-width: 600px) {
+  .ep-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .ep-card.is-grid {
+    min-height: 0;
+    aspect-ratio: 4 / 3;
+    padding: 10px;
+  }
+
+  .ep-card.is-grid .ep-num {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .ep-card.is-grid .ep-name { font-size: 11px; }
+  .episode-grid-skeleton { min-height: 0; aspect-ratio: 4 / 3; }
+}
