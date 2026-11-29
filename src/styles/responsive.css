@@ -174,9 +174,6 @@
   }
 }
 
-
-
-
 /* Player fixes: preserve touch hit area and hide seek thumb on coarse pointers. */
 @media (hover: none), (pointer: coarse) {
   .player .seek { height: 48px !important; }
@@ -196,7 +193,8 @@
 }
 
 
-/* Tighten the gap between the progress bar and controls on phones. */
-@media (max-width: 600px) {
-  .player .seek-wrap { margin-bottom: -12px; }
+/* Move only the visible progress line closer to the controls; keep the full seek hit area. */
+@media (max-width: 600px) and (hover: none),
+       (max-width: 600px) and (pointer: coarse) {
+  .player .seek-wrap .chapters { top: calc(50% + 12px); }
 }
