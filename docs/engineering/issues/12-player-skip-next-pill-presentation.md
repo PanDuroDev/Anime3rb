@@ -23,7 +23,7 @@ The Skip and Next pills share the bottom overlay with the seek bar. Three presen
 - The pill row now uses `position: relative` and `z-index: 6`, above the seek preview's `z-index: 5`.
 - On desktop, the Next label and icon switch to white with a text/drop shadow only while the thumbnail is visible on hover. With no thumbnail, the dark label remains on the light pill.
 - On coarse-pointer/touch devices, the Next label and icon use the contrasting white treatment because the thumbnail is always displayed there.
-- The thumbnail overlay is darkened to keep white text readable even when the selected frame is very bright.
+- The Next icon and label are grouped into a compact dark backing over the thumbnail. This keeps the text readable on bright frames without dimming the entire image more than necessary.
 - Hidden seek and control rows now use `visibility: hidden` and `opacity: 0`, preserving their grid tracks and the pill row's position.
 - Skip and Next retain a translucent dark background and a subtle border while the main control bar is hidden.
 - Pills remain clickable while playback controls are merely hidden. In locked mode, the pill row becomes invisible and non-interactive, and both click handlers independently reject actions while the lock is active. The separate Unlock button is unaffected.
