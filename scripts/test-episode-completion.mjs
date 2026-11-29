@@ -28,7 +28,7 @@ assert.equal(shouldResumeEpisode(84.999, 100), true);
 assert.equal(shouldResumeEpisode(85, 100), false);
 assert.equal(shouldResumeEpisode(920, 1000), false);
 assert.equal(shouldResumeEpisode(5, 100), false);
-assert.equal(shouldResumeEpisode(5.001, 100), false);
+assert.equal(shouldResumeEpisode(5.001, 100), true);
 
 // Invalid or unavailable media metadata must never mark an episode complete
 // or produce a resumable position.
