@@ -211,6 +211,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Test episode completion policy
+        run: npm run test:episode-completion
+
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
 
