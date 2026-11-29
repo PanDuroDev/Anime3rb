@@ -70,6 +70,8 @@
 
 .player-message {
   z-index: 2;
+  align-items: end;
+  padding-bottom: 76px;
 }
 
 .seek-feedback {

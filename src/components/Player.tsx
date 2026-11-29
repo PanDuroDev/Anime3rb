@@ -413,7 +413,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       }
     };
     const onWait = () => setBuffering(true);
-    const onReady = () => setBuffering(false);
+    const onReady = () => {
+      setBuffering(false);
+      setPlaybackMessage((message) => message === "This source failed. Trying another quality…" ? "" : message);
+    };
     const onPlaying = () => {
       setBuffering(false);
       setPlaybackMessage("");
