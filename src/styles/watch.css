@@ -38,7 +38,7 @@
 
 .watch-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 28vw, 320px);
   gap: 18px;
   align-items: start;
 }
@@ -219,3 +219,106 @@
 
 .ep-card.is-sidebar .ep-bar i { display: block; height: 100%; background: var(--accent); }
 
+
+
+/* Keep the watch experience in one compact, contextual toolbar. */
+.watch-bar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  background: rgba(15, 15, 15, .94);
+  backdrop-filter: blur(12px);
+}
+
+.watch-home {
+  display: grid;
+  flex: 0 0 32px;
+  place-items: center;
+  width: 32px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+
+.watch-home:hover { background: var(--panel); }
+.watch-home .brand-dot { width: 28px; height: 28px; }
+
+.watch-browse {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.watch-title { flex: 1 1 auto; min-width: 0; }
+.watch-title h1 {
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watch-title span { font-size: 12px; }
+
+/* Episode lists should read as lists, not as rows of full-bleed image banners. */
+.ep-card.is-sidebar {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 88px;
+  padding: 10px 12px;
+  background: var(--surface);
+}
+
+.ep-card.is-sidebar .ep-thumb {
+  position: relative;
+  inset: auto;
+  width: 72px;
+  height: 54px;
+  flex: 0 0 72px;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-sm);
+}
+
+.ep-card.is-sidebar::after { display: none; }
+
+.ep-card.is-sidebar .ep-text {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text);
+  opacity: 1;
+  text-shadow: none;
+}
+
+.ep-card.is-sidebar .ep-num {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.ep-card.is-sidebar .ep-name {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.ep-card.is-sidebar.is-current {
+  padding-inline-start: 9px;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--accent-surface);
+}
+
+.ep-card.is-sidebar.is-current .ep-num { color: var(--accent-soft-text); }
+.ep-card.is-sidebar:hover,
+.ep-card.is-sidebar:focus-visible { background: var(--panel); }
+.ep-card.is-sidebar.is-current:hover,
+.ep-card.is-sidebar.is-current:focus-visible { background: var(--accent-surface); }
