@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Player from "./components/Player";
+import { isEpisodeCompleted } from "./lib/episode-progress.js";
 import EpisodeCard, { episodeTitle } from "./components/EpisodeCard";
 import UpdateBanner from "./components/UpdateBanner";
 import { Icon } from "./components/Icon";
@@ -340,7 +341,7 @@ function HomeView({ open, resume }: { open: (url: string) => void; resume: (url:
   const [data, setData] = useState<Home | null>(null);
   const [error, setError] = useState("");
   const [history, setHistory] = useState<Progress[]>(() =>
-    readProgress().filter((item) => item.time > 5 && !(item.duration > 0 && item.time / item.duration >= 0.92))
+    readProgress().filter((item) => item.time > 5 && !isEpisodeCompleted(item.time, item.duration))
   );
   const seen = useMemo(() => new Map(history.map((item) => [item.url, item])), [history]);
   const removeFromHistory = (item: Card) => {

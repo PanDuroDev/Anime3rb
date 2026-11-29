@@ -111,6 +111,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Test episode completion policy
+        run: npm run test:episode-completion
+
       - name: Test playback progress checkpoints
         run: npm run test:progress-checkpoints
 
@@ -213,6 +216,9 @@ jobs:
           workspaces: src-tauri
 
       - run: npm ci
+
+      - name: Test episode completion policy
+        run: npm run test:episode-completion
 
       - name: Test playback progress checkpoints
         run: npm run test:progress-checkpoints
