@@ -43,7 +43,7 @@
   .btn svg { width: 18px; height: 18px; }
   .time { display: none; }
   .panel { max-height: 45vh; }
-  .unlock { top: 8px; inset-inline-end: 8px; min-height: 38px; }
+  .unlock { top: 8px; inset-inline-end: 8px; min-height: 44px; }
 }
 
 .ghost:disabled { opacity: 0.45; cursor: default; border-color: var(--line); color: var(--muted); }
@@ -65,6 +65,11 @@
   .ep-card.is-sidebar::after { opacity: 1; }
 
   /* Hardware volume keys and the player's vertical swipe replace this on touch. */
+  .player .btn {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+  }
   .player .volume-wrap .volume { display: none; }
   .player .seek { height: 44px; }
   .player .seek::-webkit-slider-thumb {
@@ -120,7 +125,7 @@
     padding: 6px;
   }
   .player .panel-label { padding: 6px 8px 4px; font-size: 10px; }
-  .player .option { min-height: 32px; padding: 5px 8px; font-size: 12px; }
+  .player .option { min-height: 44px; padding: 5px 8px; font-size: 12px; }
   .player .pill { min-height: 44px; padding-inline: 10px; font-size: 12px; }
   .player .seek { height: 44px; }
 }

@@ -181,7 +181,13 @@
 .player:-webkit-full-screen .unlock,
 .player.theater .unlock {
   top: max(12px, env(safe-area-inset-top, 0px));
-  right: max(12px, env(safe-area-inset-right, 0px));
+  inset-inline-end: max(12px, env(safe-area-inset-right, 0px));
+}
+
+:dir(rtl) .player:fullscreen .unlock,
+:dir(rtl) .player:-webkit-full-screen .unlock,
+:dir(rtl) .player.theater .unlock {
+  inset-inline-end: max(12px, env(safe-area-inset-left, 0px));
 }
 
 .pills { display: flex; justify-content: flex-end; gap: 6px; }
