@@ -86,6 +86,8 @@
     background: var(--white);
   }
   .player .pill { min-height: 44px; }
+  .player .unlock,
+  .player .option { min-height: 44px; }
 
   .player .pill.next .thumb { display: block; }
 }

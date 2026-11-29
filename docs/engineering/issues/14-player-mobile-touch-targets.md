@@ -50,7 +50,7 @@ Implemented in this pull request:
 - The volume slider is hidden on coarse-pointer devices; touch volume remains available through the existing right-side vertical swipe and device volume keys.
 - Very narrow layouts use two rows of four controls rather than shrinking targets to fit a single row.
 - The viewport opts into safe-area reporting, and fullscreen/theater controls reserve the top, bottom, and side insets.
-- The unlock button and quality-menu options also keep 44px touch targets; coarse-pointer tablets use the same minimum target size.
+- The unlock button and quality-menu options also keep 44px touch targets; coarse-pointer phones and tablets use the same minimum target size.
 - The unlock control uses the correct physical safe-area edge in both LTR and RTL layouts.
 
 The repository build workflow is the validation gate. Physical-device checks for gesture navigation and the seek interaction are still recommended because browser emulation cannot fully reproduce Android system UI insets.
