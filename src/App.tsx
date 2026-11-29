@@ -17,7 +17,10 @@ import {
   removeProgress,
   search as searchTitles,
 } from "./lib/api";
-import { canonicalAnimeUrlFromEpisode, latestContinueWatchingProgress } from "./lib/continue-watching";
+import {
+  canonicalAnimeUrlFromEpisode,
+  latestContinueWatchingProgress,
+} from "./lib/continue-watching";
 
 type View =
   | { kind: "home" }
@@ -29,8 +32,6 @@ type View =
 const animeUrlFor = (episodeUrl: string) =>
   canonicalAnimeUrlFromEpisode(episodeUrl) ??
   episodeUrl.replace("/episode/", "/titles/").replace(/\/[^/]+$/, "");
-  canonicalAnimeUrlFromEpisode(episodeUrl) ??
-  episodeUrl.replace("/episode/", "/titles/").replace(/\\/[^/]+$/, "");
 const episodeNumber = (url: string) => Number(url.split("/").pop() || 0);
 const normalizeEpisodeNumberQuery = (query: string) =>
   query
