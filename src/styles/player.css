@@ -226,7 +226,8 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.58));
+  /* Keep white Next text readable even over bright thumbnail frames. */
+  background: linear-gradient(180deg, rgba(0, 0, 0, .56), rgba(0, 0, 0, .68));
 }
 
 .pill.next .thumb { display: none; }
