@@ -41,15 +41,14 @@ function preferredSourceOrder(sources: EpisodeData["sources"], isAndroid: boolea
   const androidCandidates = isAndroid
     ? candidates.filter(({ item }) => Number(item.res) <= 720)
     : candidates;
-  const pool = androidCandidates.length
-    ? androidCandidates
-    : isAndroid
-      ? candidates.slice().sort((a, b) => Number(a.item.res) - Number(b.item.res)).slice(0, 1)
-      : candidates;
+  const pool = androidCandidates.length ? androidCandidates : candidates;
+  const sortByResolution = isAndroid && !androidCandidates.length
+    ? (a: typeof pool[number], b: typeof pool[number]) => (Number(a.item.res) || 0) - (Number(b.item.res) || 0)
+    : (a: typeof pool[number], b: typeof pool[number]) => (Number(b.item.res) || 0) - (Number(a.item.res) || 0);
 
   return pool
     .slice()
-    .sort((a, b) => (Number(b.item.res) || 0) - (Number(a.item.res) || 0))
+    .sort(sortByResolution)
     .map(({ index }) => index);
 }
 
@@ -74,6 +73,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const videoEpisodeUrl = useRef("");
   const autoplayEpisodeRef = useRef(false);
   const activeSourceRef = useRef(0);
+  const activeSourceUrlRef = useRef("");
   const sourceOrderRef = useRef<number[]>([]);
   const failedSourcesRef = useRef(new Set<number>());
   const stalledTimerRef = useRef<number | null>(null);
@@ -142,6 +142,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     failedSourcesRef.current.clear();
     sourceOrderRef.current = [];
     activeSourceRef.current = 0;
+    activeSourceUrlRef.current = "";
     setSource(0);
     setSourceRetryKey(0);
     setTime(0);
@@ -286,7 +287,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
     const nextIndex = sourceOrderRef.current.find((index) => !failed.has(index));
     if (nextIndex !== undefined) {
-      activeSourceRef.current = nextIndex;
       setPlaybackMessage("This source failed. Trying another quality…");
       setBuffering(true);
       setSource(nextIndex);
@@ -346,6 +346,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       pendingSourceResumeRef.current = null;
     }
 
+    activeSourceUrlRef.current = "";
     if (episodeChanged) {
       node.pause();
       node.removeAttribute("src");
@@ -356,6 +357,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     }
 
     node.src = current.src;
+    activeSourceUrlRef.current = node.src;
     if (at > 0 || wasPlaying) {
       const resumeSource = () => {
         pendingSourceResumeRef.current = null;
@@ -397,9 +399,30 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
       }
     };
+    const isCurrentSource = () => {
+      const expectedSrc = activeSourceUrlRef.current;
+      if (!expectedSrc || node.src !== expectedSrc) return false;
+      return !node.currentSrc || node.currentSrc === expectedSrc;
+    };
+    const armStalledTimer = () => {
+      if (stalledTimerRef.current !== null || !isCurrentSource()) return;
+      const stalledSource = activeSourceRef.current;
+      const stalledSrc = activeSourceUrlRef.current;
+      stalledTimerRef.current = window.setTimeout(() => {
+        stalledTimerRef.current = null;
+        if (
+          activeSourceRef.current !== stalledSource ||
+          activeSourceUrlRef.current !== stalledSrc ||
+          !isCurrentSource()
+        ) return;
+        if (node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+          failSource(stalledSource);
+        }
+      }, 12000);
+    };
     const onProgress = () => {
       setBuffered(node.buffered.length ? node.buffered.end(node.buffered.length - 1) : 0);
-      clearStalledTimer();
+      if (node.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) clearStalledTimer();
     };
     const onPlay = () => {
       setPlaying(true);
@@ -413,9 +436,13 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
       }
     };
-    const onWait = () => setBuffering(true);
+    const onWait = () => {
+      setBuffering(true);
+      armStalledTimer();
+    };
     const onReady = () => {
       setBuffering(false);
+      clearStalledTimer();
       setPlaybackMessage((message) => message === "This source failed. Trying another quality…" ? "" : message);
     };
     const onPlaying = () => {
@@ -426,18 +453,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     };
     const onStalled = () => {
       setBuffering(true);
-      if (stalledTimerRef.current !== null) return;
-      const stalledSource = activeSourceRef.current;
-      stalledTimerRef.current = window.setTimeout(() => {
-        stalledTimerRef.current = null;
-        if (activeSourceRef.current !== stalledSource) return;
-        const hasNoFutureData = node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
-        if (hasNoFutureData && (!node.paused || node.readyState === HTMLMediaElement.HAVE_NOTHING)) {
-          failSource(stalledSource);
-        }
-      }, 12000);
+      armStalledTimer();
     };
     const onError = () => {
+      if (!isCurrentSource() || !node.error) return;
       clearStalledTimer();
       failSource(activeSourceRef.current);
     };
@@ -1096,7 +1115,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                   onClick={() => {
                     const node = video.current;
                     resumeAfterSourceSwitchRef.current = playbackIntentRef.current || Boolean(node && !node.paused);
-                    activeSourceRef.current = index;
                     const failed = new Set(failedSourcesRef.current);
                     failed.delete(index);
                     failedSourcesRef.current = failed;
