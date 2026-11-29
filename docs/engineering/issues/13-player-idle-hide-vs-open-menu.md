@@ -44,5 +44,5 @@ Treat an open menu (and any other transient panel) as a reason to suspend the id
 Implemented in PR #55:
 
 - Opening Settings suspends the control-bar and cursor idle timers; closing it resumes the normal timer.
-- The idle-hide callback checks the latest menu state and keeps the menu state closed whenever controls are hidden.
+- The idle-hide callback checks the latest menu state and never hides the bar while the menu is open.
 - Removed the 1.5-second Skip/Next-dependent reveal delay so mouse and touch interactions reveal controls consistently.
