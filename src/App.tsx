@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Player from "./components/Player";
-import { isEpisodeCompleted } from "./lib/episode-progress.js";
 import EpisodeCard, { episodeTitle } from "./components/EpisodeCard";
 import UpdateBanner from "./components/UpdateBanner";
 import { Icon } from "./components/Icon";
@@ -18,6 +17,11 @@ import {
   removeProgress,
   search as searchTitles,
 } from "./lib/api";
+import {
+  canonicalAnimeUrlFromEpisode,
+  latestContinueWatchingProgress,
+  progressEntriesForAnime,
+} from "./lib/continue-watching";
 
 type View =
   | { kind: "home" }
@@ -26,7 +30,9 @@ type View =
   | { kind: "anime"; url: string }
   | { kind: "watch"; url: string; number: number };
 
-const animeUrlFor = (episodeUrl: string) => episodeUrl.replace("/episode/", "/titles/").replace(/\/[^/]+$/, "");
+const animeUrlFor = (episodeUrl: string) =>
+  canonicalAnimeUrlFromEpisode(episodeUrl) ??
+  episodeUrl.replace("/episode/", "/titles/").replace(/\/[^/]+$/, "");
 const episodeNumber = (url: string) => Number(url.split("/").pop() || 0);
 const normalizeEpisodeNumberQuery = (query: string) =>
   query
@@ -340,17 +346,20 @@ function Rail({
 function HomeView({ open, resume }: { open: (url: string) => void; resume: (url: string, play: number) => void }) {
   const [data, setData] = useState<Home | null>(null);
   const [error, setError] = useState("");
-  const [history, setHistory] = useState<Progress[]>(() =>
-    readProgress().filter((item) => item.time > 5 && !isEpisodeCompleted(item.time, item.duration))
-  );
+  const [history, setHistory] = useState<Progress[]>(() => readProgress());
   const seen = useMemo(() => new Map(history.map((item) => [item.url, item])), [history]);
   const removeFromHistory = (item: Card) => {
-    removeProgress(item.url);
-    setHistory((current) => current.filter((entry) => entry.url !== item.url));
+    // A grouped anime card represents every saved episode for that anime.
+    // Remove all of them together so an older episode cannot reappear as a fallback.
+    const removed = progressEntriesForAnime(history, item.url);
+    const urlsToRemove = new Set(removed.map((entry) => entry.url));
+    if (!urlsToRemove.size) urlsToRemove.add(item.url);
+    urlsToRemove.forEach(removeProgress);
+    setHistory((current) => current.filter((entry) => !urlsToRemove.has(entry.url)));
   };
   const watching = useMemo<Card[]>(
     () =>
-      history.map((item) => ({
+      latestContinueWatchingProgress(history).map((item) => ({
         name: item.anime,
         url: item.url,
         image: item.image,

@@ -135,6 +135,9 @@ jobs:
       - name: Test progress history retention
         run: npm run test:progress-retention
 
+      - name: Test Continue Watching grouping
+        run: npm run test:continue-watching
+
       - name: Run deterministic Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib
 
