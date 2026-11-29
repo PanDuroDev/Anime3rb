@@ -38,6 +38,7 @@ Rejected `play()` calls are no longer discarded. Autoplay-policy failures leave 
 
 - Run `npm run build` to execute the TypeScript check and production build.
 - During playback, test an unreachable source with at least one alternate source and confirm the player switches automatically.
+- Test a source URL that redirects to another host and confirm playback still starts and reports time correctly.
 - Test a source that remains stalled; confirm fallback occurs only after the grace period.
 - Make all eligible sources fail and confirm the spinner stops, the failed qualities are marked, and the recovery message is visible.
 - Test autoplay being blocked by the WebView and confirm playback stays paused with a tap-to-play message.

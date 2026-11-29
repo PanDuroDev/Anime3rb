@@ -381,8 +381,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const isCurrentSource = (requireSelected = false) => {
       const expectedSrc = activeSourceUrlRef.current;
       if (!expectedSrc || node.src !== expectedSrc) return false;
-      const selectedSrc = node.currentSrc;
-      return selectedSrc === expectedSrc || (!requireSelected && !selectedSrc);
+      // currentSrc can be the post-redirect URL, so only require that a source is selected.
+      return Boolean(node.currentSrc) || !requireSelected;
     };
     const onMeta = () => {
       if (!isCurrentSource(true)) return;
