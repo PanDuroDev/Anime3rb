@@ -372,17 +372,45 @@
 
 
 
-/* A two-column episode catalogue keeps more choices visible on phones. */
+/* Mobile episode selectors use compact thumbnail-and-details rows for fast scanning. */
 @media (max-width: 600px) {
   .ep-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
 
   .ep-card.is-grid {
-    min-height: 0;
-    aspect-ratio: 4 / 3;
-    padding: 10px;
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    min-height: 84px;
+    aspect-ratio: auto;
+    padding: 8px;
+    background: var(--panel);
+  }
+
+  .ep-card.is-grid .ep-thumb {
+    position: relative;
+    inset: auto;
+    z-index: 0;
+    width: 112px;
+    height: 64px;
+    flex: 0 0 112px;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius-sm);
+  }
+
+  .ep-card.is-grid::after { display: none; }
+
+  .ep-card.is-grid .ep-text {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    color: var(--text);
+    opacity: 1;
+    text-shadow: none;
+    transform: none;
   }
 
   .ep-card.is-grid .ep-num {
@@ -393,6 +421,19 @@
     font-size: 12px;
   }
 
-  .ep-card.is-grid .ep-name { font-size: 11px; }
-  .episode-grid-skeleton { min-height: 0; aspect-ratio: 4 / 3; }
+  .ep-card.is-grid .ep-name {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .ep-card.is-grid .ep-done {
+    background: var(--accent-tint);
+    color: var(--accent-soft-text);
+  }
+
+  .episode-grid-skeleton {
+    min-height: 84px;
+    aspect-ratio: auto;
+  }
 }
