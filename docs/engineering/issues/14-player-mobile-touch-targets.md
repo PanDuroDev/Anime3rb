@@ -39,3 +39,16 @@ Keep hit areas at 44–48 px even when the icon is drawn smaller, give the seek 
 ## How to verify
 
 On a phone (or with device emulation at 360 px): measure the tap area of the play and fullscreen buttons, try to grab the seek thumb, and check whether the bottom row clears the gesture bar in landscape fullscreen.
+
+
+## Resolution
+
+Implemented in this pull request:
+
+- Mobile player buttons and Skip / Next pills keep a minimum 44px touch height; the 26px and 28px overrides are removed.
+- The seek input uses a 44px touch area and a visible 14px thumb on coarse pointers, with the thumb also revealed during keyboard focus or pointer dragging.
+- The volume slider is hidden on coarse-pointer devices; touch volume remains available through the existing right-side vertical swipe and device volume keys.
+- Very narrow layouts use two rows of four controls rather than shrinking targets to fit a single row.
+- The viewport opts into safe-area reporting, and fullscreen/theater controls reserve the top, bottom, and side insets.
+
+The repository build workflow is the validation gate. Physical-device checks for gesture navigation and the seek interaction are still recommended because browser emulation cannot fully reproduce Android system UI insets.
