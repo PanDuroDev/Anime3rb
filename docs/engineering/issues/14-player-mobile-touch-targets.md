@@ -49,7 +49,7 @@ Implemented in this pull request:
 - The seek input uses a 44px touch area and a visible 14px thumb on coarse pointers, with the thumb also revealed during keyboard focus or pointer dragging.
 - The volume slider is hidden on coarse-pointer devices; touch volume remains available through the existing right-side vertical swipe and device volume keys.
 - Very narrow layouts use two rows of four controls rather than shrinking targets to fit a single row.
-- The viewport opts into safe-area reporting, and fullscreen/theater controls reserve the top, bottom, and side insets.
+- The viewport opts into safe-area reporting. Android's native host handles status-bar and display-cutout insets; fullscreen/theater CSS reserves the remaining navigation-bar side and bottom insets.
 - The unlock button and quality-menu options also keep 44px touch targets; coarse-pointer phones and tablets use the same minimum target size.
 - The unlock control uses the correct navigation-bar safe-area edge in both LTR and RTL layouts.
 - Android's native host applies status-bar and display-cutout insets once, then clears those handled dimensions before forwarding insets to WebView. Navigation-bar insets remain available to the fullscreen player CSS, avoiding duplicate padding.
