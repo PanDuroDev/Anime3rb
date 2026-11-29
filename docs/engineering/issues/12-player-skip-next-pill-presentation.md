@@ -39,4 +39,4 @@ The source-level checks should cover these states:
 - No Next thumbnail metadata: the button must still use its normal light-pill/dark-label treatment on desktop.
 - No Next episode or no active Skip range: the corresponding hidden buttons must not leave empty visible controls.
 
-**Status:** CSS implementation is committed in PR #51. Automated builds are pending. Actual desktop and Android visual checks have not yet been performed.
+**Status:** CSS and player click-handler fixes are committed in PR #51. Automated builds are pending. Actual desktop and Android visual checks have not yet been performed.
