@@ -94,7 +94,7 @@ export default function App() {
             </button>
           </nav>
         </header>
-      )}eader>
+      )}
 
       <main>
         {view.kind === "home" && (
