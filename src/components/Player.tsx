@@ -18,6 +18,7 @@ declare global {
   interface Window {
     Anime3rbAndroid?: {
       setPlayerUiState: (fullscreen: boolean, controlsHidden: boolean) => void;
+      setPlayerPlaybackActive: (active: boolean) => void;
     };
   }
 }
@@ -52,21 +53,21 @@ function preferredSourceOrder(sources: EpisodeData["sources"], isAndroid: boolea
     .map(({ index }) => index);
 }
 
+const DOUBLE_TAP_MS = 300;
+
 export default function Player({ url, animeName, animeImage, episode, next, onNext }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const settingsRoot = useRef<HTMLDivElement>(null);
   const idle = useRef<number | null>(null);
-  const reveal = useRef<number | null>(null);
   const cursorIdle = useRef<number | null>(null);
-  const latestHidden = useRef(false);
-  const latestPillsVisible = useRef(false);
-  const wakeControls = useRef<(force?: boolean, pointerActivity?: boolean) => void>(() => {});
+  const latestMenu = useRef(false);
   const lastTouch = useRef<{ at: number; side: "left" | "right" } | null>(null);
   const tapCandidate = useRef<{ pointerId: number; startX: number; startY: number; side: "left" | "right"; moved: boolean } | null>(null);
   const touchGesture = useRef<{ pointerId: number; startY: number; startVolume: number; active: boolean } | null>(null);
   const seekFeedbackTimer = useRef<number | null>(null);
+  const tapTimer = useRef<number | null>(null);
   const pointerType = useRef("");
   const latestLocked = useRef(false);
   const activeEpisodeUrl = useRef(url);
@@ -125,6 +126,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const current = data?.sources[source];
   const ended = Boolean(video.current?.ended);
   latestLocked.current = locked;
+  latestMenu.current = menu;
 
   const clearStalledTimer = useCallback(() => {
     if (stalledTimerRef.current !== null) {
@@ -594,54 +596,39 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const ready = duration > 30;
   const showNext = Boolean(next) && ready && (time >= nextAt || (!playing && time >= duration - 0.5));
   const skipNow = ranges.find((range) => time >= range.start && time < range.end);
-  latestHidden.current = hidden;
-  latestPillsVisible.current = Boolean(skipNow || showNext);
-
-  // Match Skin: keep a visible Skip / Next pill clickable before restoring the full bar.
+  // Reveal controls immediately; an open settings menu suspends both idle timers.
   const wake = useCallback((force = false, pointerActivity = true) => {
     if (latestLocked.current && !force) return;
     if (pointerActivity) {
       setCursorHidden(false);
       if (cursorIdle.current !== null) window.clearTimeout(cursorIdle.current);
       cursorIdle.current = null;
-      if (!video.current?.paused) {
+      if (!latestMenu.current && !video.current?.paused) {
         cursorIdle.current = window.setTimeout(() => {
           cursorIdle.current = null;
-          if (!video.current?.paused && !latestLocked.current) setCursorHidden(true);
+          if (!video.current?.paused && !latestLocked.current && !latestMenu.current) setCursorHidden(true);
         }, 2500);
       }
-    }
-    if (!force && latestHidden.current && latestPillsVisible.current) {
-      if (reveal.current === null) {
-        reveal.current = window.setTimeout(() => {
-          reveal.current = null;
-          wakeControls.current(true, false);
-        }, 1500);
-      }
-      return;
-    }
-    if (reveal.current !== null) {
-      window.clearTimeout(reveal.current);
-      reveal.current = null;
     }
     if (idle.current !== null) window.clearTimeout(idle.current);
     idle.current = null;
     setHidden(false);
+    if (latestMenu.current) return;
     if (!video.current?.paused) {
       idle.current = window.setTimeout(() => {
         idle.current = null;
-        if (!video.current?.paused && !latestLocked.current) setHidden(true);
+        if (!video.current?.paused && !latestLocked.current && !latestMenu.current) {
+          setHidden(true);
+          setMenu(false);
+        }
       }, 2500);
     }
   }, []);
-  wakeControls.current = wake;
 
   const lockControls = () => {
     if (idle.current !== null) window.clearTimeout(idle.current);
-    if (reveal.current !== null) window.clearTimeout(reveal.current);
     if (cursorIdle.current !== null) window.clearTimeout(cursorIdle.current);
     idle.current = null;
-    reveal.current = null;
     cursorIdle.current = null;
     latestLocked.current = true;
     setCursorHidden(false);
@@ -657,27 +644,23 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   };
 
   useEffect(() => {
-    if (playing) {
+    if (playing && !menu) {
       wake();
     } else {
       if (idle.current !== null) window.clearTimeout(idle.current);
-      if (reveal.current !== null) window.clearTimeout(reveal.current);
       if (cursorIdle.current !== null) window.clearTimeout(cursorIdle.current);
       idle.current = null;
-      reveal.current = null;
       cursorIdle.current = null;
       setHidden(false);
       setCursorHidden(false);
     }
     return () => {
       if (idle.current !== null) window.clearTimeout(idle.current);
-      if (reveal.current !== null) window.clearTimeout(reveal.current);
       if (cursorIdle.current !== null) window.clearTimeout(cursorIdle.current);
       idle.current = null;
-      reveal.current = null;
       cursorIdle.current = null;
     };
-  }, [playing, wake]);
+  }, [playing, menu, wake]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -740,8 +723,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     window.Anime3rbAndroid?.setPlayerUiState(fullscreen, fullscreen && hidden);
   }, [fullscreen, hidden]);
 
+  // Keep the Android display awake only while the media element is playing.
+  useEffect(() => {
+    window.Anime3rbAndroid?.setPlayerPlaybackActive(playing);
+  }, [playing]);
+
   useEffect(() => () => {
     window.Anime3rbAndroid?.setPlayerUiState(false, false);
+    window.Anime3rbAndroid?.setPlayerPlaybackActive(false);
   }, []);
 
   useEffect(() => {
@@ -800,10 +789,15 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (latestLocked.current) return;
     pointerType.current = event.pointerType;
-    // Touch users should get the full control bar immediately; the 1.5s
-    // deferred reveal is only useful for hover-based desktop interaction.
-    wake(event.pointerType === "touch");
+    // Pointer activity reveals the control bar immediately on every device.
+    wake();
     if (event.pointerType !== "touch") return;
+
+    // A new tap cancels the pending single-tap toggle from the previous tap.
+    if (tapTimer.current !== null) {
+      window.clearTimeout(tapTimer.current);
+      tapTimer.current = null;
+    }
 
     const target = event.target as HTMLElement;
     // Real controls should keep their native button/range behavior and must not
@@ -872,7 +866,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
     const now = Date.now();
     const previous = lastTouch.current;
-    if (previous && now - previous.at <= 450 && previous.side === tap.side) {
+    if (previous && now - previous.at <= DOUBLE_TAP_MS && previous.side === tap.side) {
       seekBy(tap.side === "left" ? -10 : 10);
       setSeekFeedback(tap.side);
       if (seekFeedbackTimer.current !== null) window.clearTimeout(seekFeedbackTimer.current);
@@ -883,12 +877,23 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       lastTouch.current = null;
     } else {
       lastTouch.current = { at: now, side: tap.side };
+      // Wait out the double-tap window so the second tap can seek instead of toggling.
+      if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
+      tapTimer.current = window.setTimeout(() => {
+        tapTimer.current = null;
+        lastTouch.current = null;
+        if (!latestLocked.current) toggle();
+      }, DOUBLE_TAP_MS);
     }
   };
 
   const handlePointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
     if (touchGesture.current?.pointerId === event.pointerId) touchGesture.current = null;
     if (tapCandidate.current?.pointerId === event.pointerId) tapCandidate.current = null;
+    if (tapTimer.current !== null) {
+      window.clearTimeout(tapTimer.current);
+      tapTimer.current = null;
+    }
     lastTouch.current = null;
   };
 
@@ -899,6 +904,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       video.current.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
       pendingSourceResumeRef.current = null;
     }
+    if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
   }, [clearStalledTimer]);
 
   // Do not force focus onto the entire player after a touch.
@@ -956,20 +962,32 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
             type="button"
             hidden={!skipNow}
             onClick={() => {
-              if (skipNow && video.current) video.current.currentTime = skipNow.end;
+              if (!latestLocked.current && skipNow && video.current) {
+                video.current.currentTime = skipNow.end;
+              }
             }}
           >
             <Icon name="skip-next" size={18} />
             <span>Skip</span>
           </button>
-          <button className="pill next" type="button" hidden={!showNext} onClick={() => next && onNext(next)} title={next?.name}>
+          <button
+            className="pill next"
+            type="button"
+            hidden={!showNext}
+            onClick={() => {
+              if (!latestLocked.current && next) onNext(next);
+            }}
+            title={next?.name}
+          >
             {nextCue && (
               <span className="thumb">
                 <i style={frameStyle(nextCue, 112, 30)} />
               </span>
             )}
-            <Icon name="skip-next" size={18} />
-            <span>Next {next?.number}</span>
+            <span className="next-label">
+              <Icon name="skip-next" size={18} />
+              <span className="next-text">Next {next?.number}</span>
+            </span>
           </button>
         </div>
 

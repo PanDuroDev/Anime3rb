@@ -118,6 +118,15 @@
   transition: opacity .18s ease, transform .18s ease;
 }
 
+/* Fullscreen and theater playback must keep controls outside system gesture areas. */
+.player:fullscreen .controls,
+.player:-webkit-full-screen .controls,
+.player.theater .controls {
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+}
+
 .player.hide .controls {
   background: none !important;
   pointer-events: none;
@@ -125,7 +134,9 @@
 
 .player.hide .seek-wrap,
 .player.hide .row {
-  display: none !important;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .player.hide .controls * {
@@ -136,12 +147,20 @@
 .player.hide .chapters i { background: none !important; }
 .player.hide .pills { pointer-events: auto; }
 
+/* Hidden pills remain usable during playback, but never bypass the player lock. */
+.player.is-locked .controls .pills {
+  visibility: hidden;
+  pointer-events: none !important;
+}
+
 /* Match the rounded light pills while keeping their labels readable over the video. */
 .player.hide .controls .pills .pill {
-  background: transparent !important;
-  color: #f1f1f1 !important;
-  border-color: transparent !important;
+  background: rgba(15, 15, 15, .72) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, .22) !important;
   box-shadow: none !important;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .player.cursor-hidden,
@@ -175,7 +194,26 @@
 
 .unlock:hover { background: rgba(0,0,0,.9); }
 
-.pills { display: flex; justify-content: flex-end; gap: 6px; }
+.player:fullscreen .unlock,
+.player:-webkit-full-screen .unlock,
+.player.theater .unlock {
+  top: 12px;
+  inset-inline-end: max(12px, env(safe-area-inset-right, 0px));
+}
+
+:dir(rtl) .player:fullscreen .unlock,
+:dir(rtl) .player:-webkit-full-screen .unlock,
+:dir(rtl) .player.theater .unlock {
+  inset-inline-end: max(12px, env(safe-area-inset-left, 0px));
+}
+
+.pills {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .pills:has(.pill:not([hidden])) { margin-bottom: -4px; padding-bottom: 4px; }
 .pills .skip { margin-inline-end: auto; }
 
@@ -223,12 +261,30 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.58));
+  background: linear-gradient(180deg, rgba(0, 0, 0, .22), rgba(0, 0, 0, .58));
 }
 
 .pill.next .thumb { display: none; }
 .pill.next:hover .thumb { display: block; }
-.pill.next .thumb + svg, .pill.next .thumb ~ span { position: relative; z-index: 1; }
+.pill.next .next-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pill.next:hover .thumb ~ .next-label svg {
+  color: #ffffff;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .9));
+}
+.pill.next:hover .thumb ~ .next-text {
+  padding: 2px 5px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: var(--radius-pill);
+  background: rgba(15, 15, 15, .84);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
+}
 
 .seek-wrap {
   position: relative;
@@ -277,6 +333,16 @@
 }
 
 .seek:focus-visible { outline: 2px solid var(--white); outline-offset: 3px; }
+
+.seek:focus-visible::-webkit-slider-thumb,
+.seek:active::-webkit-slider-thumb { opacity: 1; }
+.seek:focus-visible::-moz-range-thumb,
+.seek:active::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--white);
+}
 
 .chapters {
   position: absolute;
