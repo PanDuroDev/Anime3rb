@@ -26,6 +26,7 @@ The Skip and Next pills share the bottom overlay with the seek bar. Three presen
 - The thumbnail overlay is darkened to keep white text readable even when the selected frame is very bright.
 - Hidden seek and control rows now use `visibility: hidden` and `opacity: 0`, preserving their grid tracks and the pill row's position.
 - Skip and Next retain a translucent dark background and a subtle border while the main control bar is hidden.
+- Pills remain clickable while playback controls are merely hidden, but an explicit locked-state rule disables their pointer events so they cannot bypass the player lock. The separate Unlock button is unaffected.
 
 ## Verification
 
