@@ -49,13 +49,6 @@
 .ghost:disabled { opacity: 0.45; cursor: default; border-color: var(--line); color: var(--muted); }
 
 
-@media (max-width: 420px) {
-  .player .controls { padding-inline: 6px; }
-  .player .row { column-gap: 0; }
-  .player .btn { width: 32px; height: 32px; }
-  .player .volume-wrap .volume { flex: 0 1 52px; width: 52px; min-width: 40px; margin-inline: 0 4px; opacity: 1; pointer-events: auto; }
-}
-
 @media (hover: none), (pointer: coarse) {
   .rail-remove { opacity: 1; pointer-events: auto; }
 
@@ -92,7 +85,7 @@
   .player .pill.next .thumb { display: block; }
 }
 
-/* Compact phone layout: keep the entire control row on one line. */
+/* Phone layout: preserve full-size touch targets and wrap controls when needed. */
 @media (max-width: 600px) {
   .player .controls { gap: 0; padding: 20px 6px 8px; }
   .player .row {
