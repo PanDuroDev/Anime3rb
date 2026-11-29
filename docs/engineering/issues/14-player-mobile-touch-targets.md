@@ -2,7 +2,7 @@
 
 **Severity:** P2 — every primary control is a mis-tap risk
 **Area:** Player controls, mobile layout
-**Files:** `src/styles/responsive.css`, `src/styles/player.css`
+**Files:** `src/styles/responsive.css`, `src/styles/player.css`, `index.html`, `src-tauri/android/MainActivity.kt`
 
 ## Problem
 
