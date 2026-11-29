@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Player from "./components/Player";
 import EpisodeCard, { episodeTitle } from "./components/EpisodeCard";
 import UpdateBanner from "./components/UpdateBanner";
@@ -670,6 +670,10 @@ function WatchView({
   const [side, setSide] = useState<HTMLDivElement | null>(null);
   const [episodeQuery, setEpisodeQuery] = useState("");
   const [sidebarPage, setSidebarPage] = useState(1);
+  const [progressRevision, setProgressRevision] = useState(0);
+  const onProgressSaved = useCallback(() => {
+    setProgressRevision((revision) => revision + 1);
+  }, []);
 
   const filteredEpisodes = useMemo(() => {
     const query = normalizeEpisodeNumberQuery(episodeQuery);
@@ -732,7 +736,10 @@ function WatchView({
       : 0;
   }, [number, data, side, visibleSidebarEpisodes]);
 
-  const seen = useMemo(() => new Map(readProgress().map((item) => [item.url, item])), [data, number]);
+  const seen = useMemo(
+    () => new Map(readProgress().map((item) => [item.url, item])),
+    [data, number, progressRevision]
+  );
 
   if (error) return <ErrorState message={error} />;
   if (!data) return <WatchSkeleton />;
@@ -773,6 +780,7 @@ function WatchView({
             episode={current}
             next={next}
             onNext={(item) => open(item.number)}
+            onProgressSaved={onProgressSaved}
           />
         </div>
         <aside className="watch-side">
