@@ -33,7 +33,8 @@
   .watch-main { min-width: 0; margin-inline: -14px; }
   .watch-main .player { width: 100%; }
   .watch-layout { grid-template-columns: 1fr; }
-  .watch-side { position: static; max-height: 420px; }
+  .watch-side { position: static; max-height: none; overflow: visible; }
+  .side-list { max-height: none; overflow: visible; overscroll-behavior: auto; }
   .ep-card.is-sidebar::after { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .ep-card.is-sidebar .ep-thumb img { transform: none; }
   .ep-card.is-sidebar { contain: content; }
@@ -175,3 +176,39 @@
 }
 
 
+
+
+/* Collapse the watch sidebar before it squeezes the video into a narrow column. */
+@media (max-width: 920px) {
+  .watch-layout { grid-template-columns: minmax(0, 1fr); }
+  .watch-side {
+    position: static;
+    top: auto;
+    grid-template-rows: auto auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .side-list {
+    max-height: none;
+    overflow: visible;
+    overscroll-behavior: auto;
+  }
+}
+
+/* Keep the compact watch toolbar usable without truncating every control. */
+@media (max-width: 760px) {
+  .watch-bar { gap: 6px; padding: 8px 0; }
+  .watch-bar .back { flex-basis: 34px; width: 34px; height: 34px; }
+  .watch-browse { min-height: 34px; padding: 6px 8px; font-size: 12px; }
+  .watch-title h1 { font-size: 15px; }
+  .watch-title span { font-size: 11px; }
+  .watch-nav { gap: 5px; }
+  .watch-nav .ghost { padding: 6px 8px; font-size: 11px; }
+}
+
+@media (max-width: 420px) {
+  .watch-bar { gap: 4px; }
+  .watch-browse { padding-inline: 6px; font-size: 11px; }
+  .watch-nav { gap: 3px; }
+  .watch-nav .ghost { padding: 6px; font-size: 10px; }
+}
