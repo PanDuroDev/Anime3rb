@@ -1,6 +1,7 @@
 import type { Progress } from "./api";
 
-const EPISODE_PATH = /^\\/episode\\/([a-z0-9-]+)\\/([1-9]\\d*)\\/?$/i;
+const ANIME_SLUG_PATTERN = /^[a-z0-9-]+$/i;
+const EPISODE_NUMBER_PATTERN = /^[1-9][0-9]*$/;
 const COMPLETION_RATIO = 0.92;
 
 /**
@@ -26,10 +27,18 @@ export function canonicalAnimeUrlFromEpisode(episodeUrl: string): string | null 
     return null;
   }
 
-  const match = EPISODE_PATH.exec(parsed.pathname);
-  if (!match || Number(match[2]) > 0xffff_ffff) return null;
+  const segments = parsed.pathname.split("/").filter(Boolean);
+  if (
+    segments.length !== 3 ||
+    segments[0] !== "episode" ||
+    !ANIME_SLUG_PATTERN.test(segments[1]) ||
+    !EPISODE_NUMBER_PATTERN.test(segments[2]) ||
+    Number(segments[2]) > 0xffff_ffff
+  ) {
+    return null;
+  }
 
-  return `https://anime3rb.com/titles/${match[1].toLowerCase()}`;
+  return `https://anime3rb.com/titles/${segments[1].toLowerCase()}`;
 }
 
 /**
