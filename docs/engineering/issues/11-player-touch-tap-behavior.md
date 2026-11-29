@@ -29,6 +29,14 @@ The centre play button is not a fallback. `.player.is-playing .center` is `opaci
 
 Give the video surface a single-tap play/pause on touch and keep the double-tap seek, resolving the two gestures explicitly (seek on the second tap and cancel the pending toggle, or toggle immediately and undo on the second tap). Keep taps that start on a real control out of the gesture, which the handler already does.
 
+## Implementation in this PR
+
+- A single tap on the video surface now toggles play/pause on touch.
+- The toggle waits out the double-tap window, so a second tap on the same half still seeks ±10 s and cancels the pending toggle instead of pausing first.
+- The window is 300 ms, matching the platform double-tap timeout (previously 450 ms for the seek gesture alone).
+- Taps that start on a control, any new tap, a volume swipe, pointer cancellation, and unmount all clear the pending toggle.
+- Desktop mouse behaviour is unchanged.
+
 ## How to verify
 
 On Android: start an episode, wait until the control bar hides, then tap the middle of the video. Expected: playback pauses. Current: the bar appears and playback continues.

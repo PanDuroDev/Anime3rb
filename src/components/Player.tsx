@@ -31,6 +31,8 @@ type Props = {
   onNext: (episode: Episode) => void;
 };
 
+const DOUBLE_TAP_MS = 300;
+
 export default function Player({ url, animeName, animeImage, episode, next, onNext }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -46,6 +48,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const tapCandidate = useRef<{ pointerId: number; startX: number; startY: number; side: "left" | "right"; moved: boolean } | null>(null);
   const touchGesture = useRef<{ pointerId: number; startY: number; startVolume: number; active: boolean } | null>(null);
   const seekFeedbackTimer = useRef<number | null>(null);
+  const tapTimer = useRef<number | null>(null);
   const pointerType = useRef("");
   const latestLocked = useRef(false);
   const activeEpisodeUrl = useRef(url);
@@ -599,6 +602,12 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     wake(event.pointerType === "touch");
     if (event.pointerType !== "touch") return;
 
+    // A new tap cancels the pending single-tap toggle from the previous tap.
+    if (tapTimer.current !== null) {
+      window.clearTimeout(tapTimer.current);
+      tapTimer.current = null;
+    }
+
     const target = event.target as HTMLElement;
     // Real controls should keep their native button/range behavior and must not
     // count as one half of a video-surface double tap.
@@ -666,7 +675,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
     const now = Date.now();
     const previous = lastTouch.current;
-    if (previous && now - previous.at <= 450 && previous.side === tap.side) {
+    if (previous && now - previous.at <= DOUBLE_TAP_MS && previous.side === tap.side) {
       seekBy(tap.side === "left" ? -10 : 10);
       setSeekFeedback(tap.side);
       if (seekFeedbackTimer.current !== null) window.clearTimeout(seekFeedbackTimer.current);
@@ -677,17 +686,29 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       lastTouch.current = null;
     } else {
       lastTouch.current = { at: now, side: tap.side };
+      // Wait out the double-tap window so the second tap can seek instead of toggling.
+      if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
+      tapTimer.current = window.setTimeout(() => {
+        tapTimer.current = null;
+        lastTouch.current = null;
+        if (!latestLocked.current) toggle();
+      }, DOUBLE_TAP_MS);
     }
   };
 
   const handlePointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
     if (touchGesture.current?.pointerId === event.pointerId) touchGesture.current = null;
     if (tapCandidate.current?.pointerId === event.pointerId) tapCandidate.current = null;
+    if (tapTimer.current !== null) {
+      window.clearTimeout(tapTimer.current);
+      tapTimer.current = null;
+    }
     lastTouch.current = null;
   };
 
   useEffect(() => () => {
     if (seekFeedbackTimer.current !== null) window.clearTimeout(seekFeedbackTimer.current);
+    if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
   }, []);
 
   // Do not force focus onto the entire player after a touch.
