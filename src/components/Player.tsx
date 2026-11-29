@@ -19,7 +19,7 @@ import { shouldResumeEpisode } from "../lib/episode-progress.js";
 declare global {
   interface Window {
     Anime3rbAndroid?: {
-      setPlayerUiState: (fullscreen: boolean, controlsHidden: boolean) => void;
+      setPlayerUiState: (fullscreen: boolean) => void;
       setPlayerPlaybackActive: (active: boolean) => void;
     };
   }
@@ -743,11 +743,12 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     return () => document.removeEventListener("fullscreenchange", onFull);
   }, []);
 
-  // Keep Android's native orientation and status bar in sync with player state.
-  // The bridge is only injected by the Android app; browser and desktop builds ignore it.
+  // Keep Android immersive mode active for the whole fullscreen session.
+  // In-player controls can wake independently without showing native system bars.
+  // The bridge is only injected by Android; browser and desktop builds ignore it.
   useEffect(() => {
-    window.Anime3rbAndroid?.setPlayerUiState(fullscreen, fullscreen && hidden);
-  }, [fullscreen, hidden]);
+    window.Anime3rbAndroid?.setPlayerUiState(fullscreen);
+  }, [fullscreen]);
 
   // Keep the Android display awake only while the media element is playing.
   useEffect(() => {
@@ -755,7 +756,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   }, [playing]);
 
   useEffect(() => () => {
-    window.Anime3rbAndroid?.setPlayerUiState(false, false);
+    window.Anime3rbAndroid?.setPlayerUiState(false);
     window.Anime3rbAndroid?.setPlayerPlaybackActive(false);
   }, []);
 

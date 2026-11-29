@@ -14,7 +14,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : TauriActivity() {
   private var playerFullscreen = false
-  private var playerControlsHidden = false
   private var playerPlaybackActive = false
   private var orientationBeforePlayerFullscreen: Int? = null
 
@@ -91,7 +90,7 @@ class MainActivity : TauriActivity() {
     applyPlaybackScreenFlag()
   }
 
-  internal fun setPlayerUiState(fullscreen: Boolean, controlsHidden: Boolean) {
+  internal fun setPlayerUiState(fullscreen: Boolean) {
     runOnUiThread {
       when {
         fullscreen && !playerFullscreen -> {
@@ -106,7 +105,6 @@ class MainActivity : TauriActivity() {
       }
 
       playerFullscreen = fullscreen
-      playerControlsHidden = fullscreen && controlsHidden
       applyPlayerSystemUi()
     }
   }
@@ -124,7 +122,9 @@ class MainActivity : TauriActivity() {
       WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
     val systemBars = WindowInsetsCompat.Type.systemBars()
-    if (playerFullscreen && playerControlsHidden) {
+    // Keep immersive mode active for the entire fullscreen session. Showing
+    // in-player controls must not reveal Android's status/navigation bars.
+    if (playerFullscreen) {
       controller.hide(systemBars)
     } else {
       controller.show(systemBars)
@@ -145,8 +145,8 @@ class MainActivity : TauriActivity() {
 
 class PlayerUiBridge(private val activity: MainActivity) {
   @JavascriptInterface
-  fun setPlayerUiState(fullscreen: Boolean, controlsHidden: Boolean) {
-    activity.setPlayerUiState(fullscreen, controlsHidden)
+  fun setPlayerUiState(fullscreen: Boolean) {
+    activity.setPlayerUiState(fullscreen)
   }
 
   @JavascriptInterface

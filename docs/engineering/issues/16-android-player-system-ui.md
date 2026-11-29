@@ -33,7 +33,7 @@ There is no `FLAG_KEEP_SCREEN_ON`, no `setKeepScreenOn`, no Screen Wake Lock, an
 
 ## Suggested direction
 
-Hide both system bar types while in fullscreen and restore them when controls are shown, remember and restore the pre-fullscreen `requestedOrientation`, keep the source of truth for player state in the web layer (or clear the native flags when the player unmounts), and hold a wake lock while playback is running.
+Hide both system bar types for the entire fullscreen session, regardless of whether in-player controls are visible, and restore them only after exiting fullscreen. Remember and restore the pre-fullscreen `requestedOrientation`, keep the source of truth for player state in the web layer (or clear the native flags when the player unmounts), and hold a wake lock while playback is running.
 
 ## How to verify
 
