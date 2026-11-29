@@ -38,5 +38,6 @@ The source-level checks should cover these states:
 - Hidden controls: wait for the bar to hide, then reveal it. The Skip / Next row must keep the same vertical position and retain its dark translucent background.
 - No Next thumbnail metadata: the button must still use its normal light-pill/dark-label treatment on desktop.
 - No Next episode or no active Skip range: the corresponding hidden buttons must not leave empty visible controls.
+- Player lock: Skip and Next must disappear from keyboard focus and reject pointer/keyboard activation, while Unlock remains usable.
 
 **Status:** CSS and player click-handler fixes are committed in PR #51. Automated builds are pending. Actual desktop and Android visual checks have not yet been performed.
