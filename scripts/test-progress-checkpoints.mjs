@@ -18,7 +18,7 @@ test("restarts the checkpoint baseline after a backward seek", () => {
   const checkpoint = new ProgressCheckpoint();
   checkpoint.reset(300);
 
-  checkpoint.reset(80);
+  checkpoint.markSaved(80);
   assert.equal(checkpoint.shouldSave(84.99), false);
   assert.equal(checkpoint.shouldSave(85), true);
 });
@@ -27,7 +27,7 @@ test("restarts the checkpoint baseline after a forward seek", () => {
   const checkpoint = new ProgressCheckpoint();
   checkpoint.reset(60);
 
-  checkpoint.reset(240);
+  checkpoint.markSaved(240);
   assert.equal(checkpoint.shouldSave(244.99), false);
   assert.equal(checkpoint.shouldSave(245), true);
 });
