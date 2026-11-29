@@ -131,6 +131,11 @@
 .player.hide .chapters i { background: none !important; }
 .player.hide .pills { pointer-events: auto; }
 
+/* Hidden pills remain usable during playback, but never bypass the player lock. */
+.player.is-locked .controls .pills {
+  pointer-events: none !important;
+}
+
 /* Match the rounded light pills while keeping their labels readable over the video. */
 .player.hide .controls .pills .pill {
   background: rgba(15, 15, 15, .72) !important;
