@@ -410,7 +410,12 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     };
     const onSeeked = () => {
       if (!isCurrentSource()) return;
-      progressCheckpoint.current.reset(node.currentTime);
+      const position = node.currentTime;
+      const total = node.duration || 0;
+      progressCheckpoint.current.markSaved(position);
+      if (total > 0) {
+        save({ url, name: "", anime: "", image: "", time: position, duration: total, at: Date.now() });
+      }
     };
     const onTime = () => {
       if (!isCurrentSource(true)) return;
