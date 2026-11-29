@@ -59,11 +59,11 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className={`topbar${view.kind === "watch" ? " is-watch" : ""}`}>
-        <button className="brand" type="button" onClick={() => go({ kind: "home" })}>
-          <span className="brand-dot"><Icon name="play" size={15} /></span> Anime<b>3rb</b>
-        </button>
-        {view.kind !== "watch" && (
+      {view.kind !== "watch" && (
+        <header className="topbar">
+          <button className="brand" type="button" onClick={() => go({ kind: "home" })}>
+            <span className="brand-dot"><Icon name="play" size={15} /></span> Anime<b>3rb</b>
+          </button>
           <form className="searchbox" onSubmit={submit}>
             <input
               value={query}
@@ -75,26 +75,26 @@ export default function App() {
               <Icon name="arrowRight" size={18} />
             </button>
           </form>
-        )}
-        <nav className="topnav">
-          <button
-            className={`nav-link${view.kind === "home" ? " is-active" : ""}`}
-            aria-current={view.kind === "home" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "home" })}
-          >
-            Home
-          </button>
-          <button
-            className={`nav-link${view.kind === "browse" ? " is-active" : ""}`}
-            aria-current={view.kind === "browse" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "browse", page: 1 })}
-          >
-            Browse
-          </button>
-        </nav>
-      </header>
+          <nav className="topnav">
+            <button
+              className={`nav-link${view.kind === "home" ? " is-active" : ""}`}
+              aria-current={view.kind === "home" ? "page" : undefined}
+              type="button"
+              onClick={() => go({ kind: "home" })}
+            >
+              Home
+            </button>
+            <button
+              className={`nav-link${view.kind === "browse" ? " is-active" : ""}`}
+              aria-current={view.kind === "browse" ? "page" : undefined}
+              type="button"
+              onClick={() => go({ kind: "browse", page: 1 })}
+            >
+              Browse
+            </button>
+          </nav>
+        </header>
+      )}eader>
 
       <main>
         {view.kind === "home" && (
@@ -113,6 +113,8 @@ export default function App() {
             number={view.number}
             open={(number) => go({ kind: "watch", url: view.url, number })}
             back={() => go({ kind: "anime", url: view.url })}
+            home={() => go({ kind: "home" })}
+            browse={() => go({ kind: "browse", page: 1 })}
           />
         )}
       </main>
@@ -473,6 +475,30 @@ function BrowseView({
       ) : (
         <div className="empty-state compact"><h2>No more titles</h2><p>There are no additional results on this page.</p></div>
       )}
+      {items?.length ? (
+        <div className="browse-pagination" aria-label="Browse pages">
+          <button
+            className="rail-arrow start"
+            type="button"
+            aria-label="Previous page"
+            title="Previous page"
+            disabled={page <= 1}
+            onClick={() => onPage(page - 1)}
+          >
+            <Icon name="arrowRight" size={18} />
+          </button>
+          <span className="count">Page {page}</span>
+          <button
+            className="rail-arrow end"
+            type="button"
+            aria-label="Next page"
+            title="Next page"
+            onClick={() => onPage(page + 1)}
+          >
+            <Icon name="arrowRight" size={18} />
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -557,13 +583,13 @@ function AnimeView({ url, play }: { url: string; play: (number: number) => void 
               </span>
             ))}
           </div>
-          <p className="desc">{data.description}</p>
           <div className="anime-actions">
             <button className="primary" type="button" onClick={() => play(first)} disabled={!data.episodes.length}>
               <Icon name="play" size={18} />
               Play episode {first}
             </button>
           </div>
+          <p className="desc">{data.description}</p>
         </div>
       </section>
 
@@ -653,11 +679,15 @@ function WatchView({
   number,
   open,
   back,
+  home,
+  browse,
 }: {
   url: string;
   number: number;
   open: (number: number) => void;
   back: () => void;
+  home: () => void;
+  browse: () => void;
 }) {
   const [data, setData] = useState<Anime | null>(null);
   const [error, setError] = useState("");
@@ -719,7 +749,7 @@ function WatchView({
 
   // Keep the active episode visible in the sidebar without scrolling the page.
   useEffect(() => {
-    if (!side) return;
+    if (!side || window.matchMedia("(max-width: 920px)").matches) return;
     const card = side.querySelector<HTMLElement>(".is-current");
     side.scrollTop = card
       ? card.offsetTop - side.clientHeight / 2 + card.clientHeight / 2
@@ -741,12 +771,18 @@ function WatchView({
   return (
     <div className="watch-page">
       <div className="watch-bar">
+        <button className="watch-home" type="button" onClick={home} aria-label="Home" title="Home">
+          <span className="brand-dot"><Icon name="play" size={14} /></span>
+        </button>
+        <button className="nav-link watch-browse" type="button" onClick={browse}>
+          Browse
+        </button>
         <button className="ghost back" type="button" onClick={back} aria-label="Back to anime" title="Back to anime">
           <Icon name="arrowRight" size={16} />
         </button>
         <div className="watch-title">
-          <h1>Episode {current.number}</h1>
-          <span>{episodeTitle(current.name, current.number)}</span>
+          <h1>{data.name}</h1>
+          <span>Episode {current.number} · {episodeTitle(current.name, current.number)}</span>
         </div>
         <div className="watch-nav">
           <button className="ghost" type="button" disabled={!previous} onClick={() => previous && open(previous.number)}>
@@ -799,7 +835,7 @@ function WatchView({
                 progress={seen.get(item.url)}
                 onPlay={open}
                 layout="sidebar"
-                thumbnailRoot={side}
+                thumbnailRoot={window.matchMedia("(min-width: 921px)").matches ? side : null}
               />
             )) : (
               <div className="side-episode-empty" role="status">
