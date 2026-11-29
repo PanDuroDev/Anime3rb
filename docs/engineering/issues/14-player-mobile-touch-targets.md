@@ -34,7 +34,7 @@ The ≤600 px and ≤360 px blocks were added to fit more buttons into the row w
 
 ## Suggested direction
 
-Keep hit areas at 44–48 px even when the icon is drawn smaller, give the seek bar a taller invisible hit area and a visible thumb while dragging, hide the volume slider on coarse pointers in favour of the existing right-side vertical swipe, and respect the safe-area insets.
+Keep hit areas at 48 px even when the icon is drawn smaller, give the seek bar a taller invisible hit area and a visible thumb while dragging, hide the volume slider on coarse pointers in favour of the existing right-side vertical swipe, and respect the safe-area insets.
 
 ## How to verify
 
@@ -45,12 +45,12 @@ On a phone (or with device emulation at 360 px): measure the tap area of the pla
 
 Implemented in this pull request:
 
-- Mobile player buttons and Skip / Next pills keep a minimum 44px touch height; the 26px and 28px overrides are removed.
-- The seek input uses a 44px touch area and a visible 14px thumb on coarse pointers, with the thumb also revealed during keyboard focus or pointer dragging.
+- Mobile player buttons and Skip / Next pills keep a minimum 48px touch height; the 26px and 28px overrides are removed.
+- The seek input uses a 48px touch area and a visible 14px thumb on coarse pointers, with the thumb also revealed during keyboard focus or pointer dragging.
 - The volume slider is hidden on coarse-pointer devices; touch volume remains available through the existing right-side vertical swipe and device volume keys.
 - Very narrow layouts use two rows of four controls rather than shrinking targets to fit a single row.
 - The viewport opts into safe-area reporting. Android's native host handles status-bar and display-cutout insets; fullscreen/theater CSS reserves the remaining navigation-bar side and bottom insets.
-- The unlock button and quality-menu options also keep 44px touch targets; coarse-pointer phones and tablets use the same minimum target size.
+- The unlock button and quality-menu options also keep 48px touch targets; coarse-pointer phones and tablets use the same minimum target size.
 - The unlock control uses the correct navigation-bar safe-area edge in both LTR and RTL layouts.
 - Android's native host applies status-bar and display-cutout insets once, then clears those handled dimensions before forwarding insets to WebView. Navigation-bar insets remain available to the fullscreen player CSS, avoiding duplicate padding.
 

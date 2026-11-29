@@ -39,11 +39,11 @@
   .ep-card.is-sidebar { contain: content; }
   .controls { padding: 22px 8px 7px; }
   .row { flex-wrap: wrap; row-gap: 4px; }
-  .btn { flex: 0 0 44px; width: 44px; height: 44px; }
+  .btn { flex: 0 0 48px; width: 48px; height: 48px; }
   .btn svg { width: 18px; height: 18px; }
   .time { display: none; }
   .panel { max-height: 45vh; }
-  .unlock { top: 8px; inset-inline-end: 8px; min-height: 44px; }
+  .unlock { top: 8px; inset-inline-end: 8px; min-height: 48px; }
 }
 
 .ghost:disabled { opacity: 0.45; cursor: default; border-color: var(--line); color: var(--muted); }
@@ -59,12 +59,12 @@
 
   /* Hardware volume keys and the player's vertical swipe replace this on touch. */
   .player .btn {
-    flex-basis: 44px;
-    width: 44px;
-    height: 44px;
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
   }
   .player .volume-wrap .volume { display: none; }
-  .player .seek { height: 44px; }
+  .player .seek { height: 48px; }
   .player .seek::-webkit-slider-thumb {
     width: 14px;
     height: 14px;
@@ -78,9 +78,9 @@
     border-radius: 50%;
     background: var(--white);
   }
-  .player .pill { min-height: 44px; }
+  .player .pill { min-height: 48px; }
   .player .unlock,
-  .player .option { min-height: 44px; }
+  .player .option { min-height: 48px; }
 
   .player .pill.next .thumb { display: block; }
 }
@@ -95,9 +95,9 @@
     justify-content: space-between;
   }
   .player .btn {
-    flex: 0 0 44px;
-    width: 44px;
-    height: 44px;
+    flex: 0 0 48px;
+    width: 48px;
+    height: 48px;
   }
   .player .btn svg { width: 18px; height: 18px; }
   .player .theater-toggle,
@@ -120,16 +120,16 @@
     padding: 6px;
   }
   .player .panel-label { padding: 6px 8px 4px; font-size: 10px; }
-  .player .option { min-height: 44px; padding: 5px 8px; font-size: 12px; }
-  .player .pill { min-height: 44px; padding-inline: 10px; font-size: 12px; }
-  .player .seek { height: 44px; }
+  .player .option { min-height: 48px; padding: 5px 8px; font-size: 12px; }
+  .player .pill { min-height: 48px; padding-inline: 10px; font-size: 12px; }
+  .player .seek { height: 48px; }
 }
 
 @media (max-width: 420px) {
   /* Keep all eight controls reachable without shrinking any touch target. */
   .player .row {
     display: grid;
-    grid-template-columns: repeat(4, 44px);
+    grid-template-columns: repeat(4, 48px);
     justify-content: space-between;
     column-gap: 0;
     row-gap: 2px;
