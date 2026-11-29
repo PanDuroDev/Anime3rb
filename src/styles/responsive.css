@@ -194,3 +194,9 @@
     background: transparent !important;
   }
 }
+
+
+/* Tighten the gap between the progress bar and controls on phones. */
+@media (max-width: 600px) {
+  .player .seek-wrap { margin-bottom: -12px; }
+}
