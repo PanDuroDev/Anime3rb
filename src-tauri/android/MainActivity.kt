@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.view.View
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -43,9 +44,12 @@ class MainActivity : TauriActivity() {
       val initialBottom = content.paddingBottom
 
       ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
-        val safeInsets = insets.getInsets(
+        // The native content view owns status-bar and display-cutout padding.
+        // Zero those dimensions before forwarding insets to WebView to avoid
+        // applying the same safe area a second time in CSS.
+        val nativeHandledInsets =
           WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
-        )
+        val safeInsets = insets.getInsets(nativeHandledInsets)
 
         view.setPadding(
           initialLeft + safeInsets.left,
@@ -54,7 +58,11 @@ class MainActivity : TauriActivity() {
           initialBottom
         )
 
-        insets
+        // Leave navigation-bar insets untouched so the player CSS can keep its
+        // controls clear of the gesture/navigation area in fullscreen.
+        WindowInsetsCompat.Builder(insets)
+          .setInsets(nativeHandledInsets, Insets.NONE)
+          .build()
       }
 
       ViewCompat.requestApplyInsets(content)
