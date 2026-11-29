@@ -17,6 +17,7 @@ import {
   removeProgress,
   search as searchTitles,
 } from "./lib/api";
+import { canonicalAnimeUrlFromEpisode, latestContinueWatchingProgress } from "./lib/continue-watching";
 
 type View =
   | { kind: "home" }
@@ -25,7 +26,9 @@ type View =
   | { kind: "anime"; url: string }
   | { kind: "watch"; url: string; number: number };
 
-const animeUrlFor = (episodeUrl: string) => episodeUrl.replace("/episode/", "/titles/").replace(/\/[^/]+$/, "");
+const animeUrlFor = (episodeUrl: string) =>
+  canonicalAnimeUrlFromEpisode(episodeUrl) ??
+  episodeUrl.replace("/episode/", "/titles/").replace(/\\/[^/]+$/, "");
 const episodeNumber = (url: string) => Number(url.split("/").pop() || 0);
 const normalizeEpisodeNumberQuery = (query: string) =>
   query
@@ -339,9 +342,7 @@ function Rail({
 function HomeView({ open, resume }: { open: (url: string) => void; resume: (url: string, play: number) => void }) {
   const [data, setData] = useState<Home | null>(null);
   const [error, setError] = useState("");
-  const [history, setHistory] = useState<Progress[]>(() =>
-    readProgress().filter((item) => item.time > 5 && !(item.duration > 0 && item.time / item.duration >= 0.92))
-  );
+  const [history, setHistory] = useState<Progress[]>(() => readProgress());
   const seen = useMemo(() => new Map(history.map((item) => [item.url, item])), [history]);
   const removeFromHistory = (item: Card) => {
     removeProgress(item.url);
@@ -349,7 +350,7 @@ function HomeView({ open, resume }: { open: (url: string) => void; resume: (url:
   };
   const watching = useMemo<Card[]>(
     () =>
-      history.map((item) => ({
+      latestContinueWatchingProgress(history).map((item) => ({
         name: item.anime,
         url: item.url,
         image: item.image,
