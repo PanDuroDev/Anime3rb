@@ -27,18 +27,19 @@ export function canonicalAnimeUrlFromEpisode(episodeUrl: string): string | null 
     return null;
   }
 
-  const segments = parsed.pathname.split("/").filter(Boolean);
+  const segments = parsed.pathname.split("/");
   if (
-    segments.length !== 3 ||
-    segments[0] !== "episode" ||
-    !ANIME_SLUG_PATTERN.test(segments[1]) ||
-    !EPISODE_NUMBER_PATTERN.test(segments[2]) ||
-    Number(segments[2]) > 0xffff_ffff
+    segments.length !== 4 ||
+    segments[0] !== "" ||
+    segments[1] !== "episode" ||
+    !ANIME_SLUG_PATTERN.test(segments[2]) ||
+    !EPISODE_NUMBER_PATTERN.test(segments[3]) ||
+    Number(segments[3]) > 0xffff_ffff
   ) {
     return null;
   }
 
-  return `https://anime3rb.com/titles/${segments[1].toLowerCase()}`;
+  return `https://anime3rb.com/titles/${segments[2].toLowerCase()}`;
 }
 
 /**

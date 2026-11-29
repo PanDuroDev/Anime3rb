@@ -35,6 +35,13 @@ test("keeps only the most recently updated episode per anime", () => {
   );
 });
 
+test("uses cache order when episode timestamps are identical", () => {
+  const newestInCache = progress("https://anime3rb.com/episode/one-piece/101", 200);
+  const olderInCache = progress("https://anime3rb.com/episode/one-piece/100", 200);
+
+  assert.deepEqual(latestContinueWatchingProgress([newestInCache, olderInCache]), [newestInCache]);
+});
+
 test("uses the canonical URL rather than the display name as the grouping key", () => {
   const one = progress("https://anime3rb.com/episode/one-piece/1", 100, 120, 1200, "Same name");
   const two = progress("https://anime3rb.com/episode/another-series/1", 90, 120, 1200, "Same name");
@@ -60,6 +67,7 @@ test("ignores malformed and non-Anime3rb episode URLs", () => {
   assert.equal(canonicalAnimeUrlFromEpisode("not a url"), null);
   assert.equal(canonicalAnimeUrlFromEpisode("https://example.com/episode/one-piece/101"), null);
   assert.equal(canonicalAnimeUrlFromEpisode("https://anime3rb.com/episode/one-piece"), null);
+  assert.equal(canonicalAnimeUrlFromEpisode("https://anime3rb.com/episode/one-piece/101/"), null);
 
   const valid = progress("https://anime3rb.com/episode/one-piece/101", 100);
   const invalid = progress("https://example.com/episode/one-piece/101", 200);
