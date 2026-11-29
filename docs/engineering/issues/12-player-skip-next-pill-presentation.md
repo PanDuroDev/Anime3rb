@@ -40,4 +40,4 @@ The source-level checks should cover these states:
 - No Next episode or no active Skip range: the corresponding hidden buttons must not leave empty visible controls.
 - Player lock: Skip and Next must disappear from keyboard focus and reject pointer/keyboard activation, while Unlock remains usable.
 
-**Status:** CSS and player click-handler fixes are committed in PR #51. Automated builds are pending. Actual desktop and Android visual checks have not yet been performed.
+**Status:** CSS and player click-handler fixes are committed in PR #51. Windows and Android builds pass. Actual desktop and Android visual checks have not yet been performed.
