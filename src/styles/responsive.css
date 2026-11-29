@@ -97,9 +97,9 @@
   }
 }
 
-/* Phone layout: preserve full-size touch targets and wrap controls when needed. */
+/* Phone layout: compact the control cluster while keeping usable touch targets. */
 @media (max-width: 600px) {
-  .player .controls { gap: 0; padding: 20px 6px 8px; }
+  .player .controls { gap: 2px; padding: 12px 8px 6px; }
   .player .row {
     flex-wrap: wrap;
     gap: 0;
@@ -107,11 +107,11 @@
     justify-content: space-between;
   }
   .player .btn {
-    flex: 0 0 48px;
-    width: 48px;
-    height: 48px;
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
   }
-  .player .btn svg { width: 18px; height: 18px; }
+  .player .btn svg { width: 17px; height: 17px; }
   .player .theater-toggle,
   .player .time { display: none; }
   .player .grow { flex: 1 1 0; min-width: 0; }
@@ -133,17 +133,17 @@
   }
   .player .panel-label { padding: 6px 8px 4px; font-size: 10px; }
   .player .option { min-height: 48px; padding: 5px 8px; font-size: 12px; }
-  .player .pill { min-height: 48px; padding-inline: 10px; font-size: 12px; }
-  .player .seek { height: 48px; }
+  .player .pill { min-height: 42px; padding-inline: 9px; font-size: 12px; }
+  .player .seek { height: 28px; }
 }
 
 @media (max-width: 420px) {
-  /* Keep all eight controls reachable without shrinking any touch target. */
+  /* Use four flexible columns so the compact touch controls stay evenly spaced. */
   .player .row {
     display: grid;
-    grid-template-columns: repeat(4, 48px);
-    justify-content: space-between;
-    column-gap: 0;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    justify-content: stretch;
+    column-gap: 4px;
     row-gap: 2px;
   }
   .player .grow { display: none; }
