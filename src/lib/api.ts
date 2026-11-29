@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { upsertProgress } from "./progress-store";
 
 export type Card = { name: string; url: string; image: string; episode?: number };
 export type Rail = { title: string; items: Card[] };
@@ -278,9 +279,9 @@ export const readProgress = (): Progress[] => {
 };
 
 export const saveProgress = (entry: Progress) => {
-  const list = readProgress().filter((item) => item.url !== entry.url);
-  list.unshift(entry);
-  progressCache = list.slice(0, 30);
+  // Keep an independent resume point for every episode. The Continue Watching shelf
+  // may group entries for display, but saving a new episode must not evict older records.
+  progressCache = upsertProgress(readProgress(), entry);
   try {
     localStorage.setItem(KEY, JSON.stringify(progressCache));
   } catch {

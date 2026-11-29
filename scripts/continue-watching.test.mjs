@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   canonicalAnimeUrlFromEpisode,
   latestContinueWatchingProgress,
+  progressEntriesForAnime,
 } from "../src/lib/continue-watching.ts";
 
 function progress(url, at, time = 120, duration = 1200, anime = "Shared display name") {
@@ -78,6 +79,17 @@ test("ignores malformed and non-Anime3rb episode URLs", () => {
   const valid = progress("https://anime3rb.com/episode/one-piece/101", 100);
   const invalid = progress("https://example.com/episode/one-piece/101", 200);
   assert.deepEqual(latestContinueWatchingProgress([valid, invalid]), [valid]);
+});
+
+test("removing an anime card selects all of its episode records, not other titles with the same name", () => {
+  const firstEpisode = progress("https://anime3rb.com/episode/one-piece/100", 100);
+  const latestEpisode = progress("https://www.anime3rb.com/episode/one-piece/101", 300);
+  const sameDisplayName = progress("https://anime3rb.com/episode/naruto/20", 200);
+
+  assert.deepEqual(
+    progressEntriesForAnime([firstEpisode, latestEpisode, sameDisplayName], latestEpisode.url),
+    [firstEpisode, latestEpisode]
+  );
 });
 
 test("does not mutate or merge the independent per-episode progress records", () => {

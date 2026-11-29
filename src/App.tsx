@@ -20,6 +20,7 @@ import {
 import {
   canonicalAnimeUrlFromEpisode,
   latestContinueWatchingProgress,
+  progressEntriesForAnime,
 } from "./lib/continue-watching";
 
 type View =
@@ -31,7 +32,7 @@ type View =
 
 const animeUrlFor = (episodeUrl: string) =>
   canonicalAnimeUrlFromEpisode(episodeUrl) ??
-  episodeUrl.replace("/episode/", "/titles/").replace(/\/[^/]+$/, "");
+  episodeUrl.replace("/episode/", "/titles/").replace(/\\/[^/]+$/, "");
 const episodeNumber = (url: string) => Number(url.split("/").pop() || 0);
 const normalizeEpisodeNumberQuery = (query: string) =>
   query
@@ -348,8 +349,13 @@ function HomeView({ open, resume }: { open: (url: string) => void; resume: (url:
   const [history, setHistory] = useState<Progress[]>(() => readProgress());
   const seen = useMemo(() => new Map(history.map((item) => [item.url, item])), [history]);
   const removeFromHistory = (item: Card) => {
-    removeProgress(item.url);
-    setHistory((current) => current.filter((entry) => entry.url !== item.url));
+    // A grouped anime card represents every saved episode for that anime.
+    // Remove all of them together so an older episode cannot reappear as a fallback.
+    const removed = progressEntriesForAnime(history, item.url);
+    const urlsToRemove = new Set(removed.map((entry) => entry.url));
+    if (!urlsToRemove.size) urlsToRemove.add(item.url);
+    urlsToRemove.forEach(removeProgress);
+    setHistory((current) => current.filter((entry) => !urlsToRemove.has(entry.url)));
   };
   const watching = useMemo<Card[]>(
     () =>
@@ -368,17 +374,9 @@ function HomeView({ open, resume }: { open: (url: string) => void; resume: (url:
       .catch((reason) => setError(String(reason)));
   }, []);
 
-  if (error) return <ErrorState message={error} />;
-  if (!data) return <HomeSkeleton />;
-
   return (
     <>
-      {data.warnings?.length ? (
-        <div className="home-warning" role="status">
-          <strong>Some catalog pages could not be loaded.</strong>
-          <span>Showing available results. {data.warnings.join(" ")}</span>
-        </div>
-      ) : null}
+      {/* Local playback history must remain available while the remote catalog loads or fails. */}
       {watching.length > 0 && (
         <Rail
           title="Continue watching"
@@ -388,9 +386,23 @@ function HomeView({ open, resume }: { open: (url: string) => void; resume: (url:
           onRemove={removeFromHistory}
         />
       )}
-      {data.rails.map((rail) => (
-        <Rail key={rail.title} title={rail.title} items={rail.items} open={(item) => open(item.url)} />
-      ))}
+      {error ? (
+        <ErrorState message={error} />
+      ) : !data ? (
+        <HomeSkeleton />
+      ) : (
+        <>
+          {data.warnings?.length ? (
+            <div className="home-warning" role="status">
+              <strong>Some catalog pages could not be loaded.</strong>
+              <span>Showing available results. {data.warnings.join(" ")}</span>
+            </div>
+          ) : null}
+          {data.rails.map((rail) => (
+            <Rail key={rail.title} title={rail.title} items={rail.items} open={(item) => open(item.url)} />
+          ))}
+        </>
+      )}
     </>
   );
 }

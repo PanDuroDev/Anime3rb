@@ -45,6 +45,22 @@ export function canonicalAnimeUrlFromEpisode(episodeUrl: string): string | null 
 }
 
 /**
+ * Find every saved episode represented by one Continue Watching card.
+ * Removing a grouped anime card must not expose an older episode as a fallback.
+ */
+export function progressEntriesForAnime(
+  entries: readonly Progress[],
+  episodeUrl: string
+): Progress[] {
+  const animeUrl = canonicalAnimeUrlFromEpisode(episodeUrl);
+  return entries.filter((entry) =>
+    animeUrl
+      ? canonicalAnimeUrlFromEpisode(entry.url) === animeUrl
+      : entry.url === episodeUrl
+  );
+}
+
+/**
  * Keep the newest saved episode for each anime, then decide whether that anime
  * belongs on the shelf. Selecting before filtering is important: a completed
  * newest episode must hide the anime instead of exposing an older episode.
