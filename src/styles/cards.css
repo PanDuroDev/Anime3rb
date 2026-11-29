@@ -305,3 +305,12 @@
 .watch-player-skeleton { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-md); background: var(--soft); animation: placeholder-pulse 1.35s ease-in-out infinite alternate; }
 .watch-back-skeleton { width: 160px; height: 18px; }
 .state-error { border-style: solid; border-color: var(--line); }
+
+
+.browse-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 28px 0 10px;
+}
