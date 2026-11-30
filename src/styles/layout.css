@@ -120,6 +120,20 @@
 .empty-state.compact { min-height: 120px; margin-top: 16px; }
 .empty-state-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--panel); color: var(--accent-soft-text); }
 
+.empty-state .retry-button {
+  margin-top: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+.empty-state .retry-button:hover {
+  border-color: var(--line-strong);
+  background: var(--soft);
+}
+
 .home-warning {
   display: flex;
   flex-wrap: wrap;
