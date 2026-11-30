@@ -64,16 +64,20 @@ export function preserveSourceOrder(
 ): number[] {
   const used = new Set<number>();
   const result: number[] = [];
+  const hasFreeSources = nextSources.some((source) => !source.premium);
   for (const previousIndex of previousOrder) {
     const previous = previousSources[previousIndex];
     if (!previous) continue;
-    const nextIndex = nextSources.findIndex((candidate, index) => !used.has(index) && sameQuality(previous, candidate));
+    const nextIndex = nextSources.findIndex((candidate, index) =>
+      !used.has(index) &&
+      (!hasFreeSources || !candidate.premium) &&
+      sameQuality(previous, candidate)
+    );
     if (nextIndex >= 0) {
       used.add(nextIndex);
       result.push(nextIndex);
     }
   }
-  const hasFreeSources = nextSources.some((source) => !source.premium);
   for (let index = 0; index < nextSources.length; index += 1) {
     if (used.has(index)) continue;
     if (hasFreeSources && nextSources[index].premium) continue;
