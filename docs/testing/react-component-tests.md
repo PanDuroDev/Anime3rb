@@ -29,9 +29,9 @@ The component suite also runs in the Windows build workflow on pull requests and
 
 ## Tauri boundary
 
-`src/test/setup.ts` installs the centralized mocks in `src/test/mocks/tauri.ts` for the Tauri APIs and plugins used by the frontend. Unexpected `invoke` calls reject by default, so a test must explicitly configure native results when it relies on them.
+`src/test/setup.ts` installs the centralized mocks for the Tauri APIs and plugins used by the frontend. Unexpected `invoke` calls reject by default, so a test must explicitly configure native results when it relies on them.
 
-Add new Tauri API mocks in that file and setup module rather than creating component-specific replacements. A component may still mock its own application-level dependency when the behavior under test is the component's response to that dependency.
+Add new Tauri API mocks in the setup module rather than creating component-specific replacements. A component may still mock its own application-level dependency when the behavior under test is the component's response to that dependency.
 
 ## Runtime compatibility
 
