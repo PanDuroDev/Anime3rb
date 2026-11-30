@@ -19,4 +19,4 @@ No scraper changes, ranking changes, filters, sorting, or visual redesign.
 - Retry repeats the current query/page.
 - Tests cover out-of-order completion and failure followed by success.
 
-**Planning only:** one proposal file; no application behavior changes in this PR.
+**Implementation:** this PR now applies the lifecycle guard and retry behavior to Search and Browse, with regression tests for stale responses, retry recovery, and cancellation.
