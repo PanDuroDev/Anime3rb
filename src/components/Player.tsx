@@ -14,7 +14,7 @@ import {
 } from "../lib/api";
 import { Icon } from "./Icon";
 import { ProgressCheckpoint } from "../lib/progress-checkpoint";
-import { hasBufferAdvanced, MEDIA_STALL_TIMEOUT_MS } from "../lib/media-stall";
+import { hasBufferAdvanced, shouldFailStalledSource, MEDIA_STALL_TIMEOUT_MS } from "../lib/media-stall";
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
 
 declare global {
@@ -454,11 +454,12 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           activeSourceUrlRef.current !== stalledSrc ||
           !isCurrentSource(true)
         ) return;
-        if (
-          !node.paused &&
-          playbackIntentRef.current &&
-          node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
-        ) {
+        if (shouldFailStalledSource(
+          playbackIntentRef.current,
+          node.paused,
+          node.readyState,
+          HTMLMediaElement.HAVE_FUTURE_DATA,
+        )) {
           failSource(stalledSource);
         }
       }, MEDIA_STALL_TIMEOUT_MS);
