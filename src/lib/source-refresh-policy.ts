@@ -15,10 +15,12 @@ export function shouldRefreshSources(
   sourceOrder: readonly number[],
   failedSources: ReadonlySet<number>,
   failures: ReadonlyMap<number, SourceFailureKind>,
-  refreshAttempted: boolean
+  refreshAttempted: boolean,
+  manuallySelected = false
 ): boolean {
   return sourceOrder.length > 0 &&
     !refreshAttempted &&
+    !manuallySelected &&
     sourceOrder.every((index) => failedSources.has(index) && failures.get(index) === "network");
 }
 
