@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "halo",
+  "description": "Desktop cinematic-light halo and native fullscreen",
+  "platforms": ["windows", "macOS", "linux"],
+  "windows": ["main", "ambient"],
+  "permissions": [
+    "core:webview:allow-create-webview-window",
+    "core:window:allow-show",
+    "core:window:allow-hide",
+    "core:window:allow-set-position",
+    "core:window:allow-set-size",
+    "core:window:allow-set-focus",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-set-ignore-cursor-events"
+  ]
+}
