@@ -1,37 +1,22 @@
-# Fix search and browse request lifecycle
-
-## Goal
-Make Search and Browse reliable when users type quickly, switch pages, or retry after a failed request.
+## Problem
+Search and Browse keep request state locally. A failed request can leave an old error visible, and a slower earlier request can overwrite results from a newer query or page.
 
 ## User benefit
-Prevents an older response or stale error from hiding newer valid results, and gives users a clear way to recover from temporary failures.
+Users see results for the request they actually made and can retry temporary failures.
 
-## Proposed scope
-- Reset loading and error state for every new request.
-- Ignore stale responses using a request generation token or an appropriate cancellation strategy.
-- Add a retry action for recoverable Search and Browse failures.
-- Keep empty-result, loading, and error states distinct.
+## Scope
+- Reset loading, result, and error state when a new query/page starts.
+- Ignore stale responses using a request identity or cancellation mechanism.
+- Add retry to recoverable failures.
+- Keep loading, empty-result, and error states distinct.
 
-## Explicit non-goals
-- Do not change scraper/provider behavior or search ranking.
-- Do not redesign the catalog UI.
-- Do not add filters or sorting in this PR.
+## Out of scope
+No scraper changes, ranking changes, filters, sorting, or visual redesign.
 
-## Acceptance criteria
-- [ ] A failed request followed by a successful request displays the new results and clears the old error.
-- [ ] Rapid query changes never let an older response replace the latest results.
-- [ ] Rapid page changes never render results for the wrong page.
-- [ ] Retry repeats the active query/page and exposes loading and failure states accessibly.
-- [ ] Regression tests cover out-of-order responses and failure-then-success.
+## Acceptance
+- A successful request clears a previous error.
+- Older requests cannot replace the newest results.
+- Retry repeats the current query/page.
+- Tests cover out-of-order completion and failure followed by success.
 
-## Dependencies and coordination
-None. Re-check the current SearchView, BrowseView, and shared ErrorState before implementation.
-
-## Work constraints
-- Inspect current `main`, open PRs, relevant issues, and existing code before implementation.
-- Keep this task on its own branch and do not include unrelated changes.
-- Add regression tests for the behavior owned by this PR and report only checks actually run.
-- Do not merge without explicit maintainer approval.
-
-## PR type
-Planning-only proposal. This document describes the intended work; it does not implement the feature or change runtime behavior.
+**Planning only:** one proposal file; no application behavior changes in this PR.
