@@ -1,38 +1,19 @@
-# Update README and CHANGELOG for the current release
-
 ## Goal
-Bring project documentation into alignment with the actual v0.3.6 application, supported platforms, build outputs, and current feature set.
+Correct project documentation so it describes the actual v0.3.6 release and the platforms/features that are currently verified.
 
 ## User benefit
-Prevents users and contributors from following obsolete version, build, or feature instructions.
+Prevents users and contributors from following outdated version numbers, commands, or release instructions.
 
-## Proposed scope
-- Update version references and release history using the actual published v0.3.6 release.
-- Document verified Windows and Android build/release artifacts and current limitations.
-- Align feature descriptions with the current application behavior and explicitly identify unsupported or intentionally excluded features.
-- Review contributor setup, development commands, and known platform caveats against the current repository.
+## Scope
+- Update README version and installation/development instructions.
+- Add the verified v0.3.6 release history to CHANGELOG.
+- Describe current Windows and Android artifacts accurately, including Android's current signing status.
+- Check every command and platform claim against the repository's scripts and workflow.
 
-## Explicit non-goals
-- Do not change application code, package versions, release workflows, or dependencies.
-- Do not claim Linux, macOS, or iOS builds are supported before their platform PRs are complete.
-- Do not document planned features as if they already exist.
+## Out of scope
+No source code, dependency, version, release-workflow, or feature changes. Planned features must not be described as already available.
 
-## Acceptance criteria
-- [ ] README version and installation/build guidance match the current release.
-- [ ] CHANGELOG includes the correct release entry and does not invent changes.
-- [ ] Android artifact signing status is described accurately until production signing is implemented.
-- [ ] Supported and unsupported platforms are stated precisely.
-- [ ] Documented commands are checked against current package scripts and workflows.
+## Acceptance
+Version/history are accurate; commands exist; platform support and Android signing limitations are explicit; no unverified Linux/macOS/iOS claim is made.
 
-## Dependencies and coordination
-Can be prepared independently, but coordinate wording with Android signing and cross-platform build PRs so release claims remain accurate.
-
-## Work constraints
-- Inspect current code, workflows, open PRs, and relevant official platform documentation before implementation.
-- Preserve behavior and existing platform support.
-- Keep each platform/module responsibility isolated and avoid unrelated workflow edits.
-- Report the exact build targets and environments that were actually tested.
-- Do not merge without explicit maintainer approval.
-
-## PR type
-Planning-only proposal. It contains no application or build implementation.
+**Documentation only:** coordinate wording with the platform-release proposals as their status changes.
