@@ -1,38 +1,19 @@
-# Build and publish production-signed Android APKs
-
 ## Goal
-Replace debug-only Android release artifacts with properly signed production release APKs.
+Replace debug-only Android release artifacts with properly signed release APKs suitable for normal installation and future in-place updates.
 
 ## User benefit
-Provides users with installable release builds suitable for normal distribution and future in-place updates.
+Users receive production release packages with a stable application identity instead of development/debug artifacts.
 
-## Proposed scope
-- Define secure Android signing configuration using repository secrets or a protected signing service.
-- Build release variants for the supported ABIs and publish clearly named artifacts.
-- Verify package identity, version metadata, signing certificate, and updater compatibility.
-- Document keystore ownership, rotation, backup, and recovery responsibilities.
+## Scope
+- Configure signing from protected repository secrets or an approved signing service.
+- Build release APKs for the supported ABIs and publish clearly named artifacts.
+- Verify package identity, version, signing certificate, and compatibility with the app's update flow.
+- Document keystore ownership, backup, rotation, and recovery.
 
-## Explicit non-goals
-- Do not commit keystore files or passwords to the repository.
-- Do not change application features or player behavior.
-- Do not claim Play Store readiness unless all store policy and bundle requirements are separately met.
+## Out of scope
+No committed keystore/passwords, new application features, or Play Store readiness claims without separate store compliance work.
 
-## Acceptance criteria
-- [ ] Release APKs are signed with the intended production certificate and not debug keys.
-- [ ] Signing material is never printed in logs or committed.
-- [ ] All intended ABI artifacts build and install on supported devices.
-- [ ] Upgrade compatibility is verified against the previously distributed package identity.
-- [ ] CI fails clearly when signing secrets are missing or invalid.
+## Acceptance
+Release APKs use the intended production certificate; secrets never appear in source/logs; supported ABI builds install; package identity and upgrade behavior are verified; CI fails safely when signing configuration is missing.
 
-## Dependencies and coordination
-Requires maintainer-owned signing material and a documented release-key custody plan. Coordinate with the release workflow and Android updater before implementation.
-
-## Work constraints
-- Inspect the current data formats, build workflow, and open PRs before implementation.
-- Preserve user data and backward compatibility where applicable.
-- Never commit secrets or claim validation without successful checks.
-- Keep this work isolated from unrelated platform or UI changes.
-- Do not merge without explicit maintainer approval.
-
-## PR type
-Planning-only proposal. This document contains no implementation.
+**Dependency:** requires maintainer-owned signing material and a secure key-custody decision.
