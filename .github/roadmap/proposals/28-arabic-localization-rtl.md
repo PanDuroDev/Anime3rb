@@ -1,38 +1,19 @@
-# Add Arabic localization and RTL layout support
-
 ## Goal
-Provide a complete Arabic interface with correct right-to-left layout across the app.
+Provide a complete Arabic interface and correct right-to-left layout across the app's user-facing screens.
 
 ## User benefit
-Makes the app usable for Arabic-speaking viewers and aligns the interface with the language of its main content source.
+Makes the client usable for Arabic-speaking viewers instead of leaving navigation and controls in English while the content source is Arabic.
 
-## Proposed scope
-- Translate all user-facing screens, player controls, dialogs, errors, settings, and accessibility labels into clear Arabic.
-- Apply document direction and layout-aware styles for RTL while preserving readable numbers, URLs, and media metadata.
-- Review mixed Arabic/English text, icons, menus, progress controls, and navigation alignment.
-- Add a persistent language selection that can switch between Arabic and English.
+## Scope
+- Translate navigation, Home, Search, Browse, anime details, Watch, dialogs, errors, Settings, and player controls.
+- Apply RTL-aware layout while preserving readable numbers, URLs, quality labels, and mixed Arabic/English text.
+- Verify directional icons and media controls individually; do not mirror controls when it harms usability.
+- Allow switching back to English through the saved locale preference.
 
-## Explicit non-goals
-- Do not translate anime titles or provider-owned metadata automatically.
-- Do not mirror media timelines or playback controls where RTL mirroring would reduce usability.
-- Do not ship partial Arabic strings that silently fall back to inconsistent layouts.
+## Out of scope
+No automatic translation of anime titles/provider metadata, machine translation, or partial RTL styling presented as complete localization.
 
-## Acceptance criteria
-- [ ] All primary screens have complete Arabic translations.
-- [ ] RTL layout is correct on Windows and Android at desktop and mobile widths.
-- [ ] English remains fully usable and can be selected again.
-- [ ] Mixed-direction labels, URLs, numbers, and quality names remain readable.
-- [ ] Visual and localization tests cover core screens, dialogs, and the player.
+## Acceptance
+All core screens and player actions have translations; RTL works on Windows and Android at desktop/mobile sizes; English remains usable; mixed-direction text is readable; localization and visual checks cover dialogs and player states.
 
-## Dependencies and coordination
-Depends on the internationalization foundation and Settings locale preference. Implement after the localization API is stable.
-
-## Work constraints
-- Inspect the current data formats, build workflow, and open PRs before implementation.
-- Preserve user data and backward compatibility where applicable.
-- Never commit secrets or claim validation without successful checks.
-- Keep this work isolated from unrelated platform or UI changes.
-- Do not merge without explicit maintainer approval.
-
-## PR type
-Planning-only proposal. This document contains no implementation.
+**Dependency:** requires the localization foundation and Settings locale preference. Keep provider-owned titles/descriptions untouched.
