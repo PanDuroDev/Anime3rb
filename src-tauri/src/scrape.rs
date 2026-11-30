@@ -72,7 +72,7 @@ pub struct Anime {
 #[derive(Serialize)]
 pub struct Source {
     pub label: String,
-    pub res: String,
+    pub res: Option<u32>,
     pub premium: bool,
     pub src: String,
 }
@@ -1245,6 +1245,67 @@ fn s(value: Option<&Value>) -> String {
     value.and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
+fn source_metadata_text(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(text)) => text.trim().to_string(),
+        Some(Value::Number(number)) => number.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn source_resolution(value: Option<&Value>) -> Option<u32> {
+    let resolution = match value {
+        Some(Value::Number(number)) => number.as_u64().or_else(|| {
+            let number = number.as_f64()?;
+            (number.is_finite() && number > 0.0 && number.fract() == 0.0)
+                .then_some(number as u64)
+        }),
+        Some(Value::String(text)) => {
+            let text = text.trim();
+            let digits = text
+                .strip_suffix('p')
+                .or_else(|| text.strip_suffix('P'))
+                .unwrap_or(text)
+                .trim();
+            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                None
+            } else {
+                digits.parse::<u64>().ok()
+            }
+        }
+        _ => None,
+    }?;
+
+    let resolution = u32::try_from(resolution).ok()?;
+    (resolution > 0).then_some(resolution)
+}
+
+fn source_label(value: Option<&Value>, resolution: Option<u32>) -> String {
+    let label = source_metadata_text(value);
+    if !label.is_empty() {
+        return label;
+    }
+
+    resolution
+        .map(|value| format!("{}p", value))
+        .unwrap_or_else(|| "Unknown quality".to_string())
+}
+
+fn normalize_source(item: &Value) -> Option<Source> {
+    let src = s(item.get("src"));
+    if src.is_empty() {
+        return None;
+    }
+
+    let resolution = source_resolution(item.get("res"));
+    Some(Source {
+        label: source_label(item.get("label"), resolution),
+        res: resolution,
+        premium: item.get("premium").and_then(Value::as_bool).unwrap_or(false),
+        src,
+    })
+}
+
 /// JSON-LD allows an image to be a URL string, an ImageObject, or an array of either.
 fn image_url(value: Option<&Value>) -> String {
     match value {
@@ -1722,21 +1783,7 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
         Some(sources) => sources,
         None => browser_sources(&app, &player_url).await?,
     };
-    let sources = parsed
-        .iter()
-        .filter_map(|item| {
-            let src = s(item.get("src"));
-            if src.is_empty() {
-                return None;
-            }
-            Some(Source {
-                label: s(item.get("label")),
-                res: s(item.get("res")),
-                premium: item.get("premium").and_then(Value::as_bool).unwrap_or(false),
-                src,
-            })
-        })
-        .collect();
+    let sources = parsed.iter().filter_map(normalize_source).collect();
 
     let thumbnails = thumbnail_data(&page);
 
@@ -2526,7 +2573,7 @@ mod source_parser_tests {
         let direct = r#"[{"label":"1080p","res":"1080","src":"https://video.example/1080.m3u8"}]"#;
         let parsed = super::parse_video_sources(direct).unwrap();
         assert_eq!(parsed.len(), 1);
-        assert_eq!(super::s(parsed[0].get("res")), "1080");
+        assert_eq!(super::source_resolution(parsed[0].get("res")), Some(1080));
 
         let wrapped = json!({
             "data": {
@@ -2536,7 +2583,54 @@ mod source_parser_tests {
             }
         });
         let parsed = super::parse_video_sources(&wrapped.to_string()).unwrap();
-        assert_eq!(super::s(parsed[0].get("res")), "720");
+        assert_eq!(super::source_resolution(parsed[0].get("res")), Some(720));
+    }
+
+    #[test]
+    fn accepts_numeric_and_p_suffixed_resolutions() {
+        assert_eq!(super::source_resolution(Some(&json!(720))), Some(720));
+        assert_eq!(super::source_resolution(Some(&json!(720.0))), Some(720));
+        assert_eq!(super::source_resolution(Some(&json!("720"))), Some(720));
+        assert_eq!(super::source_resolution(Some(&json!("720p"))), Some(720));
+        assert_eq!(super::source_resolution(Some(&json!(" 1080P "))), Some(1080));
+    }
+
+    #[test]
+    fn preserves_unknown_resolutions_instead_of_coercing_them_to_zero() {
+        assert_eq!(super::source_resolution(None), None);
+        assert_eq!(super::source_resolution(Some(&json!(null))), None);
+        assert_eq!(super::source_resolution(Some(&json!("auto"))), None);
+        assert_eq!(super::source_resolution(Some(&json!("720p HD"))), None);
+        assert_eq!(super::source_resolution(Some(&json!(0))), None);
+        assert_eq!(super::source_resolution(Some(&json!(720.5))), None);
+    }
+
+    #[test]
+    fn creates_fallback_labels_without_overwriting_provider_labels() {
+        assert_eq!(super::source_label(None, Some(720)), "720p");
+        assert_eq!(super::source_label(Some(&json!("  ")), Some(1080)), "1080p");
+        assert_eq!(super::source_label(None, None), "Unknown quality");
+        assert_eq!(super::source_label(Some(&json!("  Full HD  ")), Some(1080)), "Full HD");
+    }
+
+    #[test]
+    fn normalizes_sources_with_numeric_resolution_and_missing_label() {
+        let item = json!({
+            "res": 720,
+            "src": "https://video.example/720.m3u8",
+            "premium": false
+        });
+        let source = super::normalize_source(&item).unwrap();
+        assert_eq!(source.res, Some(720));
+        assert_eq!(source.label, "720p");
+        assert_eq!(source.src, "https://video.example/720.m3u8");
+
+        let unknown = json!({
+            "src": "https://video.example/auto.m3u8"
+        });
+        let source = super::normalize_source(&unknown).unwrap();
+        assert_eq!(source.res, None);
+        assert_eq!(source.label, "Unknown quality");
     }
 
     #[test]

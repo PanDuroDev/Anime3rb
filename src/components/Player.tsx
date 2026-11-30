@@ -17,6 +17,7 @@ import { isCurrentMediaSourceEvent, isFatalMediaError } from "../lib/media-sourc
 import { ProgressCheckpoint } from "../lib/progress-checkpoint";
 import { hasBufferAdvanced, shouldFailStalledSource, MEDIA_STALL_TIMEOUT_MS } from "../lib/media-stall";
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
+import { preferredSourceOrder, sourceQualityLabel } from "../lib/source-quality";
 
 declare global {
   interface Window {
@@ -36,27 +37,6 @@ type Props = {
   onNext: (episode: Episode) => void;
   onProgressSaved: () => void;
 };
-
-function preferredSourceOrder(sources: EpisodeData["sources"], isAndroid: boolean): number[] {
-  const freeSources = sources
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => !item.premium);
-  const candidates = freeSources.length
-    ? freeSources
-    : sources.map((item, index) => ({ item, index }));
-  const androidCandidates = isAndroid
-    ? candidates.filter(({ item }) => Number(item.res) <= 720)
-    : candidates;
-  const pool = androidCandidates.length ? androidCandidates : candidates;
-  const sortByResolution = isAndroid && !androidCandidates.length
-    ? (a: typeof pool[number], b: typeof pool[number]) => (Number(a.item.res) || 0) - (Number(b.item.res) || 0)
-    : (a: typeof pool[number], b: typeof pool[number]) => (Number(b.item.res) || 0) - (Number(a.item.res) || 0);
-
-  return pool
-    .slice()
-    .sort(sortByResolution)
-    .map(({ index }) => index);
-}
 
 const DOUBLE_TAP_MS = 300;
 
@@ -1266,7 +1246,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     setMenu(false);
                   }}
                 >
-                  <span>{item.premium && !/premium/i.test(item.label) ? `${item.label} Premium` : item.label}</span>
+                  <span>{item.premium && !/premium/i.test(sourceQualityLabel(item)) ? `${sourceQualityLabel(item)} Premium` : sourceQualityLabel(item)}</span>
                   {failedSources.includes(index)
                     ? <span className="option-status">Failed</span>
                     : <Icon name="check" size={16} />}

@@ -20,7 +20,7 @@ export type Anime = {
   genres: string[];
   episodes: Episode[];
 };
-export type Source = { label: string; res: string; premium: boolean; src: string };
+export type Source = { label: string; res: number | null; premium: boolean; src: string };
 export type EpisodeData = { sources: Source[]; poster: string; thumbs: string; thumbnail_page: string };
 export type ThumbnailData = { poster: string; thumbs: string };
 export type Skips = { ranges: { start: number; end: number }[] };
