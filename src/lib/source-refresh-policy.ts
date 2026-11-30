@@ -62,7 +62,8 @@ function sameQuality(left: SourceDescriptor, right: SourceDescriptor): boolean {
 export function preserveSourceOrder(
   previousSources: readonly SourceDescriptor[],
   previousOrder: readonly number[],
-  nextSources: readonly SourceDescriptor[]
+  nextSources: readonly SourceDescriptor[],
+  fallbackOrder: readonly number[] = nextSources.map((_, index) => index)
 ): number[] {
   const used = new Set<number>();
   const result: number[] = [];
@@ -80,9 +81,10 @@ export function preserveSourceOrder(
       result.push(nextIndex);
     }
   }
-  for (let index = 0; index < nextSources.length; index += 1) {
-    if (used.has(index)) continue;
+  for (const index of fallbackOrder) {
+    if (!Number.isInteger(index) || index < 0 || index >= nextSources.length || used.has(index)) continue;
     if (hasFreeSources && nextSources[index].premium) continue;
+    used.add(index);
     result.push(index);
   }
   return result;
