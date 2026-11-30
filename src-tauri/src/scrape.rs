@@ -2233,7 +2233,6 @@ fn parse_video_sources(body: &str) -> Result<Vec<Value>, String> {
     Ok(sources)
 }
 
-
 /// Read a populated video_sources assignment from the player HTML without relying on
 /// a WebView. Parse balanced brackets so nested arrays and quoted brackets are safe.
 fn extract_video_sources_from_page(page: &str) -> Option<Vec<Value>> {
@@ -2351,6 +2350,7 @@ async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Value>
         }
     }
 }
+
 /// Validate a loopback capture request before acknowledging it or stopping the listener.
 /// The source parser is the single authority for JSON shape and playable HTTPS URLs.
 fn validate_callback_request(
