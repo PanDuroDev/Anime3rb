@@ -551,8 +551,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           !isCurrentSource(true)
         ) return;
         if (node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
-          // A timeout alone cannot distinguish an expired URL from slow buffering.
-          failSource(stalledSource, "other");
+          failSource(stalledSource);
         }
       }, 12000);
     };
