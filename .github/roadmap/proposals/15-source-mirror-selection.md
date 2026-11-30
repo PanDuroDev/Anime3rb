@@ -1,39 +1,21 @@
-# Add explicit source and mirror selection
+# Verify whether playback sources expose distinct mirrors
 
 ## Goal
-Let users choose between distinct upstream playback servers or source variants when the provider exposes stable identities for them.
+Determine whether the upstream episode response provides distinct server/mirror identities in addition to video-quality variants.
 
-## User benefit
-Gives users a manual alternative when one mirror is slow or unavailable, without confusing mirror choice with video resolution.
+## Current limitation
+The current source model exposes `label`, `res`, `premium`, and `src`; it does not define a separate mirror identity. A list of quality choices must not be mislabeled as a list of servers.
 
-## Proposed scope
-- Audit the scraper response and define a distinct server/source identity separate from quality/resolution labels.
-- Expose available server choices in the player only when multiple real alternatives exist.
-- Keep quality selection and per-source fallback behavior independent.
-- Handle source changes while preserving playback position and user playback intent where possible.
+## Scope
+- Inspect real source responses and identify whether multiple mirrors are returned for the same quality.
+- Define a stable mirror identity only if the provider actually supplies one.
+- Document how mirror selection could preserve playback position and cooperate with existing fallback/retry behavior.
 
-## Explicit non-goals
-- Do not display quality options as if they were different mirrors.
-- Do not invent server names or show a selector when only one source is available.
-- Do not bypass Premium filtering, URL validation, or expired-source recovery.
-- Do not add arbitrary third-party source providers.
+## Out of scope
+No selector built from quality labels, guessed server names, new third-party providers, or changes to Premium filtering/source refresh.
 
-## Acceptance criteria
-- [ ] The UI distinguishes server identity from resolution and quality.
-- [ ] A user-selected mirror becomes the active source when valid.
-- [ ] Changing mirrors preserves playback position when possible and falls back safely on failure.
-- [ ] No selector is shown for a single-source response.
-- [ ] Tests cover source identity mapping, invalid variants, and separation from quality selection.
-
-## Dependencies and coordination
-Requires confirmation that the upstream site returns multiple identifiable source variants. Coordinate with existing source parsing, Premium filtering, quality normalization, and source-refresh behavior; do not duplicate those policies.
-
-## Work constraints
-- Inspect current settings, player, source-provider contracts, open PRs, and merged work before implementation.
-- Keep this task isolated and do not add unrelated player controls.
-- Add focused tests and verify supported Windows/Android behavior where applicable.
-- Report capability limitations honestly; do not leave inert controls in the UI.
-- Do not merge without explicit maintainer approval.
+## Decision criteria
+Proceed to a UI implementation only when distinct mirrors can be identified reliably and choosing one changes the actual media source. Otherwise document the limitation and do not add a misleading control.
 
 ## PR type
-Planning-only proposal. No application behavior or source code is changed by this document.
+Planning/feasibility proposal only. No source-selection behavior is changed.
