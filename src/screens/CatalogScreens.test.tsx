@@ -47,6 +47,14 @@ const savedProgress: Progress = {
   at: 3,
 };
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((complete) => {
+    resolve = complete;
+  });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
   api.home.mockReset();
   api.search.mockReset();
@@ -150,6 +158,72 @@ it("Browse forwards card selection and page navigation while preserving the acti
   await userEvent.setup().click(screen.getByRole("button", { name: /Browse Fixture/ }));
   expect(open).toHaveBeenCalledWith(browseCard.url);
   expect(api.browse).toHaveBeenCalledWith(2);
+});
+
+it("Search does not show an older query result after the query changes", async () => {
+  const older = deferred<Card[]>();
+  const latest = deferred<Card[]>();
+  const staleCard: Card = {
+    name: "Stale Search Result",
+    url: "https://anime3rb.com/titles/stale-search",
+    image: "stale.webp",
+  };
+  const latestCard: Card = {
+    name: "Latest Search Result",
+    url: "https://anime3rb.com/titles/latest-search",
+    image: "latest.webp",
+  };
+  api.search.mockReturnValueOnce(older.promise).mockReturnValueOnce(latest.promise);
+
+  const view = render(<SearchScreen query="old query" open={vi.fn()} />);
+  expect(view.container.querySelector(".skeleton-grid")).toBeTruthy();
+  await waitFor(() => expect(api.search).toHaveBeenCalledTimes(1));
+
+  view.rerender(<SearchScreen query="new query" open={vi.fn()} />);
+  expect(view.container.querySelector(".skeleton-grid")).toBeTruthy();
+  await waitFor(() => expect(api.search).toHaveBeenCalledTimes(2));
+
+  await act(async () => older.resolve([staleCard]));
+  expect(screen.queryByText("Stale Search Result")).toBeNull();
+
+  await act(async () => latest.resolve([latestCard]));
+  expect(await screen.findByText("Latest Search Result")).toBeTruthy();
+  expect(screen.queryByText("Stale Search Result")).toBeNull();
+  expect(api.search).toHaveBeenNthCalledWith(1, "old query");
+  expect(api.search).toHaveBeenNthCalledWith(2, "new query");
+});
+
+it("Browse keeps the new page loading and ignores the previous page response", async () => {
+  const older = deferred<Card[]>();
+  const latest = deferred<Card[]>();
+  const staleCard: Card = {
+    name: "Stale Browse Result",
+    url: "https://anime3rb.com/titles/stale-browse",
+    image: "stale.webp",
+  };
+  const latestCard: Card = {
+    name: "Latest Browse Result",
+    url: "https://anime3rb.com/titles/latest-browse",
+    image: "latest.webp",
+  };
+  api.browse.mockReturnValueOnce(older.promise).mockReturnValueOnce(latest.promise);
+
+  const view = render(<BrowseScreen page={1} open={vi.fn()} onPage={vi.fn()} />);
+  expect(view.container.querySelector(".skeleton-grid")).toBeTruthy();
+  await waitFor(() => expect(api.browse).toHaveBeenCalledTimes(1));
+
+  view.rerender(<BrowseScreen page={2} open={vi.fn()} onPage={vi.fn()} />);
+  expect(view.container.querySelector(".skeleton-grid")).toBeTruthy();
+  await waitFor(() => expect(api.browse).toHaveBeenCalledTimes(2));
+
+  await act(async () => older.resolve([staleCard]));
+  expect(screen.queryByText("Stale Browse Result")).toBeNull();
+
+  await act(async () => latest.resolve([latestCard]));
+  expect(await screen.findByText("Latest Browse Result")).toBeTruthy();
+  expect(screen.queryByText("Stale Browse Result")).toBeNull();
+  expect(api.browse).toHaveBeenNthCalledWith(1, 1);
+  expect(api.browse).toHaveBeenNthCalledWith(2, 2);
 });
 
 it("Browse retries failed pages and disables next navigation when no more titles exist", async () => {
