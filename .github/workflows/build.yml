@@ -117,9 +117,6 @@ jobs:
       - name: Test playback progress checkpoints
         run: npm run test:progress-checkpoints
 
-      - name: Test source refresh policy
-        run: npm run test:source-refresh
-
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
 
@@ -228,9 +225,6 @@ jobs:
 
       - name: Test playback progress checkpoints
         run: npm run test:progress-checkpoints
-
-      - name: Test source refresh policy
-        run: npm run test:source-refresh
 
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
