@@ -61,6 +61,24 @@ test("maps refreshed URLs to the previous quality preference order", () => {
   assert.deepEqual(preserveSourceOrder(oldSources, [1, 0, 2], newSources), [2, 1, 0, 3]);
 });
 
+test("does not reintroduce Android qualities above 720p after refreshing", () => {
+  const previousSources = [
+    { label: "720p", res: 720, premium: false },
+  ];
+  const refreshedSources = [
+    { label: "1080p", res: 1080, premium: false },
+    { label: "720p", res: 720, premium: false },
+    { label: "480p", res: 480, premium: false },
+    { label: "360p", res: 360, premium: false },
+  ];
+
+  // Android's preferred order intentionally omits 1080p while <=720p options exist.
+  assert.deepEqual(
+    preserveSourceOrder(previousSources, [0], refreshedSources, [1, 2, 3]),
+    [1, 2, 3],
+  );
+});
+
 test("keeps unknown quality entries stable while remapping source indexes", () => {
   const oldSources = [
     { label: "Unknown quality", res: null, premium: false },
