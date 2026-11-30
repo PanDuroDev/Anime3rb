@@ -16,7 +16,8 @@
     "tauri": "tauri",
     "test:quality-sources": "node --test scripts/test-quality-sources.mjs",
     "test:progress-checkpoints": "node --experimental-strip-types --test scripts/test-progress-checkpoints.mjs",
-    "test:source-quality": "node --experimental-strip-types --test scripts/test-source-quality.mjs"
+    "test:source-quality": "node --experimental-strip-types --test scripts/test-source-quality.mjs",
+    "test:ambient": "node --experimental-strip-types --test scripts/test-ambient.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

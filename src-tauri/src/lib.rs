@@ -1,3 +1,4 @@
+mod ambient;
 mod scrape;
 mod skips;
 
@@ -11,6 +12,7 @@ pub fn run() {
                 _app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
                 _app.handle().plugin(tauri_plugin_process::init())?;
+                ambient::watch(_app.handle());
             }
             Ok(())
         })
@@ -25,7 +27,9 @@ pub fn run() {
             scrape::thumbnail_info,
             scrape::thumbnail_vtt,
             scrape::image,
-            skips::skips
+            skips::skips,
+            ambient::ambient_show,
+            ambient::ambient_hide
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
