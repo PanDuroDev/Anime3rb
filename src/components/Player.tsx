@@ -162,10 +162,11 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     else disposeHalo();
   }, [glowOn]);
 
-  // Build the halo window before it is needed so showing it is instant.
+  // Preload only while the feature is enabled; never create a hidden webview
+  // for users who have disabled cinematic light.
   useEffect(() => {
-    if (current) void prepareHalo();
-  }, [current?.src]);
+    if (ambient && current) void prepareHalo();
+  }, [ambient, current?.src]);
 
   // Feed the halo the same source and position, and answer its ready signal.
   useEffect(() => {
