@@ -117,6 +117,9 @@ jobs:
       - name: Test playback progress checkpoints
         run: npm run test:progress-checkpoints
 
+      - name: Test stale media source event guard
+        run: node --experimental-strip-types scripts/test-media-source-guard.mjs
+
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
 
@@ -225,6 +228,9 @@ jobs:
 
       - name: Test playback progress checkpoints
         run: npm run test:progress-checkpoints
+
+      - name: Test stale media source event guard
+        run: node --experimental-strip-types scripts/test-media-source-guard.mjs
 
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
