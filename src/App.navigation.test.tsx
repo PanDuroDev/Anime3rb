@@ -132,7 +132,7 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
       name: "Search episodes by number or title",
     })).toHaveProperty("value", "2");
 
-    await act(async () => android.getHandler()?.({ canGoBack: true }));
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
     expect(await screen.findByRole("heading", {
       name: "Results for “Navigation Fixture”",
     })).toBeTruthy();
@@ -141,7 +141,7 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
       "Navigation Fixture",
     );
 
-    await act(async () => android.getHandler()?.({ canGoBack: true }));
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
     expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
 
     await act(async () => android.getHandler()?.({ canGoBack: false }));
@@ -173,7 +173,7 @@ it("restores the Browse page after opening an anime", async () => {
     await user.click(screen.getByRole("button", { name: /Navigation Fixture/ }));
     expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
 
-    await act(async () => android.getHandler()?.({ canGoBack: true }));
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
     expect(await screen.findByText("Page 2")).toBeTruthy();
   } finally {
     android.restoreUserAgent();
