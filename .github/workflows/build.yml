@@ -117,11 +117,11 @@ jobs:
       - name: Test playback progress checkpoints
         run: npm run test:progress-checkpoints
 
-      - name: Test source quality normalization
-        run: npm run test:source-quality
-
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
+
+      - name: Test source quality normalization
+        run: npm run test:source-quality
 
       - name: Derive updater public key from signing secret
         env:
@@ -229,11 +229,11 @@ jobs:
       - name: Test playback progress checkpoints
         run: npm run test:progress-checkpoints
 
-      - name: Test source quality normalization
-        run: npm run test:source-quality
-
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
+
+      - name: Test source quality normalization
+        run: npm run test:source-quality
 
       - name: Use installed NDK
         run: echo "NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)" >> "$GITHUB_ENV"
