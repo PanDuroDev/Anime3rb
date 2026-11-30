@@ -1743,10 +1743,6 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
     let sources = parsed
         .iter()
         .filter_map(|item| {
-            // Do not expose subscription-only links to the frontend at all.
-            if is_premium_source(item) {
-                return None;
-            }
             let src = s(item.get("src"));
             if src.is_empty() {
                 return None;
@@ -1754,7 +1750,7 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
             Some(Source {
                 label: s(item.get("label")),
                 res: s(item.get("res")),
-                premium: false,
+                premium: item.get("premium").and_then(Value::as_bool).unwrap_or(false),
                 src,
             })
         })
@@ -2142,7 +2138,15 @@ fn parse_video_sources(body: &str) -> Result<Vec<Value>, String> {
     if sources.is_empty() {
         return Err("The player returned no supported HTTPS video sources".to_string());
     }
-    Ok(sources)
+
+    let free_sources: Vec<Value> = sources
+        .into_iter()
+        .filter(|item| !is_premium_source(item))
+        .collect();
+    if free_sources.is_empty() {
+        return Err("The player only returned Premium sources; no free video sources are available".to_string());
+    }
+    Ok(free_sources)
 }
 
 /// Read a populated video_sources assignment from the player HTML without relying on
