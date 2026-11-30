@@ -5,7 +5,6 @@
   "windows": ["main", "ambient"],
   "permissions": [
     "core:default",
-    "core:app:allow-exit",
     "opener:default"
   ]
 }

@@ -16,7 +16,7 @@ Search keeps both the submitted query and its editable input draft. Browse store
 
 On Tauri Android, the app registers `onBackButtonPress` from `@tauri-apps/api/app`. It routes the event through the same `back` callback used by the Watch UI. At the root it calls `exit(0)`, with duplicate exit requests guarded until the exit fails or navigation resumes. The listener is unregistered when the app navigation owner unmounts.
 
-The main-window capability grants the required `core:app:allow-exit` permission. No custom Kotlin bridge or Activity Back override is added. Desktop and browser behavior are unchanged.
+A dedicated Android-only capability for the `main` window grants `core:app:allow-exit`; the shared `default` capability and the `ambient` window do not receive this extra permission. No custom Kotlin bridge or Activity Back override is added. Desktop and browser behavior are unchanged.
 
 ## Watch / Player lifecycle
 
