@@ -4,6 +4,8 @@ A desktop and mobile client for [anime3rb.com](https://anime3rb.com), built with
 Scraping follows the approach of [animeiat_cli](https://github.com/PanDuroDev/animeiat_cli), and the player uses the
 HackerTube-style control bar from [Anime3rb-Skin](https://github.com/PanDuroDev/Anime3rb-Skin).
 
+**Current release: [v0.3.6](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.3.6)**
+
 ## Features
 
 - **Home** — latest episodes, recently added titles, and a Continue watching row.
@@ -12,6 +14,8 @@ HackerTube-style control bar from [Anime3rb-Skin](https://github.com/PanDuroDev/
 - **Anime page** — poster, genres, synopsis, and every episode.
 - **Player** — play/pause, ±10s, mute, quality, fullscreen, picture-in-picture, cinema mode,
   hover previews on the progress bar, and auto-hiding controls.
+- **Player settings** — a main settings view and a dedicated Quality subpage; Cinematic light remains
+  directly accessible through its animated toggle.
 - **Skip / Next** — opening and ending ranges from AniSkip, plus a Next pill with a frame thumbnail.
 - **Progress** — resume position is stored locally.
 
@@ -58,59 +62,100 @@ Episode filler labels are best-effort metadata from [AniFillerPedia](https://ani
 
 ## Development
 
+### Requirements
+
+- Node.js 22 (the CI workflow uses Node.js 22) and npm.
+- Rust stable and the platform prerequisites required by Tauri 2.
+- For Android: Android SDK, Android NDK, Java 17, and the Rust Android targets.
+
+Install the locked JavaScript dependencies and run the desktop app:
+
 ```bash
-npm install
-npm run tauri dev      # desktop
-npm run tauri build    # desktop bundles (NSIS + MSI on Windows)
+npm ci
+npm run tauri dev
 ```
 
-Android needs the Android SDK and NDK, plus the Rust Android targets:
+Useful frontend checks:
 
 ```bash
-npm run tauri android init
+npm run typecheck
+npm run build
+```
+
+`npm run build` runs the TypeScript check before creating the Vite production build.
+To create desktop bundles, run:
+
+```bash
+npm run tauri build
+```
+
+On Windows, the current CI workflow produces x64 NSIS `.exe` and MSI `.msi` installers.
+Local updater-enabled bundle builds require `TAURI_SIGNING_PRIVATE_KEY` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; these are repository secrets in CI and must not be committed.
+
+### Android development
+
+The Android setup script initializes the generated Tauri Android project and applies the app's
+system-bar handling. Add the four targets used by CI, then initialize and run the app:
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+npm run android:init
 npm run tauri android dev
 ```
 
-## Prebuilt downloads
+To build per-ABI debug APKs locally:
 
-Version **0.1.6** is built through GitHub Actions when its version metadata reaches `main`, when a
-`v*` tag is pushed, or when you manually run **Actions → Build Anime3rb → Run workflow**.
+```bash
+npm run tauri android build -- --apk --debug --split-per-abi
+```
 
-Each successful run uploads two downloadable artifacts to its run page:
+## Verified platforms and downloads
 
-- **Windows:** NSIS `.exe` installer and `.msi` installer.
-- **Android:** per-ABI debug APKs. The APKs are signed with the Android debug key; `arm64-v8a`
-  is the usual choice for modern phones.
+The latest published release is [v0.3.6](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.3.6),
+published on **2026-11-30**. Its attached assets confirm the following release outputs:
 
-Artifacts are retained for **30 days**. A `v*` tag also publishes a GitHub Release with the same
-files attached. To publish a signed Android release APK later, configure a release keystore in
-`src-tauri/gen/android/app/build.gradle.kts`.
+- **Windows x64:** NSIS installer (`Anime3rb_0.3.6_x64-setup.exe`) and MSI installer
+  (`Anime3rb_0.3.6_x64_en-US.msi`), with Tauri updater signature sidecar files.
+- **Android:** four per-ABI APKs: `app-arm-debug.apk`, `app-arm64-debug.apk`,
+  `app-x86-debug.apk`, and `app-x86_64-debug.apk`.
 
-### Releasing without the CLI
+The Android workflow explicitly builds with `--debug`. These APKs are signed with the Android
+debug certificate, using the `ANDROID_DEBUG_KEYSTORE` repository secret to keep the CI key
+consistent between builds. **They are test/debug packages, not production-signed APKs and not a
+Google Play release.** Production Android signing is tracked separately and is not claimed as available.
 
-Run **Actions → Build Anime3rb → Run workflow** on `main` and fill in `version` (for example
-`0.1.6`) and optionally `notes`. The workflow bumps `package.json`, `src-tauri/Cargo.toml`, and
-`src-tauri/tauri.conf.json`, commits, tags `v0.1.6`, builds both platforms, and publishes the
-release. Leave `version` empty to build without releasing.
+The current release workflow does not build Linux, macOS, or iOS packages. Those platforms are not
+claimed as supported release targets by this project documentation.
 
-The same run can be started from a GitHub MCP client such as ChatGPT with the GitHub connector,
-using the `actions_run_trigger` tool with `workflow_id: build.yml` and those inputs.
+GitHub Actions workflow artifacts are retained for **30 days**. When a release is published, its
+installer/APK files and `latest.json` are also attached to the GitHub Release.
+
+### Building and publishing a release
+
+The **Build Anime3rb** workflow can be started from **Actions → Build Anime3rb → Run workflow**:
+
+- Leave `version` empty to build without creating a release.
+- Enter a higher semantic version such as `0.3.7` to update the version metadata, commit it to
+  `main`, create the matching `v*` tag, and publish a GitHub Release after both platform
+  builds succeed.
+- `notes` supplies the GitHub Release notes.
+
+The workflow also runs for pushes to `main` that change configured build inputs, and for pushed
+`v*` tags. A normal documentation-only change does not match the workflow's build-input path
+filter. Maintainers can alternatively start a release by commenting `/release 0.3.7`,
+`/release patch`, `/release minor`, or `/release major` on an issue.
 
 ## Updates
 
-Desktop builds read `latest.json` from the newest GitHub Release, and can download and install the
-NSIS update in place, then relaunch. Android has no in-place updater: the app compares the latest
-release tag with its own version and opens the new APK for the system installer.
+Windows desktop builds use the signed Tauri updater manifest (`latest.json`) attached to the
+latest GitHub Release. The updater verifies signatures using the public key in
+`src-tauri/tauri.conf.json`; the matching private key and password are stored in the
+`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets.
 
-Releases are signed with the Tauri updater key. The public key is in `src-tauri/tauri.conf.json`;
-the private key and password are the `TAURI_SIGNING_PRIVATE_KEY` and
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets. A local `npm run tauri build` needs the same
-two variables, otherwise bundling fails. `scripts/latest-json.mjs` builds the manifest the release
-job attaches.
-
-The CI APKs use a fixed debug keystore from the `ANDROID_DEBUG_KEYSTORE` secret (base64 PKCS12 with
-the standard `androiddebugkey` alias), so a new APK installs over the previous one instead of
-failing the signature check.
+Android does not use the Tauri in-place updater. The app checks the latest release version and opens
+the matching APK for Android's package installer; installation is completed through the Android
+system UI. The current APKs remain debug-signed, as described above.
 
 ## Notes
 
