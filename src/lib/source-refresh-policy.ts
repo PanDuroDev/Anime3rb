@@ -70,12 +70,18 @@ export function preserveSourceOrder(
   const used = new Set<number>();
   const result: number[] = [];
   const hasFreeSources = nextSources.some((source) => !source.premium);
+  const allowedIndexes = new Set(
+    fallbackOrder.filter((index) =>
+      Number.isInteger(index) && index >= 0 && index < nextSources.length &&
+      (!hasFreeSources || !nextSources[index].premium)
+    )
+  );
   for (const previousIndex of previousOrder) {
     const previous = previousSources[previousIndex];
     if (!previous) continue;
     const nextIndex = nextSources.findIndex((candidate, index) =>
+      allowedIndexes.has(index) &&
       !used.has(index) &&
-      (!hasFreeSources || !candidate.premium) &&
       sameQuality(previous, candidate)
     );
     if (nextIndex >= 0) {
@@ -84,8 +90,7 @@ export function preserveSourceOrder(
     }
   }
   for (const index of fallbackOrder) {
-    if (!Number.isInteger(index) || index < 0 || index >= nextSources.length || used.has(index)) continue;
-    if (hasFreeSources && nextSources[index].premium) continue;
+    if (!allowedIndexes.has(index) || used.has(index)) continue;
     used.add(index);
     result.push(index);
   }
