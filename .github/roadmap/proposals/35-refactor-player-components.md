@@ -25,5 +25,11 @@ No new player controls, settings-page work, visual redesign, skip-provider chang
 ## Scope limit
 This is the first behavior-preserving extraction only. Extracting control UI or overlays should be proposed separately after this boundary is stable.
 
-## PR type
-Planning proposal only. No Player implementation is included.
+## Implementation
+- Extracted episode loading, source selection and fallback, URL refresh, playback intent, resume position, progress checkpoints, and media event/timer cleanup into `src/lib/use-player-media-lifecycle.ts`.
+- Kept `Player.tsx` responsible for presentation and non-media interactions, with a small typed lifecycle interface.
+- Preserved the existing stale-event guards, free/Premium source filtering, Android-aware source ordering, retry policy, buffering timeout, and progress-save behavior.
+- Added focused component tests for source replacement, playback-position restoration, fatal-source fallback, stale media events, listener cleanup, and stalled-timer cleanup.
+
+## Scope
+No new controls, settings, visual redesign, provider changes, or quality-ranking changes are included.
