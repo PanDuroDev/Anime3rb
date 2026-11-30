@@ -76,6 +76,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const latestLocked = useRef(false);
   const activeEpisodeUrl = useRef(url);
   const videoEpisodeUrl = useRef("");
+  const sourceSwitchTimeRef = useRef(0);
   const autoplayEpisodeRef = useRef(false);
   const activeSourceRef = useRef(0);
   const activeSourceUrlRef = useRef("");
@@ -352,7 +353,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const wasPlaying = episodeChanged
       ? autoplayEpisodeRef.current
       : resumeAfterSourceSwitchRef.current || playbackIntentRef.current || !node.paused;
-    const at = episodeChanged ? 0 : node.currentTime;
+    const at = episodeChanged ? 0 : sourceSwitchTimeRef.current;
+    sourceSwitchTimeRef.current = at;
     progressCheckpoint.current.reset(at);
     activeSourceRef.current = source;
     resumeAfterSourceSwitchRef.current = false;
@@ -387,6 +389,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     }
     node.load();
     setBuffering(true);
+
+    return () => {
+      // The video element is replaced per source attempt to isolate queued media events.
+      // Preserve the old element's position so the new source can resume at the same point.
+      if (videoEpisodeUrl.current === url) {
+        sourceSwitchTimeRef.current = node.currentTime;
+      }
+    };
   }, [current, source, url, sourceRetryKey, requestPlay, clearStalledTimer]);
 
   useEffect(() => {
@@ -605,8 +615,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const node = video.current;
     if (!node) return;
     node.volume = volume;
-    syncVolume();
-  }, []);
+    node.muted = muted;
+  }, [source, sourceRetryKey, volume, muted]);
 
   useEffect(() => {
     const node = video.current;
