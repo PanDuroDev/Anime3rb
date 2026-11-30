@@ -29,3 +29,9 @@ test("allows early source events but requires currentSrc for selected-source rea
   assert.equal(isCurrentMediaSourceEvent(active, active, active.src), true);
   assert.equal(isCurrentMediaSourceEvent(active, active, active.src, true), false);
 });
+
+test("rejects events when the active element or expected source is unavailable", () => {
+  const eventNode = makeNode("https://cdn.example/720.m3u8");
+  assert.equal(isCurrentMediaSourceEvent(null, eventNode, eventNode.src), false);
+  assert.equal(isCurrentMediaSourceEvent(eventNode, eventNode, ""), false);
+});
