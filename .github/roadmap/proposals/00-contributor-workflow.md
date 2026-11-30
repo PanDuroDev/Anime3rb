@@ -102,7 +102,7 @@ A successful type-check is not a successful platform build. A successful Android
 
 Copy the template below into an implementation PR and replace every prompt. Remove sections that genuinely do not apply, but do not omit validation results or known limitations.
 
-```markdown
+````markdown
 ## Goal and user benefit
 
 What problem does this change solve, and who benefits?
@@ -166,7 +166,7 @@ Include before/after evidence for visible UI changes. Write "Not applicable" for
 ## Maintainer notes
 
 Call out decisions or review help needed. Do not treat CI success as merge approval.
-```
+````
 
 ## Acceptance criteria
 
