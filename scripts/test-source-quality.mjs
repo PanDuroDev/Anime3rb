@@ -60,6 +60,16 @@ test("falls back to the lowest known Android resolution when none fits the limit
   assert.deepEqual(preferredSourceOrder(sources, true), [1, 0, 3, 2]);
 });
 
+test("strictly excludes Premium flags and labels when requested", () => {
+  const sources = [
+    { label: "2160p Premium", res: 2160, premium: true },
+    { label: "1080p Premium", res: 1080, premium: false },
+    { label: "720p", res: 720, premium: false },
+  ];
+  assert.deepEqual(preferredSourceOrder(sources, false, true), [2]);
+  assert.deepEqual(preferredSourceOrder(sources.slice(0, 2), false, true), []);
+});
+
 test("prefers free sources while retaining the premium-only fallback", () => {
   const sources = [
     { label: "premium", res: 2160, premium: true },
