@@ -15,7 +15,6 @@ import {
 import { Icon } from "./Icon";
 import { ProgressCheckpoint } from "../lib/progress-checkpoint";
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
-import { filterFreeSources } from "../lib/quality-sources.js";
 
 declare global {
   interface Window {
@@ -37,11 +36,12 @@ type Props = {
 };
 
 function preferredSourceOrder(sources: EpisodeData["sources"], isAndroid: boolean): number[] {
-  // Premium sources must never enter automatic selection or fallback ordering.
-  const candidates = sources
+  const freeSources = sources
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) => !item.premium && !/\bpremium\b/i.test(item.label));
-  if (!candidates.length) return [];
+    .filter(({ item }) => !item.premium);
+  const candidates = freeSources.length
+    ? freeSources
+    : sources.map((item, index) => ({ item, index }));
   const androidCandidates = isAndroid
     ? candidates.filter(({ item }) => Number(item.res) <= 720)
     : candidates;
@@ -183,21 +183,15 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       .then((result) => {
         if (!live) return;
         dataEpisodeUrl.current = url;
-        const playableSources = filterFreeSources(result.sources);
-        if (!playableSources.length) {
+        if (!result.sources.length) {
           setError("No free video sources are available for this episode.");
           return;
         }
-        const playableData = { ...result, sources: playableSources };
-        const order = preferredSourceOrder(playableData.sources, /Android/i.test(navigator.userAgent || ""));
-        if (!order.length) {
-          setError("No free video sources are available for this episode.");
-          return;
-        }
+        const order = preferredSourceOrder(result.sources, /Android/i.test(navigator.userAgent || ""));
         sourceOrderRef.current = order;
-        const best = order[0];
+        const best = order[0] ?? 0;
         activeSourceRef.current = best;
-        setData(playableData);
+        setData(result);
         setSource(best);
       })
       .catch((reason) => live && setError(String(reason)));
