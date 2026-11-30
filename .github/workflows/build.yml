@@ -111,6 +111,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Test React components
+        run: npm run test:components
+
       - name: Test Premium source exclusion
         run: npm run test:quality-sources
 
