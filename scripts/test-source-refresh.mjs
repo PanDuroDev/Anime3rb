@@ -71,3 +71,16 @@ test("keeps unknown quality entries stable while remapping source indexes", () =
   ];
   assert.deepEqual(preserveSourceOrder(oldSources, [0, 1], newSources), [1, 0]);
 });
+
+test("does not add Premium sources to refresh fallback when free sources exist", () => {
+  const previous = [
+    { label: "720p", res: "720", premium: false },
+    { label: "1080p Premium", res: "1080", premium: true },
+  ];
+  const refreshed = [
+    { label: "1080p Premium", res: 1080, premium: true },
+    { label: "720p", res: 720, premium: false },
+    { label: "480p Premium", res: 480, premium: true },
+  ];
+  assert.deepEqual(preserveSourceOrder(previous, [0], refreshed), [1]);
+});
