@@ -111,6 +111,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     }
   });
   const [menu, setMenu] = useState(false);
+  const [settingsPage, setSettingsPage] = useState<"main" | "quality">("main");
   const [hidden, setHidden] = useState(false);
   const [cursorHidden, setCursorHidden] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -1024,10 +1025,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const onPointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && !settingsRoot.current?.contains(event.target)) {
         setMenu(false);
+        setSettingsPage("main");
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenu(false);
+      if (event.key === "Escape") {
+        setMenu(false);
+        setSettingsPage("main");
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -1423,31 +1428,62 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
             <button
               className="btn"
               type="button"
-              onClick={() => setMenu(!menu)}
+              onClick={() => {
+                setSettingsPage("main");
+                setMenu(!menu);
+              }}
               aria-label="Settings"
               aria-haspopup="dialog"
               aria-expanded={menu}
             >
               <Icon name="settings" />
             </button>
-            <div className="panel" role="dialog" aria-label="Player settings" hidden={!menu}>
-              <div className="panel-label">Playback</div>
-              <button
-                className="option"
-                type="button"
-                role="switch"
-                aria-checked={ambient}
-                onClick={() => {
-                  const next = !ambient;
-                  setAmbient(next);
-                  writeAmbientPreference(next);
-                }}
-              >
-                <span>Cinematic light</span>
-                <span className="option-status">{ambient ? "On" : "Off"}</span>
-              </button>
-              <div className="panel-label">Quality</div>
-              {data?.sources.length ? data.sources.map((item, index) => (
+            <div
+              className="panel"
+              role="dialog"
+              aria-label={settingsPage === "quality" ? "Quality settings" : "Player settings"}
+              hidden={!menu}
+            >
+              {settingsPage === "main" ? (
+                <>
+                  <button
+                    className="option"
+                    type="button"
+                    role="switch"
+                    aria-checked={ambient}
+                    onClick={() => {
+                      const next = !ambient;
+                      setAmbient(next);
+                      writeAmbientPreference(next);
+                    }}
+                  >
+                    <span>Cinematic light</span>
+                    <span className="option-status">{ambient ? "On" : "Off"}</span>
+                  </button>
+                  <button
+                    className="option settings-navigation"
+                    type="button"
+                    onClick={() => setSettingsPage("quality")}
+                    aria-label="Open quality settings"
+                  >
+                    <span>Quality</span>
+                    <Icon name="arrowRight" size={16} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="panel-header">
+                    <button
+                      className="panel-back"
+                      type="button"
+                      onClick={() => setSettingsPage("main")}
+                      aria-label="Back to settings"
+                    >
+                      <Icon name="arrowRight" size={16} />
+                    </button>
+                    <span className="panel-title">Quality</span>
+                  </div>
+                  {data?.sources.length ? data.sources.map((item, index) => (
                 <button
                   key={item.src}
                   className={`option${index === source ? " is-selected" : ""}${item.premium ? " is-premium" : ""}${failedSources.includes(index) ? " is-failed" : ""}`}
@@ -1471,6 +1507,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     setSource(index);
                     if (index === source) setSourceRetryKey((key) => key + 1);
                     setMenu(false);
+                    setSettingsPage("main");
                   }}
                 >
                   <span>{item.premium && !/premium/i.test(sourceQualityLabel(item)) ? `${sourceQualityLabel(item)} Premium` : sourceQualityLabel(item)}</span>
@@ -1478,7 +1515,9 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     ? <span className="option-status">Failed</span>
                     : <Icon name="check" size={16} />}
                 </button>
-              )) : <span className="panel-empty">No quality sources available</span>}
+                  )) : <span className="panel-empty">No quality sources available</span>}
+                </>
+              )}
             </div>
           </div>
           <button className="btn" type="button" onClick={lockControls} aria-label="Lock controls" aria-pressed={locked} title="Lock controls">
