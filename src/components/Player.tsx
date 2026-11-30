@@ -505,13 +505,13 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     };
     const onPause = () => {
       if (!node.paused) return;
-      clearStalledTimer();
       setPlaying(false);
       const total = node.duration || 0;
       if (total > 0) {
         progressCheckpoint.current.markSaved(node.currentTime);
         save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
       }
+      clearStalledTimer();
     };
     const onWait = () => {
       if (!isCurrentSource(true)) return;
