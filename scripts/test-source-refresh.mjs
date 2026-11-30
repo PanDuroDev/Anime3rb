@@ -79,6 +79,15 @@ test("does not reintroduce Android qualities above 720p after refreshing", () =>
   );
 });
 
+test("does not map different known resolutions by a shared generic label", () => {
+  const previous = [{ label: "HD", res: 720, premium: false }];
+  const refreshed = [
+    { label: "HD", res: 1080, premium: false },
+    { label: "HD", res: 720, premium: false },
+  ];
+  assert.deepEqual(preserveSourceOrder(previous, [0], refreshed, [0, 1]), [1, 0]);
+});
+
 test("keeps unknown quality entries stable while remapping source indexes", () => {
   const oldSources = [
     { label: "Unknown quality", res: null, premium: false },
