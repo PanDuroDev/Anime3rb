@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "../components/Icon";
 import { browse } from "../lib/api";
 import type { Card } from "../lib/api";
 import { createLatestRequest, type RequestState } from "../lib/request-lifecycle";
