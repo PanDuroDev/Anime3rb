@@ -33,6 +33,7 @@ function Harness() {
         data-testid="player-video"
       />
       <button type="button" onClick={() => media.selectSource(1)}>Switch source</button>
+      <button type="button" onClick={() => media.selectSource(0)}>Switch back</button>
       <output data-testid="selected-source">{media.current?.src ?? ""}</output>
       <output data-testid="failed-sources">{media.failedSources.join(",")}</output>
     </>
@@ -101,6 +102,28 @@ it("replaces the source while preserving the active position and detaching old l
   expect(screen.getByTestId("failed-sources").textContent).toBe("");
   expect(vi.mocked(saveProgress)).not.toHaveBeenCalled();
   expect(removeListener).toHaveBeenCalledWith("timeupdate", expect.any(Function));
+
+  view.unmount();
+});
+
+it("removes a pending resume listener from the outgoing node during a rapid source switch", async () => {
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+
+  const firstVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(firstVideo, "currentTime", 27);
+  setMediaValue(firstVideo, "paused", false);
+  fireEvent.click(screen.getByRole("button", { name: "Switch source" }));
+
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceB));
+  const outgoingVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  const removeListener = vi.spyOn(outgoingVideo, "removeEventListener");
+
+  // Switch again before loadedmetadata can consume the pending resume callback.
+  fireEvent.click(screen.getByRole("button", { name: "Switch back" }));
+
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  expect(removeListener).toHaveBeenCalledWith("loadedmetadata", expect.any(Function));
 
   view.unmount();
 });
