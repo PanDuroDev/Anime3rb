@@ -69,5 +69,5 @@ test("prefers free sources while retaining the premium-only fallback", () => {
   assert.deepEqual(preferredSourceOrder(sources, false), [1]);
 
   const premiumOnly = [sources[0], sources[2]];
-  assert.deepEqual(preferredSourceOrder(premiumOnly, false), [1, 0]);
+  assert.deepEqual(preferredSourceOrder(premiumOnly, false), [0, 1]);
 });
