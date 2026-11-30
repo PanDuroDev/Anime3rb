@@ -2350,16 +2350,6 @@ async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Value>
         }
     }
 }
-
-/// A parser may return an empty list when a policy filter removes every source.
-/// Never treat that as a successful capture or close the WebView.
-fn require_playable_sources(sources: Vec<Value>) -> Result<Vec<Value>, u16> {
-    if sources.is_empty() {
-        return Err(422);
-    }
-    Ok(sources)
-}
-
 /// Validate a loopback capture request before acknowledging it or stopping the listener.
 /// The source parser is the single authority for JSON shape and playable HTTPS URLs.
 fn validate_callback_request(
@@ -2373,10 +2363,10 @@ fn validate_callback_request(
 
     match method {
         "OPTIONS" => Ok(None),
-        "POST" => parse_video_sources(body)
-            .map_err(|_| 422)
-            .and_then(require_playable_sources)
-            .map(Some),
+        // parse_video_sources rejects malformed/empty upstream payloads. A policy
+        // filter may still return an empty list when every otherwise-valid source is Premium;
+        // preserve that valid "no free sources" result for the player UI.
+        "POST" => parse_video_sources(body).map(Some).map_err(|_| 422),
         _ => Err(405),
     }
 }
@@ -3058,14 +3048,6 @@ mod source_capture_validation_tests {
             .unwrap();
         assert_eq!(sources.len(), 1);
         assert_eq!(sources[0]["label"], "720p");
-    }
-
-    #[test]
-    fn rejects_empty_parser_results_after_source_policy_filtering() {
-        assert_eq!(
-            super::require_playable_sources(Vec::new()),
-            Err(422)
-        );
     }
 
     #[test]
