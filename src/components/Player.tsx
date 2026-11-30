@@ -354,6 +354,9 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const at = episodeChanged ? 0 : node.currentTime;
     progressCheckpoint.current.reset(at);
     activeSourceRef.current = source;
+    // Buffer progress belongs to one source attempt, even when the same quality index is retried.
+    lastBufferedEndRef.current = 0;
+    lastBufferedSourceRef.current = -1;
     resumeAfterSourceSwitchRef.current = false;
     clearStalledTimer();
 
