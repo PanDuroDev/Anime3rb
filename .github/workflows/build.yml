@@ -111,6 +111,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Test Premium source exclusion
+        run: npm run test:quality-sources
+
       - name: Test episode completion policy
         run: npm run test:episode-completion
 
@@ -229,6 +232,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Test Premium source exclusion
+        run: npm run test:quality-sources
+
       - name: Test episode completion policy
         run: npm run test:episode-completion
 
@@ -253,7 +259,42 @@ jobs:
       - name: Initialize Android project with system bar handling
         run: npm run android:init
 
-      - run: npm run tauri android build -- --apk --debug --split-per-abi
+      - name: Setup Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build Android APKs with transient Maven retry
+        shell: bash
+        run: |
+          set -euo pipefail
+          max_attempts=4
+
+          for attempt in $(seq 1 "$max_attempts"); do
+            log_file="$(mktemp)"
+            set +e
+            npm run tauri android build -- --apk --debug --split-per-abi 2>&1 | tee "$log_file"
+            build_status=${PIPESTATUS[0]}
+            set -e
+
+            if [ "$build_status" -eq 0 ]; then
+              rm -f "$log_file"
+              exit 0
+            fi
+
+            if ! grep -Eiq '(^|[^0-9])429([^0-9]|$)|too many requests' "$log_file"; then
+              rm -f "$log_file"
+              exit "$build_status"
+            fi
+
+            rm -f "$log_file"
+            if [ "$attempt" -eq "$max_attempts" ]; then
+              echo "Maven Central continued returning HTTP 429 after $max_attempts attempts." >&2
+              exit "$build_status"
+            fi
+
+            delay=$((30 * (2 ** (attempt - 1))))
+            echo "Maven Central returned HTTP 429; retrying Android build in ${delay}s (attempt $((attempt + 1))/$max_attempts)."
+            sleep "$delay"
+          done
 
       - name: Upload Android APKs
         uses: actions/upload-artifact@v4

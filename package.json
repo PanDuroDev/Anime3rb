@@ -14,6 +14,7 @@
     "test:continue-watching": "node --experimental-strip-types --test scripts/continue-watching.test.mjs",
     "test:episode-completion": "node scripts/test-episode-completion.mjs",
     "tauri": "tauri",
+    "test:quality-sources": "node --test scripts/test-quality-sources.mjs",
     "test:progress-checkpoints": "node --experimental-strip-types --test scripts/test-progress-checkpoints.mjs",
     "test:source-quality": "node --experimental-strip-types --test scripts/test-source-quality.mjs"
   },
