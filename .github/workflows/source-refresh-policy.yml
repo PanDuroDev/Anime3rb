@@ -1,0 +1,32 @@
+name: Source refresh policy tests
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/lib/source-refresh-policy.ts"
+      - "scripts/test-source-refresh.mjs"
+      - ".github/workflows/source-refresh-policy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  policy:
+    name: Source refresh policy (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run source refresh regression tests
+        run: node --experimental-strip-types --test scripts/test-source-refresh.mjs
