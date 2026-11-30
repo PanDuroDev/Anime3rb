@@ -1771,8 +1771,18 @@ const SOURCE_HOOK: &str = r#"(function () {
   var activeBody = null;
   var pendingBody = null;
   var queuedBodies = [];
-  var lastRejectedBody = null;
+  var rejectedBodies = [];
   var visible = __VISIBLE__;
+
+  function wasRejectedBody(text) {
+    return rejectedBodies.indexOf(text) !== -1;
+  }
+
+  function markRejectedBody(text) {
+    if (wasRejectedBody(text)) return;
+    rejectedBodies.push(text);
+    if (rejectedBodies.length > 16) rejectedBodies.shift();
+  }
   var androidRuntime = /Android/i.test(navigator.userAgent || "");
 
   function loopbackPermission() {
@@ -1786,7 +1796,7 @@ const SOURCE_HOOK: &str = r#"(function () {
   }
 
   function send(text) {
-    if (captured || !text || text === lastRejectedBody) return;
+    if (captured || !text || wasRejectedBody(text)) return;
 
     if (sending) {
       if (text !== activeBody && queuedBodies.indexOf(text) === -1) {
@@ -1809,13 +1819,13 @@ const SOURCE_HOOK: &str = r#"(function () {
         // the next response instead of treating any non-empty POST as a capture.
         sending = false;
         activeBody = null;
-        lastRejectedBody = text;
+        markRejectedBody(text);
         if (pendingBody === text) pendingBody = null;
 
         var next = null;
         while (queuedBodies.length && !next) {
           var candidate = queuedBodies.shift();
-          if (candidate && candidate !== lastRejectedBody) next = candidate;
+          if (candidate && !wasRejectedBody(candidate)) next = candidate;
         }
         if (next) {
           send(next);
@@ -1873,7 +1883,7 @@ const SOURCE_HOOK: &str = r#"(function () {
 
   function sendResponse(status, body) {
     if (captured || status < 200 || status >= 300 || !body ||
-        body === lastRejectedBody) return;
+        wasRejectedBody(body)) return;
     pendingBody = body;
 
     if (androidRuntime) {
@@ -1990,7 +2000,9 @@ const SOURCE_HOOK: &str = r#"(function () {
   if (nativeFetch) {
     window.fetch = function (input) {
       var options = arguments[1];
-      var url = typeof input === "string" ? input : input && input.url;
+      var url = typeof input === "string"
+        ? input
+        : input && input.url ? input.url : input;
       var method = options && options.method
         ? options.method
         : input && input.method ? input.method : "GET";
@@ -2007,7 +2019,7 @@ const SOURCE_HOOK: &str = r#"(function () {
 
   // The player writes its source array into a script inside player.ready(), so read it from
   // the rendered HTML; that works even when the request never passes through XHR/fetch.
-  // Pick the largest valid assignment: the page may declare an empty array first.
+  // Try the largest populated assignment first; the native parser decides whether it is playable.
   var checkInlineSources = function () {
     try {
       var html = document.documentElement.innerHTML;
