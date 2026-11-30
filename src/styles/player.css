@@ -540,6 +540,42 @@
 
 .panel[hidden] { display: none; }
 
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-bottom: 4px;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-back {
+  display: grid;
+  flex: 0 0 32px;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text);
+}
+
+.panel-back:hover,
+.panel-back:focus-visible { background: var(--soft); }
+.panel-back:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
+.panel-back svg { transform: rotate(180deg); }
+
+.panel-title {
+  flex: 1;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .panel-label {
   padding: 8px 8px 5px;
   color: var(--muted);
@@ -577,6 +613,8 @@
   fill: currentColor;
 }
 .option.is-selected svg { opacity: 1; }
+.option .option-nav-icon { opacity: 1; }
+.settings-navigation svg { opacity: 1; }
 .option.is-failed { color: var(--muted); }
 .option-status {
   margin-inline-start: auto;
