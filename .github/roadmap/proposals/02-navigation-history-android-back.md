@@ -1,37 +1,19 @@
-# Add navigation history and Android Back handling
-
 ## Goal
-Give the app a predictable in-app navigation stack and handle Android system Back according to the current screen.
+Add a real in-app navigation history and connect Android system Back to it.
 
 ## User benefit
-Users can return to the previous anime, search, browse, or watch context instead of being sent to an unrelated default screen or closing the app unexpectedly.
+Returning from an anime or watch page restores the screen the user came from, including relevant search or Browse context, instead of jumping to an unrelated default screen.
 
-## Proposed scope
-- Define explicit push, replace, and back navigation behavior for existing views.
-- Integrate Android system Back with the app navigation state.
-- Preserve relevant screen context such as the search query and browse page when navigating back.
-- Ensure player and temporary resources are cleaned up when leaving a watch view.
+## Scope
+- Define push, replace, and back behavior for existing destinations.
+- Preserve the query/page state needed to restore the previous screen.
+- Handle Android system Back using the same navigation state.
+- Clean up Watch-page resources when leaving playback.
 
-## Explicit non-goals
-- Do not introduce URL routing or deep links; those are tracked separately.
-- Do not redesign navigation visuals.
-- Do not change playback or progress persistence semantics.
+## Out of scope
+No URL routes/deep links, navigation redesign, or changes to playback-progress rules.
 
-## Acceptance criteria
-- [ ] Back returns to the actual previous in-app destination.
-- [ ] Android system Back follows the same navigation rules and exits only from the root state according to platform conventions.
-- [ ] Repeated navigation does not create duplicate or invalid history entries.
-- [ ] Watch-view cleanup and progress saving remain correct.
-- [ ] Tests cover nested navigation and root behavior.
+## Acceptance
+Back restores the previous destination; root Back follows platform exit behavior; repeated navigation does not corrupt history; tests cover nested and root navigation.
 
-## Dependencies and coordination
-Can be implemented before URL synchronization. Coordinate with the separate deep-link routing PR so both use one navigation state model.
-
-## Work constraints
-- Inspect current `main`, open PRs, relevant issues, and existing code before implementation.
-- Keep this task on its own branch and do not include unrelated changes.
-- Add regression tests for the behavior owned by this PR and report only checks actually run.
-- Do not merge without explicit maintainer approval.
-
-## PR type
-Planning-only proposal. This document describes the intended work; it does not implement the feature or change runtime behavior.
+**Dependency:** agree on one navigation-state model with the deep-link proposal. This PR is documentation only.
