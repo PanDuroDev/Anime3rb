@@ -13,12 +13,13 @@ export function isRetryableMediaFailure(
 /** Refresh only after every automatic fallback source failed for a network reason. */
 export function shouldRefreshSources(
   sourceOrder: readonly number[],
+  failedSources: ReadonlySet<number>,
   failures: ReadonlyMap<number, SourceFailureKind>,
   refreshAttempted: boolean
 ): boolean {
   return sourceOrder.length > 0 &&
     !refreshAttempted &&
-    sourceOrder.every((index) => failures.get(index) === "network");
+    sourceOrder.every((index) => failedSources.has(index) && failures.get(index) === "network");
 }
 
 /** A refresh is useful only when it provides at least one URL not in the old list. */
@@ -79,4 +80,17 @@ export function preserveSourceOrder(
     result.push(index);
   }
   return result;
+}
+
+/** Keep a later network diagnosis even if the same source was first reported as another error. */
+export function recordSourceFailure(
+  failures: ReadonlyMap<number, SourceFailureKind>,
+  sourceIndex: number,
+  failureKind: SourceFailureKind
+): Map<number, SourceFailureKind> {
+  const next = new Map(failures);
+  if (next.get(sourceIndex) !== "network" || failureKind === "network") {
+    next.set(sourceIndex, failureKind);
+  }
+  return next;
 }
