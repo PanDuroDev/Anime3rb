@@ -1,38 +1,29 @@
-# Refactor Player.tsx into focused components and hooks
+# Extract player media lifecycle and source management
 
 ## Goal
-Break the large Player implementation into cohesive media, controls, menus, settings, and overlay modules without changing playback behavior.
+Make the media/source lifecycle a clearly owned module or hook before extracting secondary Player UI.
 
 ## User benefit
-Reduces regression risk and makes future additions such as subtitles, speed, Auto Next, and Auto Skip easier to review.
+Reduces risk around active video identity, source switching, retries, progress resume, and stale media events.
 
-## Proposed scope
-- Identify clear internal boundaries for source/media lifecycle, playback controls, quality/settings menus, skip overlays, and auxiliary display modes.
-- Extract small hooks/components with explicit typed interfaces.
-- Keep one owner for active video element identity, event cleanup, and source-fallback state.
-- Preserve accessibility labels, keyboard/touch controls, player settings persistence, and platform guards.
+## Scope
+- Identify and extract the active media element/source lifecycle behind a small typed interface.
+- Keep one owner for source selection, fallback/refresh state, playback intent, resume position, and event cleanup.
+- Preserve existing stale-event guards, buffering policy, progress checkpoints, and Premium-source rules.
+- Add focused tests around source replacement and lifecycle cleanup.
 
-## Explicit non-goals
-- Do not add new player features in this refactor.
-- Do not change source ranking, Premium filtering, or expired-link recovery.
-- Do not redesign the player or rename public APIs without need.
+## Out of scope
+No new player controls, settings-page work, visual redesign, skip-provider changes, or quality-ranking changes.
 
 ## Acceptance criteria
-- [ ] Player behavior remains functionally equivalent before and after extraction.
-- [ ] Media event listeners and timers are cleaned up correctly.
-- [ ] No duplicated source/quality/skip logic is introduced.
-- [ ] Existing focused player tests continue to pass and new boundary tests are added where useful.
-- [ ] The refactor is split further if one PR cannot remain reviewable.
+- Source changes preserve current behavior.
+- Stale events cannot mutate the active episode.
+- Listeners and timers are cleaned up.
+- Fallback and resume policies remain unchanged.
+- Existing player checks pass.
 
-## Dependencies and coordination
-Coordinate with all player feature PRs. Prefer to stabilize the player event lifecycle first; avoid concurrent edits to the same Player.tsx sections.
-
-## Work constraints
-- Read the current module boundaries and all open PRs before implementation.
-- Preserve behavior; this is not permission for broad cleanup or redesign.
-- Avoid concurrent ownership of the same large source file.
-- Add or adapt automated tests and report the exact executed checks.
-- Do not merge without explicit maintainer approval.
+## Scope limit
+This is the first behavior-preserving extraction only. Extracting control UI or overlays should be proposed separately after this boundary is stable.
 
 ## PR type
-Planning-only proposal. It describes intended work and does not implement it.
+Planning proposal only. No Player implementation is included.
