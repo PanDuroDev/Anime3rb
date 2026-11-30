@@ -59,10 +59,10 @@ beforeEach(() => {
   });
   vi.mocked(progressFor).mockReturnValue(0);
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
-  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function () {
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLMediaElement) {
     setMediaValue(this, "paused", true);
   });
-  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function () {
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
     setMediaValue(this, "paused", false);
     return Promise.resolve();
   });
