@@ -45,15 +45,22 @@ function compareResolution(direction: "ascending" | "descending") {
   };
 }
 
-export function preferredSourceOrder(sources: readonly SourceMetadata[], isAndroid: boolean): number[] {
+export function preferredSourceOrder(
+  sources: readonly SourceMetadata[],
+  isAndroid: boolean,
+  excludePremium = false
+): number[] {
   const entries = sources.map((item, index) => ({
     index,
     resolution: parseSourceResolution(item.res),
     premium: Boolean(item.premium),
+    premiumLabel: typeof item.label === "string" && /\\bpremium\\b/i.test(item.label),
   }));
 
   const freeSources = entries.filter((item) => !item.premium);
-  const candidates = freeSources.length ? freeSources : entries;
+  const candidates = excludePremium
+    ? entries.filter((item) => !item.premium && !item.premiumLabel)
+    : freeSources.length ? freeSources : entries;
 
   if (!isAndroid) {
     return candidates.slice().sort(compareResolution("descending")).map(({ index }) => index);
