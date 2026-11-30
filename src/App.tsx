@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { exit, onBackButtonPress } from "@tauri-apps/api/app";
+import { isTauri } from "@tauri-apps/api/core";
 import Player from "./components/Player";
 import EpisodeCard, { episodeTitle } from "./components/EpisodeCard";
 import UpdateBanner from "./components/UpdateBanner";
@@ -19,6 +21,15 @@ import {
 } from "./lib/api";
 import { createLatestRequest, type RequestState } from "./lib/request-lifecycle";
 import {
+  backNavigation,
+  canGoBack,
+  createNavigationHistory,
+  currentNavigation,
+  pushNavigation,
+  replaceNavigation,
+  type NavigationHistory,
+} from "./lib/navigation-history";
+import {
   canonicalAnimeUrlFromEpisode,
   latestContinueWatchingProgress,
   progressEntriesForAnime,
@@ -26,9 +37,9 @@ import {
 
 type View =
   | { kind: "home" }
-  | { kind: "search"; query: string }
+  | { kind: "search"; query: string; draft: string }
   | { kind: "browse"; page: number }
-  | { kind: "anime"; url: string }
+  | { kind: "anime"; url: string; episodeQuery: string; episodePage: number }
   | { kind: "watch"; url: string; number: number };
 
 const animeUrlFor = (episodeUrl: string) =>
@@ -45,25 +56,118 @@ const EPISODES_PER_PAGE = 25;
 const WATCH_SIDEBAR_PAGE_SIZE = 24;
 
 export default function App() {
-  const [view, setView] = useState<View>({ kind: "home" });
+  const [navigation, setNavigation] = useState<NavigationHistory<View>>(() =>
+    createNavigationHistory<View>({ kind: "home" }),
+  );
+  const navigationRef = useRef(navigation);
+  const exitRequested = useRef(false);
   const [query, setQuery] = useState("");
+  const view = currentNavigation(navigation);
 
-  const go = (next: View) => {
-    setView(next);
+  const commitNavigation = useCallback((next: NavigationHistory<View>) => {
+    if (next === navigationRef.current) return;
+    navigationRef.current = next;
+    setNavigation(next);
+  }, []);
+
+  const go = useCallback((
+    next: View,
+    operation: "push" | "replace" = "push",
+  ) => {
+    const current = navigationRef.current;
+    const updated = operation === "replace"
+      ? replaceNavigation(current, next)
+      : pushNavigation(current, next);
+    if (updated === current) return;
+
+    commitNavigation(updated);
+    if (operation === "push") window.scrollTo({ top: 0 });
+  }, [commitNavigation]);
+
+  const back = useCallback((): boolean => {
+    const current = navigationRef.current;
+    if (!canGoBack(current)) return false;
+
+    commitNavigation(backNavigation(current));
+    exitRequested.current = false;
     window.scrollTo({ top: 0 });
+    return true;
+  }, [commitNavigation]);
+
+  // The Android handler takes over the platform default, so route Back through
+  // the same in-app history and exit only when the app-owned stack is at root.
+  useEffect(() => {
+    if (!isTauri() || !/Android/i.test(navigator.userAgent)) return;
+
+    let disposed = false;
+    let listener: Awaited<ReturnType<typeof onBackButtonPress>> | null = null;
+
+    const register = async () => {
+      try {
+        const registered = await onBackButtonPress(() => {
+          if (back()) return;
+          if (exitRequested.current) return;
+
+          exitRequested.current = true;
+          void exit(0).catch((error: unknown) => {
+            exitRequested.current = false;
+            console.error("Unable to exit after root Android Back.", error);
+          });
+        });
+
+        if (disposed) {
+          void registered.unregister().catch((error: unknown) => {
+            console.error("Unable to unregister the Android Back listener.", error);
+          });
+          return;
+        }
+        listener = registered;
+      } catch (error) {
+        console.error("Unable to register the Android Back listener.", error);
+      }
+    };
+
+    void register();
+
+    return () => {
+      disposed = true;
+      if (listener) {
+        void listener.unregister().catch((error: unknown) => {
+          console.error("Unable to unregister the Android Back listener.", error);
+        });
+      }
+    };
+  }, [back]);
+
+  const updateSearchInput = (value: string) => {
+    setQuery(value);
+    if (view.kind === "search") {
+      go({ ...view, draft: value }, "replace");
+    }
   };
 
   // Home rails mix episodes and titles: an episode card goes straight to the watch page.
   const openCard = (url: string) => {
-    if (url.includes("/episode/")) go({ kind: "watch", url: animeUrlFor(url), number: episodeNumber(url) });
-    else go({ kind: "anime", url });
+    if (url.includes("/episode/")) {
+      go({ kind: "watch", url: animeUrlFor(url), number: episodeNumber(url) });
+    } else {
+      go({ kind: "anime", url, episodeQuery: "", episodePage: 1 });
+    }
   };
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const text = query.trim();
-    if (text) go({ kind: "search", query: text });
+    const text = (view.kind === "search" ? view.draft : query).trim();
+    if (!text) return;
+
+    setQuery(text);
+    go(
+      { kind: "search", query: text, draft: text },
+      view.kind === "search" ? "replace" : "push",
+    );
   };
+
+  const searchInputValue = view.kind === "search" ? view.draft : query;
 
   return (
     <div className="app">
@@ -74,8 +178,8 @@ export default function App() {
         {view.kind !== "watch" && (
           <form className="searchbox" onSubmit={submit}>
             <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              value={searchInputValue}
+              onChange={(event) => updateSearchInput(event.target.value)}
               placeholder="Search anime…"
               aria-label="Search"
             />
@@ -97,7 +201,10 @@ export default function App() {
             className={`nav-link${view.kind === "browse" ? " is-active" : ""}`}
             aria-current={view.kind === "browse" ? "page" : undefined}
             type="button"
-            onClick={() => go({ kind: "browse", page: 1 })}
+            onClick={() => go(
+              { kind: "browse", page: 1 },
+              view.kind === "browse" ? "replace" : "push",
+            )}
           >
             Browse
           </button>
@@ -110,17 +217,34 @@ export default function App() {
         )}
         {view.kind === "search" && <SearchView query={view.query} open={openCard} />}
         {view.kind === "browse" && (
-          <BrowseView page={view.page} open={openCard} onPage={(page) => go({ kind: "browse", page })} />
+          <BrowseView
+            page={view.page}
+            open={openCard}
+            onPage={(page) => go({ kind: "browse", page }, "replace")}
+          />
         )}
         {view.kind === "anime" && (
-          <AnimeView url={view.url} play={(number) => go({ kind: "watch", url: view.url, number })} />
+          <AnimeView
+            url={view.url}
+            episodeQuery={view.episodeQuery}
+            episodePage={view.episodePage}
+            onEpisodeQueryChange={(episodeQuery) => go(
+              { ...view, episodeQuery, episodePage: 1 },
+              "replace",
+            )}
+            onEpisodePageChange={(episodePage) => go(
+              { ...view, episodePage },
+              "replace",
+            )}
+            play={(number) => go({ kind: "watch", url: view.url, number })}
+          />
         )}
         {view.kind === "watch" && (
           <WatchView
             url={view.url}
             number={view.number}
-            open={(number) => go({ kind: "watch", url: view.url, number })}
-            back={() => go({ kind: "anime", url: view.url })}
+            open={(number) => go({ kind: "watch", url: view.url, number }, "replace")}
+            back={back}
           />
         )}
       </main>
@@ -601,16 +725,23 @@ function useAnimeRequest(url: string) {
   return { state, retry: start };
 }
 
-function AnimeView({ url, play }: { url: string; play: (number: number) => void }) {
+function AnimeView({
+  url,
+  episodeQuery,
+  episodePage,
+  onEpisodeQueryChange,
+  onEpisodePageChange,
+  play,
+}: {
+  url: string;
+  episodeQuery: string;
+  episodePage: number;
+  onEpisodeQueryChange: (query: string) => void;
+  onEpisodePageChange: (page: number) => void;
+  play: (number: number) => void;
+}) {
   const { state, retry } = useAnimeRequest(url);
   const data = state.status === "success" ? state.data : null;
-  const [episodeQuery, setEpisodeQuery] = useState("");
-  const [episodePage, setEpisodePage] = useState(1);
-
-  useEffect(() => {
-    setEpisodeQuery("");
-    setEpisodePage(1);
-  }, [url]);
 
   const seen = useMemo(() => new Map(readProgress().map((item) => [item.url, item])), [data]);
   const normalizedQuery = episodeQuery.trim().toLocaleLowerCase();
@@ -676,10 +807,7 @@ function AnimeView({ url, play }: { url: string; play: (number: number) => void 
             <input
               type="search"
               value={episodeQuery}
-              onChange={(event) => {
-                setEpisodeQuery(event.currentTarget.value);
-                setEpisodePage(1);
-              }}
+              onChange={(event) => onEpisodeQueryChange(event.currentTarget.value)}
               placeholder="Search by episode number or title…"
               aria-label="Search episodes by number or title"
             />
@@ -716,7 +844,7 @@ function AnimeView({ url, play }: { url: string; play: (number: number) => void 
               type="button"
               aria-label="Previous episodes"
               disabled={activePage <= 1}
-              onClick={() => setEpisodePage((page) => Math.max(1, page - 1))}
+              onClick={() => onEpisodePageChange(Math.max(1, activePage - 1))}
             >
               <Icon name="arrowRight" size={18} />
             </button>
@@ -736,7 +864,7 @@ function AnimeView({ url, play }: { url: string; play: (number: number) => void 
               type="button"
               aria-label="Next episodes"
               disabled={activePage >= pageCount}
-              onClick={() => setEpisodePage((page) => Math.min(pageCount, page + 1))}
+              onClick={() => onEpisodePageChange(Math.min(pageCount, activePage + 1))}
             >
               <Icon name="arrowRight" size={18} />
             </button>
