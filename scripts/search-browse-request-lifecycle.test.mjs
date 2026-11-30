@@ -85,3 +85,57 @@ test("cancelled requests cannot publish after the screen unmounts or changes key
 
   assert.deepEqual(states, [{ status: "loading" }]);
 });
+
+// Home, Anime details, and Watch use the same latest-request controller as Search/Browse.
+const retryScreens = ["Home catalog", "Anime details", "Watch episode data"];
+
+for (const screen of retryScreens) {
+  test(`${screen}: a failed load can be retried successfully`, async () => {
+    const requests = createLatestRequest();
+    const states = [];
+    let calls = 0;
+    const load = async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("Network unavailable");
+      return `${screen} loaded`;
+    };
+    const publish = (state) => states.push(state);
+
+    await requests.run(load, publish);
+    assert.deepEqual(states.at(-1), {
+      status: "error",
+      message: "Network unavailable",
+    });
+
+    await requests.run(load, publish);
+    assert.equal(calls, 2);
+    assert.deepEqual(states, [
+      { status: "loading" },
+      { status: "error", message: "Network unavailable" },
+      { status: "loading" },
+      { status: "success", data: `${screen} loaded` },
+    ]);
+  });
+
+  test(`${screen}: an older overlapping request cannot replace the latest retry result`, async () => {
+    const requests = createLatestRequest();
+    const states = [];
+    const older = deferred();
+    const retry = deferred();
+    const publish = (state) => states.push(state);
+
+    const olderRun = requests.run(() => older.promise, publish);
+    const retryRun = requests.run(() => retry.promise, publish);
+
+    retry.resolve(`${screen} latest result`);
+    await retryRun;
+    older.reject(new Error("Stale failure"));
+    await olderRun;
+
+    assert.deepEqual(states, [
+      { status: "loading" },
+      { status: "loading" },
+      { status: "success", data: `${screen} latest result` },
+    ]);
+  });
+}
