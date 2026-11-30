@@ -31,6 +31,15 @@ test("removes Premium labels even when the metadata flag is missing or false", (
   assert.deepEqual(result, [free]);
 });
 
+test("recognizes Premium labels separated by underscores like the Rust scraper", () => {
+  const free = source("720p");
+  assert.deepEqual(filterFreeSources([
+    free,
+    source("720p_Premium", false),
+    source("PREMIUM_480p", false),
+  ]), [free]);
+});
+
 test("returns no fallback candidates when every source is Premium", () => {
   assert.deepEqual(filterFreeSources([
     source("1080p", true),
