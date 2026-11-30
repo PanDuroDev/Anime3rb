@@ -437,6 +437,12 @@ export function usePlayerMediaLifecycle({
     setBuffering(true);
 
     return () => {
+      // The resume callback belongs to this specific media node. Remove it here,
+      // before a keyed source change replaces the element and its ref points elsewhere.
+      if (pendingSourceResumeRef.current) {
+        node.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
+        pendingSourceResumeRef.current = null;
+      }
       if (videoEpisodeUrl.current === url) {
         sourceSwitchTimeRef.current = node.currentTime;
       }
