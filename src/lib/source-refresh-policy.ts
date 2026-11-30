@@ -14,12 +14,10 @@ export function isRetryableMediaFailure(
 export function shouldRefreshSources(
   sourceOrder: readonly number[],
   failures: ReadonlyMap<number, SourceFailureKind>,
-  refreshAttempted: boolean,
-  manuallySelected: boolean
+  refreshAttempted: boolean
 ): boolean {
   return sourceOrder.length > 0 &&
     !refreshAttempted &&
-    !manuallySelected &&
     sourceOrder.every((index) => failures.get(index) === "network");
 }
 
@@ -30,4 +28,52 @@ export function hasFreshSourceUrls(
 ): boolean {
   const previous = new Set(previousSources.map(({ src }) => src).filter(Boolean));
   return nextSources.some(({ src }) => Boolean(src) && !previous.has(src));
+}
+
+export type SourceDescriptor = {
+  label?: string;
+  res?: string | number | null;
+  premium?: boolean;
+};
+
+function normalizedResolution(value: SourceDescriptor["res"]): number | null {
+  if (typeof value === "number") return Number.isSafeInteger(value) && value > 0 ? value : null;
+  if (typeof value !== "string") return null;
+  const match = /^\s*(\d+)\s*p?\s*$/i.exec(value);
+  if (!match) return null;
+  const parsed = Number(match[1]);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function sameQuality(left: SourceDescriptor, right: SourceDescriptor): boolean {
+  if (Boolean(left.premium) !== Boolean(right.premium)) return false;
+  const leftResolution = normalizedResolution(left.res);
+  const rightResolution = normalizedResolution(right.res);
+  if (leftResolution !== null && rightResolution !== null && leftResolution === rightResolution) return true;
+  const leftLabel = typeof left.label === "string" ? left.label.trim().toLowerCase() : "";
+  const rightLabel = typeof right.label === "string" ? right.label.trim().toLowerCase() : "";
+  return Boolean(leftLabel) && leftLabel === rightLabel;
+}
+
+/** Keep the existing quality preference order while remapping it to refreshed source indexes. */
+export function preserveSourceOrder(
+  previousSources: readonly SourceDescriptor[],
+  previousOrder: readonly number[],
+  nextSources: readonly SourceDescriptor[]
+): number[] {
+  const used = new Set<number>();
+  const result: number[] = [];
+  for (const previousIndex of previousOrder) {
+    const previous = previousSources[previousIndex];
+    if (!previous) continue;
+    const nextIndex = nextSources.findIndex((candidate, index) => !used.has(index) && sameQuality(previous, candidate));
+    if (nextIndex >= 0) {
+      used.add(nextIndex);
+      result.push(nextIndex);
+    }
+  }
+  for (let index = 0; index < nextSources.length; index += 1) {
+    if (!used.has(index)) result.push(index);
+  }
+  return result;
 }
