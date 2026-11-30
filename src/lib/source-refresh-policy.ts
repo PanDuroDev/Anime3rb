@@ -72,8 +72,11 @@ export function preserveSourceOrder(
       result.push(nextIndex);
     }
   }
+  const hasFreeSources = nextSources.some((source) => !source.premium);
   for (let index = 0; index < nextSources.length; index += 1) {
-    if (!used.has(index)) result.push(index);
+    if (used.has(index)) continue;
+    if (hasFreeSources && nextSources[index].premium) continue;
+    result.push(index);
   }
   return result;
 }
