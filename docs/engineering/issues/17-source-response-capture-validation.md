@@ -1,59 +1,46 @@
-# Captured source responses stop extraction before validation
+# Validate captured source responses before stopping extraction
 
-**Severity:** P1 — one unrelated or malformed response can prevent the player from receiving the actual video sources  
+**Severity:** P1 — one unrelated or malformed response could prevent the player from receiving the actual video sources  
 **Area:** Rust scraper, temporary Vid3rb WebView capture  
-**Files:** `src-tauri/src/scrape.rs`
+**Implementation:** `src-tauri/src/scrape.rs`
 
-## Problem
+## Finding
 
-The WebView capture hook treats the first successful HTTP response whose URL contains the text `/sources` as the final source response. It sets `sourceFound = true` before checking whether the response body is a supported source payload.
+The original capture hook treated the first successful HTTP response whose URL contained the text `/sources` as final. It set `sourceFound` before checking whether the body contained a supported source list.
 
-The native callback server also accepts the first non-empty POST and stops listening. Only after that does `browser_sources_once()` call `parse_video_sources()`, which can reject the body because it is not JSON, does not contain a recognized source list, or has no valid HTTPS video URL.
+The loopback callback server also accepted the first non-empty POST and stopped listening. `parse_video_sources()` only ran after that listener stopped and the temporary WebView closed. An unrelated route, error object, empty list, or list without a valid HTTPS `src` could therefore win the race and hide a later valid response.
 
-As a result, a valid `video_sources` payload or a later source-list response can be ignored after an earlier unrelated, empty, or malformed response wins the capture race.
+## Implemented changes
 
-## Why it happens
+- Parse candidate request URLs with the URL API. Only HTTPS requests to `vid3rb.com` or its subdomains with a terminal `/sources` path segment are observed; query-string text and unrelated path segments no longer match. GET and POST are supported.
+- Preserve both XHR and Fetch observation. The Fetch hook still reads a cloned response and returns the original response to the player.
+- Keep the existing inline `video_sources` polling fallback for WebViews where the initialization script runs after page scripts.
+- Keep Android Local Network Access permission handling and its user-gesture continuation path.
+- Restrict the native loopback receiver to `POST /capture` (and handle `OPTIONS` preflight). Other paths and methods are rejected.
+- Make `parse_video_sources()` the authoritative validator. A candidate is accepted only when its JSON has a recognized source-list shape and at least one supported HTTPS video URL.
+- Return HTTP 422 for invalid candidates and keep the listener open. Later candidates are queued while a request is in flight; rejected bodies are remembered in a bounded list to avoid repeatedly posting the same invalid inline payload.
+- Complete the capture channel only after a valid list is accepted. The channel now carries the already-parsed `Vec<Value>`, so validation is not deferred until after the WebView closes.
+- Keep the existing finite receive timeout and make its error explicitly refer to waiting for a valid source response.
 
-- `SOURCE_HOOK.isSources()` uses `String(url).indexOf("/sources") !== -1`. It does not parse the URL or verify an exact endpoint path, so unrelated routes or query strings can match.
-- `sendResponse()` checks only the HTTP status range and whether the body is non-empty. It sets `sourceFound = true` and stores the body before validating its JSON structure or source URLs.
-- The XHR and Fetch hooks both pass the first matching response to `sendResponse()`. The inline `video_sources` polling also shares the same one-shot flag.
-- `callback_server()` sends a successful response and stops after the first non-empty POST, regardless of whether the body contains playable sources.
-- `browser_sources_once()` parses the received body only after the callback server has stopped and the temporary WebView has been closed. `browser_sources()` can try a separate visible capture after an error, but it cannot continue waiting for a later valid response in the original WebView.
+## Regression coverage added
 
-The native parser already performs useful validation: it recognizes the supported source-list shapes and filters out URLs that fail `valid_video_source_url()`. Existing parser tests cover malformed JSON and payloads without playable URLs. The missing piece is applying that validation before the one-shot capture is considered complete.
+The new `source_capture_validation_tests` cover:
 
-## Impact
+- Rejecting non-capture paths and unsupported methods while allowing the preflight method.
+- Rejecting invalid JSON, error objects, empty lists, entries without `src`, and non-HTTPS URLs.
+- Accepting a list with a valid playable HTTPS URL.
+- Exercising the real loopback listener in sequence: an invalid POST receives 422, an unrelated route receives 404, and a later valid POST receives 200 and supplies the accepted source list.
 
-- A 200 response containing an error object, an empty list, or an unsupported response shape can terminate capture before the real source list arrives.
-- A URL that merely contains `/sources` can win even when it is not the endpoint that returns the playable source list.
-- The user may see a source-extraction failure even though the player page later populates a valid `video_sources` array.
-- The current parser's error message can describe the rejected response, but it does not recover the valid response that was ignored.
+The existing `source_parser_tests` remain unchanged.
 
-## Suggested direction
+## Integration boundaries
 
-1. Identify the actual source-list request contract from the player page and match it precisely. Parse candidate URLs and check the intended host, path, and method rather than searching the full URL for a substring.
-2. Validate each candidate body against the same source-list rules used by the native parser. Do not set the one-shot success flag or stop the callback listener until at least one supported HTTPS video source is present.
-3. Keep listening after invalid, empty, or unrelated responses so a later XHR, Fetch, or inline `video_sources` value can be accepted.
-4. Preserve a finite capture deadline. If no valid source appears before it expires, return a clear timeout or invalid-source error rather than waiting indefinitely.
-5. Keep the desktop and Android Local Network Access flow intact; validation and retries must not bypass the existing user-gesture permission path.
-6. Avoid treating a failed loopback handoff as a successfully captured response, and make sure duplicate valid notifications cannot cause multiple completions.
+Only this PR's capture code in `src-tauri/src/scrape.rs` and this audit record are changed. No player UI, API types, package scripts, or shared CI workflow files are modified.
 
-## Regression coverage
+Other open PRs were checked before implementation. PRs #69 and #71 also edit `scrape.rs`, but their source metadata, episode mapping, and Premium-policy changes are separate from the capture-hook and callback-server sections changed here.
 
-Add deterministic tests for:
+## Verification limits
 
-- A 200 response containing invalid JSON.
-- A 200 response containing an error object or an empty source list.
-- A recognized list with no valid HTTPS `src` values.
-- A URL that contains `/sources` in an unrelated path or query string.
-- An invalid response arriving before a later valid response; the later response must be accepted.
-- Multiple candidate requests and duplicate notifications.
-- No valid response before the deadline, which must return a bounded and meaningful failure.
+The current branch's Windows and Android CI runs are in progress. They run the existing Rust library tests and the platform builds.
 
-The existing `source_parser_tests` verify parser behavior only; they do not exercise the capture hook's first-response-wins behavior or the callback listener's retry semantics.
-
-## Review and verification
-
-Static review confirmed the ordering issue in `SOURCE_HOOK`, `callback_server()`, and `browser_sources_once()`. The current PR branch's Windows and Android workflow jobs completed successfully, but the branch initially contained no changed files, so those builds do not validate a fix for this finding.
-
-This document records the audit only. No application code, capture behavior, or runtime policy is changed by this PR.
+The matcher intentionally requires the provider request path to end in `/sources` on a trusted Vid3rb host. The provider's live endpoint is not documented in the repository, and a physical-device playback check has not been performed here. Confirming the current live player request contract and playback on a device remains the final integration check; CI compilation alone cannot prove that the upstream site has not changed its route.
