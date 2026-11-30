@@ -4,6 +4,7 @@ import {
   hasFreshSourceUrls,
   isRetryableMediaFailure,
   preserveSourceOrder,
+  recordSourceFailure,
   shouldRefreshSources,
 } from "../src/lib/source-refresh-policy.ts";
 
@@ -23,19 +24,19 @@ test("does not classify decode, abort, or unsupported-format failures as network
 test("refreshes only after every source in the current fallback order fails for a network reason", () => {
   const order = [2, 0, 1];
   const allNetwork = new Map([[2, "network"], [0, "network"], [1, "network"]]);
-  assert.equal(shouldRefreshSources(order, allNetwork, false), true);
-  assert.equal(shouldRefreshSources(order, new Map([[2, "network"], [0, "network"]]), false), false);
-  assert.equal(shouldRefreshSources(order, new Map([[2, "network"], [0, "other"], [1, "network"]]), false), false);
-  assert.equal(shouldRefreshSources([], allNetwork, false), false);
+  assert.equal(shouldRefreshSources(order, new Set(order), allNetwork, false), true);
+  assert.equal(shouldRefreshSources(order, new Set([2, 0]), new Map([[2, "network"], [0, "network"]]), false), false);
+  assert.equal(shouldRefreshSources(order, new Set(order), new Map([[2, "network"], [0, "other"], [1, "network"]]), false), false);
+  assert.equal(shouldRefreshSources([], new Set(), allNetwork, false), false);
 });
 
 test("keeps manual quality selection scoped to the current fallback order", () => {
   const manualOrder = [2, 0, 1];
   const partialFailures = new Map([[2, "network"], [0, "network"]]);
   const allFailures = new Map([[2, "network"], [0, "network"], [1, "network"]]);
-  assert.equal(shouldRefreshSources(manualOrder, partialFailures, false), false);
-  assert.equal(shouldRefreshSources(manualOrder, allFailures, false), true);
-  assert.equal(shouldRefreshSources(manualOrder, allFailures, true), false);
+  assert.equal(shouldRefreshSources(manualOrder, new Set([2, 0]), partialFailures, false), false);
+  assert.equal(shouldRefreshSources(manualOrder, new Set(manualOrder), allFailures, false), true);
+  assert.equal(shouldRefreshSources(manualOrder, new Set(manualOrder), allFailures, true), false);
 });
 
 test("accepts a refreshed source list only when at least one URL is new", () => {
@@ -83,4 +84,19 @@ test("does not add Premium sources to refresh fallback when free sources exist",
     { label: "480p Premium", res: 480, premium: true },
   ];
   assert.deepEqual(preserveSourceOrder(previous, [0], refreshed), [1]);
+});
+
+test("updates a duplicate source failure when a later media error provides a network diagnosis", () => {
+  const initiallyOther = new Map([[0, "other"]]);
+  const upgraded = recordSourceFailure(initiallyOther, 0, "network");
+  assert.equal(upgraded.get(0), "network");
+  const preserved = recordSourceFailure(upgraded, 0, "other");
+  assert.equal(preserved.get(0), "network");
+});
+
+test("does not refresh until every source is currently marked failed", () => {
+  const order = [0, 1];
+  const kinds = new Map([[0, "network"], [1, "network"]]);
+  assert.equal(shouldRefreshSources(order, new Set([0]), kinds, false), false);
+  assert.equal(shouldRefreshSources(order, new Set(order), kinds, false), true);
 });
