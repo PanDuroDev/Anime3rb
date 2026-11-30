@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   hasFreshSourceUrls,
   isRetryableMediaFailure,
+  preserveSourceOrder,
   shouldRefreshSources,
 } from "../src/lib/source-refresh-policy.ts";
 
@@ -19,19 +20,22 @@ test("does not classify decode, abort, or unsupported-format failures as network
   assert.equal(isRetryableMediaFailure(4, "Format not supported"), false);
 });
 
-test("refreshes only after every automatic source failed for a network reason", () => {
+test("refreshes only after every source in the current fallback order fails for a network reason", () => {
   const order = [2, 0, 1];
   const allNetwork = new Map([[2, "network"], [0, "network"], [1, "network"]]);
-  assert.equal(shouldRefreshSources(order, allNetwork, false, false), true);
-  assert.equal(shouldRefreshSources(order, new Map([[2, "network"], [0, "network"]]), false, false), false);
-  assert.equal(shouldRefreshSources(order, new Map([[2, "network"], [0, "other"], [1, "network"]]), false, false), false);
-  assert.equal(shouldRefreshSources([], allNetwork, false, false), false);
+  assert.equal(shouldRefreshSources(order, allNetwork, false), true);
+  assert.equal(shouldRefreshSources(order, new Map([[2, "network"], [0, "network"]]), false), false);
+  assert.equal(shouldRefreshSources(order, new Map([[2, "network"], [0, "other"], [1, "network"]]), false), false);
+  assert.equal(shouldRefreshSources([], allNetwork, false), false);
 });
 
-test("does not refresh after manual quality selection or after the one allowed refresh", () => {
-  const failures = new Map([[0, "network"], [1, "network"]]);
-  assert.equal(shouldRefreshSources([0, 1], failures, true, false), false);
-  assert.equal(shouldRefreshSources([0, 1], failures, false, true), false);
+test("keeps manual quality selection scoped to the current fallback order", () => {
+  const manualOrder = [2, 0, 1];
+  const partialFailures = new Map([[2, "network"], [0, "network"]]);
+  const allFailures = new Map([[2, "network"], [0, "network"], [1, "network"]]);
+  assert.equal(shouldRefreshSources(manualOrder, partialFailures, false), false);
+  assert.equal(shouldRefreshSources(manualOrder, allFailures, false), true);
+  assert.equal(shouldRefreshSources(manualOrder, allFailures, true), false);
 });
 
 test("accepts a refreshed source list only when at least one URL is new", () => {
@@ -39,4 +43,31 @@ test("accepts a refreshed source list only when at least one URL is new", () => 
   assert.equal(hasFreshSourceUrls(previous, [{ src: "https://cdn.example/old-720" }]), false);
   assert.equal(hasFreshSourceUrls(previous, [{ src: "" }, { src: "https://cdn.example/new-720" }]), true);
   assert.equal(hasFreshSourceUrls(previous, []), false);
+});
+
+test("maps refreshed URLs to the previous quality preference order", () => {
+  const oldSources = [
+    { label: "1080p", res: "1080", premium: false },
+    { label: "720p", res: "720p", premium: false },
+    { label: "480p", res: "480", premium: false },
+  ];
+  const newSources = [
+    { label: "480p", res: 480, premium: false },
+    { label: "1080p", res: 1080, premium: false },
+    { label: "720p", res: 720, premium: false },
+    { label: "360p", res: 360, premium: false },
+  ];
+  assert.deepEqual(preserveSourceOrder(oldSources, [1, 0, 2], newSources), [2, 1, 0, 3]);
+});
+
+test("keeps unknown quality entries stable while remapping source indexes", () => {
+  const oldSources = [
+    { label: "Unknown quality", res: null, premium: false },
+    { label: "720p", res: 720, premium: false },
+  ];
+  const newSources = [
+    { label: "720p", res: 720, premium: false },
+    { label: "Unknown quality", res: null, premium: false },
+  ];
+  assert.deepEqual(preserveSourceOrder(oldSources, [0, 1], newSources), [1, 0]);
 });
