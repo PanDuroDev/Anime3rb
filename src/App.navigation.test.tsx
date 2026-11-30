@@ -109,7 +109,9 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
     expect(await screen.findByRole("heading", {
       name: "Results for “Navigation Fixture”",
     })).toBeTruthy();
+    await screen.findByRole("button", { name: /Navigation Fixture/ });
 
+    await screen.findByRole("button", { name: /Navigation Fixture/ });
     await user.click(screen.getByRole("button", { name: /Navigation Fixture/ }));
     expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
 
@@ -123,8 +125,9 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("heading", { name: "Episode 2" })).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Back to anime" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+    expect(screen.queryByTestId("player")).toBeNull();
     expect(screen.getByRole("searchbox", {
       name: "Search episodes by number or title",
     })).toHaveProperty("value", "2");
@@ -161,6 +164,9 @@ it("restores the Browse page after opening an anime", async () => {
     await user.click(screen.getByRole("button", { name: "Browse" }));
     expect(await screen.findByText("Page 1")).toBeTruthy();
 
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled")).toBe(false);
+    });
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(await screen.findByText("Page 2")).toBeTruthy();
 

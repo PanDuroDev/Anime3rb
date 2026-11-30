@@ -950,7 +950,7 @@ function WatchView({
   return (
     <div className="watch-page">
       <div className="watch-bar">
-        <button className="ghost back" type="button" onClick={back} aria-label="Back to anime" title="Back to anime">
+        <button className="ghost back" type="button" onClick={back} aria-label="Back" title="Back">
           <Icon name="arrowRight" size={16} />
         </button>
         <div className="watch-title">
