@@ -12,8 +12,10 @@ html.ambient-page #root {
   inset: 0;
   overflow: hidden;
   background: transparent;
-  -webkit-mask-image: radial-gradient(ellipse at center, #000 62%, transparent 100%);
-  mask-image: radial-gradient(ellipse at center, #000 62%, transparent 100%);
+  /* The ellipse is inscribed in the window, so the light reaches zero alpha at
+     every edge instead of ending in a visible rectangle. */
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at center, #000 0%, #000 42%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at center, #000 0%, #000 42%, transparent 100%);
 }
 
 .ambient-stage video {

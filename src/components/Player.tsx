@@ -22,7 +22,7 @@ import { shouldResumeEpisode } from "../lib/episode-progress.js";
 import { preferredSourceOrder, sourceQualityLabel } from "../lib/source-quality";
 import { hasFreshSourceUrls, isRetryableMediaFailure, preserveSourceOrder, recordSourceFailure, shouldRefreshSources } from "../lib/source-refresh-policy";
 import { IS_DESKTOP, readAmbientPreference, shouldGlow, writeAmbientPreference } from "../lib/ambient";
-import { disposeHalo, hideHalo, showHalo, syncHalo } from "../lib/halo";
+import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../lib/halo";
 
 declare global {
   interface Window {
@@ -143,7 +143,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     let last = 0;
     const paint = (now: number) => {
       frame = requestAnimationFrame(paint);
-      if (node.paused || node.readyState < 2 || now - last < 100) return;
+      if (node.readyState < 2 || now - last < 100) return;
       last = now;
       try {
         context.drawImage(node, 0, 0, canvas.width, canvas.height);
@@ -161,6 +161,11 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     if (glowOn) void showHalo();
     else disposeHalo();
   }, [glowOn]);
+
+  // Build the halo window before it is needed so showing it is instant.
+  useEffect(() => {
+    if (current) void prepareHalo();
+  }, [current?.src]);
 
   // Feed the halo the same source and position, and answer its ready signal.
   useEffect(() => {

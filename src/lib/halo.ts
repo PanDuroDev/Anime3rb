@@ -87,6 +87,12 @@ export async function hideHalo(): Promise<void> {
   await halo?.hide().catch(() => {});
 }
 
+/** Build the halo window hidden so the first show is instant instead of loading. */
+export async function prepareHalo(): Promise<void> {
+  if (!IS_DESKTOP) return;
+  await ensure().catch(() => null);
+}
+
 export function syncHalo(state: AmbientState): void {
   if (!IS_DESKTOP || !halo) return;
   void emitTo(LABEL, "ambient-state", state).catch(() => {});
