@@ -3,7 +3,7 @@ import { isTauri, invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Anime, Card, Home } from "./lib/api";
 import App from "./App";
-import { act, render, screen, userEvent, waitFor } from "./test/test-utils";
+import { act, render, screen, userEvent, waitFor, within } from "./test/test-utils";
 
 vi.mock("./components/Img", () => ({
   Img: ({ src }: { src?: string }) => <span data-testid="poster">{src}</span>,
@@ -71,15 +71,15 @@ function configureAndroidBack() {
   mockIsTauri.mockReturnValue(true);
 
   let handler: ((payload: { canGoBack: boolean }) => void) | undefined;
+  const unregister = vi.fn().mockResolvedValue(undefined);
   mockOnBackButtonPress.mockImplementation(async (callback) => {
     handler = callback;
-    return {
-      unregister: vi.fn().mockResolvedValue(undefined),
-    } as never;
+    return { unregister } as never;
   });
 
   return {
     getHandler: () => handler,
+    unregister,
     restoreUserAgent: () => {
       Object.defineProperty(navigator, "userAgent", {
         configurable: true,
@@ -122,7 +122,9 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
     await user.click(screen.getByRole("button", { name: "Play episode 1" }));
     expect(await screen.findByTestId("player")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Next" }));
+    const watchBar = screen.getByRole("heading", { name: "Episode 1" }).closest(".watch-bar");
+    expect(watchBar).not.toBeNull();
+    await user.click(within(watchBar as HTMLElement).getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("heading", { name: "Episode 2" })).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Back" }));
@@ -175,6 +177,43 @@ it("restores the Browse page after opening an anime", async () => {
 
     await act(async () => android.getHandler()?.({ canGoBack: false }));
     expect(await screen.findByText("Page 2")).toBeTruthy();
+  } finally {
+    android.restoreUserAgent();
+  }
+});
+
+
+it("unregisters the Android Back listener when the app unmounts", async () => {
+  configureRequests();
+  const android = configureAndroidBack();
+
+  try {
+    const app = render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+
+    app.unmount();
+    await waitFor(() => expect(android.unregister).toHaveBeenCalledTimes(1));
+  } finally {
+    android.restoreUserAgent();
+  }
+});
+
+it("does not issue duplicate exits for repeated root Back presses", async () => {
+  configureRequests();
+  const android = configureAndroidBack();
+
+  try {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+
+    await act(async () => {
+      android.getHandler()?.({ canGoBack: false });
+      android.getHandler()?.({ canGoBack: false });
+    });
+
+    expect(mockExit).toHaveBeenCalledTimes(1);
   } finally {
     android.restoreUserAgent();
   }
