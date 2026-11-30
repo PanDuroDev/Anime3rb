@@ -86,6 +86,15 @@ test("does not add Premium sources to refresh fallback when free sources exist",
   assert.deepEqual(preserveSourceOrder(previous, [0], refreshed), [1]);
 });
 
+test("prefers a newly available free source over a formerly preferred Premium-only source", () => {
+  const previous = [{ label: "1080p Premium", res: 1080, premium: true }];
+  const refreshed = [
+    { label: "1080p Premium", res: 1080, premium: true },
+    { label: "720p", res: 720, premium: false },
+  ];
+  assert.deepEqual(preserveSourceOrder(previous, [0], refreshed), [1]);
+});
+
 test("updates a duplicate source failure when a later media error provides a network diagnosis", () => {
   const initiallyOther = new Map([[0, "other"]]);
   const upgraded = recordSourceFailure(initiallyOther, 0, "network");
