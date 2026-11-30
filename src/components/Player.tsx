@@ -14,7 +14,7 @@ import {
 } from "../lib/api";
 import { Icon } from "./Icon";
 import { ProgressCheckpoint } from "../lib/progress-checkpoint";
-import { hasFreshSourceUrls, isRetryableMediaFailure, preserveSourceOrder, shouldRefreshSources } from "../lib/source-refresh-policy";
+import { hasFreshSourceUrls, isRetryableMediaFailure, preserveSourceOrder, recordSourceFailure, shouldRefreshSources } from "../lib/source-refresh-policy";
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
 
 declare global {
@@ -293,12 +293,22 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     if (dataEpisodeUrl.current !== activeEpisodeUrl.current) return;
 
     const failed = new Set(failedSourcesRef.current);
-    if (failed.has(failedIndex)) return;
+    const failureKinds = recordSourceFailure(sourceFailureKindsRef.current, failedIndex, failureKind);
+    sourceFailureKindsRef.current = failureKinds;
+    if (failed.has(failedIndex)) {
+      sourceRefreshNeededRef.current = shouldRefreshSources(
+        sourceOrderRef.current,
+        failed,
+        failureKinds,
+        sourceRefreshAttemptedRef.current
+      );
+      if (sourceRefreshNeededRef.current) {
+        setPlaybackMessage("All video sources failed. Tap Play to refresh the source list.");
+      }
+      return;
+    }
     failed.add(failedIndex);
     failedSourcesRef.current = failed;
-    const failureKinds = new Map(sourceFailureKindsRef.current);
-    failureKinds.set(failedIndex, failureKind);
-    sourceFailureKindsRef.current = failureKinds;
     setFailedSources(Array.from(failed));
 
     const node = video.current;
@@ -324,6 +334,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     setBuffering(false);
     sourceRefreshNeededRef.current = shouldRefreshSources(
       sourceOrderRef.current,
+      failed,
       sourceFailureKindsRef.current,
       sourceRefreshAttemptedRef.current,
     );
