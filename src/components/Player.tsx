@@ -85,6 +85,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const sourceRefreshAttemptedRef = useRef(false);
   const sourceRefreshNeededRef = useRef(false);
   const sourceRefreshInFlightRef = useRef(false);
+  const sourceSelectionVersionRef = useRef(0);
   const pendingRefreshPositionRef = useRef<number | null>(null);
   const stalledTimerRef = useRef<number | null>(null);
   const pendingSourceResumeRef = useRef<(() => void) | null>(null);
@@ -155,6 +156,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     sourceRefreshAttemptedRef.current = false;
     sourceRefreshNeededRef.current = false;
     sourceRefreshInFlightRef.current = false;
+    sourceSelectionVersionRef.current = 0;
     pendingRefreshPositionRef.current = null;
     sourceOrderRef.current = [];
     activeSourceRef.current = 0;
@@ -375,6 +377,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const refreshEpisodeSources = useCallback(async () => {
     const episodeUrl = activeEpisodeUrl.current;
     const previousData = data;
+    const selectionVersion = sourceSelectionVersionRef.current;
     const node = video.current;
     if (
       !node ||
@@ -396,7 +399,11 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
     try {
       const refreshed = await fetchEpisode(episodeUrl);
-      if (activeEpisodeUrl.current !== episodeUrl || dataEpisodeUrl.current !== episodeUrl) return;
+      if (
+        activeEpisodeUrl.current !== episodeUrl ||
+        dataEpisodeUrl.current !== episodeUrl ||
+        sourceSelectionVersionRef.current !== selectionVersion
+      ) return;
 
       if (!refreshed.sources.length || !hasFreshSourceUrls(previousData.sources, refreshed.sources)) {
         setBuffering(false);
@@ -433,7 +440,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     } catch {
       if (
         activeEpisodeUrl.current === episodeUrl &&
-        dataEpisodeUrl.current === episodeUrl
+        dataEpisodeUrl.current === episodeUrl &&
+        sourceSelectionVersionRef.current === selectionVersion
       ) {
         playbackIntentRef.current = false;
         resumeAfterSourceSwitchRef.current = false;
@@ -1284,6 +1292,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                   className={`option${index === source ? " is-selected" : ""}${item.premium ? " is-premium" : ""}${failedSources.includes(index) ? " is-failed" : ""}`}
                   type="button"
                   onClick={() => {
+                    sourceSelectionVersionRef.current += 1;
+                    if (sourceRefreshInFlightRef.current) sourceRefreshAttemptedRef.current = false;
                     sourceRefreshNeededRef.current = false;
                     const node = video.current;
                     resumeAfterSourceSwitchRef.current = playbackIntentRef.current || Boolean(node && !node.paused);
