@@ -72,7 +72,7 @@ it("Home keeps its loading state, Continue watching rail, and navigation callbac
   resolveHome(homeFixture);
 
   expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
-  await userEvent.setup().click(screen.getByRole("button", { name: /Continue Series/ }));
+  await userEvent.setup().click(screen.getByRole("button", { name: /EP 3.*Continue Series/ }));
   expect(resume).toHaveBeenCalledWith("https://anime3rb.com/titles/continue-series", 3);
 
   await userEvent.setup().click(screen.getByRole("button", { name: /Latest Anime/ }));
