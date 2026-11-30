@@ -613,8 +613,46 @@
   fill: currentColor;
 }
 .option.is-selected svg { opacity: 1; }
-.option .option-nav-icon { opacity: 1; }
 .settings-navigation svg { opacity: 1; }
+
+.cinematic-option {
+  min-height: 40px;
+}
+
+.toggle-switch {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 36px;
+  align-items: center;
+  width: 36px;
+  height: 20px;
+  margin-inline-start: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, .08);
+  transition: background .15s ease, border-color .15s ease;
+}
+
+.toggle-switch-thumb {
+  position: absolute;
+  inset-inline-start: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+  transition: transform .15s ease, background .15s ease;
+}
+
+.toggle-switch.is-on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.toggle-switch.is-on .toggle-switch-thumb {
+  transform: translateX(16px);
+  background: var(--white);
+}
 .option.is-failed { color: var(--muted); }
 .option-status {
   margin-inline-start: auto;
