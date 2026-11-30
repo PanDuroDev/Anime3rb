@@ -14,6 +14,7 @@ import {
 } from "../lib/api";
 import { Icon } from "./Icon";
 import { ProgressCheckpoint } from "../lib/progress-checkpoint";
+import { isCurrentMediaSourceEvent } from "../lib/media-source-guard";
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
 
 declare global {
@@ -279,7 +280,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   );
 
   const failSource = useCallback((failedIndex: number) => {
-    if (dataEpisodeUrl.current !== activeEpisodeUrl.current) return;
+    if (
+      dataEpisodeUrl.current !== activeEpisodeUrl.current ||
+      failedIndex !== activeSourceRef.current
+    ) return;
 
     const failed = new Set(failedSourcesRef.current);
     if (failed.has(failedIndex)) return;
@@ -388,12 +392,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   useEffect(() => {
     const node = video.current;
     if (!node) return;
-    const isCurrentSource = (requireSelected = false) => {
-      const expectedSrc = activeSourceUrlRef.current;
-      if (!expectedSrc || node.src !== expectedSrc) return false;
-      // currentSrc can be the post-redirect URL, so only require that a source is selected.
-      return Boolean(node.currentSrc) || !requireSelected;
-    };
+    const isCurrentSource = (requireSelected = false) =>
+      isCurrentMediaSourceEvent(video.current, node, activeSourceUrlRef.current, requireSelected);
     const onMeta = () => {
       if (!isCurrentSource(true)) return;
       const total = Number.isFinite(node.duration) ? node.duration : 0;
@@ -556,7 +556,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       node.removeEventListener("volumechange", onVolume);
       clearStalledTimer();
     };
-  }, [url, save, failSource, clearStalledTimer]);
+  }, [url, source, sourceRetryKey, save, failSource, clearStalledTimer]);
 
   const toggle = useCallback(() => {
     const node = video.current;
@@ -950,6 +950,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       onPointerCancel={handlePointerCancel}
     >
       <video
+        key={`${url}:${source}:${sourceRetryKey}`}
         ref={video}
         playsInline
         poster={data?.poster}
