@@ -356,8 +356,8 @@ function Rail({
 }
 
 function HomeView({ open, resume }: { open: (url: string) => void; resume: (url: string, play: number) => void }) {
-  const [data, setData] = useState<Home | null>(null);
-  const [error, setError] = useState("");
+  const requests = useRef(createLatestRequest<Home>());
+  const [state, setState] = useState<RequestState<Home>>({ status: "loading" });
   const [history, setHistory] = useState<Progress[]>(() => readProgress());
   const seen = useMemo(() => new Map(history.map((item) => [item.url, item])), [history]);
   const removeFromHistory = (item: Card) => {
@@ -379,16 +379,20 @@ function HomeView({ open, resume }: { open: (url: string) => void; resume: (url:
       })),
     [history]
   );
+  const load = useCallback(() => fetchHome(), []);
+  const publish = useCallback((next: RequestState<Home>) => setState(next), []);
+  const retry = useCallback(() => {
+    void requests.current.run(load, publish);
+  }, [load, publish]);
 
   useEffect(() => {
-    fetchHome()
-      .then(setData)
-      .catch((reason) => setError(String(reason)));
-  }, []);
+    void requests.current.run(load, publish);
+    return () => requests.current.cancel();
+  }, [load, publish]);
 
   return (
     <>
-      {/* Local playback history must remain available while the remote catalog loads or fails. */}
+      {/* Local Continue watching stays independent from remote catalog request state. */}
       {watching.length > 0 && (
         <Rail
           title="Continue watching"
@@ -398,19 +402,19 @@ function HomeView({ open, resume }: { open: (url: string) => void; resume: (url:
           onRemove={removeFromHistory}
         />
       )}
-      {error ? (
-        <ErrorState message={error} />
-      ) : !data ? (
+      {state.status === "error" ? (
+        <ErrorState message={state.message} onRetry={retry} />
+      ) : state.status === "loading" ? (
         <HomeSkeleton />
       ) : (
         <>
-          {data.warnings?.length ? (
+          {state.data.warnings?.length ? (
             <div className="home-warning" role="status">
               <strong>Some catalog pages could not be loaded.</strong>
-              <span>Showing available results. {data.warnings.join(" ")}</span>
+              <span>Showing available results. {state.data.warnings.join(" ")}</span>
             </div>
           ) : null}
-          {data.rails.map((rail) => (
+          {state.data.rails.map((rail) => (
             <Rail key={rail.title} title={rail.title} items={rail.items} open={(item) => open(item.url)} />
           ))}
         </>
@@ -535,42 +539,77 @@ function BrowseView({
   );
 }
 
+function useAnimeRequest(url: string) {
+  const requests = useRef(createLatestRequest<Anime>());
+  const requestVersion = useRef(0);
+  const [result, setResult] = useState<{ url: string; state: RequestState<Anime> }>({
+    url,
+    state: { status: "loading" },
+  });
+  const load = useCallback(() => fetchAnime(url), [url]);
+  const start = useCallback(() => {
+    const version = ++requestVersion.current;
+    const publish = (state: RequestState<Anime>) => {
+      setResult({ url, state });
+      if (state.status !== "success") return;
+
+      const loaded = state.data;
+      // Classifications are supplemental: they must never delay the anime/episode data UI.
+      void fetchFillerClassifications(url, loaded.name)
+        .then((classifications) => {
+          if (version !== requestVersion.current) return;
+          setResult((current) => {
+            if (
+              current.url !== url ||
+              current.state.status !== "success" ||
+              current.state.data !== loaded
+            ) {
+              return current;
+            }
+            return {
+              ...current,
+              state: {
+                status: "success",
+                data: {
+                  ...loaded,
+                  episodes: loaded.episodes.map((item) => ({
+                    ...item,
+                    filler: classifications[item.number],
+                  })),
+                },
+              },
+            };
+          });
+        })
+        .catch(() => {});
+    };
+
+    void requests.current.run(load, publish);
+  }, [load, url]);
+
+  useEffect(() => {
+    start();
+    return () => {
+      requestVersion.current += 1;
+      requests.current.cancel();
+    };
+  }, [start]);
+
+  const state: RequestState<Anime> =
+    result.url === url ? result.state : { status: "loading" };
+
+  return { state, retry: start };
+}
+
 function AnimeView({ url, play }: { url: string; play: (number: number) => void }) {
-  const [data, setData] = useState<Anime | null>(null);
-  const [error, setError] = useState("");
+  const { state, retry } = useAnimeRequest(url);
+  const data = state.status === "success" ? state.data : null;
   const [episodeQuery, setEpisodeQuery] = useState("");
   const [episodePage, setEpisodePage] = useState(1);
 
   useEffect(() => {
-    let live = true;
-    setData(null);
-    setError("");
     setEpisodeQuery("");
     setEpisodePage(1);
-    fetchAnime(url)
-      .then((result) => {
-        if (!live) return;
-        setData(result);
-        // Classification is fetched separately so provider latency never blocks the page.
-        fetchFillerClassifications(url, result.name)
-          .then((classifications) => {
-            if (!live) return;
-            setData((current) => current && current.url === url
-              ? {
-                  ...current,
-                  episodes: current.episodes.map((item) => ({
-                    ...item,
-                    filler: classifications[item.number],
-                  })),
-                }
-              : current);
-          })
-          .catch(() => {});
-      })
-      .catch((reason) => live && setError(String(reason)));
-    return () => {
-      live = false;
-    };
   }, [url]);
 
   const seen = useMemo(() => new Map(readProgress().map((item) => [item.url, item])), [data]);
@@ -596,7 +635,9 @@ function AnimeView({ url, play }: { url: string; play: (number: number) => void 
   const lastVisible = Math.min(startIndex + EPISODES_PER_PAGE, filteredEpisodes.length);
 
   if (!data || data.url !== url) {
-    return error ? <ErrorState message={error} /> : <AnimeSkeleton />;
+    return state.status === "error"
+      ? <ErrorState message={state.message} onRetry={retry} />
+      : <AnimeSkeleton />;
   }
 
   const first = data.episodes[0]?.number ?? 1;
@@ -717,8 +758,8 @@ function WatchView({
   open: (number: number) => void;
   back: () => void;
 }) {
-  const [data, setData] = useState<Anime | null>(null);
-  const [error, setError] = useState("");
+  const { state, retry } = useAnimeRequest(url);
+  const data = state.status === "success" ? state.data : null;
   const [side, setSide] = useState<HTMLDivElement | null>(null);
   const [episodeQuery, setEpisodeQuery] = useState("");
   const [sidebarPage, setSidebarPage] = useState(1);
@@ -742,35 +783,8 @@ function WatchView({
   );
 
   useEffect(() => {
-    let live = true;
-    setData(null);
-    setError("");
     setEpisodeQuery("");
     setSidebarPage(1);
-    fetchAnime(url)
-      .then((result) => {
-        if (!live) return;
-        setData(result);
-        // Classification is fetched separately so provider latency never blocks the page.
-        fetchFillerClassifications(url, result.name)
-          .then((classifications) => {
-            if (!live) return;
-            setData((current) => current && current.url === url
-              ? {
-                  ...current,
-                  episodes: current.episodes.map((item) => ({
-                    ...item,
-                    filler: classifications[item.number],
-                  })),
-                }
-              : current);
-          })
-          .catch(() => {});
-      })
-      .catch((reason) => live && setError(String(reason)));
-    return () => {
-      live = false;
-    };
   }, [url]);
 
   useEffect(() => {
@@ -793,7 +807,9 @@ function WatchView({
     [data, number, progressRevision]
   );
 
-  if (error) return <ErrorState message={error} />;
+  if (state.status === "error") {
+    return <ErrorState message={state.message} onRetry={retry} />;
+  }
   if (!data) return <WatchSkeleton />;
 
   const index = data.episodes.findIndex((item) => item.number === number);
