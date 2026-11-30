@@ -4,8 +4,24 @@ export type AmbientState = {
   playing: boolean;
 };
 
-export const AMBIENT_DESKTOP =
+export const IS_DESKTOP =
   typeof navigator === "undefined" || !/Android/i.test(navigator.userAgent || "");
+
+/** How far the desktop halo sticks out around the main window, in physical pixels. */
+export const HALO_MARGIN = 160;
+
+/** Where the halo window goes so it frames the main window on every side. */
+export function haloBounds(
+  position: { x: number; y: number },
+  size: { width: number; height: number },
+): { x: number; y: number; width: number; height: number } {
+  return {
+    x: position.x - HALO_MARGIN,
+    y: position.y - HALO_MARGIN,
+    width: size.width + HALO_MARGIN * 2,
+    height: size.height + HALO_MARGIN * 2,
+  };
+}
 
 const STORAGE_KEY = "a3:cinematic-light";
 

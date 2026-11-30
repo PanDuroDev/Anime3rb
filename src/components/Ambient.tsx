@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { AmbientState, haloNeedsSeek } from "../lib/ambient";
 import "../styles/ambient.css";
 
@@ -32,6 +32,9 @@ export default function Ambient() {
       if (payload.playing) void node.play().catch(() => {});
       else node.pause();
     });
+
+    // Tell the player the halo can render, so it pushes the current frame now.
+    void unlisten.then(() => emit("ambient-ready")).catch(() => {});
 
     return () => {
       document.documentElement.classList.remove("ambient-page");

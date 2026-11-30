@@ -39,12 +39,12 @@
 
 .player .ambient-glow {
   position: absolute;
-  inset: -7%;
+  inset: -12%;
   z-index: 0;
   pointer-events: none;
-  border-radius: 28px;
-  filter: blur(44px) saturate(1.7);
-  opacity: 0.62;
+  border-radius: 32px;
+  filter: blur(56px) saturate(1.9);
+  opacity: 0.9;
 }
 
 .player video {

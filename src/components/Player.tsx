@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { emitTo } from "@tauri-apps/api/event";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Cue,
   Episode,
@@ -21,7 +21,8 @@ import { hasBufferAdvanced, shouldFailStalledSource, MEDIA_STALL_TIMEOUT_MS } fr
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
 import { preferredSourceOrder, sourceQualityLabel } from "../lib/source-quality";
 import { hasFreshSourceUrls, isRetryableMediaFailure, preserveSourceOrder, recordSourceFailure, shouldRefreshSources } from "../lib/source-refresh-policy";
-import { AMBIENT_DESKTOP, readAmbientPreference, shouldGlow, writeAmbientPreference } from "../lib/ambient";
+import { IS_DESKTOP, readAmbientPreference, shouldGlow, writeAmbientPreference } from "../lib/ambient";
+import { disposeHalo, hideHalo, showHalo, syncHalo } from "../lib/halo";
 
 declare global {
   interface Window {
@@ -128,6 +129,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   latestLocked.current = locked;
   latestMenu.current = menu;
 
+  const glowOn = IS_DESKTOP && shouldGlow(ambient, Boolean(current), fullscreen, theater);
+
   // Paint the current frame into a tiny canvas; CSS blurs and stretches it.
   useEffect(() => {
     const canvas = glow.current;
@@ -152,52 +155,44 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     return () => cancelAnimationFrame(frame);
   }, [ambient, url, source, sourceRetryKey]);
 
-  // Drive the halo window with the same source and playback position.
+  // Show or hide the desktop halo. It is created from the frontend because
+  // building a window inside a Rust command deadlocks the UI thread.
   useEffect(() => {
-    if (!AMBIENT_DESKTOP) return;
-    if (!shouldGlow(ambient, Boolean(current), fullscreen, theater)) {
-      void invoke("ambient_hide").catch(() => {});
-      void emitTo("ambient", "ambient-state", { src: "", time: 0, playing: false }).catch(() => {});
-      return;
-    }
+    if (glowOn) void showHalo();
+    else disposeHalo();
+  }, [glowOn]);
+
+  // Feed the halo the same source and position, and answer its ready signal.
+  useEffect(() => {
+    if (!glowOn || !current) return;
 
     const send = () => {
       const node = video.current;
-      if (!current || !node) return;
-      void emitTo("ambient", "ambient-state", {
-        src: current.src,
-        time: node.currentTime,
-        playing: !node.paused,
-      }).catch(() => {});
+      if (!node) return;
+      syncHalo({ src: current.src, time: node.currentTime, playing: !node.paused });
     };
 
     send();
-    void invoke("ambient_show").catch(() => {});
+    const off = listen("ambient-ready", send);
     const timer = window.setInterval(send, 2000);
-    return () => window.clearInterval(timer);
-  }, [ambient, current, fullscreen, theater, playing, url]);
+    return () => {
+      window.clearInterval(timer);
+      void off.then((stop) => stop());
+    };
+  }, [glowOn, current, playing]);
 
   // Do not leave a glowing ring on the desktop while the app is minimized.
   useEffect(() => {
-    if (!AMBIENT_DESKTOP) return;
+    if (!glowOn) return;
     const onVisibility = () => {
-      if (document.hidden) void invoke("ambient_hide").catch(() => {});
-      else if (shouldGlow(ambient, Boolean(current), fullscreen, theater)) {
-        void invoke("ambient_show").catch(() => {});
-      }
+      if (document.hidden) void hideHalo();
+      else void showHalo();
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [ambient, current, fullscreen, theater]);
+  }, [glowOn]);
 
-  useEffect(
-    () => () => {
-      if (!AMBIENT_DESKTOP) return;
-      void invoke("ambient_hide").catch(() => {});
-      void emitTo("ambient", "ambient-state", { src: "", time: 0, playing: false }).catch(() => {});
-    },
-    [],
-  );
+  useEffect(() => () => disposeHalo(), []);
 
   const clearStalledTimer = useCallback(() => {
     if (stalledTimerRef.current !== null) {
@@ -990,7 +985,13 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   }, [seekBy, toggle]);
 
   useEffect(() => {
-    const onFull = () => setFullscreen(Boolean(document.fullscreenElement));
+    const onFull = () => {
+      const active = Boolean(document.fullscreenElement);
+      setFullscreen(active);
+      // The webview reports its fullscreen element through Tauri; repeat it here
+      // so the native window always follows, not just the DOM element.
+      if (IS_DESKTOP) void getCurrentWindow().setFullscreen(active).catch(() => {});
+    };
     document.addEventListener("fullscreenchange", onFull);
     return () => document.removeEventListener("fullscreenchange", onFull);
   }, []);
