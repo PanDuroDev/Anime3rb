@@ -40,7 +40,7 @@ function preferredSourceOrder(sources: EpisodeData["sources"], isAndroid: boolea
   // Premium sources must never enter automatic selection or fallback ordering.
   const candidates = sources
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) => !item.premium && !/\\bpremium\\b/i.test(item.label)); 
+    .filter(({ item }) => !item.premium && !/\bpremium\b/i.test(item.label));
   if (!candidates.length) return [];
   const androidCandidates = isAndroid
     ? candidates.filter(({ item }) => Number(item.res) <= 720)
