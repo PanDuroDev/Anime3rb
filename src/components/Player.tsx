@@ -83,6 +83,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const failedSourcesRef = useRef(new Set<number>());
   const stalledTimerRef = useRef<number | null>(null);
   const lastBufferedEndRef = useRef(0);
+  const lastBufferedSourceRef = useRef(-1);
   const pendingSourceResumeRef = useRef<(() => void) | null>(null);
   const resumeAfterSourceSwitchRef = useRef(false);
   const playbackIntentRef = useRef(false);
@@ -353,7 +354,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const at = episodeChanged ? 0 : node.currentTime;
     progressCheckpoint.current.reset(at);
     activeSourceRef.current = source;
-    lastBufferedEndRef.current = 0;
     resumeAfterSourceSwitchRef.current = false;
     clearStalledTimer();
 
@@ -471,20 +471,25 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         : 0;
       setBuffered(bufferedEnd);
 
-      const previousBufferedEnd = lastBufferedEndRef.current;
-      if (bufferedEnd < previousBufferedEnd) {
-        // Seeking can move the buffered range backwards; use the new range as the baseline.
+      if (lastBufferedSourceRef.current !== activeSourceRef.current) {
+        lastBufferedSourceRef.current = activeSourceRef.current;
         lastBufferedEndRef.current = bufferedEnd;
-      } else if (hasBufferAdvanced(previousBufferedEnd, bufferedEnd)) {
-        lastBufferedEndRef.current = bufferedEnd;
-        if (
-          stalledTimerRef.current !== null &&
-          node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
-        ) {
-          // Real buffer growth means the source is still delivering data. Give it another
-          // full idle window instead of failing a slow but active download.
-          clearStalledTimer();
-          armStalledTimer();
+      } else {
+        const previousBufferedEnd = lastBufferedEndRef.current;
+        if (bufferedEnd < previousBufferedEnd) {
+          // Seeking or reloading can move the buffered range backwards; use the new range as the baseline.
+          lastBufferedEndRef.current = bufferedEnd;
+        } else if (hasBufferAdvanced(previousBufferedEnd, bufferedEnd)) {
+          lastBufferedEndRef.current = bufferedEnd;
+          if (
+            stalledTimerRef.current !== null &&
+            node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+          ) {
+            // Real buffer growth means the source is still delivering data. Give it another
+            // full idle window instead of failing a slow but active download.
+            clearStalledTimer();
+            armStalledTimer();
+          }
         }
       }
 
