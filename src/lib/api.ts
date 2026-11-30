@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { upsertProgress } from "./progress-store";
+import { filterFreeSources } from "./quality-sources.js";
 
 export type Card = { name: string; url: string; image: string; episode?: number };
 export type Rail = { title: string; items: Card[] };
@@ -124,7 +125,11 @@ export function fillerClassifications(
   fillerRequests.set(animeUrl, request);
   return request;
 }
-export const episode = (url: string) => invoke<EpisodeData>("episode", { url });
+export const episode = async (url: string): Promise<EpisodeData> => {
+  const data = await invoke<EpisodeData>("episode", { url });
+  // Enforce the product policy even if a native response contains Premium entries.
+  return { ...data, sources: filterFreeSources(data.sources) };
+};
 export const thumbnailInfo = (url: string) => invoke<ThumbnailData>("thumbnail_info", { url });
 const episodeArtworkCache = new Map<string, string>();
 const episodeArtworkRequests = new Map<string, Promise<string>>();

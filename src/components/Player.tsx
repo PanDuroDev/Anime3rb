@@ -169,7 +169,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         if (!live) return;
         dataEpisodeUrl.current = url;
         if (!result.sources.length) {
-          setError("No playable video sources were found.");
+          setError("No free video sources are available for this episode.");
           return;
         }
         const order = preferredSourceOrder(result.sources, /Android/i.test(navigator.userAgent || ""));

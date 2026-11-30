@@ -1127,6 +1127,24 @@ async fn kitsu_episode_page(
     Ok(images)
 }
 
+fn is_premium_source(item: &Value) -> bool {
+    let premium_flag = item
+        .get("premium")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let premium_label = item
+        .get("label")
+        .and_then(Value::as_str)
+        .map(|label| {
+            label
+                .split(|character: char| !character.is_ascii_alphanumeric())
+                .any(|part| part.eq_ignore_ascii_case("premium"))
+        })
+        .unwrap_or(false);
+
+    premium_flag || premium_label
+}
+
 #[tauri::command]
 pub async fn episode_catalog_thumbnail(
     anime_url: String,
@@ -2277,7 +2295,11 @@ fn parse_video_sources(body: &str) -> Result<Vec<Value>, String> {
     if sources.is_empty() {
         return Err("The player returned no supported HTTPS video sources".to_string());
     }
-    Ok(sources)
+
+    Ok(sources
+        .into_iter()
+        .filter(|item| !is_premium_source(item))
+        .collect())
 }
 
 /// Read a populated video_sources assignment from the player HTML without relying on
@@ -2313,9 +2335,9 @@ fn extract_video_sources_from_page(page: &str) -> Option<Vec<Value>> {
                     depth = depth.saturating_sub(1);
                     if depth == 0 {
                         if let Ok(sources) = parse_video_sources(&page[start..=index]) {
-                            if !sources.is_empty()
-                                && best.as_ref().map_or(true, |current| sources.len() > current.len())
-                            {
+                            // An empty parsed list is meaningful: the page only exposed
+                            // Premium sources, which must not trigger another capture window.
+                            if best.as_ref().map_or(true, |current| sources.len() > current.len()) {
                                 best = Some(sources);
                             }
                         }
@@ -3171,5 +3193,80 @@ mod scraper_client_reuse_tests {
             super::scraper_client(),
             super::scraper_client()
         ));
+    }
+}
+
+
+#[cfg(test)]
+mod premium_source_policy_tests {
+    use serde_json::json;
+
+    #[test]
+    fn filters_sources_marked_premium_or_labeled_premium() {
+        let sources = vec![
+            json!({"label": "1080p", "premium": false, "src": "https://video.example/free.m3u8"}),
+            json!({"label": "720p", "premium": true, "src": "https://video.example/flagged.m3u8"}),
+            json!({"label": "480p Premium", "premium": false, "src": "https://video.example/labeled.m3u8"}),
+            json!({"label": "PREMIUM 360p", "src": "https://video.example/case.m3u8"}),
+        ];
+
+        let free: Vec<_> = sources
+            .iter()
+            .filter(|source| !super::is_premium_source(source))
+            .collect();
+
+        assert_eq!(free.len(), 1);
+        assert_eq!(free[0]["label"], "1080p");
+    }
+
+    #[test]
+    fn returns_no_free_candidates_when_every_source_is_premium() {
+        let sources = vec![
+            json!({"label": "1080p Premium", "premium": false}),
+            json!({"label": "720p", "premium": true}),
+        ];
+
+        let free: Vec<_> = sources
+            .iter()
+            .filter(|source| !super::is_premium_source(source))
+            .collect();
+
+        assert!(free.is_empty());
+    }
+
+    #[test]
+    fn parser_exposes_only_free_sources() {
+        let body = json!([
+            {"label": "1080p", "premium": false, "src": "https://video.example/free.m3u8"},
+            {"label": "720p", "premium": true, "src": "https://video.example/flagged.m3u8"},
+            {"label": "480p Premium", "premium": false, "src": "https://video.example/labeled.m3u8"}
+        ]).to_string();
+
+        let parsed = super::parse_video_sources(&body).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0]["label"], "1080p");
+    }
+
+    #[test]
+    fn parser_returns_an_empty_list_for_premium_only_source_responses() {
+        let body = json!([
+            {"label": "1080p Premium", "premium": false, "src": "https://video.example/premium-1080.m3u8"},
+            {"label": "720p", "premium": true, "src": "https://video.example/premium-720.m3u8"}
+        ]).to_string();
+
+        let parsed = super::parse_video_sources(&body).unwrap();
+        assert!(parsed.is_empty());
+    }
+
+    #[test]
+    fn direct_page_extraction_keeps_premium_only_result_without_requesting_capture_fallback() {
+        let page = r#"<script>
+            var video_sources = [
+                {"label":"1080p","premium":true,"src":"https://video.example/premium-1080.m3u8"}
+            ];
+        </script>"#;
+
+        let parsed = super::extract_video_sources_from_page(page).unwrap();
+        assert!(parsed.is_empty());
     }
 }
