@@ -551,7 +551,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           !isCurrentSource(true)
         ) return;
         if (node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
-          failSource(stalledSource, "network");
+          // A timeout alone cannot distinguish an expired URL from slow buffering.
+          failSource(stalledSource, "other");
         }
       }, 12000);
     };
@@ -600,7 +601,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const onError = () => {
       if (!isCurrentSource() || !node.error) return;
       clearStalledTimer();
-      failSource(activeSourceRef.current, isRetryableMediaFailure(node.error.code, node.error.message) ? "network" : "other");
+      const failureKind = isRetryableMediaFailure(node.error.code, node.error.message) ? "network" : "other";
+      failSource(activeSourceRef.current, failureKind);
     };
     const onAbort = () => {
       if (!isCurrentSource(true)) return;
