@@ -13,10 +13,10 @@ function deferred() {
 }
 
 test("an older response cannot replace a newer query or page result", async () => {
-  const requests = createLatestRequest<string>();
-  const states: unknown[] = [];
-  const older = deferred<string>();
-  const newer = deferred<string>();
+  const requests = createLatestRequest();
+  const states = [];
+  const older = deferred();
+  const newer = deferred();
 
   const olderRun = requests.run(() => older.promise, (state) => states.push(state));
   const newerRun = requests.run(() => newer.promise, (state) => states.push(state));
@@ -34,8 +34,8 @@ test("an older response cannot replace a newer query or page result", async () =
 });
 
 test("a failed request can be retried successfully and clears its error", async () => {
-  const requests = createLatestRequest<string[]>();
-  const states: unknown[] = [];
+  const requests = createLatestRequest();
+  const states = [];
 
   await requests.run(
     () => Promise.reject(new Error("temporary network failure")),
@@ -60,8 +60,8 @@ test("a failed request can be retried successfully and clears its error", async 
 });
 
 test("retrying reuses the same loader for the active query or page", async () => {
-  const requests = createLatestRequest<number>();
-  const calls: string[] = [];
+  const requests = createLatestRequest();
+  const calls = [];
   const loadCurrentPage = async () => {
     calls.push("browse:page=4");
     return 4;
@@ -74,9 +74,9 @@ test("retrying reuses the same loader for the active query or page", async () =>
 });
 
 test("cancelled requests cannot publish after the screen unmounts or changes key", async () => {
-  const requests = createLatestRequest<string>();
-  const states: unknown[] = [];
-  const pending = deferred<string>();
+  const requests = createLatestRequest();
+  const states = [];
+  const pending = deferred();
 
   const run = requests.run(() => pending.promise, (state) => states.push(state));
   requests.cancel();
