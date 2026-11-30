@@ -14,7 +14,7 @@ import {
 } from "../lib/api";
 import { Icon } from "./Icon";
 import { ProgressCheckpoint } from "../lib/progress-checkpoint";
-import { isCurrentMediaSourceEvent } from "../lib/media-source-guard";
+import { isCurrentMediaSourceEvent, isFatalMediaError } from "../lib/media-source-guard";
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
 
 declare global {
@@ -506,13 +506,32 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const onError = () => {
       if (!isCurrentSource() || !node.error) return;
       clearStalledTimer();
-      failSource(activeSourceRef.current);
+
+      if (!isFatalMediaError(node.error.code)) {
+        // MEDIA_ERR_ABORTED is an interrupted fetch, not proof that this quality is unusable.
+        if (!node.paused || playbackIntentRef.current) {
+          playbackIntentRef.current = false;
+          resumeAfterSourceSwitchRef.current = false;
+          setPlaying(false);
+          setBuffering(false);
+          setPlaybackMessage("Playback was interrupted. Select this quality again to retry.");
+        }
+        return;
+      }
+
+      failSource(source);
     };
     const onAbort = () => {
       if (!isCurrentSource(true)) return;
       clearStalledTimer();
-      // load()/pause() during an intentional source or episode switch also aborts a request.
-      if (!node.paused) failSource(activeSourceRef.current);
+
+      // The media "abort" event is not a media error. Never mark a quality Failed from it.
+      if (node.paused && !playbackIntentRef.current) return;
+      playbackIntentRef.current = false;
+      resumeAfterSourceSwitchRef.current = false;
+      setPlaying(false);
+      setBuffering(false);
+      setPlaybackMessage("Playback was interrupted. Select this quality again to retry.");
     };
     const onEnd = () => {
       if (!isCurrentSource(true) || !node.ended) return;
