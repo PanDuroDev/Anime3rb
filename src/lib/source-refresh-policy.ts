@@ -7,7 +7,7 @@ export function isRetryableMediaFailure(
 ): boolean {
   if (code === 2) return true; // MEDIA_ERR_NETWORK
   return typeof message === "string" &&
-    /\\b(?:HTTP(?:\\s+status(?:\\s+code)?)?|status(?:\\s+code)?|response)\\s*[:=]?\\s*(?:401|403|404|408|410|425|429|5\\d{2})\\b/i.test(message);
+    /\b(?:HTTP(?:\s+status(?:\s+code)?)?|status(?:\s+code)?|response)\s*[:=]?\s*(?:401|403|404|408|410|425|429|5\d{2})\b/i.test(message);
 }
 
 /** Refresh only after every automatic fallback source failed for a network reason. */
