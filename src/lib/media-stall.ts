@@ -9,3 +9,13 @@ export function hasBufferAdvanced(previousEnd: number, nextEnd: number): boolean
     nextEnd > previousEnd + MIN_BUFFER_ADVANCE_SECONDS
   );
 }
+
+/** A stalled source is only failed while the user still expects active playback. */
+export function shouldFailStalledSource(
+  hasPlaybackIntent: boolean,
+  isPaused: boolean,
+  readyState: number,
+  haveFutureData: number,
+): boolean {
+  return hasPlaybackIntent && !isPaused && readyState < haveFutureData;
+}
