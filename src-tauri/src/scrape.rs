@@ -2139,14 +2139,10 @@ fn parse_video_sources(body: &str) -> Result<Vec<Value>, String> {
         return Err("The player returned no supported HTTPS video sources".to_string());
     }
 
-    let free_sources: Vec<Value> = sources
+    Ok(sources
         .into_iter()
         .filter(|item| !is_premium_source(item))
-        .collect();
-    if free_sources.is_empty() {
-        return Err("The player only returned Premium sources; no free video sources are available".to_string());
-    }
-    Ok(free_sources)
+        .collect())
 }
 
 /// Read a populated video_sources assignment from the player HTML without relying on
@@ -2182,9 +2178,9 @@ fn extract_video_sources_from_page(page: &str) -> Option<Vec<Value>> {
                     depth = depth.saturating_sub(1);
                     if depth == 0 {
                         if let Ok(sources) = parse_video_sources(&page[start..=index]) {
-                            if !sources.is_empty()
-                                && best.as_ref().map_or(true, |current| sources.len() > current.len())
-                            {
+                            // An empty parsed list is meaningful: the page only exposed
+                            // Premium sources, which must not trigger another capture window.
+                            if best.as_ref().map_or(true, |current| sources.len() > current.len()) {
                                 best = Some(sources);
                             }
                         }
@@ -2956,13 +2952,25 @@ mod premium_source_policy_tests {
     }
 
     #[test]
-    fn parser_rejects_premium_only_source_lists_with_a_clear_error() {
+    fn parser_returns_an_empty_list_for_premium_only_source_responses() {
         let body = json!([
             {"label": "1080p Premium", "premium": false, "src": "https://video.example/premium-1080.m3u8"},
             {"label": "720p", "premium": true, "src": "https://video.example/premium-720.m3u8"}
         ]).to_string();
 
-        let error = super::parse_video_sources(&body).unwrap_err();
-        assert!(error.contains("no free video sources"));
+        let parsed = super::parse_video_sources(&body).unwrap();
+        assert!(parsed.is_empty());
+    }
+
+    #[test]
+    fn direct_page_extraction_keeps_premium_only_result_without_requesting_capture_fallback() {
+        let page = r#"<script>
+            var video_sources = [
+                {"label":"1080p","premium":true,"src":"https://video.example/premium-1080.m3u8"}
+            ];
+        </script>"#;
+
+        let parsed = super::extract_video_sources_from_page(page).unwrap();
+        assert!(parsed.is_empty());
     }
 }
