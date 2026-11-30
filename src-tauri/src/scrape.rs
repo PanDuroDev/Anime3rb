@@ -2234,24 +2234,6 @@ fn parse_video_sources(body: &str) -> Result<Vec<Value>, String> {
 }
 
 
-/// Validate a loopback capture request before acknowledging it or stopping the listener.
-/// The source parser is the single authority for JSON shape and playable HTTPS URLs.
-fn validate_callback_request(
-    method: &str,
-    path: &str,
-    body: &str,
-) -> Result<Option<Vec<Value>>, u16> {
-    if path != "/capture" {
-        return Err(404);
-    }
-
-    match method {
-        "OPTIONS" => Ok(None),
-        "POST" => parse_video_sources(body).map(Some).map_err(|_| 422),
-        _ => Err(405),
-    }
-}
-
 /// Read a populated video_sources assignment from the player HTML without relying on
 /// a WebView. Parse balanced brackets so nested arrays and quoted brackets are safe.
 fn extract_video_sources_from_page(page: &str) -> Option<Vec<Value>> {
@@ -2354,7 +2336,7 @@ async fn browser_sources_once(
             }
         })?;
 
-    Ok(sources)    parse_video_sources(&body)
+    Ok(sources)
 }
 
 async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Value>, String> {
@@ -2369,6 +2351,25 @@ async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Value>
         }
     }
 }
+/// Validate a loopback capture request before acknowledging it or stopping the listener.
+/// The source parser is the single authority for JSON shape and playable HTTPS URLs.
+fn validate_callback_request(
+    method: &str,
+    path: &str,
+    body: &str,
+) -> Result<Option<Vec<Value>>, u16> {
+    if path != "/capture" {
+        return Err(404);
+    }
+
+    match method {
+        "OPTIONS" => Ok(None),
+        "POST" => parse_video_sources(body).map(Some).map_err(|_| 422),
+        _ => Err(405),
+    }
+}
+
+
 #[cfg(test)]
 mod home_catalog_loading_tests {
     use super::{build_home, merge_home_catalog_pages, load_home_catalog_pages, Card};
@@ -2513,76 +2514,6 @@ mod live_network_integration_tests {
     }
 }
 
-
-#[cfg(test)]
-mod source_capture_validation_tests {
-    use super::{callback_server, validate_callback_request};
-    use std::io::{Read, Write};
-    use std::net::TcpStream;
-    use std::time::Duration;
-
-    const VALID_SOURCES: &str = r#"[{"label":"720p","res":"720","src":"https://cdn.provider.example/720.m3u8"}]"#;
-
-    fn post_capture(port: u16, path: &str, body: &str) -> String {
-        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        let request = format!(
-            "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.as_bytes().len()
-        );
-        stream.write_all(request.as_bytes()).unwrap();
-
-        let mut response = Vec::new();
-        stream.read_to_end(&mut response).unwrap();
-        String::from_utf8(response).unwrap()
-    }
-
-    #[test]
-    fn rejects_non_capture_paths_and_unsupported_methods() {
-        assert_eq!(validate_callback_request("POST", "/api/sources", VALID_SOURCES), Err(404));
-        assert_eq!(validate_callback_request("GET", "/capture", VALID_SOURCES), Err(405));
-        assert_eq!(validate_callback_request("OPTIONS", "/capture", ""), Ok(None));
-    }
-
-    #[test]
-    fn rejects_error_empty_and_unplayable_source_payloads() {
-        for body in [
-            "not json",
-            r#"{"error":"upstream unavailable"}"#,
-            "[]",
-            r#"[{"label":"720p","res":"720"}]"#,
-            r#"[{"src":"http://cdn.provider.example/720.m3u8"}]"#,
-        ] {
-            assert_eq!(validate_callback_request("POST", "/capture", body), Err(422));
-        }
-    }
-
-    #[test]
-    fn accepts_only_payloads_with_at_least_one_valid_playable_source() {
-        let sources = validate_callback_request("POST", "/capture", VALID_SOURCES)
-            .unwrap()
-            .unwrap();
-        assert_eq!(sources.len(), 1);
-        assert_eq!(sources[0]["label"], "720p");
-    }
-
-    #[test]
-    fn callback_listener_keeps_waiting_after_invalid_and_unrelated_posts() {
-        let (port, receiver) = callback_server(Duration::from_secs(3)).unwrap();
-
-        let invalid = post_capture(port, "/capture", r#"{"error":"not a source list"}"#);
-        assert!(invalid.starts_with("HTTP/1.1 422 "), "{invalid}");
-
-        let unrelated = post_capture(port, "/api/sources", VALID_SOURCES);
-        assert!(unrelated.starts_with("HTTP/1.1 404 "), "{unrelated}");
-
-        let valid = post_capture(port, "/capture", VALID_SOURCES);
-        assert!(valid.starts_with("HTTP/1.1 200 "), "{valid}");
-
-        let sources = receiver.recv_timeout(Duration::from_secs(1)).unwrap();
-        assert_eq!(sources.len(), 1);
-        assert_eq!(sources[0]["src"], "https://cdn.provider.example/720.m3u8");
-    }
-}
 
 #[cfg(test)]
 mod source_parser_tests {
@@ -3063,6 +2994,76 @@ mod player_page_source_tests {
             json!([{"label":"missing src","res":"720"}])
         );
         assert!(super::extract_video_sources_from_page(&page).is_none());
+    }
+}
+
+#[cfg(test)]
+mod source_capture_validation_tests {
+    use super::{callback_server, validate_callback_request};
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::time::Duration;
+
+    const VALID_SOURCES: &str = r#"[{"label":"720p","res":"720","src":"https://cdn.provider.example/720.m3u8"}]"#;
+
+    fn post_capture(port: u16, path: &str, body: &str) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let request = format!(
+            "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.as_bytes().len()
+        );
+        stream.write_all(request.as_bytes()).unwrap();
+
+        let mut response = Vec::new();
+        stream.read_to_end(&mut response).unwrap();
+        String::from_utf8(response).unwrap()
+    }
+
+    #[test]
+    fn rejects_non_capture_paths_and_unsupported_methods() {
+        assert_eq!(validate_callback_request("POST", "/api/sources", VALID_SOURCES), Err(404));
+        assert_eq!(validate_callback_request("GET", "/capture", VALID_SOURCES), Err(405));
+        assert_eq!(validate_callback_request("OPTIONS", "/capture", ""), Ok(None));
+    }
+
+    #[test]
+    fn rejects_error_empty_and_unplayable_source_payloads() {
+        for body in [
+            "not json",
+            r#"{"error":"upstream unavailable"}"#,
+            "[]",
+            r#"[{"label":"720p","res":"720"}]"#,
+            r#"[{"src":"http://cdn.provider.example/720.m3u8"}]"#,
+        ] {
+            assert_eq!(validate_callback_request("POST", "/capture", body), Err(422));
+        }
+    }
+
+    #[test]
+    fn accepts_only_payloads_with_at_least_one_valid_playable_source() {
+        let sources = validate_callback_request("POST", "/capture", VALID_SOURCES)
+            .unwrap()
+            .unwrap();
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0]["label"], "720p");
+    }
+
+    #[test]
+    fn callback_listener_keeps_waiting_after_invalid_and_unrelated_posts() {
+        let (port, receiver) = callback_server(Duration::from_secs(3)).unwrap();
+
+        let invalid = post_capture(port, "/capture", r#"{"error":"not a source list"}"#);
+        assert!(invalid.starts_with("HTTP/1.1 422 "), "{invalid}");
+
+        let unrelated = post_capture(port, "/api/sources", VALID_SOURCES);
+        assert!(unrelated.starts_with("HTTP/1.1 404 "), "{unrelated}");
+
+        let valid = post_capture(port, "/capture", VALID_SOURCES);
+        assert!(valid.starts_with("HTTP/1.1 200 "), "{valid}");
+
+        let sources = receiver.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0]["src"], "https://cdn.provider.example/720.m3u8");
     }
 }
 
