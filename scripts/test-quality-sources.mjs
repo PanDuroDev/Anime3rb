@@ -4,7 +4,7 @@ import { filterFreeSources } from "../src/lib/quality-sources.js";
 
 const source = (label, premium = false) => ({
   label,
-  res: label.match(/\\d+/)?.[0] ?? "720",
+  res: label.match(/\d+/)?.[0] ?? "720",
   premium,
   src: `https://video.example/${encodeURIComponent(label)}.m3u8`,
 });
