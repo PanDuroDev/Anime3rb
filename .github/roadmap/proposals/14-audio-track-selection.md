@@ -1,39 +1,21 @@
-# Add audio-track selection when sources expose multiple tracks
+# Assess whether the current sources support audio-track selection
 
 ## Goal
-Allow users to select among multiple audio tracks when the current media source and target WebView actually expose them.
+Verify whether Anime3rb's current playback sources expose selectable alternate audio tracks before planning a player control.
 
-## User benefit
-Supports alternate language or audio options without forcing users to change the entire video source.
+## Current limitation
+The current frontend `Source` / `EpisodeData` contract contains only source label, resolution, Premium flag, and media URL. The current Player has no audio-track discovery or selection path.
 
-## Proposed scope
-- Investigate actual audio-track availability in the current HTML media pipeline and supported Windows/Android WebViews.
-- Expose a track selector only when multiple valid tracks are available.
-- Preserve the active track when technically possible across quality/source changes.
-- Provide an explicit, understandable unavailable state when the runtime or source does not support selection.
+## Scope
+- Inspect actual upstream source payloads and media formats for alternate audio-track metadata.
+- Verify whether supported Windows and Android WebViews can enumerate and switch those tracks for the formats in use.
+- Document a minimal supported contract and reproducible test case if the capability exists.
 
-## Explicit non-goals
-- Do not claim every episode has multiple audio tracks.
-- Do not scrape undocumented track endpoints or modify media streams.
-- Do not add subtitle support in this PR.
-- Do not build a selector that has no effect on the active playback.
+## Out of scope
+Do not add a selector, scrape undocumented endpoints, alter media streams, or claim support based only on multiple video qualities.
 
-## Acceptance criteria
-- [ ] The selector appears only when more than one usable track is exposed.
-- [ ] Changing tracks changes the actual audio output in supported runtimes.
-- [ ] Unsupported platforms and single-track sources show no misleading control.
-- [ ] Changing quality does not silently select an unrelated track.
-- [ ] Tests cover track discovery and selection-state fallback.
-
-## Dependencies and coordination
-Verify provider and WebView capabilities before implementation. This is independent of the subtitle PR but shares player UI surfaces; coordinate file ownership.
-
-## Work constraints
-- Inspect current settings, player, source-provider contracts, open PRs, and merged work before implementation.
-- Keep this task isolated and do not add unrelated player controls.
-- Add focused tests and verify supported Windows/Android behavior where applicable.
-- Report capability limitations honestly; do not leave inert controls in the UI.
-- Do not merge without explicit maintainer approval.
+## Decision criteria
+Proceed to an implementation PR only if a supported source exposes distinct audio tracks and the target runtime can switch them reliably. Otherwise record the limitation and close this feature as unsupported for now.
 
 ## PR type
-Planning-only proposal. No application behavior or source code is changed by this document.
+Planning/feasibility proposal only. No player UI or playback behavior is changed.
