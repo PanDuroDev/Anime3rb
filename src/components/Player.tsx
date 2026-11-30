@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { emitTo } from "@tauri-apps/api/event";
 import {
   Cue,
   Episode,
@@ -19,6 +21,7 @@ import { hasBufferAdvanced, shouldFailStalledSource, MEDIA_STALL_TIMEOUT_MS } fr
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
 import { preferredSourceOrder, sourceQualityLabel } from "../lib/source-quality";
 import { hasFreshSourceUrls, isRetryableMediaFailure, preserveSourceOrder, recordSourceFailure, shouldRefreshSources } from "../lib/source-refresh-policy";
+import { AMBIENT_DESKTOP, readAmbientPreference, shouldGlow, writeAmbientPreference } from "../lib/ambient";
 
 declare global {
   interface Window {
@@ -117,11 +120,84 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [cues, setCues] = useState<Cue[]>([]);
   const [hover, setHover] = useState<{ x: number; time: number } | null>(null);
   const [ranges, setRanges] = useState<{ start: number; end: number }[]>([]);
+  const [ambient, setAmbient] = useState(readAmbientPreference);
+  const glow = useRef<HTMLCanvasElement | null>(null);
 
   const current = data?.sources[source];
   const ended = Boolean(video.current?.ended);
   latestLocked.current = locked;
   latestMenu.current = menu;
+
+  // Paint the current frame into a tiny canvas; CSS blurs and stretches it.
+  useEffect(() => {
+    const canvas = glow.current;
+    const node = video.current;
+    if (!ambient || !canvas || !node) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+
+    let frame = 0;
+    let last = 0;
+    const paint = (now: number) => {
+      frame = requestAnimationFrame(paint);
+      if (node.paused || node.readyState < 2 || now - last < 100) return;
+      last = now;
+      try {
+        context.drawImage(node, 0, 0, canvas.width, canvas.height);
+      } catch {
+        // The next frame will try again.
+      }
+    };
+    frame = requestAnimationFrame(paint);
+    return () => cancelAnimationFrame(frame);
+  }, [ambient, url, source, sourceRetryKey]);
+
+  // Drive the halo window with the same source and playback position.
+  useEffect(() => {
+    if (!AMBIENT_DESKTOP) return;
+    if (!shouldGlow(ambient, Boolean(current), fullscreen, theater)) {
+      void invoke("ambient_hide").catch(() => {});
+      void emitTo("ambient", "ambient-state", { src: "", time: 0, playing: false }).catch(() => {});
+      return;
+    }
+
+    const send = () => {
+      const node = video.current;
+      if (!current || !node) return;
+      void emitTo("ambient", "ambient-state", {
+        src: current.src,
+        time: node.currentTime,
+        playing: !node.paused,
+      }).catch(() => {});
+    };
+
+    send();
+    void invoke("ambient_show").catch(() => {});
+    const timer = window.setInterval(send, 2000);
+    return () => window.clearInterval(timer);
+  }, [ambient, current, fullscreen, theater, playing, url]);
+
+  // Do not leave a glowing ring on the desktop while the app is minimized.
+  useEffect(() => {
+    if (!AMBIENT_DESKTOP) return;
+    const onVisibility = () => {
+      if (document.hidden) void invoke("ambient_hide").catch(() => {});
+      else if (shouldGlow(ambient, Boolean(current), fullscreen, theater)) {
+        void invoke("ambient_show").catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [ambient, current, fullscreen, theater]);
+
+  useEffect(
+    () => () => {
+      if (!AMBIENT_DESKTOP) return;
+      void invoke("ambient_hide").catch(() => {});
+      void emitTo("ambient", "ambient-state", { src: "", time: 0, playing: false }).catch(() => {});
+    },
+    [],
+  );
 
   const clearStalledTimer = useCallback(() => {
     if (stalledTimerRef.current !== null) {
@@ -1125,6 +1201,9 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
     >
+      {ambient && (
+        <canvas ref={glow} className="ambient-glow" width={32} height={18} aria-hidden="true" />
+      )}
       <video
         key={`${url}:${source}:${sourceRetryKey}`}
         ref={video}
@@ -1345,6 +1424,21 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
               <Icon name="settings" />
             </button>
             <div className="panel" role="dialog" aria-label="Player settings" hidden={!menu}>
+              <div className="panel-label">Playback</div>
+              <button
+                className="option"
+                type="button"
+                role="switch"
+                aria-checked={ambient}
+                onClick={() => {
+                  const next = !ambient;
+                  setAmbient(next);
+                  writeAmbientPreference(next);
+                }}
+              >
+                <span>Cinematic light</span>
+                <span className="option-status">{ambient ? "On" : "Off"}</span>
+              </button>
               <div className="panel-label">Quality</div>
               {data?.sources.length ? data.sources.map((item, index) => (
                 <button

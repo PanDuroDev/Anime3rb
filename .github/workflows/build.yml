@@ -129,6 +129,9 @@ jobs:
       - name: Test source quality normalization
         run: npm run test:source-quality
 
+      - name: Test cinematic light policy
+        run: npm run test:ambient
+
       - name: Derive updater public key from signing secret
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -249,6 +252,9 @@ jobs:
 
       - name: Test source quality normalization
         run: npm run test:source-quality
+
+      - name: Test cinematic light policy
+        run: npm run test:ambient
 
       - name: Use installed NDK
         run: echo "NDK_HOME=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)" >> "$GITHUB_ENV"
