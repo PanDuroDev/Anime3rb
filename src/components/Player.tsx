@@ -13,6 +13,7 @@ import {
   skips as fetchSkips,
 } from "../lib/api";
 import { Icon } from "./Icon";
+import { isCurrentMediaSourceEvent, isFatalMediaError } from "../lib/media-source-guard";
 import { ProgressCheckpoint } from "../lib/progress-checkpoint";
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
 
@@ -75,6 +76,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const latestLocked = useRef(false);
   const activeEpisodeUrl = useRef(url);
   const videoEpisodeUrl = useRef("");
+  const sourceSwitchTimeRef = useRef(0);
   const autoplayEpisodeRef = useRef(false);
   const activeSourceRef = useRef(0);
   const activeSourceUrlRef = useRef("");
@@ -279,7 +281,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   );
 
   const failSource = useCallback((failedIndex: number) => {
-    if (dataEpisodeUrl.current !== activeEpisodeUrl.current) return;
+    if (
+      dataEpisodeUrl.current !== activeEpisodeUrl.current ||
+      failedIndex !== activeSourceRef.current
+    ) return;
 
     const failed = new Set(failedSourcesRef.current);
     if (failed.has(failedIndex)) return;
@@ -348,7 +353,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const wasPlaying = episodeChanged
       ? autoplayEpisodeRef.current
       : resumeAfterSourceSwitchRef.current || playbackIntentRef.current || !node.paused;
-    const at = episodeChanged ? 0 : node.currentTime;
+    const at = episodeChanged ? 0 : sourceSwitchTimeRef.current;
+    sourceSwitchTimeRef.current = at;
     progressCheckpoint.current.reset(at);
     activeSourceRef.current = source;
     resumeAfterSourceSwitchRef.current = false;
@@ -383,17 +389,21 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     }
     node.load();
     setBuffering(true);
+
+    return () => {
+      // The video element is replaced per source attempt to isolate queued media events.
+      // Preserve the old element's position so the new source can resume at the same point.
+      if (videoEpisodeUrl.current === url) {
+        sourceSwitchTimeRef.current = node.currentTime;
+      }
+    };
   }, [current, source, url, sourceRetryKey, requestPlay, clearStalledTimer]);
 
   useEffect(() => {
     const node = video.current;
     if (!node) return;
-    const isCurrentSource = (requireSelected = false) => {
-      const expectedSrc = activeSourceUrlRef.current;
-      if (!expectedSrc || node.src !== expectedSrc) return false;
-      // currentSrc can be the post-redirect URL, so only require that a source is selected.
-      return Boolean(node.currentSrc) || !requireSelected;
-    };
+    const isCurrentSource = (requireSelected = false) =>
+      isCurrentMediaSourceEvent(video.current, node, activeSourceUrlRef.current, requireSelected);
     const onMeta = () => {
       if (!isCurrentSource(true)) return;
       const total = Number.isFinite(node.duration) ? node.duration : 0;
@@ -462,7 +472,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       playbackIntentRef.current = true;
     };
     const onPause = () => {
-      if (!node.paused) return;
+      if (!node.paused || !isCurrentSource()) return;
       setPlaying(false);
       const total = node.duration || 0;
       if (total > 0) {
@@ -496,13 +506,32 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const onError = () => {
       if (!isCurrentSource() || !node.error) return;
       clearStalledTimer();
-      failSource(activeSourceRef.current);
+
+      if (!isFatalMediaError(node.error.code)) {
+        // MEDIA_ERR_ABORTED is an interrupted fetch, not proof that this quality is unusable.
+        if (!node.paused || playbackIntentRef.current) {
+          playbackIntentRef.current = false;
+          resumeAfterSourceSwitchRef.current = false;
+          setPlaying(false);
+          setBuffering(false);
+          setPlaybackMessage("Playback was interrupted. Select this quality again to retry.");
+        }
+        return;
+      }
+
+      failSource(source);
     };
     const onAbort = () => {
       if (!isCurrentSource(true)) return;
       clearStalledTimer();
-      // load()/pause() during an intentional source or episode switch also aborts a request.
-      if (!node.paused) failSource(activeSourceRef.current);
+
+      // The media "abort" event is not a media error. Never mark a quality Failed from it.
+      if (node.paused && !playbackIntentRef.current) return;
+      playbackIntentRef.current = false;
+      resumeAfterSourceSwitchRef.current = false;
+      setPlaying(false);
+      setBuffering(false);
+      setPlaybackMessage("Playback was interrupted. Select this quality again to retry.");
     };
     const onEnd = () => {
       if (!isCurrentSource(true) || !node.ended) return;
@@ -513,6 +542,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       save({ url, name: "", anime: "", image: "", time: total, duration: total, at: Date.now() });
     };
     const onVolume = () => {
+      if (!isCurrentSource()) return;
       setVolume(node.volume);
       setMuted(node.muted);
       try {
@@ -556,7 +586,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       node.removeEventListener("volumechange", onVolume);
       clearStalledTimer();
     };
-  }, [url, save, failSource, clearStalledTimer]);
+  }, [url, source, sourceRetryKey, save, failSource, clearStalledTimer]);
 
   const toggle = useCallback(() => {
     const node = video.current;
@@ -605,8 +635,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const node = video.current;
     if (!node) return;
     node.volume = volume;
-    syncVolume();
-  }, []);
+    node.muted = muted;
+  }, [source, sourceRetryKey, volume, muted]);
 
   useEffect(() => {
     const node = video.current;
@@ -950,6 +980,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       onPointerCancel={handlePointerCancel}
     >
       <video
+        key={`${url}:${source}:${sourceRetryKey}`}
         ref={video}
         playsInline
         poster={data?.poster}
