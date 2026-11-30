@@ -79,6 +79,16 @@ test("does not reintroduce Android qualities above 720p after refreshing", () =>
   );
 });
 
+test("drops an old high-resolution source when refreshed Android options fit the 720p limit", () => {
+  const previous = [{ label: "1080p", res: 1080, premium: false }];
+  const refreshed = [
+    { label: "1080p", res: 1080, premium: false },
+    { label: "720p", res: 720, premium: false },
+    { label: "480p", res: 480, premium: false },
+  ];
+  assert.deepEqual(preserveSourceOrder(previous, [0], refreshed, [1, 2]), [1, 2]);
+});
+
 test("does not map different known resolutions by a shared generic label", () => {
   const previous = [{ label: "HD", res: 720, premium: false }];
   const refreshed = [
