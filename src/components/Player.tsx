@@ -411,10 +411,15 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         return;
       }
 
+      const refreshedFallbackOrder = preferredSourceOrder(
+        refreshed.sources,
+        /Android/i.test(navigator.userAgent || "")
+      );
       const refreshedOrder = preserveSourceOrder(
         previousData.sources,
         sourceOrderRef.current,
-        refreshed.sources
+        refreshed.sources,
+        refreshedFallbackOrder
       );
       const first = refreshedOrder[0];
       if (first === undefined) {
