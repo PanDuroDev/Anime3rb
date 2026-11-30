@@ -2941,4 +2941,28 @@ mod premium_source_policy_tests {
 
         assert!(free.is_empty());
     }
+
+    #[test]
+    fn parser_exposes_only_free_sources() {
+        let body = json!([
+            {"label": "1080p", "premium": false, "src": "https://video.example/free.m3u8"},
+            {"label": "720p", "premium": true, "src": "https://video.example/flagged.m3u8"},
+            {"label": "480p Premium", "premium": false, "src": "https://video.example/labeled.m3u8"}
+        ]).to_string();
+
+        let parsed = super::parse_video_sources(&body).unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0]["label"], "1080p");
+    }
+
+    #[test]
+    fn parser_rejects_premium_only_source_lists_with_a_clear_error() {
+        let body = json!([
+            {"label": "1080p Premium", "premium": false, "src": "https://video.example/premium-1080.m3u8"},
+            {"label": "720p", "premium": true, "src": "https://video.example/premium-720.m3u8"}
+        ]).to_string();
+
+        let error = super::parse_video_sources(&body).unwrap_err();
+        assert!(error.contains("no free video sources"));
+    }
 }
