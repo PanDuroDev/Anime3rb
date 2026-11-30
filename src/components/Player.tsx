@@ -1447,9 +1447,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
               {settingsPage === "main" ? (
                 <>
                   <button
-                    className="option"
+                    className="option cinematic-option"
                     type="button"
                     role="switch"
+                    aria-label="Cinematic light"
                     aria-checked={ambient}
                     onClick={() => {
                       const next = !ambient;
@@ -1458,7 +1459,9 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     }}
                   >
                     <span>Cinematic light</span>
-                    <span className="option-status">{ambient ? "On" : "Off"}</span>
+                    <span className={`toggle-switch${ambient ? " is-on" : ""}`} aria-hidden="true">
+                      <span className="toggle-switch-thumb" />
+                    </span>
                   </button>
                   <button
                     className="option settings-navigation"
