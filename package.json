@@ -14,7 +14,8 @@
     "test:continue-watching": "node --experimental-strip-types --test scripts/continue-watching.test.mjs",
     "test:episode-completion": "node scripts/test-episode-completion.mjs",
     "tauri": "tauri",
-    "test:progress-checkpoints": "node --experimental-strip-types --test scripts/test-progress-checkpoints.mjs"
+    "test:progress-checkpoints": "node --experimental-strip-types --test scripts/test-progress-checkpoints.mjs",
+    "test:source-refresh": "node --experimental-strip-types --test scripts/test-source-refresh.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
