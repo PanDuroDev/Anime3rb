@@ -472,7 +472,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       playbackIntentRef.current = true;
     };
     const onPause = () => {
-      if (!node.paused) return;
+      if (!node.paused || !isCurrentSource()) return;
       setPlaying(false);
       const total = node.duration || 0;
       if (total > 0) {
@@ -523,6 +523,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       save({ url, name: "", anime: "", image: "", time: total, duration: total, at: Date.now() });
     };
     const onVolume = () => {
+      if (!isCurrentSource()) return;
       setVolume(node.volume);
       setMuted(node.muted);
       try {
