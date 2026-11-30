@@ -135,6 +135,9 @@ jobs:
       - name: Test cinematic light policy
         run: npm run test:ambient
 
+      - name: Test search and browse request lifecycle
+        run: npm run test:request-lifecycle
+
       - name: Derive updater public key from signing secret
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

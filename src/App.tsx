@@ -17,6 +17,7 @@ import {
   removeProgress,
   search as searchTitles,
 } from "./lib/api";
+import { createLatestRequest, type RequestState } from "./lib/request-lifecycle";
 import {
   canonicalAnimeUrlFromEpisode,
   latestContinueWatchingProgress,
@@ -128,11 +129,22 @@ export default function App() {
   );
 }
 
-function ErrorState({ message }: { message: string }) {
+function ErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry?: () => void;
+}) {
   return (
     <div className="empty-state state-error" role="alert">
       <h2>Unable to load this content</h2>
       <p>{message}</p>
+      {onRetry && (
+        <button className="retry-button" type="button" onClick={onRetry}>
+          Retry
+        </button>
+      )}
     </div>
   );
 }
@@ -408,27 +420,44 @@ function HomeView({ open, resume }: { open: (url: string) => void; resume: (url:
 }
 
 function SearchView({ query, open }: { query: string; open: (url: string) => void }) {
-  const [items, setItems] = useState<Card[] | null>(null);
-  const [error, setError] = useState("");
+  const requests = useRef(createLatestRequest<Card[]>());
+  const [result, setResult] = useState<{ key: string; state: RequestState<Card[]> }>({
+    key: query,
+    state: { status: "loading" },
+  });
+  const load = useCallback(() => searchTitles(query), [query]);
+  const publish = useCallback((state: RequestState<Card[]>) => {
+    setResult({ key: query, state });
+  }, [query]);
+  const retry = useCallback(() => {
+    void requests.current.run(load, publish);
+  }, [load, publish]);
 
   useEffect(() => {
-    setItems(null);
-    searchTitles(query)
-      .then(setItems)
-      .catch((reason) => setError(String(reason)));
-  }, [query]);
+    void requests.current.run(load, publish);
+    return () => requests.current.cancel();
+  }, [load, publish]);
 
-  if (error) return <ErrorState message={error} />;
-  if (!items) return <section className="results"><div className="section-head"><h2>Results for “{query}”</h2></div><CardSkeletonGrid count={10} /></section>;
-  if (!items.length) return <div className="empty-state"><h2>No results found</h2><p>Try another title or check the spelling.</p></div>;
+  // A changed query renders as loading immediately, before its effect starts.
+  const state: RequestState<Card[]> = result.key === query
+    ? result.state
+    : { status: "loading" };
 
   return (
     <section className="results">
       <div className="section-head">
         <h2>Results for “{query}”</h2>
-        <span className="count">{items.length}</span>
+        {state.status === "success" && <span className="count">{state.data.length}</span>}
       </div>
-      <CardGrid items={items} open={open} />
+      {state.status === "loading" ? (
+        <CardSkeletonGrid count={10} />
+      ) : state.status === "error" ? (
+        <ErrorState message={state.message} onRetry={retry} />
+      ) : state.data.length === 0 ? (
+        <div className="empty-state"><h2>No results found</h2><p>Try another title or check the spelling.</p></div>
+      ) : (
+        <CardGrid items={state.data} open={open} />
+      )}
     </section>
   );
 }
@@ -442,17 +471,28 @@ function BrowseView({
   open: (url: string) => void;
   onPage: (page: number) => void;
 }) {
-  const [items, setItems] = useState<Card[] | null>(null);
-  const [error, setError] = useState("");
+  const requests = useRef(createLatestRequest<Card[]>());
+  const [result, setResult] = useState<{ key: number; state: RequestState<Card[]> }>({
+    key: page,
+    state: { status: "loading" },
+  });
+  const load = useCallback(() => browse(page), [page]);
+  const publish = useCallback((state: RequestState<Card[]>) => {
+    setResult({ key: page, state });
+  }, [page]);
+  const retry = useCallback(() => {
+    void requests.current.run(load, publish);
+  }, [load, publish]);
 
   useEffect(() => {
-    setItems(null);
-    browse(page)
-      .then(setItems)
-      .catch((reason) => setError(String(reason)));
-  }, [page]);
+    void requests.current.run(load, publish);
+    return () => requests.current.cancel();
+  }, [load, publish]);
 
-  if (error) return <ErrorState message={error} />;
+  const state: RequestState<Card[]> = result.key === page
+    ? result.state
+    : { status: "loading" };
+  const canAdvance = state.status === "success" && state.data.length > 0;
 
   return (
     <section className="results">
@@ -474,7 +514,7 @@ function BrowseView({
             type="button"
             aria-label="Next page"
             title="Next page"
-            disabled={!items?.length}
+            disabled={!canAdvance}
             onClick={() => onPage(page + 1)}
           >
             <Icon name="arrowRight" size={18} />
@@ -482,10 +522,12 @@ function BrowseView({
         </div>
         <span className="count">Page {page}</span>
       </div>
-      {!items ? (
+      {state.status === "loading" ? (
         <CardSkeletonGrid count={12} />
-      ) : items.length ? (
-        <CardGrid items={items} open={open} />
+      ) : state.status === "error" ? (
+        <ErrorState message={state.message} onRetry={retry} />
+      ) : state.data.length > 0 ? (
+        <CardGrid items={state.data} open={open} />
       ) : (
         <div className="empty-state compact"><h2>No more titles</h2><p>There are no additional results on this page.</p></div>
       )}
