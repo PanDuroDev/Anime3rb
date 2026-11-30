@@ -15,18 +15,21 @@ async function create(): Promise<WebviewWindow | null> {
   const existing = await WebviewWindow.getByLabel(LABEL);
   if (existing) return existing;
 
+  // Start visible rather than creating a hidden WebView. Tauri issue #15652
+  // reports WebView2 event-registration failures for dynamically hidden windows.
+  // A transparent 1×1 bootstrap avoids exposing the unpositioned halo.
   const window = new WebviewWindow(LABEL, {
     url: "ambient.html",
     title: "Anime3rb ambient",
-    width: 320,
-    height: 200,
+    width: 1,
+    height: 1,
     transparent: true,
     decorations: false,
     shadow: false,
     skipTaskbar: true,
     resizable: false,
     focus: false,
-    visible: false,
+    visible: true,
   });
 
   return new Promise((resolve) => {
@@ -37,8 +40,14 @@ async function create(): Promise<WebviewWindow | null> {
       resolve(value);
     };
     void window.once("tauri://created", () => {
-      void window.setIgnoreCursorEvents(true).catch(() => {});
-      done(window);
+      void (async () => {
+        await window.setIgnoreCursorEvents(true).catch(() => {});
+        halo = window;
+        // The WebView was initialized while visible; keep it hidden until the
+        // player has a source and explicitly requests the cinematic halo.
+        await window.hide().catch(() => {});
+        done(window);
+      })();
     });
     void window.once("tauri://error", () => done(null));
   });
