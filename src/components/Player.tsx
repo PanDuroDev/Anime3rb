@@ -15,6 +15,7 @@ import {
 import { Icon } from "./Icon";
 import { isCurrentMediaSourceEvent, isFatalMediaError } from "../lib/media-source-guard";
 import { ProgressCheckpoint } from "../lib/progress-checkpoint";
+import { hasBufferAdvanced, shouldFailStalledSource, MEDIA_STALL_TIMEOUT_MS } from "../lib/media-stall";
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
 
 declare global {
@@ -83,6 +84,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const sourceOrderRef = useRef<number[]>([]);
   const failedSourcesRef = useRef(new Set<number>());
   const stalledTimerRef = useRef<number | null>(null);
+  const lastBufferedEndRef = useRef(0);
+  const lastBufferedSourceRef = useRef(-1);
   const pendingSourceResumeRef = useRef<(() => void) | null>(null);
   const resumeAfterSourceSwitchRef = useRef(false);
   const playbackIntentRef = useRef(false);
@@ -357,6 +360,9 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     sourceSwitchTimeRef.current = at;
     progressCheckpoint.current.reset(at);
     activeSourceRef.current = source;
+    // Buffer progress belongs to one source attempt, even when the same quality index is retried.
+    lastBufferedEndRef.current = 0;
+    lastBufferedSourceRef.current = -1;
     resumeAfterSourceSwitchRef.current = false;
     clearStalledTimer();
 
@@ -446,7 +452,12 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       }
     };
     const armStalledTimer = () => {
-      if (stalledTimerRef.current !== null || !isCurrentSource(true)) return;
+      if (
+        stalledTimerRef.current !== null ||
+        !isCurrentSource(true) ||
+        node.paused ||
+        !playbackIntentRef.current
+      ) return;
       const stalledSource = activeSourceRef.current;
       const stalledSrc = activeSourceUrlRef.current;
       stalledTimerRef.current = window.setTimeout(() => {
@@ -456,14 +467,45 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           activeSourceUrlRef.current !== stalledSrc ||
           !isCurrentSource(true)
         ) return;
-        if (node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+        if (shouldFailStalledSource(
+          playbackIntentRef.current,
+          node.paused,
+          node.readyState,
+          HTMLMediaElement.HAVE_FUTURE_DATA,
+        )) {
           failSource(stalledSource);
         }
-      }, 12000);
+      }, MEDIA_STALL_TIMEOUT_MS);
     };
     const onProgress = () => {
       if (!isCurrentSource(true)) return;
-      setBuffered(node.buffered.length ? node.buffered.end(node.buffered.length - 1) : 0);
+      const bufferedEnd = node.buffered.length
+        ? node.buffered.end(node.buffered.length - 1)
+        : 0;
+      setBuffered(bufferedEnd);
+
+      if (lastBufferedSourceRef.current !== activeSourceRef.current) {
+        lastBufferedSourceRef.current = activeSourceRef.current;
+        lastBufferedEndRef.current = bufferedEnd;
+      } else {
+        const previousBufferedEnd = lastBufferedEndRef.current;
+        if (bufferedEnd < previousBufferedEnd) {
+          // Seeking or reloading can move the buffered range backwards; use the new range as the baseline.
+          lastBufferedEndRef.current = bufferedEnd;
+        } else if (hasBufferAdvanced(previousBufferedEnd, bufferedEnd)) {
+          lastBufferedEndRef.current = bufferedEnd;
+          if (
+            stalledTimerRef.current !== null &&
+            node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+          ) {
+            // Real buffer growth means the source is still delivering data. Give it another
+            // full idle window instead of failing a slow but active download.
+            clearStalledTimer();
+            armStalledTimer();
+          }
+        }
+      }
+
       if (node.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) clearStalledTimer();
     };
     const onPlay = () => {
@@ -479,6 +521,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         progressCheckpoint.current.markSaved(node.currentTime);
         save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
       }
+      clearStalledTimer();
     };
     const onWait = () => {
       if (!isCurrentSource(true)) return;
