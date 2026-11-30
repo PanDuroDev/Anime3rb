@@ -17,7 +17,7 @@ The loopback callback server also accepted the first non-empty POST and stopped 
 - Keep the existing inline `video_sources` polling fallback for WebViews where the initialization script runs after page scripts.
 - Keep Android Local Network Access permission handling and its user-gesture continuation path.
 - Restrict the native loopback receiver to `POST /capture` (and handle `OPTIONS` preflight). Other paths and methods are rejected.
-- Make `parse_video_sources()` the authoritative validator. A candidate is accepted only when its JSON has a recognized source-list shape and at least one supported HTTPS video URL.
+- Make `parse_video_sources()` the authoritative validator. Malformed JSON, unsupported payload shapes, empty raw lists, and lists without a supported HTTPS video URL are rejected. If the Premium policy in PR #71 later filters every otherwise-valid source, its intentionally empty post-policy result is preserved for the player UI rather than being converted into a capture timeout.
 - Return HTTP 422 for invalid candidates and keep the listener open. Later candidates are queued while a request is in flight; rejected bodies are remembered in a bounded list to avoid repeatedly posting the same invalid inline payload.
 - Complete the capture channel only after a valid list is accepted. The channel now carries the already-parsed `Vec<Value>`, so validation is not deferred until after the WebView closes.
 - Keep the existing finite receive timeout and make its error explicitly refer to waiting for a valid source response.
@@ -27,7 +27,7 @@ The loopback callback server also accepted the first non-empty POST and stopped 
 The new `source_capture_validation_tests` cover:
 
 - Rejecting non-capture paths and unsupported methods while allowing the preflight method.
-- Rejecting invalid JSON, error objects, empty lists, entries without `src`, and non-HTTPS URLs.
+- Rejecting invalid JSON, error objects, empty raw lists, entries without `src`, and non-HTTPS URLs.
 - Accepting a list with a valid playable HTTPS URL.
 - Exercising the real loopback listener in sequence: an invalid POST receives 422, an unrelated route receives 404, and a later valid POST receives 200 and supplies the accepted source list.
 
@@ -41,6 +41,6 @@ Other open PRs were checked before implementation. PRs #69 and #71 also edit `sc
 
 ## Verification limits
 
-The current branch's Windows and Android CI runs are in progress. They run the existing Rust library tests and the platform builds.
+The current branch's Windows and Android CI runs are being checked. They run the Rust library tests and the platform builds. PR #71's all-Premium policy result is intentionally allowed to pass through as an empty post-filter list; the parser still rejects an empty upstream response before policy filtering.
 
 The matcher intentionally requires the provider request path to end in `/sources` on a trusted Vid3rb host. The provider's live endpoint is not documented in the repository, and a physical-device playback check has not been performed here. Confirming the current live player request contract and playback on a device remains the final integration check; CI compilation alone cannot prove that the upstream site has not changed its route.
