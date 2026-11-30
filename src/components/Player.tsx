@@ -504,7 +504,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       playbackIntentRef.current = true;
     };
     const onPause = () => {
-      if (video.current !== node || !node.paused) return;
+      if (!node.paused) return;
       clearStalledTimer();
       setPlaying(false);
       const total = node.duration || 0;
