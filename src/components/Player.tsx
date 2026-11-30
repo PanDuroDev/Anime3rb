@@ -13,8 +13,8 @@ import {
   skips as fetchSkips,
 } from "../lib/api";
 import { Icon } from "./Icon";
-import { ProgressCheckpoint } from "../lib/progress-checkpoint";
 import { isCurrentMediaSourceEvent, isFatalMediaError } from "../lib/media-source-guard";
+import { ProgressCheckpoint } from "../lib/progress-checkpoint";
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
 
 declare global {
