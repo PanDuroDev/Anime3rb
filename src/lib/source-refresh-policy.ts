@@ -52,7 +52,9 @@ function sameQuality(left: SourceDescriptor, right: SourceDescriptor): boolean {
   if (Boolean(left.premium) !== Boolean(right.premium)) return false;
   const leftResolution = normalizedResolution(left.res);
   const rightResolution = normalizedResolution(right.res);
-  if (leftResolution !== null && rightResolution !== null && leftResolution === rightResolution) return true;
+  if (leftResolution !== null && rightResolution !== null) {
+    return leftResolution === rightResolution;
+  }
   const leftLabel = typeof left.label === "string" ? left.label.trim().toLowerCase() : "";
   const rightLabel = typeof right.label === "string" ? right.label.trim().toLowerCase() : "";
   return Boolean(leftLabel) && leftLabel === rightLabel;
