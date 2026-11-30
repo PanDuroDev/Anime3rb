@@ -141,9 +141,10 @@ The **Build Anime3rb** workflow can be started from **Actions → Build Anime3rb
   builds succeed.
 - `notes` supplies the GitHub Release notes.
 
-The workflow also runs for pushes to `main` that change configured build inputs, and for pushed
-`v*` tags. A normal documentation-only change does not match the workflow's build-input path
-filter. Maintainers can alternatively start a release by commenting `/release 0.3.7`,
+Pull requests targeting `main` trigger a validation build when opened, synchronized, or reopened.
+For push events on `main`, the workflow is path-filtered to configured build inputs; pushed
+`v*` tags also trigger it. A documentation-only push to `main` does not match that path filter.
+Maintainers can alternatively start a release by commenting `/release 0.3.7`,
 `/release patch`, `/release minor`, or `/release major` on an issue.
 
 ## Updates
