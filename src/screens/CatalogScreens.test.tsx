@@ -3,7 +3,7 @@ import type { Card, Home, Progress } from "../lib/api";
 import HomeScreen from "./HomeScreen";
 import SearchScreen from "./SearchScreen";
 import BrowseScreen from "./BrowseScreen";
-import { render, screen, userEvent } from "../test/test-utils";
+import { render, screen, userEvent, waitFor } from "../test/test-utils";
 
 const api = vi.hoisted(() => ({
   home: vi.fn(),
@@ -68,6 +68,7 @@ it("Home keeps its loading state, Continue watching rail, and navigation callbac
   render(<HomeScreen open={open} resume={resume} />);
 
   expect(screen.getByRole("status", { name: "Loading home page" })).toBeTruthy();
+  await waitFor(() => expect(api.home).toHaveBeenCalledTimes(1));
   resolveHome(homeFixture);
 
   expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
@@ -105,7 +106,7 @@ it("Search renders results and forwards title selection to its navigation callba
   render(<SearchScreen query="fixture" open={open} />);
 
   expect(await screen.findByRole("heading", { name: /Results for/ })).toBeTruthy();
-  expect(screen.getByText("Search Fixture")).toBeTruthy();
+  expect(await screen.findByText("Search Fixture")).toBeTruthy();
   expect(api.search).toHaveBeenCalledWith("fixture");
 
   await userEvent.setup().click(screen.getByRole("button", { name: /Search Fixture/ }));
@@ -138,6 +139,7 @@ it("Browse forwards card selection and page navigation while preserving the acti
   render(<BrowseScreen page={2} open={open} onPage={onPage} />);
 
   expect(await screen.findByRole("heading", { name: "All anime" })).toBeTruthy();
+  expect(await screen.findByText("Browse Fixture")).toBeTruthy();
   expect(screen.getByText("Page 2")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Previous page" }).hasAttribute("disabled")).toBe(false);
   expect(screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled")).toBe(false);
