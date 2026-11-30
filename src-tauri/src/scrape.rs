@@ -1706,6 +1706,24 @@ fn extract_episode_player_url(html: &str) -> Option<String> {
         .filter(|url| valid_vid3rb_player_url(url))
 }
 
+fn is_premium_source(item: &Value) -> bool {
+    let premium_flag = item
+        .get("premium")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let premium_label = item
+        .get("label")
+        .and_then(Value::as_str)
+        .map(|label| {
+            label
+                .split(|character: char| !character.is_ascii_alphanumeric())
+                .any(|part| part.eq_ignore_ascii_case("premium"))
+        })
+        .unwrap_or(false);
+
+    premium_flag || premium_label
+}
+
 #[tauri::command]
 pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String> {
     if !valid_anime3rb_episode_url(&url) {
@@ -1725,6 +1743,10 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
     let sources = parsed
         .iter()
         .filter_map(|item| {
+            // Do not expose subscription-only links to the frontend at all.
+            if is_premium_source(item) {
+                return None;
+            }
             let src = s(item.get("src"));
             if src.is_empty() {
                 return None;
@@ -1732,7 +1754,7 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
             Some(Source {
                 label: s(item.get("label")),
                 res: s(item.get("res")),
-                premium: item.get("premium").and_then(Value::as_bool).unwrap_or(false),
+                premium: false,
                 src,
             })
         })
@@ -2875,5 +2897,44 @@ mod scraper_client_reuse_tests {
             super::scraper_client(),
             super::scraper_client()
         ));
+    }
+}
+
+
+#[cfg(test)]
+mod premium_source_policy_tests {
+    use serde_json::json;
+
+    #[test]
+    fn filters_sources_marked_premium_or_labeled_premium() {
+        let sources = vec![
+            json!({"label": "1080p", "premium": false, "src": "https://video.example/free.m3u8"}),
+            json!({"label": "720p", "premium": true, "src": "https://video.example/flagged.m3u8"}),
+            json!({"label": "480p Premium", "premium": false, "src": "https://video.example/labeled.m3u8"}),
+            json!({"label": "PREMIUM 360p", "src": "https://video.example/case.m3u8"}),
+        ];
+
+        let free: Vec<_> = sources
+            .iter()
+            .filter(|source| !super::is_premium_source(source))
+            .collect();
+
+        assert_eq!(free.len(), 1);
+        assert_eq!(free[0]["label"], "1080p");
+    }
+
+    #[test]
+    fn returns_no_free_candidates_when_every_source_is_premium() {
+        let sources = vec![
+            json!({"label": "1080p Premium", "premium": false}),
+            json!({"label": "720p", "premium": true}),
+        ];
+
+        let free: Vec<_> = sources
+            .iter()
+            .filter(|source| !super::is_premium_source(source))
+            .collect();
+
+        assert!(free.is_empty());
     }
 }

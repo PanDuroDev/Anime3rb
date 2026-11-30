@@ -13,6 +13,7 @@
     "test:progress-retention": "node scripts/test-progress-retention.mjs",
     "test:continue-watching": "node --experimental-strip-types --test scripts/continue-watching.test.mjs",
     "test:episode-completion": "node scripts/test-episode-completion.mjs",
+    "test:quality-sources": "node --test scripts/test-quality-sources.mjs",
     "tauri": "tauri",
     "test:progress-checkpoints": "node --experimental-strip-types --test scripts/test-progress-checkpoints.mjs"
   },
