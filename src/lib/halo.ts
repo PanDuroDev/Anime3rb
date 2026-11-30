@@ -46,11 +46,21 @@ async function create(): Promise<WebviewWindow | null> {
 
 async function ensure(): Promise<WebviewWindow | null> {
   if (halo) return halo;
-  creating ??= create();
-  const window = await creating;
-  creating = null;
-  halo = window;
-  return window;
+
+  const pending = creating ??= create();
+  try {
+    const window = await pending;
+    if (creating === pending) {
+      creating = null;
+      halo = window;
+    }
+    return window;
+  } catch (error) {
+    // Do not leave a rejected creation promise cached forever; later attempts
+    // must be able to retry if Tauri could not create the window this time.
+    if (creating === pending) creating = null;
+    throw error;
+  }
 }
 
 async function place(window: WebviewWindow): Promise<void> {
@@ -70,21 +80,55 @@ function follow(window: WebviewWindow): void {
   void main.onResized(update);
 }
 
+let visibilityRevision = 0;
+let visibilityQueue: Promise<void> = Promise.resolve();
+
+/** Serialize visibility changes so a late create/show cannot undo a newer hide. */
+function setHaloVisibility(visible: boolean): Promise<void> {
+  const revision = ++visibilityRevision;
+  const operation = visibilityQueue.catch(() => {}).then(async () => {
+    if (revision !== visibilityRevision) return;
+
+    let window: WebviewWindow | null;
+    try {
+      window = visible ? await ensure() : halo;
+    } catch {
+      return;
+    }
+    if (!window || revision !== visibilityRevision) return;
+
+    if (!visible) {
+      await window.hide().catch(() => {});
+      return;
+    }
+
+    await place(window).catch(() => {});
+    if (revision !== visibilityRevision) return;
+
+    await window.show().catch(() => {});
+    if (revision !== visibilityRevision) {
+      await window.hide().catch(() => {});
+      return;
+    }
+
+    follow(window);
+    // Showing a window can activate it; restore focus to the player window.
+    await getCurrentWindow().setFocus().catch(() => {});
+    if (revision !== visibilityRevision) await window.hide().catch(() => {});
+  });
+
+  visibilityQueue = operation;
+  return operation;
+}
+
 export async function showHalo(): Promise<void> {
   if (!IS_DESKTOP) return;
-  const window = await ensure();
-  if (!window) return;
-  await place(window).catch(() => {});
-  await window.show().catch(() => {});
-  follow(window);
-  // Showing a window activates it; give the app window the focus back so the
-  // halo cannot cover the player or eat clicks.
-  await getCurrentWindow().setFocus().catch(() => {});
+  await setHaloVisibility(true);
 }
 
 export async function hideHalo(): Promise<void> {
   if (!IS_DESKTOP) return;
-  await halo?.hide().catch(() => {});
+  await setHaloVisibility(false);
 }
 
 /** Build the halo window hidden so the first show is instant instead of loading. */
