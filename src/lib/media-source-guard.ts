@@ -19,3 +19,12 @@ export function isCurrentMediaSourceEvent(
 
   return Boolean(eventNode.currentSrc) || !requireSelected;
 }
+
+
+/**
+ * Only terminal media errors should mark a quality as failed.
+ * MEDIA_ERR_ABORTED (1) represents an interrupted fetch, not an unusable source.
+ */
+export function isFatalMediaError(errorCode: number | null | undefined): boolean {
+  return errorCode === 2 || errorCode === 3 || errorCode === 4;
+}
