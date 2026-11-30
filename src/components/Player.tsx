@@ -15,6 +15,7 @@ import {
 import { Icon } from "./Icon";
 import { ProgressCheckpoint } from "../lib/progress-checkpoint";
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
+import { preferredSourceOrder, sourceQualityLabel } from "../lib/source-quality";
 
 declare global {
   interface Window {
@@ -34,27 +35,6 @@ type Props = {
   onNext: (episode: Episode) => void;
   onProgressSaved: () => void;
 };
-
-function preferredSourceOrder(sources: EpisodeData["sources"], isAndroid: boolean): number[] {
-  const freeSources = sources
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => !item.premium);
-  const candidates = freeSources.length
-    ? freeSources
-    : sources.map((item, index) => ({ item, index }));
-  const androidCandidates = isAndroid
-    ? candidates.filter(({ item }) => Number(item.res) <= 720)
-    : candidates;
-  const pool = androidCandidates.length ? androidCandidates : candidates;
-  const sortByResolution = isAndroid && !androidCandidates.length
-    ? (a: typeof pool[number], b: typeof pool[number]) => (Number(a.item.res) || 0) - (Number(b.item.res) || 0)
-    : (a: typeof pool[number], b: typeof pool[number]) => (Number(b.item.res) || 0) - (Number(a.item.res) || 0);
-
-  return pool
-    .slice()
-    .sort(sortByResolution)
-    .map(({ index }) => index);
-}
 
 const DOUBLE_TAP_MS = 300;
 
@@ -187,7 +167,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           setError("No free video sources are available for this episode.");
           return;
         }
-        const order = preferredSourceOrder(result.sources, /Android/i.test(navigator.userAgent || ""));
+        const order = preferredSourceOrder(result.sources, /Android/i.test(navigator.userAgent || ""), true);
         sourceOrderRef.current = order;
         const best = order[0] ?? 0;
         activeSourceRef.current = best;
@@ -1183,7 +1163,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     setFailedSources(Array.from(failed));
                     sourceOrderRef.current = [
                       index,
-                      ...preferredSourceOrder(data?.sources ?? [], /Android/i.test(navigator.userAgent || "")).filter((candidate) => candidate !== index),
+                      ...preferredSourceOrder(data?.sources ?? [], /Android/i.test(navigator.userAgent || ""), true).filter((candidate) => candidate !== index),
                     ];
                     setPlaybackMessage("");
                     setBuffering(true);
@@ -1192,7 +1172,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     setMenu(false);
                   }}
                 >
-                  <span>{item.premium && !/premium/i.test(item.label) ? `${item.label} Premium` : item.label}</span>
+                  <span>{item.premium && !/premium/i.test(sourceQualityLabel(item)) ? `${sourceQualityLabel(item)} Premium` : sourceQualityLabel(item)}</span>
                   {failedSources.includes(index)
                     ? <span className="option-status">Failed</span>
                     : <Icon name="check" size={16} />}
