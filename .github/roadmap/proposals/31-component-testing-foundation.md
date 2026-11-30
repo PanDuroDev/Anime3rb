@@ -1,38 +1,19 @@
-# Add a React component testing foundation
-
 ## Goal
-Establish a repeatable way to test React screens and components without launching the full native app.
+Establish a maintainable test setup for React components and screen-level states without launching the native app.
 
 ## User benefit
-Catches UI-state regressions in search, navigation, player controls, settings, and empty/error states before release.
+Catches interface regressions in loading/error states, navigation callbacks, and player/settings controls before release.
 
-## Proposed scope
-- Select a test runner and DOM environment compatible with the current Vite/React toolchain.
-- Add reusable Tauri API mocks and test utilities without mocking away the behavior under test.
-- Create representative tests for shared components and asynchronous loading/error states.
-- Document how contributors add and run component tests locally and in CI.
+## Scope
+- Select a test runner and DOM environment compatible with the current Vite/React versions.
+- Add isolated Tauri API mocks and reusable render helpers.
+- Add a small set of meaningful tests for shared components and asynchronous states.
+- Document test conventions and commands for contributors.
 
-## Explicit non-goals
-- Do not rewrite existing unit tests.
-- Do not add full end-to-end automation in this PR.
-- Do not replace platform build validation.
+## Out of scope
+No broad rewrite of existing Node/Rust tests, native E2E automation, or replacement of platform builds.
 
-## Acceptance criteria
-- [ ] The test runner can render React components and assert user-visible behavior.
-- [ ] Tauri APIs are mocked through a consistent isolated test boundary.
-- [ ] At least a few representative shared components have meaningful tests.
-- [ ] Tests run deterministically in CI and locally.
-- [ ] Documentation explains the test command and conventions.
+## Acceptance
+Components can be rendered and tested deterministically; Tauri calls have a consistent mock boundary; initial tests assert user-visible behavior; tests run locally and in CI; commands are documented.
 
-## Dependencies and coordination
-Inspect existing Node/Rust tests and package scripts first. This PR owns component-test setup; end-to-end workflows are separate.
-
-## Work constraints
-- Read the current module boundaries and all open PRs before implementation.
-- Preserve behavior; this is not permission for broad cleanup or redesign.
-- Avoid concurrent ownership of the same large source file.
-- Add or adapt automated tests and report the exact executed checks.
-- Do not merge without explicit maintainer approval.
-
-## PR type
-Planning-only proposal. It describes intended work and does not implement it.
+**Dependency:** inspect current test scripts first. This PR owns the component-test foundation only.
