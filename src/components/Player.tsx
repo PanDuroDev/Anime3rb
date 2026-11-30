@@ -14,7 +14,7 @@ import {
 } from "../lib/api";
 import { Icon } from "./Icon";
 import { ProgressCheckpoint } from "../lib/progress-checkpoint";
-import { hasFreshSourceUrls, isRetryableMediaFailure, shouldRefreshSources } from "../lib/source-refresh-policy";
+import { hasFreshSourceUrls, isRetryableMediaFailure, preserveSourceOrder, shouldRefreshSources } from "../lib/source-refresh-policy";
 import { shouldResumeEpisode } from "../lib/episode-progress.js";
 
 declare global {
@@ -85,7 +85,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const sourceRefreshAttemptedRef = useRef(false);
   const sourceRefreshNeededRef = useRef(false);
   const sourceRefreshInFlightRef = useRef(false);
-  const manualSourceSelectionRef = useRef(false);
   const pendingRefreshPositionRef = useRef<number | null>(null);
   const stalledTimerRef = useRef<number | null>(null);
   const pendingSourceResumeRef = useRef<(() => void) | null>(null);
@@ -156,7 +155,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     sourceRefreshAttemptedRef.current = false;
     sourceRefreshNeededRef.current = false;
     sourceRefreshInFlightRef.current = false;
-    manualSourceSelectionRef.current = false;
     pendingRefreshPositionRef.current = null;
     sourceOrderRef.current = [];
     activeSourceRef.current = 0;
@@ -328,7 +326,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       sourceOrderRef.current,
       sourceFailureKindsRef.current,
       sourceRefreshAttemptedRef.current,
-      manualSourceSelectionRef.current
     );
     setPlaybackMessage(sourceRefreshNeededRef.current
       ? "All video sources failed. Tap Play to refresh the source list."
@@ -389,7 +386,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     try {
       const refreshed = await fetchEpisode(episodeUrl);
       if (activeEpisodeUrl.current !== episodeUrl || dataEpisodeUrl.current !== episodeUrl) return;
-      if (manualSourceSelectionRef.current) return;
 
       if (!refreshed.sources.length || !hasFreshSourceUrls(previousData.sources, refreshed.sources)) {
         setBuffering(false);
@@ -397,21 +393,17 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         return;
       }
 
-      const order = preferredSourceOrder(refreshed.sources, /Android/i.test(navigator.userAgent || ""));
-      if (!order.length) {
+      const refreshedOrder = preserveSourceOrder(
+        previousData.sources,
+        sourceOrderRef.current,
+        refreshed.sources
+      );
+      const first = refreshedOrder[0];
+      if (first === undefined) {
         setBuffering(false);
         setPlaybackMessage("No playable video sources were found after refreshing.");
         return;
       }
-
-      const previousPreferred = previousData.sources[sourceOrderRef.current[0] ?? activeSourceRef.current];
-      const matchingSource = refreshed.sources.findIndex((item) =>
-        previousPreferred &&
-        item.premium === previousPreferred.premium &&
-        (item.res === previousPreferred.res || item.label === previousPreferred.label)
-      );
-      const first = matchingSource >= 0 ? matchingSource : order[0];
-      const refreshedOrder = [first, ...order.filter((index) => index !== first)];
 
       activeSourceUrlRef.current = "";
       clearStalledTimer();
@@ -430,8 +422,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     } catch {
       if (
         activeEpisodeUrl.current === episodeUrl &&
-        dataEpisodeUrl.current === episodeUrl &&
-        !manualSourceSelectionRef.current
+        dataEpisodeUrl.current === episodeUrl
       ) {
         playbackIntentRef.current = false;
         resumeAfterSourceSwitchRef.current = false;
@@ -1282,7 +1273,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                   className={`option${index === source ? " is-selected" : ""}${item.premium ? " is-premium" : ""}${failedSources.includes(index) ? " is-failed" : ""}`}
                   type="button"
                   onClick={() => {
-                    manualSourceSelectionRef.current = true;
                     sourceRefreshNeededRef.current = false;
                     sourceFailureKindsRef.current.clear();
                     const node = video.current;
