@@ -3,7 +3,7 @@ import type { Card, Home, Progress } from "../lib/api";
 import HomeScreen from "./HomeScreen";
 import SearchScreen from "./SearchScreen";
 import BrowseScreen from "./BrowseScreen";
-import { render, screen, userEvent, waitFor } from "../test/test-utils";
+import { act, render, screen, userEvent, waitFor } from "../test/test-utils";
 
 const api = vi.hoisted(() => ({
   home: vi.fn(),
@@ -69,7 +69,7 @@ it("Home keeps its loading state, Continue watching rail, and navigation callbac
 
   expect(screen.getByRole("status", { name: "Loading home page" })).toBeTruthy();
   await waitFor(() => expect(api.home).toHaveBeenCalledTimes(1));
-  resolveHome(homeFixture);
+  await act(async () => resolveHome(homeFixture));
 
   expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
   await userEvent.setup().click(screen.getByRole("button", { name: /EP 3.*Continue Series/ }));
