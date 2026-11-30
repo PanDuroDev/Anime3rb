@@ -54,7 +54,7 @@ export function preferredSourceOrder(
     index,
     resolution: parseSourceResolution(item.res),
     premium: Boolean(item.premium),
-    premiumLabel: typeof item.label === "string" && /\\bpremium\\b/i.test(item.label),
+    premiumLabel: typeof item.label === "string" && /\bpremium\b/i.test(item.label),
   }));
 
   const freeSources = entries.filter((item) => !item.premium);
