@@ -117,6 +117,9 @@ jobs:
       - name: Test playback progress checkpoints
         run: npm run test:progress-checkpoints
 
+      - name: Test source quality normalization
+        run: npm run test:source-quality
+
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
 
@@ -225,6 +228,9 @@ jobs:
 
       - name: Test playback progress checkpoints
         run: npm run test:progress-checkpoints
+
+      - name: Test source quality normalization
+        run: npm run test:source-quality
 
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
