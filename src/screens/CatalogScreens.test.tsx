@@ -1,0 +1,164 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import type { Card, Home, Progress } from "../lib/api";
+import HomeScreen from "./HomeScreen";
+import SearchScreen from "./SearchScreen";
+import BrowseScreen from "./BrowseScreen";
+import { render, screen, userEvent } from "../test/test-utils";
+
+const api = vi.hoisted(() => ({
+  home: vi.fn(),
+  search: vi.fn(),
+  browse: vi.fn(),
+  readProgress: vi.fn(),
+  removeProgress: vi.fn(),
+}));
+
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return {
+    ...actual,
+    home: api.home,
+    search: api.search,
+    browse: api.browse,
+    readProgress: api.readProgress,
+    removeProgress: api.removeProgress,
+  };
+});
+
+vi.mock("../components/Img", () => ({
+  Img: ({ src }: { src?: string }) => <span data-testid="catalog-poster">{src}</span>,
+}));
+
+const homeCard: Card = {
+  name: "Latest Anime",
+  url: "https://anime3rb.com/titles/latest-anime",
+  image: "latest.webp",
+};
+const homeFixture: Home = {
+  rails: [{ title: "Latest Episodes", items: [homeCard] }],
+};
+const savedProgress: Progress = {
+  url: "https://anime3rb.com/episode/continue-series/3",
+  name: "Episode 3",
+  anime: "Continue Series",
+  image: "continue.webp",
+  time: 120,
+  duration: 1200,
+  at: 3,
+};
+
+beforeEach(() => {
+  api.home.mockReset();
+  api.search.mockReset();
+  api.browse.mockReset();
+  api.readProgress.mockReset();
+  api.removeProgress.mockReset();
+  api.readProgress.mockReturnValue([]);
+});
+
+it("Home keeps its loading state, Continue watching rail, and navigation callbacks", async () => {
+  let resolveHome!: (value: Home) => void;
+  api.home.mockReturnValue(new Promise<Home>((resolve) => {
+    resolveHome = resolve;
+  }));
+  api.readProgress.mockReturnValue([savedProgress]);
+  const open = vi.fn();
+  const resume = vi.fn();
+
+  render(<HomeScreen open={open} resume={resume} />);
+
+  expect(screen.getByRole("status", { name: "Loading home page" })).toBeTruthy();
+  resolveHome(homeFixture);
+
+  expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+  await userEvent.setup().click(screen.getByRole("button", { name: /Continue Series/ }));
+  expect(resume).toHaveBeenCalledWith("https://anime3rb.com/titles/continue-series", 3);
+
+  await userEvent.setup().click(screen.getByRole("button", { name: /Latest Anime/ }));
+  expect(open).toHaveBeenCalledWith(homeCard.url);
+});
+
+it("Home can retry a failed catalog request without hiding local Continue watching", async () => {
+  api.home.mockRejectedValueOnce(new Error("Home unavailable")).mockResolvedValue(homeFixture);
+  api.readProgress.mockReturnValue([savedProgress]);
+
+  render(<HomeScreen open={vi.fn()} resume={vi.fn()} />);
+
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(screen.getByText("Continue Series")).toBeTruthy();
+
+  await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+
+  expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+  expect(api.home).toHaveBeenCalledTimes(2);
+});
+
+it("Search renders results and forwards title selection to its navigation callback", async () => {
+  const searchCard: Card = {
+    name: "Search Fixture",
+    url: "https://anime3rb.com/titles/search-fixture",
+    image: "search.webp",
+  };
+  api.search.mockResolvedValue([searchCard]);
+  const open = vi.fn();
+
+  render(<SearchScreen query="fixture" open={open} />);
+
+  expect(await screen.findByRole("heading", { name: /Results for/ })).toBeTruthy();
+  expect(screen.getByText("Search Fixture")).toBeTruthy();
+  expect(api.search).toHaveBeenCalledWith("fixture");
+
+  await userEvent.setup().click(screen.getByRole("button", { name: /Search Fixture/ }));
+  expect(open).toHaveBeenCalledWith(searchCard.url);
+});
+
+it("Search exposes errors, retries the same query, and renders the empty state", async () => {
+  api.search.mockRejectedValueOnce(new Error("Search unavailable")).mockResolvedValue([]);
+
+  render(<SearchScreen query="missing" open={vi.fn()} />);
+
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+
+  expect(await screen.findByRole("heading", { name: "No results found" })).toBeTruthy();
+  expect(api.search).toHaveBeenCalledTimes(2);
+  expect(api.search).toHaveBeenLastCalledWith("missing");
+});
+
+it("Browse forwards card selection and page navigation while preserving the active page", async () => {
+  const browseCard: Card = {
+    name: "Browse Fixture",
+    url: "https://anime3rb.com/titles/browse-fixture",
+    image: "browse.webp",
+  };
+  api.browse.mockResolvedValue([browseCard]);
+  const open = vi.fn();
+  const onPage = vi.fn();
+
+  render(<BrowseScreen page={2} open={open} onPage={onPage} />);
+
+  expect(await screen.findByRole("heading", { name: "All anime" })).toBeTruthy();
+  expect(screen.getByText("Page 2")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Previous page" }).hasAttribute("disabled")).toBe(false);
+  expect(screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled")).toBe(false);
+
+  await userEvent.setup().click(screen.getByRole("button", { name: "Next page" }));
+  expect(onPage).toHaveBeenCalledWith(3);
+
+  await userEvent.setup().click(screen.getByRole("button", { name: /Browse Fixture/ }));
+  expect(open).toHaveBeenCalledWith(browseCard.url);
+  expect(api.browse).toHaveBeenCalledWith(2);
+});
+
+it("Browse retries failed pages and disables next navigation when no more titles exist", async () => {
+  api.browse.mockRejectedValueOnce(new Error("Browse unavailable")).mockResolvedValue([]);
+
+  render(<BrowseScreen page={1} open={vi.fn()} onPage={vi.fn()} />);
+
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+
+  expect(await screen.findByRole("heading", { name: "No more titles" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled")).toBe(true);
+  expect(api.browse).toHaveBeenCalledTimes(2);
+});
