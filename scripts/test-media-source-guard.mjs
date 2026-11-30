@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isCurrentMediaSourceEvent } from "../src/lib/media-source-guard.ts";
+import { isCurrentMediaSourceEvent, isFatalMediaError } from "../src/lib/media-source-guard.ts";
 
 const makeNode = (src, currentSrc = src) => ({ src, currentSrc });
 
@@ -34,4 +34,17 @@ test("rejects events when the active element or expected source is unavailable",
   const eventNode = makeNode("https://cdn.example/720.m3u8");
   assert.equal(isCurrentMediaSourceEvent(null, eventNode, eventNode.src), false);
   assert.equal(isCurrentMediaSourceEvent(eventNode, eventNode, ""), false);
+});
+
+test("does not mark an aborted media fetch as a failed quality", () => {
+  assert.equal(isFatalMediaError(1), false);
+  assert.equal(isFatalMediaError(null), false);
+  assert.equal(isFatalMediaError(undefined), false);
+});
+
+test("marks network, decode, and unsupported-source errors as fatal", () => {
+  assert.equal(isFatalMediaError(2), true);
+  assert.equal(isFatalMediaError(3), true);
+  assert.equal(isFatalMediaError(4), true);
+  assert.equal(isFatalMediaError(0), false);
 });
