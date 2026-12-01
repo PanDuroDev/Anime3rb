@@ -21,7 +21,11 @@ export function parseAndroidPackageMetadata(output) {
 }
 
 export function parseSignerFingerprints(output) {
-  const matches = [...output.matchAll(/Signer #\d+ certificate SHA-256 digest:\s*([0-9a-f:]+)/gi)];
+  // apksigner prints "Signer #1 certificate ..." for v1 and
+  // "V2 Signer: certificate ..." for v2/v3 signatures.
+  const matches = [
+    ...output.matchAll(/certificate SHA-256 digest:\s*([0-9a-f:]+)/gi),
+  ];
   if (!matches.length) {
     throw new Error("No APK signing certificate was reported.\n" + output.trim());
   }

@@ -60,6 +60,16 @@ assert.deepEqual(
   ),
   ["AA".repeat(32), "BB".repeat(32)],
 );
+assert.deepEqual(
+  parseSignerFingerprints(
+    "Number of signers: 1\n" +
+    "V2 Signer: certificate DN: CN=Anime3rb\n" +
+    "V2 Signer: certificate SHA-256 digest: " + "cc:".repeat(31) + "cc\n" +
+    "V2 Signer: certificate SHA-1 digest: 4f:9f\n" +
+    "V2 Signer: public key SHA-256 digest: 70:50\n",
+  ),
+  ["CC".repeat(32)],
+);
 assert.throws(
   () => parseSignerFingerprints("No signer information"),
   /No APK signing certificate was reported/,
