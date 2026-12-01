@@ -41,7 +41,9 @@
 }
 
 .favorite-toggle[aria-pressed="true"] {
-  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .card-favorite,
