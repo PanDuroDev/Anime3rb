@@ -11,6 +11,17 @@ import FavoriteButton from "../components/FavoriteButton";
 
 const EPISODES_PER_PAGE = 25;
 
+const metadataStatusLabels: Record<string, string> = {
+  current: "Currently Airing",
+  finished: "Finished",
+  upcoming: "Upcoming",
+  unreleased: "Unreleased",
+  tba: "To Be Announced",
+};
+
+const formatMetadataLabel = (value: string) =>
+  value.replace(/[-_]+/g, " ").replace(/\b\w/g, (character) => character.toUpperCase());
+
 export type AnimeScreenProps = {
   url: string;
   onSelectEpisode: (number: number) => void;
@@ -87,6 +98,16 @@ export default function AnimeScreen({
   }
 
   const first = data.episodes[0]?.number ?? 1;
+  const metadata = data.metadata;
+  const seasonLabel = metadata?.season ? formatMetadataLabel(metadata.season) : null;
+  const statusLabel = metadata?.status
+    ? metadataStatusLabels[metadata.status.toLowerCase()] ?? formatMetadataLabel(metadata.status)
+    : null;
+  const sourceName = metadata?.provider ? formatMetadataLabel(metadata.provider) : null;
+  const sourceUrl =
+    metadata?.provider === "kitsu" && metadata.providerId
+      ? `https://kitsu.io/anime/${encodeURIComponent(metadata.providerId)}`
+      : null;
 
   return (
     <div className="anime-page">
@@ -102,6 +123,47 @@ export default function AnimeScreen({
               </span>
             ))}
           </div>
+          {metadata && (
+            <dl className="anime-extra-meta" aria-label="Additional anime metadata">
+              {typeof metadata.year === "number" && (
+                <div className="anime-extra-meta-item">
+                  <dt>Year</dt>
+                  <dd>{metadata.year}</dd>
+                </div>
+              )}
+              {metadata.season && (
+                <div className="anime-extra-meta-item">
+                  <dt>Season</dt>
+                  <dd>{seasonLabel}</dd>
+                </div>
+              )}
+              {metadata.studio?.trim() && (
+                <div className="anime-extra-meta-item">
+                  <dt>Studio</dt>
+                  <dd>{metadata.studio}</dd>
+                </div>
+              )}
+              {statusLabel && (
+                <div className="anime-extra-meta-item">
+                  <dt>Status</dt>
+                  <dd>{statusLabel}</dd>
+                </div>
+              )}
+              {typeof metadata.score === "number" && Number.isFinite(metadata.score) && (
+                <div className="anime-extra-meta-item">
+                  <dt>Score</dt>
+                  <dd>{(metadata.score / 10).toFixed(1)} / 10</dd>
+                </div>
+              )}
+              {sourceName && sourceUrl && (
+                <div className="anime-extra-meta-source">
+                  <a href={sourceUrl} target="_blank" rel="noreferrer">
+                    Source: {sourceName}
+                  </a>
+                </div>
+              )}
+            </dl>
+          )}
           <p className="desc">{data.description}</p>
           <div className="anime-actions">
             <button className="primary" type="button" onClick={() => onSelectEpisode(first)} disabled={!data.episodes.length}>
