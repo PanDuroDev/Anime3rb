@@ -130,6 +130,7 @@ describe("critical Anime3rb renderer journeys", () => {
           const style = getComputedStyle(player);
           return {
             isFullscreenElement: document.fullscreenElement === player,
+            matchesFullscreenPseudoClass: player.matches(":fullscreen"),
             position: style.position,
             left: rect.left,
             top: rect.top,
@@ -142,6 +143,7 @@ describe("critical Anime3rb renderer journeys", () => {
 
         assert.ok(bounds, "The video player should remain mounted in fullscreen.");
         assert.equal(bounds.isFullscreenElement, true, "The player itself should own browser fullscreen.");
+        assert.equal(bounds.matchesFullscreenPseudoClass, true, "The player must enter the browser's actual :fullscreen state.");
         assert.equal(bounds.position, "fixed");
         assert.ok(Math.abs(bounds.left) <= 1, "The player should start at the viewport's left edge.");
         assert.ok(Math.abs(bounds.top) <= 1, "The player should start at the viewport's top edge.");
