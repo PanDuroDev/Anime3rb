@@ -12,7 +12,7 @@ If the provider returns only one host per resolution, unknown resolutions, or mu
 
 Mirror selection calls the existing media lifecycle source-selection path with the selected source index. That path captures the current playback position, remembers whether playback was active, and resumes after the replacement media element loads its metadata.
 
-When a manually selected mirror fails, the fallback order tries the other returned hosts for that same resolution first, then continues through the existing platform-aware quality fallback order. Existing source refresh, Premium filtering, media-event guards, and retry behavior remain in place.
+When a manually selected mirror fails, the fallback order tries the other returned hosts for that same resolution first, then continues through the existing platform-aware quality fallback order. During source refresh, returned entries are remapped by quality and known host identity so a provider response that reorders mirrors does not silently swap the selected mirror priority. Existing Premium filtering, media-event guards, and retry behavior remain in place.
 
 ## Verification boundaries
 

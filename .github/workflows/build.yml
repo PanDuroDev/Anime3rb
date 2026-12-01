@@ -160,6 +160,9 @@ jobs:
       - name: Test source quality normalization
         run: npm run test:source-quality
 
+      - name: Test playback mirror selection
+        run: npm run test:source-mirrors
+
       - name: Test cinematic light policy
         run: npm run test:ambient
 
@@ -301,6 +304,9 @@ jobs:
 
       - name: Test source quality normalization
         run: npm run test:source-quality
+
+      - name: Test playback mirror selection
+        run: npm run test:source-mirrors
 
       - name: Test cinematic light policy
         run: npm run test:ambient

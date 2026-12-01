@@ -4,6 +4,7 @@ import {
   mirrorFallbackIndexes,
   sourceMirrorOptionsForSource,
 } from "../src/lib/source-mirrors.ts";
+import { preserveSourceOrder } from "../src/lib/source-refresh-policy.ts";
 
 const source = (label, res, src, premium = false) => ({
   label,
@@ -71,4 +72,20 @@ test("prefers other mirrors for the same resolution before quality fallback", ()
   ];
 
   assert.deepEqual(mirrorFallbackIndexes(sources, 0), [1, 2]);
+});
+
+test("keeps the selected host first when refreshed URLs arrive in a different order", () => {
+  const previousSources = [
+    source("720p", 720, "https://cdn-a.example/old-token.m3u8"),
+    source("720p", 720, "https://cdn-b.example/old-token.m3u8"),
+  ];
+  const refreshedSources = [
+    source("720p", 720, "https://cdn-a.example/new-token.m3u8"),
+    source("720p", 720, "https://cdn-b.example/new-token.m3u8"),
+  ];
+
+  assert.deepEqual(
+    preserveSourceOrder(previousSources, [1, 0], refreshedSources, [0, 1]),
+    [1, 0],
+  );
 });

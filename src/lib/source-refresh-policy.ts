@@ -37,6 +37,7 @@ export type SourceDescriptor = {
   label?: string;
   res?: string | number | null;
   premium?: boolean;
+  src?: string;
 };
 
 function normalizedResolution(value: SourceDescriptor["res"]): number | null {
@@ -60,7 +61,25 @@ function sameQuality(left: SourceDescriptor, right: SourceDescriptor): boolean {
   return Boolean(leftLabel) && leftLabel === rightLabel;
 }
 
-/** Keep the existing quality preference order while remapping it to refreshed source indexes. */
+function sourceHost(source: SourceDescriptor): string | null {
+  if (typeof source.src !== "string") return null;
+  try {
+    const url = new URL(source.src);
+    if (url.protocol !== "https:" || !url.hostname) return null;
+    return url.host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function sameSource(left: SourceDescriptor, right: SourceDescriptor): boolean {
+  if (!sameQuality(left, right)) return false;
+  const leftHost = sourceHost(left);
+  const rightHost = sourceHost(right);
+  return !leftHost || !rightHost || leftHost === rightHost;
+}
+
+/** Keep quality and known mirror identity while remapping refreshed source indexes. */
 export function preserveSourceOrder(
   previousSources: readonly SourceDescriptor[],
   previousOrder: readonly number[],
@@ -82,7 +101,7 @@ export function preserveSourceOrder(
     const nextIndex = nextSources.findIndex((candidate, index) =>
       allowedIndexes.has(index) &&
       !used.has(index) &&
-      sameQuality(previous, candidate)
+      sameSource(previous, candidate)
     );
     if (nextIndex >= 0) {
       used.add(nextIndex);
