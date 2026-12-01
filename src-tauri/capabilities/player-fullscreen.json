@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "player-fullscreen",
+  "description": "Allow the main desktop window to enter and exit native fullscreen mode",
+  "platforms": ["windows", "macOS", "linux"],
+  "windows": ["main"],
+  "permissions": [
+    "core:window:allow-set-fullscreen"
+  ]
+}
