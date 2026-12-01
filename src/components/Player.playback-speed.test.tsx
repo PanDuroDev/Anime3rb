@@ -100,6 +100,11 @@ it("keeps the selected speed across source replacement and resets to 1×", async
   await user.click(screen.getByRole("radio", { name: "Set playback speed to 1×" }));
   await waitFor(() => expect(replacementVideo?.playbackRate).toBe(1));
 
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  await user.click(screen.getByRole("button", { name: "Open playback speed settings" }));
+  await user.click(screen.getByRole("radio", { name: "Set playback speed to 2×" }));
+  await waitFor(() => expect(replacementVideo?.playbackRate).toBe(2));
+
   // A new episode starts from the normal rate rather than carrying the old
   // episode's temporary preference forward.
   const nextEpisodeUrl = "https://anime3rb.com/episode/playback-speed-fixture/2";

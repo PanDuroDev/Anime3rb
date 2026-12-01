@@ -16,8 +16,8 @@ HackerTube-style control bar from [Anime3rb-Skin](https://github.com/PanDuroDev/
   hover previews on the progress bar, auto-hiding controls, and playback-speed controls (0.5×–2×).
   Playback speed is session-only, survives source/quality changes within the current episode,
   and resets to 1× for a new episode or player session.
-- **Player settings** — a main settings view and a dedicated Quality subpage; Cinematic light remains
-  directly accessible through its animated toggle.
+- **Player settings** — a main settings view with dedicated Playback speed and Quality subpages;
+  Cinematic light remains directly accessible through its animated toggle.
 - **Skip / Next** — opening and ending ranges from AniSkip, plus a Next pill with a frame thumbnail.
 - **Progress** — resume position is stored locally.
 

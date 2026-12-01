@@ -11,7 +11,13 @@ import {
 } from "../lib/api";
 import { Icon } from "./Icon";
 import { sourceQualityLabel } from "../lib/source-quality";
-import { applyPlaybackRate, DEFAULT_PLAYBACK_RATE, formatPlaybackRate, PLAYBACK_RATES, type PlaybackRate } from "../lib/playback-speed";
+import {
+  applyPlaybackRate,
+  DEFAULT_PLAYBACK_RATE,
+  formatPlaybackRate,
+  PLAYBACK_RATES,
+  type PlaybackRate,
+} from "../lib/playback-speed";
 import { usePlayerMediaLifecycle } from "../lib/use-player-media-lifecycle";
 import { IS_DESKTOP, readAmbientPreference, shouldGlow, writeAmbientPreference } from "../lib/ambient";
 import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../lib/halo";
@@ -868,7 +874,13 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
               id="player-settings-panel"
               className="panel"
               role="dialog"
-              aria-label={settingsPage === "quality" ? "Quality settings" : settingsPage === "speed" ? "Playback speed settings" : "Player settings"}
+              aria-label={
+                settingsPage === "quality"
+                  ? "Quality settings"
+                  : settingsPage === "speed"
+                    ? "Playback speed settings"
+                    : "Player settings"
+              }
               hidden={!menu}
             >
               {settingsPage === "main" ? (
