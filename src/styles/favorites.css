@@ -37,6 +37,7 @@
   transform: scale(1.06);
   border-color: var(--accent);
   background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .favorite-toggle[aria-pressed="true"] {
