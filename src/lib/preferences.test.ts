@@ -20,21 +20,27 @@ describe("local preferences", () => {
     expect(getPreference("cinematicLight")).toBe(true);
     expect(getPreference("autoNext")).toBe(false);
     expect(getPreference("theme")).toBe("dark");
+    expect(getPreference("autoSkipOpening")).toBe(false);
+    expect(getPreference("autoSkipEnding")).toBe(false);
   });
 
   it("persists all three preferences together in the versioned store", () => {
     setPreference("autoNext", true);
     setPreference("cinematicLight", false);
     setPreference("theme", "light");
+    setPreference("autoSkipOpening", true);
+    setPreference("autoSkipEnding", false);
 
     expect(readPreferences()).toEqual({
       cinematicLight: false,
       autoNext: true,
       theme: "light",
+      autoSkipOpening: true,
+      autoSkipEnding: false,
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, autoNext: true, theme: "light" },
+      preferences: { cinematicLight: false, autoNext: true, theme: "light", autoSkipOpening: true, autoSkipEnding: false },
     });
   });
 
@@ -45,10 +51,12 @@ describe("local preferences", () => {
       cinematicLight: false,
       autoNext: false,
       theme: "dark",
+      autoSkipOpening: false,
+      autoSkipEnding: false,
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, autoNext: false, theme: "dark" },
+      preferences: { cinematicLight: false, autoNext: false, theme: "dark", autoSkipOpening: false, autoSkipEnding: false },
     });
     expect(localStorage.getItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY)).toBe("off");
   });
@@ -63,6 +71,8 @@ describe("local preferences", () => {
       cinematicLight: false,
       autoNext: false,
       theme: "dark",
+      autoSkipOpening: false,
+      autoSkipEnding: false,
     });
   });
 
@@ -76,6 +86,8 @@ describe("local preferences", () => {
       cinematicLight: false,
       autoNext: true,
       theme: "dark",
+      autoSkipOpening: false,
+      autoSkipEnding: false,
     });
   });
 
@@ -89,6 +101,8 @@ describe("local preferences", () => {
       cinematicLight: false,
       autoNext: false,
       theme: "system",
+      autoSkipOpening: false,
+      autoSkipEnding: false,
     });
   });
 
@@ -110,16 +124,20 @@ describe("local preferences", () => {
       cinematicLight: false,
       autoNext: true,
       theme: "dark",
+      autoSkipOpening: false,
+      autoSkipEnding: false,
     });
 
     localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: "off", autoNext: "yes", theme: "light" },
+      preferences: { cinematicLight: "off", autoNext: "yes", theme: "light", autoSkipOpening: "yes", autoSkipEnding: null },
     }));
     expect(readPreferences()).toEqual({
       cinematicLight: true,
       autoNext: false,
       theme: "light",
+      autoSkipOpening: false,
+      autoSkipEnding: false,
     });
   });
 
@@ -135,5 +153,7 @@ describe("local preferences", () => {
     expect(() => setPreference("cinematicLight", false)).not.toThrow();
     expect(() => setPreference("autoNext", true)).not.toThrow();
     expect(() => setPreference("theme", "system")).not.toThrow();
+    expect(() => setPreference("autoSkipOpening", true)).not.toThrow();
+    expect(() => setPreference("autoSkipEnding", true)).not.toThrow();
   });
 });

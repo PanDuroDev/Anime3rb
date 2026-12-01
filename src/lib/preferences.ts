@@ -8,6 +8,10 @@ export interface AppPreferences {
   autoNext: boolean;
   /** Preferred application appearance. */
   theme: ThemePreference;
+  /** Automatically skip verified, pure opening markers during playback. */
+  autoSkipOpening: boolean;
+  /** Automatically skip verified, pure ending markers during playback. */
+  autoSkipEnding: boolean;
 }
 
 export type PreferenceKey = keyof AppPreferences;
@@ -20,6 +24,8 @@ export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   cinematicLight: true,
   autoNext: false,
   theme: "dark",
+  autoSkipOpening: false,
+  autoSkipEnding: false,
 });
 
 interface StoredPreferencesV1 {
@@ -55,6 +61,12 @@ function decodePreferences(serialized: string): AppPreferences | null {
       theme: theme === "light" || theme === "dark" || theme === "system"
         ? theme
         : DEFAULT_PREFERENCES.theme,
+      autoSkipOpening: typeof parsed.preferences.autoSkipOpening === "boolean"
+        ? parsed.preferences.autoSkipOpening
+        : DEFAULT_PREFERENCES.autoSkipOpening,
+      autoSkipEnding: typeof parsed.preferences.autoSkipEnding === "boolean"
+        ? parsed.preferences.autoSkipEnding
+        : DEFAULT_PREFERENCES.autoSkipEnding,
     };
   } catch {
     return null;

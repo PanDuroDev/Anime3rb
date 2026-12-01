@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Cue,
   Episode,
+  type AutoSkipRange,
   formatTime,
   loadCues,
   thumbnailInfo,
@@ -21,6 +22,12 @@ import {
 import { usePlayerMediaLifecycle } from "../lib/use-player-media-lifecycle";
 import { IS_DESKTOP, readAmbientPreference, shouldGlow, writeAmbientPreference } from "../lib/ambient";
 import { readAutoNextPreference } from "../lib/auto-next";
+import {
+  autoSkipRangeKey,
+  findAutoSkipRange,
+  readAutoSkipEndingPreference,
+  readAutoSkipOpeningPreference,
+} from "../lib/auto-skip";
 import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../lib/halo";
 
 declare global {
@@ -79,6 +86,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [cues, setCues] = useState<Cue[]>([]);
   const [hover, setHover] = useState<{ x: number; time: number } | null>(null);
   const [ranges, setRanges] = useState<{ start: number; end: number }[]>([]);
+  const [autoRanges, setAutoRanges] = useState<AutoSkipRange[]>([]);
+  const handledAutoSkipRangesRef = useRef(new Set<string>());
   const [ambient, setAmbient] = useState(readAmbientPreference);
   const autoNextRef = useRef<boolean | null>(null);
   if (autoNextRef.current === null) {
@@ -256,6 +265,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   useEffect(() => {
     setCues([]);
     setRanges([]);
+    setAutoRanges([]);
+    handledAutoSkipRangesRef.current.clear();
     skipRequestFor.current = "";
     cueLoadingFor.current = null;
     cueRetryAt.current = 0;
@@ -321,9 +332,52 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       .then((result) => {
         if (!isCurrentEpisode(url)) return;
         setRanges(result.ranges);
+        setAutoRanges(Array.isArray(result.autoRanges) ? result.autoRanges : []);
       })
       .catch(() => {});
   }, [url, animeName, episode.number, duration, isLoadedEpisode, isCurrentEpisode]);
+
+  // Auto Skip consumes only the explicitly typed OP/ED ranges supplied by AniSkip.
+  // Read preferences per event so a Settings change takes effect without reloading playback.
+  useEffect(() => {
+    const node = video.current;
+    if (!node) return;
+
+    const onTimeUpdate = () => {
+      if (
+        video.current !== node ||
+        !isCurrentEpisode(url) ||
+        !isLoadedEpisode(url) ||
+        node.paused ||
+        node.ended ||
+        node.seeking
+      ) return;
+
+      const range = findAutoSkipRange(
+        node.currentTime,
+        node.duration,
+        autoRanges,
+        {
+          opening: readAutoSkipOpeningPreference(),
+          ending: readAutoSkipEndingPreference(),
+        },
+        handledAutoSkipRangesRef.current,
+      );
+      if (!range) return;
+
+      try {
+        node.currentTime = range.end;
+      } catch {
+        // A media element that cannot seek must not mark this range as handled.
+        return;
+      }
+      handledAutoSkipRangesRef.current.add(autoSkipRangeKey(range));
+      setTime(range.end);
+    };
+
+    node.addEventListener("timeupdate", onTimeUpdate);
+    return () => node.removeEventListener("timeupdate", onTimeUpdate);
+  }, [url, source, sourceRetryKey, autoRanges, isLoadedEpisode, isCurrentEpisode, setTime]);
 
   useEffect(() => {
     const node = video.current;
