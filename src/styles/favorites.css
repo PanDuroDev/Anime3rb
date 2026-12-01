@@ -1,5 +1,211 @@
-/* ---------- Personal favorites ---------- */
+/* ---------- Favorites and shared personal-library headings ---------- */
 
+/* Keep these pages monochrome while the shared foundation PR is reviewed separately. */
+.favorites-page,
+.watchlist-page,
+.history-page {
+  --accent: var(--text);
+  --accent-hover: var(--text);
+  --accent-contrast: var(--bg);
+  --accent-soft-text: var(--text);
+  --focus-ring: var(--text);
+}
+
+.library-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  margin-block: 28px 18px;
+  padding-block-end: 14px;
+  border-block-end: 1px solid var(--line);
+}
+
+.library-heading-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.library-section-head h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 700;
+  letter-spacing: -.025em;
+  line-height: 1.25;
+}
+
+.library-count {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 42px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.favorites-page {
+  min-width: 0;
+  margin-block-start: 8px;
+}
+
+.favorites-page .grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr));
+  gap: 14px;
+}
+
+.favorites-page .catalog-card {
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.favorites-page .catalog-card:hover,
+.favorites-page .catalog-card:focus-within {
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+}
+
+.favorites-page .catalog-card > .card {
+  display: block;
+  width: 100%;
+  text-align: start;
+  transition: none;
+}
+
+.favorites-page .catalog-card > .card:hover {
+  transform: none;
+}
+
+.favorites-page .poster {
+  border: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.favorites-page .catalog-card > .card:hover .poster {
+  outline: 1px solid var(--line-strong);
+  outline-offset: 1px;
+}
+
+.favorites-page .catalog-card .card-favorite {
+  opacity: 1;
+  pointer-events: auto;
+  border-color: var(--line);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.favorites-page .catalog-card .card-favorite:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  transform: none;
+}
+
+.favorites-page .catalog-card .card-favorite[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.favorites-page .catalog-card .card-favorite:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.favorites-loading {
+  min-height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.favorites-loading::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--soft);
+}
+
+.favorites-empty,
+.watchlist-empty,
+.history-empty {
+  margin-block-start: 12px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.favorites-empty h2,
+.watchlist-empty h2,
+.history-empty h2 {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.favorites-empty p,
+.watchlist-empty p,
+.history-empty p {
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+@media (max-width: 600px) {
+  .library-section-head {
+    align-items: flex-start;
+    margin-block-start: 20px;
+  }
+
+  .library-count {
+    min-width: 38px;
+    min-height: 34px;
+  }
+
+  .favorites-page .grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+    gap: 10px;
+  }
+
+  .favorites-page .catalog-card {
+    padding: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .favorite-toggle,
+  .favorites-page .catalog-card,
+  .favorites-page .catalog-card > .card {
+    transition: none;
+  }
+
+  .favorite-toggle:hover,
+  .favorites-page .catalog-card > .card:hover {
+    transform: none;
+  }
+}
+
+/* Existing favorite controls outside the Favorites screen remain behaviorally unchanged. */
 .catalog-card {
   position: relative;
   min-width: 0;
@@ -87,25 +293,4 @@
 .anime-favorite[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--soft);
-}
-
-.favorites-loading {
-  min-height: 120px;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-}
-
-.favorites-empty {
-  margin-top: 18px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .favorite-toggle {
-    transition: none;
-  }
-
-  .favorite-toggle:hover {
-    transform: none;
-  }
 }
