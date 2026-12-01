@@ -23,6 +23,16 @@ export type FillerInfo = {
   note?: string;
 };
 export type Episode = { number: number; name: string; url: string; filler?: FillerInfo };
+export type AnimeMetadata = {
+  year: number | null;
+  season: string | null;
+  studio: string | null;
+  status: string | null;
+  /** Kitsu averageRating uses a 0–100 scale. */
+  score: number | null;
+  provider: string;
+  providerId: string;
+};
 export type Anime = {
   name: string;
   url: string;
@@ -121,6 +131,9 @@ export function anime(url: string): Promise<Anime> {
 const fillerCache = new Map<string, { data: Record<number, FillerInfo>; expiresAt: number }>();
 const fillerRequests = new Map<string, Promise<Record<number, FillerInfo>>>();
 const FILLER_CACHE_TTL = 24 * 60 * 60 * 1000;
+
+export const animeMetadata = (url: string, name: string) =>
+  invoke<AnimeMetadata | null>("anime_metadata", { animeUrl: url, animeName: name });
 
 export function fillerClassifications(
   animeUrl: string,
