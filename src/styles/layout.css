@@ -190,3 +190,38 @@
 .primary, .ghost, .rail-arrow, .card, .rail-card { transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast), outline-color var(--transition-fast); }
 .primary:disabled { opacity: 0.5; }
 
+
+
+/* ---------- Browse catalog sorting ---------- */
+.browse-head { flex-wrap: wrap; align-items: center; }
+.browse-sort-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-inline-start: auto;
+}
+.browse-sort-select,
+.browse-sort-direction {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.browse-sort-select select {
+  min-height: 36px;
+  max-width: min(240px, 42vw);
+  padding: 6px 30px 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+.browse-sort-direction { cursor: pointer; white-space: nowrap; }
+.browse-sort-direction input { width: 16px; height: 16px; accent-color: var(--accent); }
+@media (max-width: 760px) {
+  .browse-sort-controls { order: 3; width: 100%; margin-inline-start: 0; }
+  .browse-head .rail-controls { margin-inline-start: auto; }
+}

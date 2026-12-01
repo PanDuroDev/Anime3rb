@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import type { Card, Home, Progress } from "../lib/api";
+import type { BrowseResult, Card, Home, Progress } from "../lib/api";
 import HomeScreen from "./HomeScreen";
 import SearchScreen from "./SearchScreen";
 import BrowseScreen from "./BrowseScreen";
@@ -142,7 +142,7 @@ it("Browse forwards card selection and page navigation while preserving the acti
     url: "https://anime3rb.com/titles/browse-fixture",
     image: "browse.webp",
   };
-  api.browse.mockResolvedValue([browseCard]);
+  api.browse.mockResolvedValue({ items: [browseCard], sortOptions: [], selectedSort: null, ascending: null });
   const open = vi.fn();
   const onPage = vi.fn();
 
@@ -160,7 +160,7 @@ it("Browse forwards card selection and page navigation while preserving the acti
 
   await userEvent.setup().click(screen.getByRole("button", { name: "Browse Fixture" }));
   expect(open).toHaveBeenCalledWith(browseCard.url);
-  expect(api.browse).toHaveBeenCalledWith(2);
+  expect(api.browse).toHaveBeenCalledWith(2, null, null);
 });
 
 it("Search does not show an older query result after the query changes", async () => {
@@ -198,8 +198,8 @@ it("Search does not show an older query result after the query changes", async (
 });
 
 it("Browse keeps the new page loading and ignores the previous page response", async () => {
-  const older = deferred<Card[]>();
-  const latest = deferred<Card[]>();
+  const older = deferred<BrowseResult>();
+  const latest = deferred<BrowseResult>();
   const staleCard: Card = {
     name: "Stale Browse Result",
     url: "https://anime3rb.com/titles/stale-browse",
@@ -220,18 +220,18 @@ it("Browse keeps the new page loading and ignores the previous page response", a
   expect(view.container.querySelector(".skeleton-grid")).toBeTruthy();
   await waitFor(() => expect(api.browse).toHaveBeenCalledTimes(2));
 
-  await act(async () => older.resolve([staleCard]));
+  await act(async () => older.resolve({ items: [staleCard], sortOptions: [], selectedSort: null, ascending: null }));
   expect(screen.queryByText("Stale Browse Result")).toBeNull();
 
-  await act(async () => latest.resolve([latestCard]));
+  await act(async () => latest.resolve({ items: [latestCard], sortOptions: [], selectedSort: null, ascending: null }));
   expect(await screen.findByText("Latest Browse Result")).toBeTruthy();
   expect(screen.queryByText("Stale Browse Result")).toBeNull();
-  expect(api.browse).toHaveBeenNthCalledWith(1, 1);
-  expect(api.browse).toHaveBeenNthCalledWith(2, 2);
+  expect(api.browse).toHaveBeenNthCalledWith(1, 1, null, null);
+  expect(api.browse).toHaveBeenNthCalledWith(2, 2, null, null);
 });
 
 it("Browse retries failed pages and disables next navigation when no more titles exist", async () => {
-  api.browse.mockRejectedValueOnce(new Error("Browse unavailable")).mockResolvedValue([]);
+  api.browse.mockRejectedValueOnce(new Error("Browse unavailable")).mockResolvedValue({ items: [], sortOptions: [], selectedSort: null, ascending: null });
 
   render(<BrowseScreen page={1} open={vi.fn()} onPage={vi.fn()} />);
 
@@ -241,4 +241,44 @@ it("Browse retries failed pages and disables next navigation when no more titles
   expect(await screen.findByRole("heading", { name: "No more titles" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled")).toBe(true);
   expect(api.browse).toHaveBeenCalledTimes(2);
+});
+
+
+it("applies only provider-declared sorting, resets to page one, and preserves it while paging", async () => {
+  const cards: Card[] = [{
+    name: "Sorted Fixture",
+    url: "https://anime3rb.com/titles/sorted-fixture",
+    image: "sorted.webp",
+  }];
+  api.browse.mockResolvedValue({
+    items: cards,
+    sortOptions: [
+      { value: "title", label: "Title" },
+      { value: "score", label: "Score" },
+    ],
+    selectedSort: "title",
+    ascending: false,
+  });
+  const onPage = vi.fn();
+  const view = render(<BrowseScreen page={3} open={vi.fn()} onPage={onPage} />);
+
+  expect(await screen.findByRole("combobox", { name: "Sort by" })).toBeTruthy();
+  expect(api.browse).toHaveBeenLastCalledWith(3, null, null);
+
+  await userEvent.setup().selectOptions(screen.getByRole("combobox", { name: "Sort by" }), "score");
+  expect(onPage).toHaveBeenCalledWith(1);
+  view.rerender(<BrowseScreen page={1} open={vi.fn()} onPage={onPage} />);
+  await screen.findByText("Sorted Fixture");
+  await waitFor(() => expect(api.browse).toHaveBeenLastCalledWith(1, "score", null));
+
+  await userEvent.setup().click(await screen.findByRole("checkbox", { name: "Sort ascending" }));
+  expect(onPage).toHaveBeenLastCalledWith(1);
+  await screen.findByText("Sorted Fixture");
+  await waitFor(() => expect(api.browse).toHaveBeenLastCalledWith(1, "score", true));
+
+  await userEvent.setup().click(screen.getByRole("button", { name: "Next page" }));
+  expect(onPage).toHaveBeenLastCalledWith(2);
+  view.rerender(<BrowseScreen page={2} open={vi.fn()} onPage={onPage} />);
+  await screen.findByText("Sorted Fixture");
+  await waitFor(() => expect(api.browse).toHaveBeenLastCalledWith(2, "score", true));
 });

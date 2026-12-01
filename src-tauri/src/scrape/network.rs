@@ -80,6 +80,17 @@ pub(super) async fn livewire_page() -> Result<reqwest::Response, String> {
         .map_err(|error| error.to_string())
 }
 
+pub(super) async fn livewire_catalog_page(page: u32) -> Result<reqwest::Response, String> {
+    scraper_client()
+        .get(format!("{BASE}/titles/list?page={page}"))
+        .timeout(Duration::from_secs(30))
+        .header("accept-language", "ar,en;q=0.8")
+        .header("referer", BASE)
+        .send()
+        .await
+        .map_err(|error| error.to_string())
+}
+
 pub(super) async fn livewire_update(
     endpoint: &str,
     csrf: &str,

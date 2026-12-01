@@ -3,6 +3,13 @@ import { upsertProgress } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
 
 export type Card = { name: string; url: string; image: string; episode?: number };
+export type BrowseSortOption = { value: string; label: string };
+export type BrowseResult = {
+  items: Card[];
+  sortOptions: BrowseSortOption[];
+  selectedSort: string | null;
+  ascending: boolean | null;
+};
 export type Rail = { title: string; items: Card[] };
 export type Home = { rails: Rail[]; warnings?: string[] };
 export type FillerStatus = "filler" | "mixed" | "anime-canon" | "canon" | "disputed";
@@ -65,8 +72,12 @@ export const search = (query: string) =>
   cachedRequest(`search:${query.trim().toLocaleLowerCase()}`, 5 * 60 * 1000, () =>
     invoke<Card[]>("search", { query })
   );
-export const browse = (page: number) =>
-  cachedRequest(`browse:${page}`, 15 * 60 * 1000, () => invoke<Card[]>("browse", { page }));
+export const browse = (page: number, sortValue: string | null = null, ascending: boolean | null = null) =>
+  cachedRequest(
+    `browse:${page}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`,
+    15 * 60 * 1000,
+    () => invoke<BrowseResult>("browse", { page, sortValue, ascending }),
+  );
 const animeCache = new Map<string, { data: Anime; expiresAt: number }>();
 const animeRequests = new Map<string, Promise<Anime>>();
 const ANIME_CACHE_TTL = 15 * 60 * 1000;

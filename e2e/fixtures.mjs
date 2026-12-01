@@ -29,7 +29,12 @@ export const homeFixture = {
 };
 
 export const searchFixture = [cardFixture];
-export const browseFixture = [cardFixture];
+export const browseFixture = {
+  items: [cardFixture],
+  sortOptions: [],
+  selectedSort: null,
+  ascending: null,
+};
 
 export const episodeFixture = {
   sources: [
