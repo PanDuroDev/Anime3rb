@@ -295,7 +295,8 @@
 .ep-card.is-grid {
   position: relative;
   display: flex;
-  align-items: flex-end;
+  /* Stretch the play surface so its absolutely positioned artwork covers the full tile. */
+  align-items: stretch;
   width: 100%;
   min-width: 0;
   min-height: 132px;
