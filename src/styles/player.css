@@ -29,8 +29,9 @@
   border-radius: 0;
 }
 
-/* Android WebView uses a native immersive-mode bridge instead of the
-   inconsistently supported DOM Fullscreen API. */
+/* Native Tauri fullscreen expands the host window. Keep the player above
+   the page and fill the WebView viewport; Android uses the same surface with
+   its immersive-mode bridge. */
 .player.is-native-fullscreen {
   position: fixed;
   inset: 0;

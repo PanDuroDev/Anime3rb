@@ -36,9 +36,16 @@ export const config = {
 
     let url = "unavailable";
     let pageSource = "";
+    let rendererDiagnostics = null;
     try {
       url = await browser.getUrl();
       pageSource = (await browser.getPageSource()).slice(0, 60_000);
+      rendererDiagnostics = await browser.execute(() => ({
+        bodyText: document.body.innerText.slice(0, 4_000),
+        rootHtml: document.getElementById("root")?.innerHTML.slice(0, 12_000) ?? "",
+        errors: window.__ANIME3RB_E2E_ERRORS__ ?? [],
+        hasTauriInternals: Boolean(window.__TAURI_INTERNALS__),
+      }));
     } catch (diagnosticError) {
       pageSource = "Unable to capture page source: " + String(diagnosticError);
     }
@@ -57,6 +64,7 @@ export const config = {
           error: String(error.stack || error),
           url,
           pageSource,
+          rendererDiagnostics,
           coverage: "Tauri renderer in Chrome with mocked IPC; no native WebView or device coverage.",
         },
         null,

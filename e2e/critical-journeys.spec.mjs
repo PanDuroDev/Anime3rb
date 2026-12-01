@@ -66,6 +66,23 @@ describe("critical Anime3rb renderer journeys", () => {
       // Prevent the desktop-only ambient WebView from being requested in browser mode.
       window.localStorage.setItem("a3:cinematic-light", "off");
       window.__ANIME3RB_E2E_READY__ = true;
+      window.__ANIME3RB_E2E_ERRORS__ = [];
+      window.addEventListener("error", (event) => {
+        window.__ANIME3RB_E2E_ERRORS__.push(
+          event.error?.stack || event.message || "Unknown window error",
+        );
+      });
+      window.addEventListener("unhandledrejection", (event) => {
+        const reason = event.reason;
+        window.__ANIME3RB_E2E_ERRORS__.push(
+          reason?.stack || String(reason ?? "Unknown unhandled rejection"),
+        );
+      });
+      const originalConsoleError = console.error.bind(console);
+      console.error = (...args) => {
+        window.__ANIME3RB_E2E_ERRORS__.push(args.map(String).join(" "));
+        originalConsoleError(...args);
+      };
     });
   });
 
@@ -94,6 +111,50 @@ describe("critical Anime3rb renderer journeys", () => {
 
       await waitForText(".watch-bar h1", "Episode 1");
       await $(".watch-main video").waitForExist();
+
+      await runStep("fullscreen expands the player surface across the viewport", async () => {
+        await $('button[aria-label="Fullscreen"]').click();
+        await browser.waitUntil(
+          async () => (await $(".player").getAttribute("class")).includes("is-native-fullscreen"),
+          {
+            timeout: 5_000,
+            interval: 100,
+            timeoutMsg: "Expected the player fullscreen surface to activate.",
+          },
+        );
+
+        const bounds = await browser.execute(() => {
+          const player = document.querySelector(".player");
+          if (!player) return null;
+          const rect = player.getBoundingClientRect();
+          const style = getComputedStyle(player);
+          return {
+            isFullscreenElement: document.fullscreenElement === player,
+            position: style.position,
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+          };
+        });
+
+        assert.ok(bounds, "The video player should remain mounted in fullscreen.");
+        assert.equal(bounds.isFullscreenElement, true, "The player itself should own browser fullscreen.");
+        assert.equal(bounds.position, "fixed");
+        assert.ok(Math.abs(bounds.left) <= 1, "The player should start at the viewport's left edge.");
+        assert.ok(Math.abs(bounds.top) <= 1, "The player should start at the viewport's top edge.");
+        assert.ok(Math.abs(bounds.width - bounds.viewportWidth) <= 1, "The player should cover the viewport width.");
+        assert.ok(Math.abs(bounds.height - bounds.viewportHeight) <= 1, "The player should cover the viewport height.");
+
+        // Leave fullscreen before testing the rest of the Watch-page navigation.
+        await $('button[aria-label="Fullscreen"]').click();
+        await browser.waitUntil(
+          async () => browser.execute(() => document.fullscreenElement === null),
+          { timeout: 5_000, interval: 100, timeoutMsg: "Expected the player to exit fullscreen." },
+        );
+      });
     });
 
     await runStep("return from Watch to anime details", async () => {

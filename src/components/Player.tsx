@@ -465,18 +465,27 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   }, [playing, menu, wake]);
 
   const toggleFullscreen = useCallback(async () => {
-    // Tauri desktop windows have a native fullscreen API. Do not depend on the
-    // WebView Fullscreen API: it may be unavailable or reject the request.
+    // Prefer the native desktop window API when this renderer is hosted by Tauri.
+    // Browser previews do not expose a current native window, so they fall back
+    // to the standard element Fullscreen API below.
     if (IS_DESKTOP) {
-      const appWindow = getCurrentWindow();
+      let appWindow: ReturnType<typeof getCurrentWindow> | null = null;
       try {
-        const active = await appWindow.isFullscreen();
-        await appWindow.setFullscreen(!active);
-        setFullscreen(!active);
+        appWindow = getCurrentWindow();
       } catch {
-        // Keep the current UI state if the native transition is rejected.
+        // Plain browser previews have no Tauri window metadata.
       }
-      return;
+
+      if (appWindow) {
+        try {
+          const active = await appWindow.isFullscreen();
+          await appWindow.setFullscreen(!active);
+          setFullscreen(!active);
+        } catch {
+          // Keep the current UI state if the native transition is rejected.
+        }
+        return;
+      }
     }
 
     // Android WebView does not consistently implement the Fullscreen API.
@@ -544,12 +553,62 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const onFull = () => {
       const active = Boolean(document.fullscreenElement);
       setFullscreen(active);
-      // The webview reports its fullscreen element through Tauri; repeat it here
-      // so the native window always follows, not just the DOM element.
-      if (IS_DESKTOP) void getCurrentWindow().setFullscreen(active).catch(() => {});
+      // Keep a Tauri desktop host window in sync with DOM fullscreen changes.
+      // In a regular browser preview there is no native window to mirror.
+      if (IS_DESKTOP) {
+        try {
+          void getCurrentWindow().setFullscreen(active).catch(() => {});
+        } catch {
+          // No Tauri window is available in a browser preview.
+        }
+      }
     };
     document.addEventListener("fullscreenchange", onFull);
     return () => document.removeEventListener("fullscreenchange", onFull);
+  }, []);
+
+  // Native fullscreen can also be exited with Escape or the window manager.
+  // Tauri reports that transition as a resize, so re-read the actual native state.
+  useEffect(() => {
+    if (!IS_DESKTOP) return;
+
+    let appWindow: ReturnType<typeof getCurrentWindow>;
+    try {
+      appWindow = getCurrentWindow();
+    } catch {
+      // Browser previews expose mocked IPC, not a native Tauri window.
+      return;
+    }
+
+    let disposed = false;
+    let stopListening: (() => void) | null = null;
+    const syncNativeFullscreen = async () => {
+      try {
+        const active = await appWindow.isFullscreen();
+        if (!disposed) setFullscreen(active);
+      } catch {
+        // The window can disappear while the app is closing.
+      }
+    };
+
+    // Window events are optional in browser-mode previews. Handle both
+    // synchronous setup errors and asynchronous listener-registration failures.
+    try {
+      void appWindow.onResized(() => {
+        void syncNativeFullscreen();
+      }).then((stop) => {
+        if (disposed) stop();
+        else stopListening = stop;
+      }).catch(() => {});
+    } catch {
+      // The native window event source is unavailable in browser previews.
+    }
+    void syncNativeFullscreen();
+
+    return () => {
+      disposed = true;
+      stopListening?.();
+    };
   }, []);
 
   // Keep Android immersive mode active for the whole fullscreen session.
@@ -760,7 +819,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   return (
     <div
       ref={wrap}
-      className={`player${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${fullscreen && window.Anime3rbAndroid ? " is-native-fullscreen" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
+      className={`player${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${fullscreen && (IS_DESKTOP || window.Anime3rbAndroid) ? " is-native-fullscreen" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
       role="region"
       aria-label={`Video player: ${animeName}, episode ${episode.number}`}
       tabIndex={-1}
