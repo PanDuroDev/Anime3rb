@@ -910,3 +910,13 @@
     transition: none;
   }
 }
+
+
+/* Pressed feedback remains visible without changing episode playback semantics. */
+.ep-card.is-grid .ep-card-play:active {
+  background: var(--surface-2, var(--soft));
+}
+
+.ep-card.is-grid .ep-status-toggle:active {
+  transform: translateY(1px);
+}
