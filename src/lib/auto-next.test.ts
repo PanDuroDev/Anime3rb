@@ -1,19 +1,15 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import {
-  AUTO_NEXT_STORAGE_KEY,
-  readAutoNextPreference,
-  writeAutoNextPreference,
-} from "./auto-next";
+import { readAutoNextPreference, writeAutoNextPreference } from "./auto-next";
 
 beforeEach(() => {
-  localStorage.removeItem(AUTO_NEXT_STORAGE_KEY);
+  localStorage.clear();
 });
 
 it("is disabled by default", () => {
   expect(readAutoNextPreference()).toBe(false);
 });
 
-it("persists enabled and disabled choices", () => {
+it("persists enabled and disabled choices in the shared preferences store", () => {
   writeAutoNextPreference(true);
   expect(readAutoNextPreference()).toBe(true);
 
