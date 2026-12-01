@@ -42,7 +42,7 @@ export type PlayerMediaLifecycle = {
   toggle: () => void;
   seekBy: (delta: number) => void;
   syncVolume: () => void;
-  selectSource: (index: number) => void;
+  selectSource: (index: number, preferredFallbackIndices?: readonly number[]) => void;
   isCurrentEpisode: (episodeUrl: string) => boolean;
   isLoadedEpisode: (episodeUrl: string) => boolean;
   updateArtworkForEpisode: (episodeUrl: string, artwork: Pick<ThumbnailData, "poster" | "thumbs">) => void;
@@ -699,7 +699,7 @@ export function usePlayerMediaLifecycle({
     }
   }, [requestPlay, refreshEpisodeSources]);
 
-  const selectSource = useCallback((index: number) => {
+  const selectSource = useCallback((index: number, preferredFallbackIndices: readonly number[] = []) => {
     if (!data?.sources[index]) return;
     sourceSelectionVersionRef.current += 1;
     if (sourceRefreshInFlightRef.current) sourceRefreshAttemptedRef.current = false;
@@ -710,11 +710,23 @@ export function usePlayerMediaLifecycle({
     failed.delete(index);
     failedSourcesRef.current = failed;
     setFailedSources(Array.from(failed));
-    sourceOrderRef.current = [
-      index,
-      ...preferredSourceOrder(data.sources, /Android/i.test(navigator.userAgent || ""))
-        .filter((candidate) => candidate !== index),
+    const fallbackOrder = [
+      ...preferredFallbackIndices,
+      ...preferredSourceOrder(data.sources, /Android/i.test(navigator.userAgent || "")),
     ];
+    const orderedSources = [index];
+    const seenSources = new Set(orderedSources);
+    for (const candidate of fallbackOrder) {
+      if (
+        !Number.isInteger(candidate) ||
+        candidate < 0 ||
+        candidate >= data.sources.length ||
+        seenSources.has(candidate)
+      ) continue;
+      seenSources.add(candidate);
+      orderedSources.push(candidate);
+    }
+    sourceOrderRef.current = orderedSources;
     setPlaybackMessage("");
     setBuffering(true);
     setSource(index);

@@ -18,6 +18,7 @@
     "test:quality-sources": "node --test scripts/test-quality-sources.mjs",
     "test:progress-checkpoints": "node --experimental-strip-types --test scripts/test-progress-checkpoints.mjs",
     "test:source-quality": "node --experimental-strip-types --test scripts/test-source-quality.mjs",
+    "test:source-mirrors": "node --experimental-strip-types --test scripts/test-source-mirrors.mjs",
     "test:ambient": "node --experimental-strip-types --test scripts/test-ambient.mjs",
     "test:request-lifecycle": "node --experimental-strip-types --test scripts/search-browse-request-lifecycle.test.mjs",
     "test:components": "vitest run",

@@ -12,6 +12,7 @@ import {
 } from "../lib/api";
 import { Icon } from "./Icon";
 import { sourceQualityLabel } from "../lib/source-quality";
+import { mirrorFallbackIndexes, sourceMirrorOptionsForSource } from "../lib/source-mirrors";
 import {
   applyPlaybackRate,
   DEFAULT_PLAYBACK_RATE,
@@ -75,7 +76,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [menu, setMenu] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(DEFAULT_PLAYBACK_RATE);
   const [playbackSpeedError, setPlaybackSpeedError] = useState("");
-  const [settingsPage, setSettingsPage] = useState<"main" | "quality" | "speed">("main");
+  const [settingsPage, setSettingsPage] = useState<"main" | "quality" | "speed" | "mirrors">("main");
   const [hidden, setHidden] = useState(false);
   const [cursorHidden, setCursorHidden] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -132,6 +133,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     isLoadedEpisode,
     updateArtworkForEpisode,
   } = media;
+  const mirrorOptions = useMemo(
+    () => sourceMirrorOptionsForSource(data?.sources ?? [], source),
+    [data?.sources, source],
+  );
 
   // Advance only for a genuine ended event from this episode's active media element.
   useEffect(() => {
@@ -1003,7 +1008,9 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                   ? "Quality settings"
                   : settingsPage === "speed"
                     ? "Playback speed settings"
-                    : "Player settings"
+                    : settingsPage === "mirrors"
+                      ? "Mirror settings"
+                      : "Player settings"
               }
               hidden={!menu}
             >
@@ -1036,6 +1043,20 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     <span className="settings-value">{formatPlaybackRate(playbackRate)}</span>
                     <Icon name="arrowRight" size={16} />
                   </button>
+                  {mirrorOptions.length > 1 && (
+                    <button
+                      className="option settings-navigation"
+                      type="button"
+                      onClick={() => setSettingsPage("mirrors")}
+                      aria-label="Open mirror settings"
+                    >
+                      <span>Mirror</span>
+                      <span className="settings-value">
+                        {mirrorOptions.find((mirror) => mirror.sourceIndices.includes(source))?.host ?? ""}
+                      </span>
+                      <Icon name="arrowRight" size={16} />
+                    </button>
+                  )}
                   <button
                     className="option settings-navigation"
                     type="button"
@@ -1082,6 +1103,46 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     ))}
                   </div>
                   {playbackSpeedError && <span className="panel-empty" role="status">{playbackSpeedError}</span>}
+                </>
+              ) : settingsPage === "mirrors" ? (
+                <>
+                  <div className="panel-header">
+                    <button
+                      className="panel-back"
+                      type="button"
+                      onClick={() => setSettingsPage("main")}
+                      aria-label="Back to settings"
+                    >
+                      <Icon name="arrowRight" size={16} />
+                    </button>
+                    <span className="panel-title">Mirror</span>
+                  </div>
+                  <div className="playback-speed-options" role="radiogroup" aria-label="Playback mirror">
+                    {mirrorOptions.map((mirror) => {
+                      const selected = mirror.sourceIndices.includes(source);
+                      const failed = mirror.sourceIndices.every((index) => failedSources.includes(index));
+                      return (
+                        <button
+                          key={mirror.host}
+                          className={`option${selected ? " is-selected" : ""}${failed ? " is-failed" : ""}`}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => {
+                            selectSource(mirror.index, mirrorFallbackIndexes(data?.sources ?? [], mirror.index));
+                            setMenu(false);
+                            setSettingsPage("main");
+                            settingsButton.current?.focus();
+                          }}
+                        >
+                          <span>{mirror.host}</span>
+                          {failed
+                            ? <span className="option-status">Failed</span>
+                            : selected ? <Icon name="check" size={16} /> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </>
               ) : (
                 <>
