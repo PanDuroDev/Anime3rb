@@ -29,6 +29,7 @@ describe("critical Anime3rb renderer journeys", () => {
   let animeMock;
   let fillerMock;
   let episodeMock;
+  let updaterMock;
 
   before(async () => {
     // Register all native-command mocks before React is allowed to mount.
@@ -38,6 +39,7 @@ describe("critical Anime3rb renderer journeys", () => {
     animeMock = await browser.tauri.mock("anime");
     fillerMock = await browser.tauri.mock("filler_classifications");
     episodeMock = await browser.tauri.mock("episode");
+    updaterMock = await browser.tauri.mock("plugin:updater|check");
 
     await homeMock.mockResolvedValue(homeFixture);
     await searchMock.mockResolvedValue(searchFixture);
@@ -46,6 +48,7 @@ describe("critical Anime3rb renderer journeys", () => {
     await animeMock.mockResolvedValue(animeFixture);
     await fillerMock.mockResolvedValue({});
     await episodeMock.mockResolvedValue(episodeFixture);
+    await updaterMock.mockResolvedValue(null);
 
     await browser.execute(() => {
       // Prevent the desktop-only ambient WebView from being requested in browser mode.
@@ -86,11 +89,13 @@ describe("critical Anime3rb renderer journeys", () => {
     await $(".results button.card").click();
     await waitForText(".anime-info h1", animeFixture.name);
 
+    await homeMock.update();
     await searchMock.update();
     await browseMock.update();
     await animeMock.update();
     await episodeMock.update();
 
+    assert.equal(homeMock.mock.calls.length, 1, "The Home screen should load once on launch.");
     assert.equal(searchMock.mock.calls.length, 2, "Search should fail once and succeed on retry.");
     assert.deepEqual(searchMock.mock.calls[0][0], { query: "Fixture" });
     assert.deepEqual(browseMock.mock.calls[0][0], { page: 1 });
