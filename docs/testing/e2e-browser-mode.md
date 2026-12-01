@@ -6,7 +6,7 @@ This is renderer-level E2E coverage. It does not launch a Tauri binary, exercise
 
 ## Run locally
 
-Requirements: Node.js 18.20 or newer and Google Chrome.
+Requirements: Node.js 22 (the repository CI runtime) and Google Chrome.
 
     npm ci
     npm run test:e2e:setup

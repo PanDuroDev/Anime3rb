@@ -115,6 +115,7 @@ it("Search renders results and forwards title selection to its navigation callba
 
   expect(await screen.findByRole("heading", { name: /Results for/ })).toBeTruthy();
   expect(await screen.findByText("Search Fixture")).toBeTruthy();
+  expect(await screen.findByText("1 result found for fixture.")).toBeTruthy();
   expect(api.search).toHaveBeenCalledWith("fixture");
 
   await userEvent.setup().click(screen.getByRole("button", { name: /Search Fixture/ }));
@@ -130,6 +131,7 @@ it("Search exposes errors, retries the same query, and renders the empty state",
   await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
 
   expect(await screen.findByRole("heading", { name: "No results found" })).toBeTruthy();
+  expect(await screen.findByText("0 results found for missing.")).toBeTruthy();
   expect(api.search).toHaveBeenCalledTimes(2);
   expect(api.search).toHaveBeenLastCalledWith("missing");
 });
@@ -148,6 +150,7 @@ it("Browse forwards card selection and page navigation while preserving the acti
 
   expect(await screen.findByRole("heading", { name: "All anime" })).toBeTruthy();
   expect(await screen.findByText("Browse Fixture")).toBeTruthy();
+  expect(await screen.findByText("1 title loaded on page 2.")).toBeTruthy();
   expect(screen.getByText("Page 2")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Previous page" }).hasAttribute("disabled")).toBe(false);
   expect(screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled")).toBe(false);
@@ -177,6 +180,7 @@ it("Search does not show an older query result after the query changes", async (
 
   const view = render(<SearchScreen query="old query" open={vi.fn()} />);
   expect(view.container.querySelector(".skeleton-grid")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("Loading results for old query.");
   await waitFor(() => expect(api.search).toHaveBeenCalledTimes(1));
 
   view.rerender(<SearchScreen query="new query" open={vi.fn()} />);

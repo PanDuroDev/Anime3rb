@@ -99,6 +99,32 @@ beforeEach(() => {
   mockOnOpenUrl.mockResolvedValue(vi.fn());
 });
 
+it("provides a keyboard skip link and named navigation landmarks", async () => {
+  configureRequests();
+  const user = userEvent.setup();
+  render(<App />);
+
+  const skipLink = screen.getByRole("link", { name: "Skip to main content" });
+  expect(skipLink.getAttribute("href")).toBe("#main-content");
+  expect(screen.getByRole("main").getAttribute("tabindex")).toBe("-1");
+  expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeTruthy();
+  expect(screen.getByRole("search", { name: "Anime search" })).toBeTruthy();
+
+  await user.tab();
+  expect(document.activeElement).toBe(skipLink);
+});
+
+it("moves focus to the main landmark after card navigation", async () => {
+  configureRequests();
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+
+  await user.click(screen.getByRole("button", { name: /Navigation Fixture/ }));
+  await screen.findByRole("heading", { name: "Navigation Fixture" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
+});
+
 it("restores Search and Anime state through Watch and Android Back", async () => {
   configureRequests();
   const android = configureAndroidBack();

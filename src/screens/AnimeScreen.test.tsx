@@ -14,6 +14,10 @@ vi.mock("../lib/api", async (importOriginal) => {
   };
 });
 
+vi.mock("../components/Img", () => ({
+  Img: ({ alt = "" }: { alt?: string }) => <img alt={alt} />,
+}));
+
 vi.mock("../components/EpisodeCard", () => ({
   default: ({ item, onPlay }: { item: { number: number }; onPlay: (number: number) => void }) => (
     <button type="button" onClick={() => onPlay(item.number)}>Episode {item.number}</button>
@@ -59,6 +63,7 @@ it("keeps the loading state, then renders anime details and selects an episode",
 
   resolveAnime(createAnime());
   expect(await screen.findByRole("heading", { name: "Example Anime" })).toBeTruthy();
+  expect(await screen.findByRole("img", { name: "Poster for Example Anime" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Episode 2" }));
   expect(onSelectEpisode).toHaveBeenCalledWith(2);
 });

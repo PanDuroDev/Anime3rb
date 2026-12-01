@@ -83,8 +83,7 @@ describe("critical Anime3rb renderer journeys", () => {
 
     await $(".brand").click();
     await waitForText(".rail h2", "Trending");
-    const navigationButtons = await $("button.nav-link");
-    await navigationButtons[1].click();
+    await $("nav.topnav button.nav-link:nth-of-type(2)").click();
     await waitForText(".results .section-head h2", "All anime");
     await $(".results button.card").waitForDisplayed();
     await $(".results button.card").click();

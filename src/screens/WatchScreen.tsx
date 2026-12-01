@@ -84,7 +84,7 @@ export default function WatchScreen({
 
   const index = data.episodes.findIndex((item) => item.number === episodeNumber);
   const current = data.episodes[index];
-  if (!current) return <p className="notice">Episode not found.</p>;
+  if (!current) return <p className="notice" role="status">Episode not found.</p>;
 
   const previous = data.episodes[index - 1];
   const next = data.episodes[index + 1];
@@ -99,14 +99,14 @@ export default function WatchScreen({
           <h1>Episode {current.number}</h1>
           <span>{episodeTitle(current.name, current.number)}</span>
         </div>
-        <div className="watch-nav">
+        <nav className="watch-nav" aria-label="Episode navigation">
           <button className="ghost" type="button" disabled={!previous} onClick={() => previous && onSelectEpisode(previous.number)}>
             Previous
           </button>
           <button className="ghost" type="button" disabled={!next} onClick={() => next && onSelectEpisode(next.number)}>
             Next
           </button>
-        </div>
+        </nav>
       </div>
 
       <div className="watch-layout">
@@ -121,9 +121,9 @@ export default function WatchScreen({
             onProgressSaved={onProgressSaved}
           />
         </div>
-        <aside className="watch-side">
+        <aside className="watch-side" aria-labelledby="watch-episodes-heading">
           <div className="section-head">
-            <h2>Episodes</h2>
+            <h2 id="watch-episodes-heading">Episodes</h2>
             <span className="count">{data.episodes.length}</span>
             <label className="side-episode-search">
               <input
@@ -139,7 +139,7 @@ export default function WatchScreen({
               />
             </label>
           </div>
-          <div className="side-list" ref={setSide}>
+          <div className="side-list" ref={setSide} role="group" aria-label={`Episodes for ${data.name}`}>
             {visibleSidebarEpisodes.length ? visibleSidebarEpisodes.map((item) => (
               <EpisodeCard
                 key={item.number}
@@ -160,11 +160,11 @@ export default function WatchScreen({
             )}
           </div>
           {filteredEpisodes.length > WATCH_SIDEBAR_PAGE_SIZE && (
-            <div className="side-pagination" aria-label="Episode list pages">
+            <nav className="side-pagination" aria-label="Episode list pages">
               <button type="button" className="ghost" disabled={activeSidebarPage <= 1} onClick={() => setSidebarPage((page) => Math.max(1, page - 1))}>Previous</button>
               <span>{activeSidebarPage} / {sidebarPageCount}</span>
               <button type="button" className="ghost" disabled={activeSidebarPage >= sidebarPageCount} onClick={() => setSidebarPage((page) => Math.min(sidebarPageCount, page + 1))}>Next</button>
-            </div>
+            </nav>
           )}
         </aside>
       </div>

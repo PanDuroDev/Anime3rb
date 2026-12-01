@@ -36,3 +36,9 @@ Add new Tauri API mocks in the setup module rather than creating component-speci
 ## Runtime compatibility
 
 The selected Vitest and jsdom versions support the repository's Node 22 CI line and Node 24 local development. Use Node 22.15 or newer on Node 22, or Node 24 or newer.
+
+## Accessibility coverage
+
+Accessibility tests should query controls by role and accessible name, then assert user-facing state such as `aria-current`, `aria-pressed`, and dialog focus. Prefer semantic queries over implementation-specific selectors.
+
+Use the [accessibility manual test checklist](./accessibility-manual-checklist.md) for keyboard-only and assistive-technology verification. jsdom tests verify DOM semantics and focus behavior; they do not replace testing in a real browser with a screen reader.
