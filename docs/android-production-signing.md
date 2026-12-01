@@ -51,3 +51,7 @@ If the keystore is lost, do not generate a replacement and pretend it is compati
 APK files signed by the old debug key cannot be updated in place by the new production certificate. Existing installations using a debug certificate need a deliberate migration path; a direct replacement is not compatible. After the production key is configured, verify the first production install and a subsequent update on a test device before announcing automatic upgrades.
 
 The build produces split APKs for \`arm64-v8a\`, \`armeabi-v7a\`, \`x86\`, and \`x86_64\`, matching the current Android updater ABI selector. This is APK distribution outside Google Play, not a claim of Play Store readiness.
+
+## Debug build compatibility
+
+Non-release builds continue to use the Android debug signing identity. When the optional \`ANDROID_DEBUG_KEYSTORE\` Actions secret is configured, CI restores that keystore for debug builds only, preserving the existing ability to update a debug installation between builds. The secret is scoped to that setup step and is not exposed to production release build steps. Production releases never fall back to the debug certificate.
