@@ -1374,9 +1374,9 @@ mod live_network_integration_tests {
             "search did not find One Piece: {found:?}"
         );
 
-        let first = super::browse(1).await.unwrap();
+        let first = super::browse(1, None, None).await.unwrap();
         assert_eq!(first.len(), 20, "catalog page 1 should have 20 titles");
-        assert!(super::browse(5000).await.unwrap().is_empty(), "catalog should end");
+        assert!(super::browse(5000, None, None).await.unwrap().is_empty(), "catalog should end");
 
         let show = super::anime("https://anime3rb.com/titles/one-piece".into()).await.unwrap();
         assert_eq!(show.name, "One Piece");
