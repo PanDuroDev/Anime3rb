@@ -5,6 +5,9 @@ import { filterFreeSources } from "./quality-sources.js";
 export type Card = { name: string; url: string; image: string; episode?: number };
 export type Rail = { title: string; items: Card[] };
 export type Home = { rails: Rail[]; warnings?: string[] };
+export type BrowseFilterOption = { value: string; label: string };
+export type BrowseFilterOptions = { genres: BrowseFilterOption[]; types: BrowseFilterOption[] };
+export type BrowseSelection = { genre: string | null; catalogType: string | null };
 export type FillerStatus = "filler" | "mixed" | "anime-canon" | "canon" | "disputed";
 export type FillerInfo = {
   status: FillerStatus;
@@ -65,8 +68,15 @@ export const search = (query: string) =>
   cachedRequest(`search:${query.trim().toLocaleLowerCase()}`, 5 * 60 * 1000, () =>
     invoke<Card[]>("search", { query })
   );
-export const browse = (page: number) =>
-  cachedRequest(`browse:${page}`, 15 * 60 * 1000, () => invoke<Card[]>("browse", { page }));
+export const browseFilters = () =>
+  cachedRequest("browse-filters", 60 * 60 * 1000, () => invoke<BrowseFilterOptions>("browse_filters"));
+export const browse = (page: number, filters: BrowseSelection) => {
+  const { genre, catalogType } = filters;
+  const key = "browse:" + page + ":" + (genre ?? "") + ":" + (catalogType ?? "");
+  return cachedRequest(key, 15 * 60 * 1000, () =>
+    invoke<Card[]>("browse", { page, genre, catalogType })
+  );
+};
 const animeCache = new Map<string, { data: Anime; expiresAt: number }>();
 const animeRequests = new Map<string, Promise<Anime>>();
 const ANIME_CACHE_TTL = 15 * 60 * 1000;

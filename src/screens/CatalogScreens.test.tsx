@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   home: vi.fn(),
   search: vi.fn(),
   browse: vi.fn(),
+  browseFilters: vi.fn(),
   readProgress: vi.fn(),
   removeProgress: vi.fn(),
 }));
@@ -20,6 +21,7 @@ vi.mock("../lib/api", async (importOriginal) => {
     home: api.home,
     search: api.search,
     browse: api.browse,
+    browseFilters: api.browseFilters,
     readProgress: api.readProgress,
     removeProgress: api.removeProgress,
   };
@@ -59,6 +61,11 @@ beforeEach(() => {
   api.home.mockReset();
   api.search.mockReset();
   api.browse.mockReset();
+  api.browseFilters.mockReset();
+  api.browseFilters.mockResolvedValue({
+    genres: [{ value: "action", label: "Action" }, { value: "comedy", label: "Comedy" }],
+    types: [{ value: "tv", label: "TV" }, { value: "movie", label: "Movie" }],
+  });
   api.readProgress.mockReset();
   api.removeProgress.mockReset();
   api.readProgress.mockReturnValue([]);
@@ -146,7 +153,7 @@ it("Browse forwards card selection and page navigation while preserving the acti
   const open = vi.fn();
   const onPage = vi.fn();
 
-  render(<BrowseScreen page={2} open={open} onPage={onPage} />);
+  render(<BrowseScreen page={2} genre={null} catalogType={null} open={open} onPage={onPage} onFilters={vi.fn()} />);
 
   expect(await screen.findByRole("heading", { name: "All anime" })).toBeTruthy();
   expect(await screen.findByText("Browse Fixture")).toBeTruthy();
@@ -160,7 +167,36 @@ it("Browse forwards card selection and page navigation while preserving the acti
 
   await userEvent.setup().click(screen.getByRole("button", { name: "Browse Fixture" }));
   expect(open).toHaveBeenCalledWith(browseCard.url);
-  expect(api.browse).toHaveBeenCalledWith(2);
+  expect(api.browse).toHaveBeenCalledWith(2, { genre: null, catalogType: null });
+});
+
+it("Browse switches between provider-backed genre and type filters", async () => {
+  api.browse.mockResolvedValue([]);
+  const onFilters = vi.fn();
+  const view = render(
+    <BrowseScreen page={4} genre="action" catalogType={null} open={vi.fn()} onPage={vi.fn()} onFilters={onFilters} />
+  );
+
+  await screen.findByRole("combobox", { name: "Type filter" });
+  await userEvent.setup().selectOptions(screen.getByRole("combobox", { name: "Type filter" }), "tv");
+  expect(onFilters).toHaveBeenCalledWith({ genre: null, catalogType: "tv" });
+
+  view.rerender(
+    <BrowseScreen page={1} genre={null} catalogType="tv" open={vi.fn()} onPage={vi.fn()} onFilters={onFilters} />
+  );
+  await waitFor(() => expect(api.browse).toHaveBeenLastCalledWith(1, { genre: null, catalogType: "tv" }));
+});
+
+it("Browse reset restores the unfiltered catalog", async () => {
+  api.browse.mockResolvedValue([]);
+  const onFilters = vi.fn();
+  render(
+    <BrowseScreen page={2} genre="action" catalogType={null} open={vi.fn()} onPage={vi.fn()} onFilters={onFilters} />
+  );
+
+  await screen.findByRole("button", { name: "Reset filters" });
+  await userEvent.setup().click(screen.getByRole("button", { name: "Reset filters" }));
+  expect(onFilters).toHaveBeenCalledWith({ genre: null, catalogType: null });
 });
 
 it("Search does not show an older query result after the query changes", async () => {
@@ -212,11 +248,11 @@ it("Browse keeps the new page loading and ignores the previous page response", a
   };
   api.browse.mockReturnValueOnce(older.promise).mockReturnValueOnce(latest.promise);
 
-  const view = render(<BrowseScreen page={1} open={vi.fn()} onPage={vi.fn()} />);
+  const view = render(<BrowseScreen page={1} genre={null} catalogType={null} open={vi.fn()} onPage={vi.fn()} onFilters={vi.fn()} />);
   expect(view.container.querySelector(".skeleton-grid")).toBeTruthy();
   await waitFor(() => expect(api.browse).toHaveBeenCalledTimes(1));
 
-  view.rerender(<BrowseScreen page={2} open={vi.fn()} onPage={vi.fn()} />);
+  view.rerender(<BrowseScreen page={2} genre={null} catalogType={null} open={vi.fn()} onPage={vi.fn()} onFilters={vi.fn()} />);
   expect(view.container.querySelector(".skeleton-grid")).toBeTruthy();
   await waitFor(() => expect(api.browse).toHaveBeenCalledTimes(2));
 
@@ -226,19 +262,19 @@ it("Browse keeps the new page loading and ignores the previous page response", a
   await act(async () => latest.resolve([latestCard]));
   expect(await screen.findByText("Latest Browse Result")).toBeTruthy();
   expect(screen.queryByText("Stale Browse Result")).toBeNull();
-  expect(api.browse).toHaveBeenNthCalledWith(1, 1);
-  expect(api.browse).toHaveBeenNthCalledWith(2, 2);
+  expect(api.browse).toHaveBeenNthCalledWith(1, 1, { genre: null, catalogType: null });
+  expect(api.browse).toHaveBeenNthCalledWith(2, 2, { genre: null, catalogType: null });
 });
 
 it("Browse retries failed pages and disables next navigation when no more titles exist", async () => {
   api.browse.mockRejectedValueOnce(new Error("Browse unavailable")).mockResolvedValue([]);
 
-  render(<BrowseScreen page={1} open={vi.fn()} onPage={vi.fn()} />);
+  render(<BrowseScreen page={1} genre={null} catalogType={null} open={vi.fn()} onPage={vi.fn()} onFilters={vi.fn()} />);
 
   expect(await screen.findByRole("alert")).toBeTruthy();
   await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
 
-  expect(await screen.findByRole("heading", { name: "No more titles" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "No titles found" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled")).toBe(true);
   expect(api.browse).toHaveBeenCalledTimes(2);
 });

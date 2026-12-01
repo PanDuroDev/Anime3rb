@@ -12,6 +12,8 @@ describe("parseRoute", () => {
     ["/search?q=one+piece", { kind: "search", query: "one piece" }],
     ["/browse", { kind: "browse", page: 1 }],
     ["/browse?page=12", { kind: "browse", page: 12 }],
+    ["/browse?genre=action&page=3", { kind: "browse", page: 3, genre: "action" }],
+    ["/browse?type=tv", { kind: "browse", page: 1, catalogType: "tv" }],
     ["/anime/one-piece", {
       kind: "anime",
       url: "https://anime3rb.com/titles/one-piece",
@@ -63,6 +65,11 @@ describe("parseRoute", () => {
     "/browse?page=-1",
     "/browse?page=10001",
     "/browse?page=1&page=2",
+    "/browse?genre=action&type=tv",
+    "/browse?type=unknown",
+    "/browse?genre=invalid%2Fgenre",
+    "/browse?year=2024",
+    "/browse?status=airing",
     "/search",
     "/search?q=",
     "/search?q=first&q=second",
@@ -99,6 +106,8 @@ describe("serializeRoute", () => {
     [{ kind: "search", query: "one piece" }, "/search?q=one+piece"],
     [{ kind: "browse", page: 1 }, "/browse"],
     [{ kind: "browse", page: 12 }, "/browse?page=12"],
+    [{ kind: "browse", page: 1, genre: "action" }, "/browse?genre=action"],
+    [{ kind: "browse", page: 2, catalogType: "tv" }, "/browse?page=2&type=tv"],
     [{ kind: "anime", url: "https://anime3rb.com/titles/one-piece" }, "/anime/one-piece"],
     [{
       kind: "watch",
@@ -117,6 +126,8 @@ describe("serializeRoute", () => {
       number: 0,
     })).toBeNull();
     expect(serializeRoute({ kind: "browse", page: 10_001 })).toBeNull();
+    expect(serializeRoute({ kind: "browse", page: 1, catalogType: "unknown" })).toBeNull();
+    expect(serializeRoute({ kind: "browse", page: 1, genre: "action", catalogType: "tv" })).toBeNull();
     expect(serializeRoute({ kind: "search", query: " " })).toBeNull();
     expect(serializeRoute({ kind: "not-found", path: "/invalid" })).toBeNull();
   });

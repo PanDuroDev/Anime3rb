@@ -29,7 +29,7 @@ import { useThemePreference } from "./lib/use-theme-preference";
 type View =
   | { kind: "home" }
   | { kind: "search"; query: string; draft: string }
-  | { kind: "browse"; page: number }
+  | { kind: "browse"; page: number; genre: string | null; catalogType: string | null }
   | { kind: "anime"; url: string; episodeQuery: string; episodePage: number }
   | { kind: "watch"; url: string; number: number }
   | { kind: "history" }
@@ -47,7 +47,12 @@ function viewFromRoute(route: AppRoute): View {
     case "search":
       return { kind: "search", query: route.query, draft: route.query };
     case "browse":
-      return { kind: "browse", page: route.page };
+      return {
+        kind: "browse",
+        page: route.page,
+        genre: route.genre ?? null,
+        catalogType: route.catalogType ?? null,
+      };
     case "history":
       return { kind: "history" };
     case "watchlist":
@@ -72,7 +77,12 @@ function routeFromView(view: View): AppRoute {
     case "search":
       return { kind: "search", query: view.query };
     case "browse":
-      return { kind: "browse", page: view.page };
+      return {
+        kind: "browse",
+        page: view.page,
+        ...(view.genre ? { genre: view.genre } : {}),
+        ...(view.catalogType ? { catalogType: view.catalogType } : {}),
+      };
     case "history":
       return { kind: "history" };
     case "watchlist":
@@ -132,7 +142,7 @@ export default function App() {
       : view.kind === "search"
         ? `search:${view.query}`
         : view.kind === "browse"
-          ? `browse:${view.page}`
+          ? "browse:" + view.page + ":" + (view.genre ?? "") + ":" + (view.catalogType ?? "")
           : view.kind === "history"
             ? "history"
             : view.kind === "settings"
@@ -435,7 +445,7 @@ export default function App() {
             aria-current={view.kind === "browse" ? "page" : undefined}
             type="button"
             onClick={() => go(
-              { kind: "browse", page: 1 },
+              { kind: "browse", page: 1, genre: null, catalogType: null },
               view.kind === "browse" ? "replace" : "push",
             )}
           >
@@ -501,7 +511,7 @@ export default function App() {
         {view.kind === "watchlist" && (
           <WatchlistScreen
             open={openCard}
-            onBrowse={() => go({ kind: "browse", page: 1 })}
+            onBrowse={() => go({ kind: "browse", page: 1, genre: null, catalogType: null })}
           />
         )}
         {view.kind === "settings" && (
@@ -515,8 +525,11 @@ export default function App() {
         {view.kind === "browse" && (
           <BrowseScreen
             page={view.page}
+            genre={view.genre}
+            catalogType={view.catalogType}
             open={openCard}
-            onPage={(page) => go({ kind: "browse", page }, "replace")}
+            onPage={(page) => go({ ...view, page }, "replace")}
+            onFilters={(filters) => go({ ...view, page: 1, ...filters }, "replace")}
           />
         )}
         {view.kind === "anime" && (
