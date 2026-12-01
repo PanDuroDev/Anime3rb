@@ -40,6 +40,8 @@ describe("critical Anime3rb renderer journeys", () => {
   let fillerMock;
   let episodeMock;
   let updaterMock;
+  let fullscreenStateMock;
+  let fullscreenSetMock;
 
   before(async () => {
     // Register all native-command mocks before React is allowed to mount.
@@ -51,6 +53,8 @@ describe("critical Anime3rb renderer journeys", () => {
     fillerMock = await browser.tauri.mock("filler_classifications");
     episodeMock = await browser.tauri.mock("episode");
     updaterMock = await browser.tauri.mock("plugin:updater|check");
+    fullscreenStateMock = await browser.tauri.mock("plugin:window|is_fullscreen");
+    fullscreenSetMock = await browser.tauri.mock("plugin:window|set_fullscreen");
 
     await homeMock.mockResolvedValue(homeFixture);
     await searchMock.mockResolvedValue(searchFixture);
@@ -61,6 +65,8 @@ describe("critical Anime3rb renderer journeys", () => {
     await fillerMock.mockResolvedValue({});
     await episodeMock.mockResolvedValue(episodeFixture);
     await updaterMock.mockResolvedValue(null);
+    await fullscreenStateMock.mockResolvedValue(false);
+    await fullscreenSetMock.mockResolvedValue(undefined);
 
     await browser.execute(() => {
       // Prevent the desktop-only ambient WebView from being requested in browser mode.
@@ -94,6 +100,43 @@ describe("critical Anime3rb renderer journeys", () => {
 
       await waitForText(".watch-bar h1", "Episode 1");
       await $(".watch-main video").waitForExist();
+
+      await runStep("fullscreen expands the player surface across the viewport", async () => {
+        await $('button[aria-label="Fullscreen"]').click();
+        await browser.waitUntil(
+          async () => (await $(".player").getAttribute("class")).includes("is-native-fullscreen"),
+          {
+            timeout: 5_000,
+            interval: 100,
+            timeoutMsg: "Expected the player fullscreen surface to activate.",
+          },
+        );
+
+        const bounds = await browser.execute(() => {
+          const player = document.querySelector(".player");
+          if (!player) return null;
+          const rect = player.getBoundingClientRect();
+          const style = getComputedStyle(player);
+          return {
+            position: style.position,
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+          };
+        });
+
+        assert.ok(bounds, "The video player should remain mounted in fullscreen.");
+        assert.equal(bounds.position, "fixed");
+        assert.ok(Math.abs(bounds.left) <= 1, "The player should start at the viewport's left edge.");
+        assert.ok(Math.abs(bounds.top) <= 1, "The player should start at the viewport's top edge.");
+        assert.ok(Math.abs(bounds.width - bounds.viewportWidth) <= 1, "The player should cover the viewport width.");
+        assert.ok(Math.abs(bounds.height - bounds.viewportHeight) <= 1, "The player should cover the viewport height.");
+        assert.equal(fullscreenSetMock.mock.calls.length, 1, "The fullscreen button should request one native window transition.");
+        assert.equal(fullscreenSetMock.mock.calls[0][0].fullscreen, true);
+      });
     });
 
     await runStep("return from Watch to anime details", async () => {
