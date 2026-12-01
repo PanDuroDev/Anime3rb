@@ -32,6 +32,19 @@ export type AnimeMetadata = {
   score: number | null;
   provider: string;
   providerId: string;
+  ageRating?: string | null;
+  nsfw?: boolean;
+};
+export type ScheduledEpisode = {
+  id: string;
+  number: number | null;
+  title: string | null;
+  airDate: string;
+};
+export type AnimeSchedule = {
+  matched: boolean;
+  providerUrl: string | null;
+  episodes: ScheduledEpisode[];
 };
 export type Anime = {
   name: string;
@@ -136,6 +149,11 @@ const FILLER_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 export const animeMetadata = (url: string, name: string) =>
   invoke<AnimeMetadata | null>("anime_metadata", { animeUrl: url, animeName: name });
+
+export const animeSchedule = (url: string, name: string, today: string) =>
+  cachedRequest(`anime-schedule:${url}:${today}`, 15 * 60 * 1000, () =>
+    invoke<AnimeSchedule>("anime_schedule", { animeUrl: url, animeName: name, today })
+  );
 
 export function fillerClassifications(
   animeUrl: string,

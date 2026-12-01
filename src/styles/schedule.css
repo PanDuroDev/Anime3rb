@@ -1,0 +1,106 @@
+/* ---------- Upcoming release schedule ---------- */
+.schedule-page { margin-top: 8px; }
+.schedule-intro {
+  max-width: 76ch;
+  margin: -2px 0 18px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.schedule-list { display: grid; gap: 10px; }
+.schedule-entry {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--surface);
+}
+.schedule-entry-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-height: 54px;
+  padding: 13px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: start;
+}
+.schedule-entry-toggle:hover { background: var(--panel, transparent); }
+.schedule-entry-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.schedule-entry-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+}
+.schedule-entry-action {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.schedule-entry-content {
+  padding: 0 16px 14px;
+  border-top: 1px solid var(--line);
+}
+.schedule-state {
+  margin: 13px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.schedule-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.schedule-error p { margin: 0; }
+.schedule-error .ghost { min-height: 34px; padding: 6px 12px; font-size: 12px; }
+.schedule-episodes {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.schedule-episode {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.schedule-episode:last-child { border-bottom: 0; }
+.schedule-episode-date {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.schedule-episode-detail {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.schedule-episode-detail strong { color: var(--text); font-weight: 600; }
+.schedule-episode-detail span { color: var(--muted); overflow-wrap: anywhere; }
+.schedule-source {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--accent);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.schedule-empty { margin-top: 10px; }
+@media (max-width: 520px) {
+  .schedule-entry-toggle { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .schedule-episode { grid-template-columns: 1fr; gap: 3px; }
+}
