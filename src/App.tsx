@@ -129,7 +129,7 @@ export default function App() {
   const nextEntryIdRef = useRef(initialNavigationId + 1);
   const exitRequested = useRef(false);
   const [query, setQuery] = useState("");
-  const [navigationMenuOpen, setMobileMenuOpen] = useState(false);
+  const [navigationMenuOpen, setNavigationMenuOpen] = useState(false);
   const navigationMenuOpenRef = useRef(false);
   const navigationMenuToggleRef = useRef<HTMLButtonElement>(null);
   const navigationMenuDialogRef = useRef<HTMLElement>(null);
@@ -166,13 +166,13 @@ export default function App() {
   const closeNavigationMenu = useCallback((restoreFocus = true) => {
     restoreNavigationMenuFocusRef.current = restoreFocus;
     navigationMenuOpenRef.current = false;
-    setMobileMenuOpen(false);
+    setNavigationMenuOpen(false);
   }, []);
 
   const openNavigationMenu = useCallback(() => {
     restoreNavigationMenuFocusRef.current = true;
     navigationMenuOpenRef.current = true;
-    setMobileMenuOpen(true);
+    setNavigationMenuOpen(true);
   }, []);
 
   useEffect(() => {
