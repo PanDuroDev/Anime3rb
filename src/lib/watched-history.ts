@@ -23,8 +23,9 @@ export function watchedHistoryEntries(
     .map((entry, index) => {
       const saved = entry as ProgressWithManualStatus;
       const animeUrl = canonicalAnimeUrlFromEpisode(entry.url);
-      const episodeNumber = animeUrl
-        ? Number(new URL(entry.url).pathname.split("/").at(-1))
+      const episodeSegments = animeUrl ? new URL(entry.url).pathname.split("/") : [];
+      const episodeNumber = episodeSegments.length
+        ? Number(episodeSegments[episodeSegments.length - 1])
         : null;
       const manualWatched = typeof saved.manualWatched === "boolean"
         ? saved.manualWatched

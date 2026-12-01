@@ -62,7 +62,7 @@ it("opens the correct anime and episode and falls back safely when metadata is m
   render(<HistoryScreen onOpenEpisode={onOpenEpisode} />);
 
   const item = screen.getByRole("button", { name: "Open Episode 24 from Unknown anime" });
-  expect(screen.getByText("Unknown episode")).toBeNull();
+  expect(screen.getByText("Episode 24")).toBeTruthy();
   expect(screen.getByTestId("history-image").textContent).toBe("fallback artwork");
   await userEvent.setup().click(item);
 
