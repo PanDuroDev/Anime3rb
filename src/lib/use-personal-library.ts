@@ -1,89 +1,108 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   addPersonalLibraryRecord,
   canonicalAnimeLibraryUrl,
+  PERSONAL_LIBRARY_STORAGE_KEY,
   readPersonalLibrary,
   removePersonalLibraryRecord,
   updatePersonalLibraryRecord,
+  type PersonalLibraryList,
   type PersonalLibraryRecord,
 } from "./personal-library";
 
-export type FavoriteAnime = {
+export type PersonalLibraryAnime = {
   url: string;
-  name: string;
+  name?: string;
   image?: string;
 };
 
-const listeners = new Set<() => void>();
+const CHANGE_EVENT = "anime3rb:personal-library-change";
 
-function notifySubscribers(): void {
-  for (const listener of listeners) {
-    try {
-      listener();
-    } catch {
-      // A rendering subscriber must not block the remaining views.
-    }
-  }
+function fallbackTitle(url: string): string {
+  const canonical = canonicalAnimeLibraryUrl(url);
+  const slug = canonical?.split("/").pop() ?? "saved anime";
+  return slug.replace(/-/g, " ");
 }
 
-/** React adapter over the shared storage contract; the data model itself stays framework-independent. */
-export function usePersonalLibrary(): PersonalLibraryRecord[] {
-  const [records, setRecords] = useState(readPersonalLibrary);
+function includesList(
+  entries: readonly PersonalLibraryRecord[],
+  collection: PersonalLibraryList,
+  url: string
+): boolean {
+  const canonical = canonicalAnimeLibraryUrl(url);
+  return Boolean(canonical && entries.some(entry =>
+    entry.url === canonical && entry.lists.includes(collection)
+  ));
+}
+
+export function usePersonalLibrary() {
+  const [entries, setEntries] = useState<PersonalLibraryRecord[]>(readPersonalLibrary);
+  const refresh = useCallback(() => setEntries(readPersonalLibrary()), []);
 
   useEffect(() => {
-    const refresh = () => setRecords(readPersonalLibrary());
-    listeners.add(refresh);
-    return () => {
-      listeners.delete(refresh);
+    const onChange = () => refresh();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== PERSONAL_LIBRARY_STORAGE_KEY) return;
+      refresh();
     };
-  }, []);
+    window.addEventListener(CHANGE_EVENT, onChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(CHANGE_EVENT, onChange);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [refresh]);
 
-  return records;
-}
+  const publish = useCallback(() => {
+    refresh();
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+  }, [refresh]);
 
-export function hasFavorite(
-  records: readonly PersonalLibraryRecord[],
-  url: string,
-): boolean {
-  const canonicalUrl = canonicalAnimeLibraryUrl(url);
-  return canonicalUrl !== null && records.some(
-    (record) => record.url === canonicalUrl && record.lists.includes("favorites"),
-  );
-}
-
-export function addFavorite(anime: FavoriteAnime): boolean {
-  try {
-    addPersonalLibraryRecord({
-      url: anime.url,
-      name: anime.name,
-      image: anime.image ?? "",
-      lists: ["favorites"],
-    });
-    notifySubscribers();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Remove only the Favorites membership, preserving any other collection membership. */
-export function removeFavorite(url: string): boolean {
-  const canonicalUrl = canonicalAnimeLibraryUrl(url);
-  if (!canonicalUrl) return false;
-
-  const existing = readPersonalLibrary().find((record) => record.url === canonicalUrl);
-  if (!existing || !existing.lists.includes("favorites")) return true;
-
-  const remainingLists = existing.lists.filter((list) => list !== "favorites");
-  try {
-    if (remainingLists.length > 0) {
-      updatePersonalLibraryRecord(canonicalUrl, { lists: remainingLists });
-    } else {
-      removePersonalLibraryRecord(canonicalUrl);
+  const add = useCallback((
+    collection: PersonalLibraryList,
+    anime: PersonalLibraryAnime
+  ) => {
+    try {
+      addPersonalLibraryRecord({
+        url: anime.url,
+        name: anime.name?.trim() || fallbackTitle(anime.url),
+        image: anime.image || "",
+        lists: [collection],
+      });
+      publish();
+      return true;
+    } catch {
+      return false;
     }
-    notifySubscribers();
-    return true;
-  } catch {
-    return false;
-  }
+  }, [publish]);
+
+  const remove = useCallback((
+    collection: PersonalLibraryList,
+    url: string
+  ) => {
+    try {
+      const canonical = canonicalAnimeLibraryUrl(url);
+      if (!canonical) return false;
+      const entry = readPersonalLibrary().find(item => item.url === canonical);
+      if (!entry || !entry.lists.includes(collection)) return true;
+
+      const remainingLists = entry.lists.filter(item => item !== collection);
+      if (remainingLists.length) {
+        updatePersonalLibraryRecord(canonical, { lists: remainingLists });
+      } else {
+        removePersonalLibraryRecord(canonical);
+      }
+      publish();
+      return true;
+    } catch {
+      return false;
+    }
+  }, [publish]);
+
+  const has = useCallback((
+    collection: PersonalLibraryList,
+    url: string
+  ) => includesList(entries, collection, url), [entries]);
+
+  return { entries, add, remove, has };
 }

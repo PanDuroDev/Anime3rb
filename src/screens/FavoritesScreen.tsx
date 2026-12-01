@@ -4,7 +4,7 @@ import { usePersonalLibrary } from "../lib/use-personal-library";
 import type { Card } from "../lib/api";
 
 export default function FavoritesScreen({ open }: { open: (url: string) => void }) {
-  const records = usePersonalLibrary();
+  const library = usePersonalLibrary();
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -22,7 +22,7 @@ export default function FavoritesScreen({ open }: { open: (url: string) => void 
     );
   }
 
-  const items: Card[] = records
+  const items: Card[] = library.entries
     .filter((record) => record.lists.includes("favorites"))
     .map((record) => ({
       name: record.name,

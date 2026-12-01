@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { Img } from "./Img";
 import type { Card, Progress } from "../lib/api";
+import { canonicalAnimeUrlFromEpisode } from "../lib/continue-watching";
+import { animeSlugFromUrl } from "../lib/routes";
+import { usePersonalLibrary } from "../lib/use-personal-library";
+import type { PersonalLibraryAnime } from "../lib/use-personal-library";
 import FavoriteButton from "./FavoriteButton";
 
 export function ErrorState({
@@ -54,25 +58,49 @@ export function HomeSkeleton() {
   );
 }
 
+function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
+  const url = animeSlugFromUrl(item.url) ? item.url : canonicalAnimeUrlFromEpisode(item.url);
+  return url ? { url, name: item.name, image: item.image } : null;
+}
+
 export function CardGrid({ items, open }: { items: Card[]; open: (url: string) => void }) {
+  const library = usePersonalLibrary();
   return (
     <div className="grid">
-      {items.map((item) => (
-        <div className="card-item" key={item.url}>
-          <button className="card" type="button" onClick={() => open(item.url)}>
-            <span className="poster">
-            <Img src={item.image} />
-            <span className="poster-caption">
-              {item.episode ? <span className="badge">EP {item.episode}</span> : null}
-              <span className="card-name" title={item.name}>
-                {item.name}
+      {items.map((item) => {
+        const savedAnime = watchlistAnimeForCard(item);
+        const inWatchlist = savedAnime ? library.has("watchlist", savedAnime.url) : false;
+        return (
+          <div className="catalog-card" key={item.url}>
+            <button className="card" type="button" onClick={() => open(item.url)}>
+              <span className="poster">
+                <Img src={item.image} />
+                <span className="poster-caption">
+                  {item.episode ? <span className="badge">EP {item.episode}</span> : null}
+                  <span className="card-name" title={item.name}>{item.name}</span>
+                </span>
               </span>
-            </span>
-            </span>
-          </button>
-          {!item.episode && <FavoriteButton anime={item} className="card-favorite" />}
-        </div>
-      ))}
+            </button>
+            {savedAnime && (
+              <button
+                className="catalog-watchlist"
+                type="button"
+                aria-label={inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
+                aria-pressed={inWatchlist}
+                title={(inWatchlist ? "Remove " : "Add ") + item.name + " " + (inWatchlist ? "from" : "to") + " Watchlist"}
+                onClick={() => inWatchlist
+                  ? library.remove("watchlist", savedAnime.url)
+                  : library.add("watchlist", savedAnime)}
+              >
+                {inWatchlist ? "Saved" : "Watchlist"}
+              </button>
+            )}
+            {!item.episode && savedAnime && (
+              <FavoriteButton anime={savedAnime} className="card-favorite" />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -93,6 +121,7 @@ export function Rail({
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
+  const library = usePersonalLibrary();
 
   const measure = () => {
     const box = scroller.current;
@@ -161,6 +190,8 @@ export function Rail({
           {items.map((item) => {
             const seen = progress?.get(item.url);
             const percent = seen && seen.duration ? Math.min(100, (seen.time / seen.duration) * 100) : 0;
+            const savedAnime = title === "Continue watching" ? null : watchlistAnimeForCard(item);
+            const inWatchlist = savedAnime ? library.has("watchlist", savedAnime.url) : false;
             return (
               <div className="rail-item" key={item.url}>
                 <button className="rail-card" type="button" onClick={() => open(item)}>
@@ -179,7 +210,23 @@ export function Rail({
                     )}
                   </span>
                 </button>
-                {!item.episode && <FavoriteButton anime={item} className="rail-favorite" />}
+                {savedAnime && (
+                  <button
+                    className="rail-watchlist"
+                    type="button"
+                    aria-label={inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
+                    aria-pressed={inWatchlist}
+                    title={(inWatchlist ? "Remove " : "Add ") + item.name + " " + (inWatchlist ? "from" : "to") + " Watchlist"}
+                    onClick={() => inWatchlist
+                      ? library.remove("watchlist", savedAnime.url)
+                      : library.add("watchlist", savedAnime)}
+                  >
+                    {inWatchlist ? "Saved" : "Watchlist"}
+                  </button>
+                )}
+                {!item.episode && savedAnime && (
+                  <FavoriteButton anime={savedAnime} className="rail-favorite" />
+                )}
                 {onRemove && (
                   <button
                     className="rail-remove"

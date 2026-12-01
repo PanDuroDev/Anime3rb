@@ -1,11 +1,11 @@
 /* ---------- Personal favorites ---------- */
 
-.card-item {
+.catalog-card {
   position: relative;
   min-width: 0;
 }
 
-.card-item > .card {
+.catalog-card > .card {
   display: block;
   width: 100%;
 }
@@ -46,7 +46,29 @@
 .rail-favorite {
   position: absolute;
   top: 8px;
-  inset-inline-end: 8px;
+  inset-inline-start: 8px;
+}
+
+.catalog-card .card-favorite,
+.rail-item .rail-favorite {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.catalog-card:hover .card-favorite,
+.catalog-card:focus-within .card-favorite,
+.rail-item:hover .rail-favorite,
+.rail-item:focus-within .rail-favorite {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .catalog-card .card-favorite,
+  .rail-item .rail-favorite {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .anime-favorite {

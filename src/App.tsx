@@ -21,16 +21,18 @@ import BrowseScreen from "./screens/BrowseScreen";
 import AnimeScreen from "./screens/AnimeScreen";
 import WatchScreen from "./screens/WatchScreen";
 import HistoryScreen from "./screens/HistoryScreen";
+import WatchlistScreen from "./screens/WatchlistScreen";
 import FavoritesScreen from "./screens/FavoritesScreen";
 
 type View =
   | { kind: "home" }
   | { kind: "search"; query: string; draft: string }
   | { kind: "browse"; page: number }
-  | { kind: "favorites" }
   | { kind: "anime"; url: string; episodeQuery: string; episodePage: number }
   | { kind: "watch"; url: string; number: number }
   | { kind: "history" }
+  | { kind: "watchlist" }
+  | { kind: "favorites" }
   | { kind: "not-found"; path: string };
 
 const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
@@ -43,10 +45,12 @@ function viewFromRoute(route: AppRoute): View {
       return { kind: "search", query: route.query, draft: route.query };
     case "browse":
       return { kind: "browse", page: route.page };
-    case "favorites":
-      return { kind: "favorites" };
     case "history":
       return { kind: "history" };
+    case "watchlist":
+      return { kind: "watchlist" };
+    case "favorites":
+      return { kind: "favorites" };
     case "anime":
       return { kind: "anime", url: route.url, episodeQuery: "", episodePage: 1 };
     case "watch":
@@ -64,10 +68,12 @@ function routeFromView(view: View): AppRoute {
       return { kind: "search", query: view.query };
     case "browse":
       return { kind: "browse", page: view.page };
-    case "favorites":
-      return { kind: "favorites" };
     case "history":
       return { kind: "history" };
+    case "watchlist":
+      return { kind: "watchlist" };
+    case "favorites":
+      return { kind: "favorites" };
     case "anime":
       return { kind: "anime", url: view.url };
     case "watch":
@@ -107,17 +113,19 @@ export default function App() {
   const [query, setQuery] = useState("");
   const view = currentNavigation(navigation);
   const mainRef = useRef<HTMLElement>(null);
-  const activeViewKey = view.kind === "watch"
-    ? `watch:${view.url}:${view.number}`
+  const activeViewKey = view.kind === "watchlist"
+    ? "watchlist"
+    : view.kind === "favorites"
+      ? "favorites"
+      : view.kind === "watch"
+        ? `watch:${view.url}:${view.number}`
     : view.kind === "anime"
       ? `anime:${view.url}`
       : view.kind === "search"
         ? `search:${view.query}`
         : view.kind === "browse"
           ? `browse:${view.page}`
-          : view.kind === "favorites"
-            ? "favorites"
-            : view.kind === "not-found"
+          : view.kind === "not-found"
             ? `not-found:${view.path}`
             : "home";
   const previousViewKey = useRef(activeViewKey);
@@ -422,6 +430,14 @@ export default function App() {
             Browse
           </button>
           <button
+            className={`nav-link${view.kind === "history" ? " is-active" : ""}`}
+            aria-current={view.kind === "history" ? "page" : undefined}
+            type="button"
+            onClick={() => go({ kind: "history" }, view.kind === "history" ? "replace" : "push")}
+          >
+            History
+          </button>
+          <button
             className={`nav-link${view.kind === "favorites" ? " is-active" : ""}`}
             aria-current={view.kind === "favorites" ? "page" : undefined}
             type="button"
@@ -430,12 +446,12 @@ export default function App() {
             Favorites
           </button>
           <button
-            className={`nav-link${view.kind === "history" ? " is-active" : ""}`}
-            aria-current={view.kind === "history" ? "page" : undefined}
+            className={`nav-link${view.kind === "watchlist" ? " is-active" : ""}`}
+            aria-current={view.kind === "watchlist" ? "page" : undefined}
             type="button"
-            onClick={() => go({ kind: "history" }, view.kind === "history" ? "replace" : "push")}
+            onClick={() => go({ kind: "watchlist" })}
           >
-            History
+            Watchlist
           </button>
         </nav>
       </header>
@@ -456,10 +472,16 @@ export default function App() {
             resume={(url, play) => go({ kind: "watch", url, number: play })}
           />
         )}
-        {view.kind === "favorites" && <FavoritesScreen open={openCard} />}
         {view.kind === "history" && (
           <HistoryScreen
             onOpenEpisode={(url, number) => go({ kind: "watch", url, number })}
+          />
+        )}
+        {view.kind === "favorites" && <FavoritesScreen open={openCard} />}
+        {view.kind === "watchlist" && (
+          <WatchlistScreen
+            open={openCard}
+            onBrowse={() => go({ kind: "browse", page: 1 })}
           />
         )}
         {view.kind === "search" && <SearchScreen query={view.query} open={openCard} />}

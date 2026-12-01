@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import FavoritesScreen from "./FavoritesScreen";
-import { addFavorite } from "../lib/use-personal-library";
+import { addPersonalLibraryRecord } from "../lib/personal-library";
 import { readPersonalLibrary } from "../lib/personal-library";
 import { render, screen, userEvent } from "../test/test-utils";
 
@@ -20,7 +20,7 @@ it("shows the empty state when there are no saved titles", async () => {
 });
 
 it("renders saved titles and removes them from the list immediately", async () => {
-  expect(addFavorite(savedAnime)).toBe(true);
+  addPersonalLibraryRecord({ ...savedAnime, lists: ["favorites"] });
   render(<FavoritesScreen open={() => undefined} />);
 
   expect(await screen.findByRole("button", { name: "Saved Fixture" })).toBeTruthy();
@@ -30,7 +30,7 @@ it("renders saved titles and removes them from the list immediately", async () =
 });
 
 it("opens a selected favorite through the owning navigation callback", async () => {
-  expect(addFavorite(savedAnime)).toBe(true);
+  addPersonalLibraryRecord({ ...savedAnime, lists: ["favorites"] });
   const open = vi.fn();
   render(<FavoritesScreen open={open} />);
 
