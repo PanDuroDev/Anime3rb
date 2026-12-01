@@ -7,6 +7,7 @@ describe("parseRoute", () => {
     ["/home", { kind: "home" }],
     ["/history", { kind: "history" }],
     ["/watchlist", { kind: "watchlist" }],
+    ["/settings", { kind: "settings" }],
     ["/search?q=one+piece", { kind: "search", query: "one piece" }],
     ["/browse", { kind: "browse", page: 1 }],
     ["/browse?page=12", { kind: "browse", page: 12 }],
@@ -64,6 +65,7 @@ describe("parseRoute", () => {
     "/search?q=",
     "/search?q=first&q=second",
     "/search?q=hello&unexpected=value",
+    "/settings?unexpected=value",
     "https://example.com/anime/one-piece",
     "https://notanime3rb.com/titles/one-piece",
     "http://anime3rb.com/titles/one-piece",
@@ -87,6 +89,7 @@ describe("parseRoute", () => {
 describe("serializeRoute", () => {
   it.each([
     [{ kind: "home" }, "/"],
+    [{ kind: "settings" }, "/settings"],
     [{ kind: "history" }, "/history"],
     [{ kind: "watchlist" }, "/watchlist"],
     [{ kind: "search", query: "one piece" }, "/search?q=one+piece"],
