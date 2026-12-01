@@ -149,12 +149,12 @@ it("falls back from a fatal active-source error without accepting a stale old-so
 it("does not attach the previous episode source while the next episode is loading", async () => {
   const nextEpisodeUrl = "https://anime3rb.com/episode/example/2";
   const nextEpisodeSource = "https://cdn.example.test/episode-2-720.mp4";
-  let resolveNextEpisode: ((value: Awaited<ReturnType<typeof episode>>) => void) | null = null;
+  const pendingNextEpisode: { resolve?: (value: Awaited<ReturnType<typeof episode>>) => void } = {};
 
   vi.mocked(episode).mockImplementation((requestedUrl) => {
     if (requestedUrl === nextEpisodeUrl) {
       return new Promise((resolve) => {
-        resolveNextEpisode = resolve;
+        pendingNextEpisode.resolve = resolve;
       });
     }
     return Promise.resolve({
@@ -178,7 +178,7 @@ it("does not attach the previous episode source while the next episode is loadin
   const nextVideo = screen.getByTestId("player-video") as HTMLVideoElement;
   expect(nextVideo.hasAttribute("src")).toBe(false);
 
-  resolveNextEpisode?.({
+  pendingNextEpisode.resolve?.({
     sources: [{ label: "720p", res: 720, premium: false, src: nextEpisodeSource }],
     poster: "",
     thumbs: "",
