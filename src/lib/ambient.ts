@@ -1,3 +1,9 @@
+import {
+  getPreference,
+  LEGACY_CINEMATIC_LIGHT_STORAGE_KEY,
+  setPreference,
+} from "./preferences";
+
 export type AmbientState = {
   src: string;
   time: number;
@@ -22,12 +28,6 @@ export function haloBounds(
     height: size.height + HALO_MARGIN * 2,
   };
 }
-
-import {
-  getPreference,
-  LEGACY_CINEMATIC_LIGHT_STORAGE_KEY,
-  setPreference,
-} from "./preferences";
 
 export function readAmbientPreference(): boolean {
   return getPreference("cinematicLight");
