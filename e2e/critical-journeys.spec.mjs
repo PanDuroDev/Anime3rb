@@ -80,7 +80,7 @@ describe("critical Anime3rb renderer journeys", () => {
       assert.equal(await $(".state-error p").getText(), "Fixture search failure");
 
       await $('button.retry-button').click();
-      await waitForText(".results .section-head h2", "Results for");
+      await waitForText(".results .section-head h1", "Results for");
       await $(".results button.card").waitForDisplayed();
     });
 
@@ -102,7 +102,7 @@ describe("critical Anime3rb renderer journeys", () => {
       await $(".brand").click();
       await waitForText(".rail h2", "Trending");
       await $('nav.topnav button.nav-link:nth-of-type(2)').click();
-      await waitForText(".results .section-head h2", "All anime");
+      await waitForText(".results .section-head h1", "All anime");
       await $(".results button.card").waitForDisplayed();
       await $(".results button.card").click();
       await waitForText(".anime-info h1", animeFixture.name);
