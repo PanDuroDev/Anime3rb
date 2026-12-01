@@ -51,73 +51,13 @@ fn parse_score(value: Option<&Value>) -> Option<f32> {
     (score.is_finite() && (0.0..=100.0).contains(&score)).then_some(score)
 }
 
-fn parse_record(record: &Value) -> Option<AnimeMetadata> {
-    let id = non_empty(record.get("id"))?;
-    let attributes = record.get("attributes")?;
-    let (year, season) = parse_start_date(attributes.get("startDate"));
-    Some(AnimeMetadata {
-        year,
-        season,
-        // Generic producer records are not sufficient evidence that an entry is a studio.
-        studio: None,
-        status: non_empty(attributes.get("status")),
-        score: parse_score(attributes.get("averageRating")),
-        provider: "kitsu".to_owned(),
-        provider_id: id,
-    })
-}
-
-/// Resolve optional metadata by exact title/slug only. Tied best matches are unresolved.
-pub async fn anime_metadata(
-    anime_url: String,
-    anime_name: String,
-) -> Result<Option<AnimeMetadata>, String> {
-    let slug = anime3rb_title_slug(&anime_url)?;
-    let wanted_name = normalize_kitsu_title(&anime_name);
-    let wanted_slug = normalize_kitsu_title(&slug);
-    if wanted_name.is_empty() && wanted_slug.is_empty() {
-        return Ok(None);
-    }
-
-    let cache_key = format!("normalized-metadata:{slug}:{wanted_name}");
-    if let Some(cached) = artwork_cache_get(&cache_key) {
-        if cached == "!" {
-            return Ok(None);
-        }
-        return serde_json::from_str(&cached)
-            .map(Some)
-            .map_err(|error| format!("Cached anime metadata is invalid: {error}"));
-    }
-
-    let search_term = if anime_name.trim().is_empty() {
-        slug.replace('-', " ")
-    } else {
-        anime_name.trim().to_owned()
-    };
-    let search = urlencoding::encode(&search_term);
-    let endpoint = format!("{KITSU_API}/anime?filter%5Btext%5D={search}&page%5Blimit%5D=20");
-    let payload = network::kitsu_json(&endpoint).await?;
-    let records = payload.get("data").and_then(Value::as_array)
-        .ok_or_else(|| "Kitsu returned an invalid anime search response".to_owned())?;
-
-    let mut ranked: Vec<(u8, &Value)> = records.iter()
-        .filter_map(|record| {
-            let score = kitsu_match_score(record, &wanted_name, &wanted_slug);
-            (score > 0).then_some((score, record))
-        })
-        .collect();
-    let best_score = ranked.iter().map(|(score, _)| *score).max();
-    let Some(best_score) = best_score else {
+fn select_unique_best_match<'a>(records: &'a [Value], wanted_name: &str, wanted_slug: &str) -> Option<&'a Value> {
+    let Some(record) = select_unique_best_match(records, &wanted_name, &wanted_slug) else {
         artwork_cache_put(cache_key, "!".to_owned());
         return Ok(None);
     };
-    ranked.retain(|(score, _)| *score == best_score);
-    if ranked.len() != 1 {
-        artwork_cache_put(cache_key, "!".to_owned());
-        return Ok(None);
-    }
 
-    let Some(metadata) = parse_record(ranked[0].1) else {
+    let Some(metadata) = parse_record(record) else {
         return Ok(None);
     };
     if let Ok(serialized) = serde_json::to_string(&metadata) {
@@ -182,10 +122,13 @@ mod tests {
     }
 
     #[test]
-    fn title_match_helper_does_not_match_related_titles() {
+    fn title_matching_rejects_related_titles_and_ambiguous_best_matches() {
         let series = json!({"attributes":{"slug":"one-piece","canonicalTitle":"One Piece"}});
         let film = json!({"attributes":{"slug":"one-piece-film-z","canonicalTitle":"One Piece Film Z"}});
-        assert!(kitsu_match_score(&series, "onepiece", "onepiece") > 0);
-        assert_eq!(kitsu_match_score(&film, "onepiece", "onepiece"), 0);
+        assert!(select_unique_best_match(&[series.clone(), film], "onepiece", "onepiece").is_some());
+
+        let duplicate = json!({"attributes":{"slug":"one-piece","canonicalTitle":"One Piece"}});
+        assert!(select_unique_best_match(&[series.clone(), duplicate], "onepiece", "onepiece").is_none());
+        assert!(select_unique_best_match(&[], "onepiece", "onepiece").is_none());
     }
 }
