@@ -171,7 +171,7 @@ export default function EpisodeCard({
       className={`ep-card${current ? " is-current" : ""}${layout === "grid" ? " is-grid" : ""}${layout === "sidebar" ? " is-sidebar" : ""}`}
     >
       <button
-        className="ep-card-play"
+        className={`ep-card-play${current ? " is-current" : ""}`}
         type="button"
         aria-current={current ? "true" : undefined}
         onClick={() => onPlay(item.number)}
