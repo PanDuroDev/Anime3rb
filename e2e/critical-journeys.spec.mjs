@@ -7,6 +7,15 @@ import {
   searchFixture,
 } from "./fixtures.mjs";
 
+const runStep = async (name, action) => {
+  try {
+    return await action();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error("Journey step failed: " + name + ". " + message, { cause: error });
+  }
+};
+
 const waitForText = async (selector, expected, timeout = 20_000) => {
   const element = $(selector);
   await browser.waitUntil(
@@ -58,36 +67,46 @@ describe("critical Anime3rb renderer journeys", () => {
   });
 
   it("launches, searches with recovery, opens an episode, returns, and browses", async () => {
-    await waitForText(".rail h2", "Trending");
+    await runStep("launch Home and render the catalog", async () => {
+      await waitForText(".rail h2", "Trending");
+    });
 
-    const searchInput = $('input[aria-label="Search"]');
-    await searchInput.setValue("Fixture");
-    await searchInput.addValue("\uE007");
+    await runStep("search, display the controlled failure, and recover with Retry", async () => {
+      const searchInput = $('input[aria-label="Search"]');
+      await searchInput.setValue("Fixture");
+      await searchInput.addValue("\\uE007");
 
-    await waitForText(".state-error h2", "Unable to load this content");
-    assert.equal(await $(".state-error p").getText(), "Fixture search failure");
+      await waitForText(".state-error h2", "Unable to load this content");
+      assert.equal(await $(".state-error p").getText(), "Fixture search failure");
 
-    await $('button.retry-button').click();
-    await waitForText(".results .section-head h2", "Results for");
-    await $(".results button.card").waitForDisplayed();
-    await $(".results button.card").click();
+      await $('button.retry-button').click();
+      await waitForText(".results .section-head h2", "Results for");
+      await $(".results button.card").waitForDisplayed();
+    });
 
-    await waitForText(".anime-info h1", animeFixture.name);
-    await $('button.primary').click();
+    await runStep("open anime details and start episode 1", async () => {
+      await $(".results button.card").click();
+      await waitForText(".anime-info h1", animeFixture.name);
+      await $('button.primary').click();
 
-    await waitForText(".watch-bar h1", "Episode 1");
-    await $(".watch-main video").waitForExist();
+      await waitForText(".watch-bar h1", "Episode 1");
+      await $(".watch-main video").waitForExist();
+    });
 
-    await $('button[aria-label="Back to anime"]').click();
-    await waitForText(".anime-info h1", animeFixture.name);
+    await runStep("return from Watch to anime details", async () => {
+      await $('button[aria-label="Back to anime"]').click();
+      await waitForText(".anime-info h1", animeFixture.name);
+    });
 
-    await $(".brand").click();
-    await waitForText(".rail h2", "Trending");
-    await $("nav.topnav button.nav-link:nth-of-type(2)").click();
-    await waitForText(".results .section-head h2", "All anime");
-    await $(".results button.card").waitForDisplayed();
-    await $(".results button.card").click();
-    await waitForText(".anime-info h1", animeFixture.name);
+    await runStep("open Browse and select an anime result", async () => {
+      await $(".brand").click();
+      await waitForText(".rail h2", "Trending");
+      await $('nav.topnav button.nav-link:nth-of-type(2)').click();
+      await waitForText(".results .section-head h2", "All anime");
+      await $(".results button.card").waitForDisplayed();
+      await $(".results button.card").click();
+      await waitForText(".anime-info h1", animeFixture.name);
+    });
 
     await homeMock.update();
     await searchMock.update();
