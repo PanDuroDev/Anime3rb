@@ -72,6 +72,23 @@ describe("critical Anime3rb renderer journeys", () => {
       // Prevent the desktop-only ambient WebView from being requested in browser mode.
       window.localStorage.setItem("a3:cinematic-light", "off");
       window.__ANIME3RB_E2E_READY__ = true;
+      window.__ANIME3RB_E2E_ERRORS__ = [];
+      window.addEventListener("error", (event) => {
+        window.__ANIME3RB_E2E_ERRORS__.push(
+          event.error?.stack || event.message || "Unknown window error",
+        );
+      });
+      window.addEventListener("unhandledrejection", (event) => {
+        const reason = event.reason;
+        window.__ANIME3RB_E2E_ERRORS__.push(
+          reason?.stack || String(reason ?? "Unknown unhandled rejection"),
+        );
+      });
+      const originalConsoleError = console.error.bind(console);
+      console.error = (...args) => {
+        window.__ANIME3RB_E2E_ERRORS__.push(args.map(String).join(" "));
+        originalConsoleError(...args);
+      };
     });
   });
 
