@@ -186,6 +186,10 @@ it("falls back from a fatal active-source error without accepting a stale old-so
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
 
   const oldVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  await waitFor(() => {
+    expect(oldVideo.src).toBe(sourceA);
+    expect(oldVideo.currentSrc).toBe(sourceA);
+  });
   setMediaValue(oldVideo, "error", { code: 4, message: "decode failure" } as MediaError);
   fireEvent.error(oldVideo);
 
