@@ -465,18 +465,27 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   }, [playing, menu, wake]);
 
   const toggleFullscreen = useCallback(async () => {
-    // Tauri desktop windows have a native fullscreen API. Do not depend on the
-    // WebView Fullscreen API: it may be unavailable or reject the request.
+    // Prefer the native desktop window API when this renderer is hosted by Tauri.
+    // Browser previews do not expose a current native window, so they fall back
+    // to the standard element Fullscreen API below.
     if (IS_DESKTOP) {
-      const appWindow = getCurrentWindow();
+      let appWindow: ReturnType<typeof getCurrentWindow> | null = null;
       try {
-        const active = await appWindow.isFullscreen();
-        await appWindow.setFullscreen(!active);
-        setFullscreen(!active);
+        appWindow = getCurrentWindow();
       } catch {
-        // Keep the current UI state if the native transition is rejected.
+        // Plain browser previews have no Tauri window metadata.
       }
-      return;
+
+      if (appWindow) {
+        try {
+          const active = await appWindow.isFullscreen();
+          await appWindow.setFullscreen(!active);
+          setFullscreen(!active);
+        } catch {
+          // Keep the current UI state if the native transition is rejected.
+        }
+        return;
+      }
     }
 
     // Android WebView does not consistently implement the Fullscreen API.
@@ -544,9 +553,15 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const onFull = () => {
       const active = Boolean(document.fullscreenElement);
       setFullscreen(active);
-      // Browser fullscreen requests inside the desktop WebView must keep the
-      // native host window in sync with the requested surface.
-      if (IS_DESKTOP) void getCurrentWindow().setFullscreen(active).catch(() => {});
+      // Keep a Tauri desktop host window in sync with DOM fullscreen changes.
+      // In a regular browser preview there is no native window to mirror.
+      if (IS_DESKTOP) {
+        try {
+          void getCurrentWindow().setFullscreen(active).catch(() => {});
+        } catch {
+          // No Tauri window is available in a browser preview.
+        }
+      }
     };
     document.addEventListener("fullscreenchange", onFull);
     return () => document.removeEventListener("fullscreenchange", onFull);
@@ -557,7 +572,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   useEffect(() => {
     if (!IS_DESKTOP) return;
 
-    const appWindow = getCurrentWindow();
+    let appWindow: ReturnType<typeof getCurrentWindow>;
+    try {
+      appWindow = getCurrentWindow();
+    } catch {
+      // Browser previews expose mocked IPC, not a native Tauri window.
+      return;
+    }
+
     let disposed = false;
     let stopListening: (() => void) | null = null;
     const syncNativeFullscreen = async () => {
