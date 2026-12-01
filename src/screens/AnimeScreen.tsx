@@ -34,8 +34,12 @@ export default function AnimeScreen({
   const episodePage = controlledEpisodePage ?? localEpisodePage;
 
   const changeEpisodeQuery = (next: string) => {
-    if (onEpisodeQueryChange) onEpisodeQueryChange(next);
-    else setLocalEpisodeQuery(next);
+    if (onEpisodeQueryChange) {
+      onEpisodeQueryChange(next);
+    } else {
+      setLocalEpisodeQuery(next);
+      setLocalEpisodePage(1);
+    }
   };
   const changeEpisodePage = (next: number) => {
     if (onEpisodePageChange) onEpisodePageChange(next);
@@ -113,7 +117,6 @@ export default function AnimeScreen({
               value={episodeQuery}
               onChange={(event) => {
                 changeEpisodeQuery(event.currentTarget.value);
-                changeEpisodePage(1);
               }}
               placeholder="Search by episode number or title…"
               aria-label="Search episodes by number or title"

@@ -134,6 +134,19 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
       name: "Search episodes by number or title",
     })).toHaveProperty("value", "2");
 
+    const restoredEpisodeSearch = screen.getByRole("searchbox", {
+      name: "Search episodes by number or title",
+    });
+    await user.clear(restoredEpisodeSearch);
+    await user.click(await screen.findByRole("button", { name: "Next episodes" }));
+    expect(screen.getByLabelText("Episodes 26 to 26 of 26")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Episode 26" }));
+    expect(await screen.findByRole("heading", { name: "Episode 26" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Back to anime" }));
+    expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+    expect(screen.getByLabelText("Episodes 26 to 26 of 26")).toBeTruthy();
+
     await act(async () => android.getHandler()?.({ canGoBack: false }));
     expect(await screen.findByRole("heading", {
       name: "Results for “Navigation Fixture”",
