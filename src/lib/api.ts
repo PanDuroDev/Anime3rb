@@ -3,6 +3,13 @@ import { upsertProgress } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
 
 export type Card = { name: string; url: string; image: string; episode?: number };
+export type BrowseSortOption = { value: string; label: string };
+export type BrowseResult = {
+  items: Card[];
+  sortOptions: BrowseSortOption[];
+  selectedSort: string | null;
+  ascending: boolean | null;
+};
 export type Rail = { title: string; items: Card[] };
 export type Home = { rails: Rail[]; warnings?: string[] };
 export type BrowseFilterOption = { value: string; label: string };
@@ -70,11 +77,16 @@ export const search = (query: string) =>
   );
 export const browseFilters = () =>
   cachedRequest("browse-filters", 60 * 60 * 1000, () => invoke<BrowseFilterOptions>("browse_filters"));
-export const browse = (page: number, filters: BrowseSelection) => {
+export const browse = (
+  page: number,
+  filters: BrowseSelection,
+  sortValue: string | null = null,
+  ascending: boolean | null = null,
+) => {
   const { genre, catalogType } = filters;
-  const key = "browse:" + page + ":" + (genre ?? "") + ":" + (catalogType ?? "");
+  const key = `browse:${page}:${genre ?? ""}:${catalogType ?? ""}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`;
   return cachedRequest(key, 15 * 60 * 1000, () =>
-    invoke<Card[]>("browse", { page, genre, catalogType })
+    invoke<BrowseResult>("browse", { page, genre, catalogType, sortValue, ascending })
   );
 };
 const animeCache = new Map<string, { data: Anime; expiresAt: number }>();

@@ -56,6 +56,32 @@ pub struct BrowseFilterOptions {
 static BROWSE_FILTER_OPTIONS_CACHE: OnceLock<tokio::sync::OnceCell<BrowseFilterOptions>> =
     OnceLock::new();
 
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowseSortOption {
+    pub value: String,
+    pub label: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowseResult {
+    pub items: Vec<Card>,
+    pub sort_options: Vec<BrowseSortOption>,
+    pub selected_sort: Option<String>,
+    pub ascending: Option<bool>,
+}
+
+#[derive(Clone, Debug)]
+struct CatalogSortControls {
+    sort_property: String,
+    direction_property: Option<String>,
+    options: Vec<BrowseSortOption>,
+    selected_sort: Option<String>,
+    ascending: Option<bool>,
+    snapshot: Option<String>,
+}
+
 #[derive(Serialize)]
 pub struct Rail {
     pub title: String,
@@ -792,7 +818,7 @@ pub async fn home() -> Result<Home, String> {
     episodes.truncate(30);
 
     // Keep the latest-episodes rail usable even if one or more catalog pages fail.
-    let catalog = load_home_catalog_pages(browse_page).await;
+    let catalog = load_home_catalog_pages(browse_home_page).await;
     build_home(episodes, catalog)
 }
 
@@ -963,7 +989,9 @@ pub async fn browse(
     page: u32,
     genre: Option<String>,
     catalog_type: Option<String>,
-) -> Result<Vec<Card>, String> {
+    sort_value: Option<String>,
+    ascending: Option<bool>,
+) -> Result<BrowseResult, String> {
     if page == 0 || page > 10_000 {
         return Err("Invalid catalog page".to_string());
     }
@@ -975,7 +1003,7 @@ pub async fn browse(
             catalog_path_for_filters(options, genre, catalog_type)?
         }
     };
-    browse_catalog_path(page, &path).await
+    browse_page(page, &path, sort_value, ascending).await
 }
 
 async fn load_browse_filter_options() -> Result<&'static BrowseFilterOptions, String> {
@@ -1018,6 +1046,185 @@ fn catalog_path_for_filters(
         (None, None) => Ok("/titles/list".to_string()),
     }
 }
+
+fn html_attribute(attributes: &str, name: &str) -> Option<String> {
+    let pattern = regex::Regex::new(&format!(
+        r#"(?is)(?:^|\s){}\s*=\s*["']([^"']*)["']"#,
+        regex::escape(name)
+    )).ok()?;
+    pattern.captures(attributes)?.get(1).map(|value| value.as_str().to_string())
+}
+
+fn wire_model(attributes: &str) -> Option<String> {
+    let pattern = regex::Regex::new(
+        r#"(?is)(?:^|\s)wire:model(?:\.[a-z0-9_-]+)*\s*=\s*["']([^"']+)["']"#
+    ).ok()?;
+    pattern.captures(attributes)?.get(1).map(|value| value.as_str().trim().to_string())
+}
+
+fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('.').filter(|part| !part.is_empty()).try_fold(value, |current, part| {
+        current.get(part)
+    })
+}
+
+fn json_value_string(value: &Value) -> Option<String> {
+    match value {
+        Value::String(value) => Some(value.clone()),
+        Value::Number(value) => Some(value.to_string()),
+        Value::Bool(value) => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+fn find_livewire_snapshot(html: &str, model: &str) -> Option<(String, Value)> {
+    // Snapshot JSON can be enclosed in single quotes with raw double quotes, or in
+    // double quotes with its inner quotes HTML-escaped as &quot;. Keep both forms valid.
+    let snapshots = regex::Regex::new(
+        r#"(?is)wire:snapshot\s*=\s*(?:"([^"]+)"|'([^']+)')"#
+    ).ok()?;
+
+    for capture in snapshots.captures_iter(html) {
+        let raw = unescape(
+            capture.get(1).or_else(|| capture.get(2))?.as_str()
+        );
+        let Ok(snapshot) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let Some(data) = snapshot.get("data") else {
+            continue;
+        };
+        if value_at_path(data, model).is_some() {
+            return Some((raw, snapshot));
+        }
+    }
+    None
+}
+
+fn supports_catalog_sort_value(controls: &CatalogSortControls, value: &str) -> bool {
+    controls.options.iter().any(|option| option.value == value)
+}
+
+/// Read only sort values and bindings rendered by Anime3rb itself. No client-side sort fields
+/// are invented, and the returned card order is always the provider's order.
+fn parse_catalog_sort_controls(html: &str) -> Option<CatalogSortControls> {
+    if !html.contains("ترتيب بـ") && !html.contains("Sort by") {
+        return None;
+    }
+
+    let selects = regex::Regex::new(r#"(?is)<select\b([^>]*)>(.*?)</select>"#).ok()?;
+    let options_pattern = regex::Regex::new(r#"(?is)<option\b([^>]*)>(.*?)</option>"#).ok()?;
+    let strip_tags = regex::Regex::new(r#"(?is)<[^>]+>"#).ok()?;
+
+    let mut selected_controls = None;
+    for select in selects.captures_iter(html) {
+        let attributes = select.get(1)?.as_str();
+        let Some(sort_property) = wire_model(attributes) else {
+            continue;
+        };
+
+        let mut options = Vec::new();
+        let mut selected_sort = None;
+        for option in options_pattern.captures_iter(select.get(2)?.as_str()) {
+            let option_attributes = option.get(1)?.as_str();
+            if regex::Regex::new(r#"(?i)(?:^|\s)disabled(?:\s|=|$)"#)
+                .ok()
+                .is_some_and(|disabled| disabled.is_match(option_attributes))
+            {
+                continue;
+            }
+            let Some(value) = html_attribute(option_attributes, "value") else {
+                continue;
+            };
+            let label = strip_tags
+                .replace_all(option.get(2)?.as_str(), "")
+                .to_string();
+            let label = unescape(label.trim());
+            if label.is_empty() {
+                continue;
+            }
+            let is_selected = regex::Regex::new(r#"(?i)(?:^|\s)selected(?:\s|=|$)"#)
+                .ok()
+                .is_some_and(|selected| selected.is_match(option_attributes));
+            if is_selected {
+                selected_sort = Some(value.clone());
+            }
+            options.push(BrowseSortOption { value, label });
+        }
+
+        if options.is_empty() {
+            continue;
+        }
+
+        let Some((snapshot_value, snapshot)) = find_livewire_snapshot(html, &sort_property) else {
+            continue;
+        };
+        let data = snapshot.get("data");
+        if selected_sort.is_none() {
+            selected_sort = data
+                .and_then(|data| value_at_path(data, &sort_property))
+                .and_then(json_value_string);
+        }
+
+        let input_pattern = regex::Regex::new(r#"(?is)<input\b([^>]*)>"#).ok()?;
+        let mut direction_property = None;
+        let mut ascending = None;
+        for input in input_pattern.captures_iter(html) {
+            let input_attributes = input.get(1)?.as_str();
+            if html_attribute(input_attributes, "type").as_deref() != Some("checkbox") {
+                continue;
+            }
+            let Some(model) = wire_model(input_attributes) else {
+                continue;
+            };
+            let start = input.get(0)?.start();
+            let end = input.get(0)?.end();
+            let before: String = html[..start].chars().rev().take(350).collect();
+            let after: String = html[end..].chars().take(350).collect();
+            let nearby = format!("{before}{after}");
+            if !nearby.contains("ترتيب تصاعدي") && !nearby.contains("Sort ascending") {
+                continue;
+            }
+            if let Some(value) = data.and_then(|data| value_at_path(data, &model)) {
+                direction_property = Some(model);
+                ascending = value.as_bool();
+            }
+            break;
+        }
+
+        selected_controls = Some(CatalogSortControls {
+            sort_property,
+            direction_property,
+            options,
+            selected_sort,
+            ascending,
+            snapshot: Some(snapshot_value),
+        });
+        break;
+    }
+
+    selected_controls
+}
+
+fn extract_catalog_cards(html: &str) -> Vec<Card> {
+    let Ok(card_pattern) = regex::Regex::new(
+        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#
+    ) else {
+        return Vec::new();
+    };
+
+    card_pattern
+        .captures_iter(html)
+        .map(|capture| Card {
+            name: unescape(&capture[3]).trim().to_string(),
+            url: format!("{BASE}/titles/{}", &capture[1]),
+            image: unescape(&capture[2]),
+            episode: None,
+        })
+        .filter(|item| !item.name.is_empty())
+        .collect()
+}
+
 
 fn parse_catalog_filter_options(html: &str) -> BrowseFilterOptions {
     const SAFE_GENRE_SLUGS: &[&str] = &[
@@ -1071,11 +1278,121 @@ fn parse_catalog_filter_links(html: &str, pattern: &str) -> Vec<BrowseFilterOpti
         .collect()
 }
 
-/// Both catalog genres and catalog types have provider-backed paginated pages.
-async fn browse_page(page: u32) -> Result<Vec<Card>, String> {
-    browse_catalog_path(page, "/titles/list").await
+/// Browse uses the provider's paginated route and Livewire sort component.
+/// Filters are resolved from provider-backed paths; ordering is never reconstructed locally.
+async fn browse_page(
+    page: u32,
+    path: &str,
+    sort_value: Option<String>,
+    ascending: Option<bool>,
+) -> Result<BrowseResult, String> {
+    let response = network::livewire_catalog_page(page, path).await?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+
+    let mut cookies = Vec::new();
+    let mut xsrf = String::new();
+    for value in response.headers().get_all(reqwest::header::SET_COOKIE) {
+        let Ok(raw) = value.to_str() else { continue };
+        let Some(pair) = raw.split(';').next() else { continue };
+        cookies.push(pair.to_string());
+        if let Some(token) = pair.strip_prefix("XSRF-TOKEN=") {
+            xsrf = urlencoding::decode(token)
+                .map(|value| value.into_owned())
+                .unwrap_or_else(|_| token.to_string());
+        }
+    }
+
+    let html = response.text().await.map_err(|error| error.to_string())?;
+    let controls = parse_catalog_sort_controls(&html);
+
+    if sort_value.is_some() || ascending.is_some() {
+        let controls = controls.ok_or_else(|| {
+            "Anime3rb did not expose supported catalog sorting controls.".to_string()
+        })?;
+        let snapshot = controls.snapshot.clone().ok_or_else(|| {
+            "Anime3rb catalog sorting state could not be identified.".to_string()
+        })?;
+
+        if let Some(value) = sort_value.as_deref() {
+            if !supports_catalog_sort_value(&controls, value) {
+                return Err("Unsupported catalog sort option.".to_string());
+            }
+        }
+        if ascending.is_some() && controls.direction_property.is_none() {
+            return Err("Anime3rb did not expose a supported sort direction control.".to_string());
+        }
+
+        let csrf = regex::Regex::new(r#"name="csrf-token" content="([^"]+)""#)
+            .unwrap()
+            .captures(&html)
+            .and_then(|capture| capture.get(1))
+            .map(|value| value.as_str().to_string())
+            .unwrap_or_default();
+        let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update")
+            .unwrap()
+            .find(&html)
+            .map(|value| value.as_str().to_string())
+            .ok_or_else(|| "Catalog sorting endpoint not found.".to_string())?;
+
+        let mut updates = serde_json::Map::new();
+        if let Some(value) = sort_value.as_ref() {
+            updates.insert(controls.sort_property.clone(), Value::String(value.clone()));
+        }
+        if let (Some(value), Some(property)) = (ascending, controls.direction_property.as_ref()) {
+            updates.insert(property.clone(), Value::Bool(value));
+        }
+        // Apply provider updates first, then restore the requested page after sort hooks run.
+        let payload = serde_json::json!({
+            "_token": csrf,
+            "components": [{
+                "snapshot": snapshot,
+                "updates": updates,
+                "calls": [{
+                    "path": "",
+                    "method": "gotoPage",
+                    "params": [page]
+                }]
+            }]
+        });
+        let response = network::livewire_catalog_update(
+            path, page, &endpoint, &csrf, &xsrf, &cookies, &payload,
+        ).await?;
+        if !response.status().is_success() {
+            return Err(format!("HTTP {}", response.status()));
+        }
+        let body: Value = response.json().await.map_err(|error| error.to_string())?;
+        let results_html = body
+            .pointer("/components/0/effects/html")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "Catalog sorting response did not contain rendered results.".to_string())?;
+
+        return Ok(BrowseResult {
+            items: extract_catalog_cards(results_html),
+            sort_options: controls.options,
+            selected_sort: sort_value.or(controls.selected_sort),
+            ascending: ascending.or(controls.ascending),
+        });
+    }
+
+    let items = ld_nodes(&html)
+        .into_iter()
+        .find(|node| node.get("@type").and_then(Value::as_str) == Some("CollectionPage"))
+        .and_then(|node| node.get("mainEntity").cloned())
+        .map(|list| list_items(&list))
+        .unwrap_or_default();
+
+    Ok(BrowseResult {
+        items,
+        sort_options: controls.as_ref().map(|value| value.options.clone()).unwrap_or_default(),
+        selected_sort: controls.as_ref().and_then(|value| value.selected_sort.clone()),
+        ascending: controls.and_then(|value| value.ascending),
+    })
 }
 
+/// Retrieve catalog cards from the provider's JSON-LD while preserving its page route.
+/// This remains the non-Livewire path used by Home and un-sorted catalog pages.
 async fn browse_catalog_path(page: u32, path: &str) -> Result<Vec<Card>, String> {
     let html = get(&format!("{BASE}{path}?page={page}")).await?;
     for node in ld_nodes(&html) {
@@ -1086,6 +1403,13 @@ async fn browse_catalog_path(page: u32, path: &str) -> Result<Vec<Card>, String>
         }
     }
     Ok(Vec::new())
+}
+
+/// Preserve Home's Vec<Card> loader contract while Browse also returns sorting controls.
+async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
+    // Keep Home on the established catalog GET/retry path; Livewire is only needed
+    // when Browse requests provider sorting.
+    browse_catalog_path(page, "/titles/list").await
 }
 
 /// The site's `?q=` is ignored server-side: search is a Livewire component, so the query is
@@ -1374,9 +1698,9 @@ mod live_network_integration_tests {
             "search did not find One Piece: {found:?}"
         );
 
-        let first = super::browse(1, None, None).await.unwrap();
-        assert_eq!(first.len(), 20, "catalog page 1 should have 20 titles");
-        assert!(super::browse(5000, None, None).await.unwrap().is_empty(), "catalog should end");
+        let first = super::browse(1, None, None, None, None).await.unwrap();
+        assert_eq!(first.items.len(), 20, "catalog page 1 should have 20 titles");
+        assert!(super::browse(5000, None, None, None, None).await.unwrap().items.is_empty(), "catalog should end");
 
         let show = super::anime("https://anime3rb.com/titles/one-piece".into()).await.unwrap();
         assert_eq!(show.name, "One Piece");
@@ -1985,5 +2309,79 @@ mod premium_source_policy_tests {
 
         let parsed = super::extract_video_sources_from_page(page).unwrap();
         assert!(parsed.is_empty());
+    }
+}
+
+
+#[cfg(test)]
+mod catalog_sorting_tests {
+    use super::{
+        extract_catalog_cards, parse_catalog_sort_controls, supports_catalog_sort_value,
+    };
+
+    #[test]
+    fn exposes_only_sort_values_and_direction_bound_by_the_provider() {
+        let html = r#"
+            <div wire:snapshot='{"data":{"sortBy":"score","ascending":true},"memo":{"name":"catalog"}}'>
+                <label>ترتيب بـ
+                    <select wire:model.live="sortBy">
+                        <option value="title">الاسم</option>
+                        <option value="score" selected>التقييم</option>
+                    </select>
+                </label>
+                <label><input type="checkbox" wire:model="ascending" checked> ترتيب تصاعدي</label>
+            </div>
+        "#;
+        let controls = parse_catalog_sort_controls(html).expect("provider sort control is present");
+
+        assert_eq!(controls.sort_property, "sortBy");
+        assert_eq!(controls.direction_property.as_deref(), Some("ascending"));
+        assert_eq!(controls.selected_sort.as_deref(), Some("score"));
+        assert_eq!(controls.ascending, Some(true));
+        assert_eq!(
+            controls.options.iter().map(|option| option.value.as_str()).collect::<Vec<_>>(),
+            vec!["title", "score"]
+        );
+        assert!(supports_catalog_sort_value(&controls, "score"));
+        assert!(!supports_catalog_sort_value(&controls, "popularity"));
+    }
+
+    #[test]
+    fn reads_html_escaped_snapshot_in_a_double_quoted_attribute() {
+        let html = r#"
+            <div wire:snapshot="{&quot;data&quot;:{&quot;sortBy&quot;:&quot;score&quot;},&quot;memo&quot;:{&quot;name&quot;:&quot;catalog&quot;}}">
+                <label>Sort by
+                    <select wire:model="sortBy">
+                        <option value="score">Score</option>
+                    </select>
+                </label>
+            </div>
+        "#;
+        let controls = parse_catalog_sort_controls(html)
+            .expect("HTML-escaped Livewire snapshot should be parsed");
+
+        assert_eq!(controls.selected_sort.as_deref(), Some("score"));
+        assert_eq!(controls.options[0].value, "score");
+    }
+
+    #[test]
+    fn ignores_pages_without_a_provider_sort_control() {
+        assert!(parse_catalog_sort_controls(
+            r#"<h1>قائمة الأنمي</h1><p>ترتيب بـ</p><div>no bound select</div>"#
+        ).is_none());
+    }
+
+    #[test]
+    fn preserves_provider_order_instead_of_reordering_titles_locally() {
+        let html = r#"
+            <a href="https://anime3rb.com/titles/second"><img src="second.webp"><div><h4>Second</h4></div></a>
+            <a href="https://anime3rb.com/titles/first"><img src="first.webp"><div><h4>First</h4></div></a>
+        "#;
+        let cards = extract_catalog_cards(html);
+
+        assert_eq!(
+            cards.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
+            vec!["Second", "First"]
+        );
     }
 }
