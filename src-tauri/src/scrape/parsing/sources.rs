@@ -4,7 +4,7 @@ use serde_json::Value;
 use super::super::s;
 use super::urls::{valid_video_source_url, valid_vid3rb_player_url};
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug, PartialEq)]
 pub struct Source {
     pub label: String,
     pub res: Option<u32>,

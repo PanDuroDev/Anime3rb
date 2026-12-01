@@ -1,4 +1,4 @@
-use serde::Serialize
+use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
@@ -19,14 +19,17 @@ use parsing::filler::{
     combine_filler_records, json_id, json_records, normalized_filler_status, FillerSourceRecord,
 };
 use parsing::sources::{
-    extract_episode_player_url, extract_video_sources_from_page, is_premium_source,
-    normalize_source, parse_video_sources, source_label, source_resolution, Source,
+    extract_episode_player_url, extract_video_sources_from_page, parse_video_sources, Source,
 };
+#[cfg(test)]
+use parsing::sources::{is_premium_source, normalize_source, source_label, source_resolution};
 use parsing::urls::{
-    anime3rb_title_slug, kitsu_episode_page_offset, valid_anime3rb_episode_url, valid_anime3rb_image_url,
-    valid_anime3rb_url, valid_episode_artwork_url, valid_kitsu_image_url,
-    valid_vid3rb_player_url, valid_vid3rb_thumbnail_url, valid_video_source_url,
+    anime3rb_title_slug, kitsu_episode_page_offset, valid_anime3rb_episode_url,
+    valid_anime3rb_image_url, valid_anime3rb_url, valid_vid3rb_player_url,
+    valid_vid3rb_thumbnail_url,
 };
+#[cfg(test)]
+use parsing::urls::{valid_episode_artwork_url, valid_kitsu_image_url, valid_video_source_url};
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const BASE: &str = "https://anime3rb.com";
@@ -2294,7 +2297,7 @@ mod external_url_validation_tests {
         ]);
         let parsed = super::parse_video_sources(&payload.to_string()).unwrap();
         assert_eq!(parsed.len(), 1);
-        assert_eq!(super::s(parsed[0].get("label")), "good");
+        assert_eq!(parsed[0].label, "good");
 
         assert!(super::parse_video_sources(
             r#"[{"label":"bad","res":"720","src":"http://bad.example/video.m3u8"}]"#
