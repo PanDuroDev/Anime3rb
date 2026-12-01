@@ -559,6 +559,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
     const appWindow = getCurrentWindow();
     let disposed = false;
+    let stopListening: (() => void) | null = null;
     const syncNativeFullscreen = async () => {
       try {
         const active = await appWindow.isFullscreen();
@@ -567,13 +568,24 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         // The window can disappear while the app is closing.
       }
     };
-    const unlisten = appWindow.onResized(() => {
-      void syncNativeFullscreen();
-    });
+
+    // Window events are optional in browser-mode previews. Handle both
+    // synchronous setup errors and asynchronous listener-registration failures.
+    try {
+      void appWindow.onResized(() => {
+        void syncNativeFullscreen();
+      }).then((stop) => {
+        if (disposed) stop();
+        else stopListening = stop;
+      }).catch(() => {});
+    } catch {
+      // The native window event source is unavailable in browser previews.
+    }
+    void syncNativeFullscreen();
 
     return () => {
       disposed = true;
-      void unlisten.then((stop) => stop()).catch(() => {});
+      stopListening?.();
     };
   }, []);
 
