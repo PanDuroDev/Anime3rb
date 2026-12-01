@@ -45,7 +45,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: anime3rb-build-${{ github.event.pull_request.number || github.ref }}
+  # A release dispatch pushes its own version commit to main, which starts a
+  # second run on the same ref. Keep release runs in their own group so that
+  # push cannot cancel the run that publishes the release.
+  group: anime3rb-build-${{ github.event.pull_request.number || github.ref }}${{ inputs.version != '' && '-release' || '' }}
   cancel-in-progress: true
 
 jobs:
