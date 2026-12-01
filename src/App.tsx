@@ -21,6 +21,7 @@ import BrowseScreen from "./screens/BrowseScreen";
 import AnimeScreen from "./screens/AnimeScreen";
 import WatchScreen from "./screens/WatchScreen";
 import HistoryScreen from "./screens/HistoryScreen";
+import SettingsScreen from "./screens/SettingsScreen";
 
 type View =
   | { kind: "home" }
@@ -29,6 +30,7 @@ type View =
   | { kind: "anime"; url: string; episodeQuery: string; episodePage: number }
   | { kind: "watch"; url: string; number: number }
   | { kind: "history" }
+  | { kind: "settings" }
   | { kind: "not-found"; path: string };
 
 const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
@@ -43,6 +45,8 @@ function viewFromRoute(route: AppRoute): View {
       return { kind: "browse", page: route.page };
     case "history":
       return { kind: "history" };
+    case "settings":
+      return { kind: "settings" };
     case "anime":
       return { kind: "anime", url: route.url, episodeQuery: "", episodePage: 1 };
     case "watch":
@@ -62,6 +66,8 @@ function routeFromView(view: View): AppRoute {
       return { kind: "browse", page: view.page };
     case "history":
       return { kind: "history" };
+    case "settings":
+      return { kind: "settings" };
     case "anime":
       return { kind: "anime", url: view.url };
     case "watch":
@@ -109,7 +115,11 @@ export default function App() {
         ? `search:${view.query}`
         : view.kind === "browse"
           ? `browse:${view.page}`
-          : view.kind === "not-found"
+          : view.kind === "settings"
+            ? "settings"
+            : view.kind === "history"
+              ? "history"
+              : view.kind === "not-found"
             ? `not-found:${view.path}`
             : "home";
   const previousViewKey = useRef(activeViewKey);
@@ -421,6 +431,14 @@ export default function App() {
           >
             History
           </button>
+          <button
+            className={`nav-link${view.kind === "settings" ? " is-active" : ""}`}
+            aria-current={view.kind === "settings" ? "page" : undefined}
+            type="button"
+            onClick={() => go({ kind: "settings" }, view.kind === "settings" ? "replace" : "push")}
+          >
+            Settings
+          </button>
         </nav>
       </header>
 
@@ -445,6 +463,7 @@ export default function App() {
             onOpenEpisode={(url, number) => go({ kind: "watch", url, number })}
           />
         )}
+        {view.kind === "settings" && <SettingsScreen />}
         {view.kind === "search" && <SearchScreen query={view.query} open={openCard} />}
         {view.kind === "browse" && (
           <BrowseScreen
