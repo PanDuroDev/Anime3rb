@@ -1,79 +1,107 @@
 :root {
   color-scheme: dark;
 
-  /* HackerTube / Anime3rb-Skin palette */
-  --bg: #0f0f0f;
-  --bg-deep: #111111;
-  --surface: #131313;
-  --surface-raised: #191919;
-  --panel: #1a1a1a;
-  --soft: #272727;
-  --line: #2c2c2c;
-  --line-strong: #3b3b3b;
-  --text: #f1f1f1;
-  --muted: #a3a3a3;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-tint: rgba(37, 99, 235, .16);
-  --accent-tint-strong: rgba(37, 99, 235, .28);
-  --accent-soft-text: #8ab4ff;
-  --accent-text: #cfd9f0;
-  --accent-contrast: #dbeafe;
-  --accent-surface: #182338;
-  --focus-ring: #93c5fd;
+  /* RustPath-inspired monochrome palette. Keep semantic token names stable
+     so screen components can adopt the new system without changing behavior. */
+  --bg: #090909;
+  --bg-deep: #090909;
+  --surface: #111111;
+  --surface-raised: #111111;
+  --panel: #181818;
+  --soft: #202020;
+  --line: #303030;
+  --line-soft: #242424;
+  --line-strong: #555555;
+  --text: #f5f5f5;
+  --muted: #c0c0c0;
+
+  /* Keep the RustPath font preference, with platform-local fallbacks only. */
+  --font: "IBM Plex Sans Arabic", Arial, Tahoma, system-ui, sans-serif;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.8125rem;
+  --font-size-md: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.0625rem;
+  --font-size-xl: 1.1875rem;
+  --font-size-2xl: 1.5rem;
+  --line-height-tight: 1.35;
+  --line-height-normal: 1.6;
+  --line-height-relaxed: 1.85;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --accent: #f5f5f5;
+  --accent-hover: #dedede;
+  --accent-tint: rgba(245, 245, 245, .08);
+  --accent-tint-strong: rgba(245, 245, 245, .16);
+  --accent-soft-text: #d0d0d0;
+  --accent-text: #f5f5f5;
+  --accent-contrast: #090909;
+  --accent-surface: #181818;
+  --focus-ring: #f5f5f5;
   --white: #ffffff;
   --black: #000000;
-  --skeleton-highlight: #303030;
+  --skeleton-highlight: #2a2a2a;
   --scrollbar-thumb: #454545;
   --scrollbar-thumb-hover: #666666;
-  --topbar-bg: rgba(15, 15, 15, .9);
-  --accent-glow: rgba(37, 99, 235, .12);
+  --topbar-bg: rgba(9, 9, 9, .9);
+  --accent-glow: rgba(245, 245, 245, .08);
 
-  /* Shared shape, spacing and elevation scale */
-  --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 18px;
+  /* Shared square-first shape, spacing and elevation scale */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
   --radius-pill: 999px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 20px;
-  --shadow-popover: 0 8px 24px rgba(0, 0, 0, .35);
-  --transition-fast: 150ms ease;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --control-height-xs: 32px;
+  --control-height-sm: 36px;
+  --control-height-md: 40px;
+  --control-height-lg: 44px;
+  --control-height-touch: 48px;
+  --shadow-popover: none;
+  --transition-fast: 180ms ease;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f4f6fa;
-  --bg-deep: #edf1f6;
-  --surface: #ffffff;
-  --surface-raised: #ffffff;
-  --panel: #ffffff;
-  --soft: #e9edf3;
-  --line: #d8e0ea;
-  --line-strong: #b8c4d3;
-  --text: #172033;
-  --muted: #5d687b;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-tint: rgba(37, 99, 235, .09);
-  --accent-tint-strong: rgba(37, 99, 235, .16);
-  --accent-soft-text: #1d4ed8;
-  --accent-text: #1e3a8a;
+  --bg: #ffffff;
+  --bg-deep: #ffffff;
+  --surface: #f7f7f7;
+  --surface-raised: #f7f7f7;
+  --panel: #eeeeee;
+  --soft: #eeeeee;
+  --line: #d4d4d4;
+  --line-soft: #e5e5e5;
+  --line-strong: #999999;
+  --text: #151515;
+  --muted: #545454;
+  --accent: #151515;
+  --accent-hover: #303030;
+  --accent-tint: rgba(17, 17, 17, .06);
+  --accent-tint-strong: rgba(17, 17, 17, .12);
+  --accent-soft-text: #545454;
+  --accent-text: #151515;
   --accent-contrast: #ffffff;
-  --accent-surface: #eaf1ff;
-  --focus-ring: #2563eb;
+  --accent-surface: #eeeeee;
+  --focus-ring: #151515;
   --white: #ffffff;
   --black: #000000;
-  --skeleton-highlight: #f1f4f8;
-  --scrollbar-thumb: #c2cbd7;
-  --scrollbar-thumb-hover: #9eabba;
-  --topbar-bg: rgba(244, 246, 250, .92);
-  --accent-glow: rgba(37, 99, 235, .14);
-  --shadow-popover: 0 8px 24px rgba(15, 23, 42, .14);
+  --skeleton-highlight: #e5e5e5;
+  --scrollbar-thumb: #b8b8b8;
+  --scrollbar-thumb-hover: #888888;
+  --topbar-bg: rgba(255, 255, 255, .9);
+  --accent-glow: rgba(17, 17, 17, .06);
+  --shadow-popover: none;
 }
 
 * { box-sizing: border-box; }
@@ -117,7 +145,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: "Segoe UI", Tahoma, system-ui, sans-serif;
+  font-family: var(--font);
   direction: ltr;
 }
 
@@ -177,4 +205,59 @@ input { font: inherit; }
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/*
+ * Keep the video player's visual language independent from the application
+ * redesign. These values intentionally mirror the pre-redesign theme tokens.
+ * Player.css and Player.tsx remain unchanged; scope the compatibility layer
+ * here so future global token changes cannot restyle the playback surface.
+ */
+.player {
+  --accent: #2563eb;
+  --accent-contrast: #dbeafe;
+  --accent-tint: rgba(37, 99, 235, .16);
+  --accent-tint-strong: rgba(37, 99, 235, .28);
+  --bg: #0f0f0f;
+  --black: #000000;
+  --line: #2c2c2c;
+  --line-strong: #3b3b3b;
+  --focus-ring: #93c5fd;
+  --muted: #a3a3a3;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+  --radius-xs: 6px;
+  --scrollbar-thumb: #454545;
+  --scrollbar-thumb-hover: #666666;
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, .35);
+  --soft: #272727;
+  --text: #f1f1f1;
+  --white: #ffffff;
+
+  /* Body typography and color are inherited as computed values, so pin them
+     on the player instead of relying on child custom-property overrides. */
+  color: var(--text);
+  font-family: "Segoe UI", Tahoma, system-ui, sans-serif;
+}
+
+:root[data-theme="light"] .player {
+  --accent: #2563eb;
+  --accent-contrast: #ffffff;
+  --accent-tint: rgba(37, 99, 235, .09);
+  --accent-tint-strong: rgba(37, 99, 235, .16);
+  --bg: #f4f6fa;
+  --black: #000000;
+  --line: #d8e0ea;
+  --line-strong: #b8c4d3;
+  --focus-ring: #2563eb;
+  --muted: #5d687b;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+  --radius-xs: 6px;
+  --scrollbar-thumb: #c2cbd7;
+  --scrollbar-thumb-hover: #9eabba;
+  --shadow-popover: 0 8px 24px rgba(15, 23, 42, .14);
+  --soft: #e9edf3;
+  --text: #172033;
+  --white: #ffffff;
 }
