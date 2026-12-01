@@ -16,6 +16,7 @@ HackerTube-style control bar from [Anime3rb-Skin](https://github.com/PanDuroDev/
   hover previews on the progress bar, auto-hiding controls, and playback-speed controls (0.5×–2×).
   Playback speed is session-only, survives source/quality changes within the current episode,
   and resets to 1× for a new episode or player session.
+- **Settings** — choose Light, Dark, or System appearance; the selection is saved alongside other app preferences.
 - **Player settings** — a main settings view with dedicated Playback speed and Quality subpages;
   Cinematic light remains directly accessible through its animated toggle.
 - **Auto Next** — optionally opens the next catalogue episode when the current video ends; disabled by default and saved locally.

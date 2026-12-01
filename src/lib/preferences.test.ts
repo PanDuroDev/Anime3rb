@@ -15,23 +15,26 @@ describe("local preferences", () => {
     localStorage.clear();
   });
 
-  it("uses safe defaults and keeps Auto Next opt-in", () => {
+  it("uses safe defaults while keeping Auto Next opt-in and the theme dark", () => {
     expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
     expect(getPreference("cinematicLight")).toBe(true);
     expect(getPreference("autoNext")).toBe(false);
+    expect(getPreference("theme")).toBe("dark");
   });
 
-  it("persists both playback preferences together in the versioned store", () => {
+  it("persists all three preferences together in the versioned store", () => {
     setPreference("autoNext", true);
     setPreference("cinematicLight", false);
+    setPreference("theme", "light");
 
     expect(readPreferences()).toEqual({
       cinematicLight: false,
       autoNext: true,
+      theme: "light",
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, autoNext: true },
+      preferences: { cinematicLight: false, autoNext: true, theme: "light" },
     });
   });
 
@@ -41,15 +44,16 @@ describe("local preferences", () => {
     expect(readPreferences()).toEqual({
       cinematicLight: false,
       autoNext: false,
+      theme: "dark",
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, autoNext: false },
+      preferences: { cinematicLight: false, autoNext: false, theme: "dark" },
     });
     expect(localStorage.getItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY)).toBe("off");
   });
 
-  it("preserves existing version-1 preferences created before Auto Next was added", () => {
+  it("preserves version-1 preferences created before Auto Next and theme existed", () => {
     localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
       preferences: { cinematicLight: false },
@@ -58,24 +62,65 @@ describe("local preferences", () => {
     expect(readPreferences()).toEqual({
       cinematicLight: false,
       autoNext: false,
+      theme: "dark",
     });
   });
 
-  it("falls back safely for malformed data and unsupported schema versions", () => {
+  it("preserves Auto Next records created before theme existed", () => {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
+      schemaVersion: PREFERENCES_SCHEMA_VERSION,
+      preferences: { cinematicLight: false, autoNext: true },
+    }));
+
+    expect(readPreferences()).toEqual({
+      cinematicLight: false,
+      autoNext: true,
+      theme: "dark",
+    });
+  });
+
+  it("preserves theme records created before Auto Next existed", () => {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
+      schemaVersion: PREFERENCES_SCHEMA_VERSION,
+      preferences: { cinematicLight: false, theme: "system" },
+    }));
+
+    expect(readPreferences()).toEqual({
+      cinematicLight: false,
+      autoNext: false,
+      theme: "system",
+    });
+  });
+
+  it("defaults only malformed fields and rejects malformed envelopes", () => {
     localStorage.setItem(PREFERENCES_STORAGE_KEY, "{not-json");
     expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
 
     localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
       schemaVersion: 999,
-      preferences: { cinematicLight: false, autoNext: true },
+      preferences: { cinematicLight: false, autoNext: true, theme: "light" },
     }));
     expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
 
     localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: "off", autoNext: "yes" },
+      preferences: { cinematicLight: false, autoNext: true, theme: "sepia" },
     }));
-    expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
+    expect(readPreferences()).toEqual({
+      cinematicLight: false,
+      autoNext: true,
+      theme: "dark",
+    });
+
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
+      schemaVersion: PREFERENCES_SCHEMA_VERSION,
+      preferences: { cinematicLight: "off", autoNext: "yes", theme: "light" },
+    }));
+    expect(readPreferences()).toEqual({
+      cinematicLight: true,
+      autoNext: false,
+      theme: "light",
+    });
   });
 
   it("does not throw when browser storage is unavailable", () => {
@@ -87,6 +132,8 @@ describe("local preferences", () => {
     });
 
     expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
+    expect(() => setPreference("cinematicLight", false)).not.toThrow();
     expect(() => setPreference("autoNext", true)).not.toThrow();
+    expect(() => setPreference("theme", "system")).not.toThrow();
   });
 });

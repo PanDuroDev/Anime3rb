@@ -1,8 +1,13 @@
+export type ThemePreference = "light" | "dark" | "system";
+export type ResolvedTheme = "light" | "dark";
+
 export interface AppPreferences {
   /** Desktop video ambience rendered around the player window. */
   cinematicLight: boolean;
   /** Advance to the next verified catalogue episode when playback ends. */
   autoNext: boolean;
+  /** Preferred application appearance. */
+  theme: ThemePreference;
 }
 
 export type PreferenceKey = keyof AppPreferences;
@@ -14,6 +19,7 @@ export const PREFERENCES_SCHEMA_VERSION = 1;
 export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   cinematicLight: true,
   autoNext: false,
+  theme: "dark",
 });
 
 interface StoredPreferencesV1 {
@@ -38,6 +44,7 @@ function decodePreferences(serialized: string): AppPreferences | null {
       !isRecord(parsed.preferences)
     ) return null;
 
+    const theme = parsed.preferences.theme;
     return {
       cinematicLight: typeof parsed.preferences.cinematicLight === "boolean"
         ? parsed.preferences.cinematicLight
@@ -45,6 +52,9 @@ function decodePreferences(serialized: string): AppPreferences | null {
       autoNext: typeof parsed.preferences.autoNext === "boolean"
         ? parsed.preferences.autoNext
         : DEFAULT_PREFERENCES.autoNext,
+      theme: theme === "light" || theme === "dark" || theme === "system"
+        ? theme
+        : DEFAULT_PREFERENCES.theme,
     };
   } catch {
     return null;
