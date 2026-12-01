@@ -75,6 +75,7 @@ beforeEach(() => {
     configurable: true,
     value: vi.fn(async () => {
       domFullscreenElement = null;
+      nativeFullscreen = false;
       document.dispatchEvent(new Event("fullscreenchange"));
     }),
   });
