@@ -27,9 +27,10 @@
   transition: transform .15s ease, background .15s ease, border-color .15s ease;
 }
 
-.favorite-toggle > span {
-  font-size: 20px;
-  line-height: 1;
+.favorite-toggle > svg {
+  display: block;
+  width: 20px;
+  height: 20px;
 }
 
 .favorite-toggle:hover {

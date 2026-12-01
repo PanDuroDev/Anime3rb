@@ -129,6 +129,11 @@ export default function App() {
   const nextEntryIdRef = useRef(initialNavigationId + 1);
   const exitRequested = useRef(false);
   const [query, setQuery] = useState("");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenuOpenRef = useRef(false);
+  const mobileMenuToggleRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuDialogRef = useRef<HTMLElement>(null);
+  const restoreMobileMenuFocusRef = useRef(true);
   const view = currentNavigation(navigation);
   const mainRef = useRef<HTMLElement>(null);
   const activeViewKey = view.kind === "watchlist"
@@ -158,11 +163,76 @@ export default function App() {
     mainRef.current?.focus({ preventScroll: true });
   }, [activeViewKey]);
 
+  const closeMobileMenu = useCallback((restoreFocus = true) => {
+    restoreMobileMenuFocusRef.current = restoreFocus;
+    mobileMenuOpenRef.current = false;
+    setMobileMenuOpen(false);
+  }, []);
+
+  const openMobileMenu = useCallback(() => {
+    restoreMobileMenuFocusRef.current = true;
+    mobileMenuOpenRef.current = true;
+    setMobileMenuOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    mobileMenuDialogRef.current
+      ?.querySelector<HTMLElement>(".mobile-navigation-link")
+      ?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMobileMenu(true);
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const dialog = mobileMenuDialogRef.current;
+      if (!dialog) return;
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousBodyOverflow;
+      if (restoreMobileMenuFocusRef.current) {
+        mobileMenuToggleRef.current?.focus();
+      }
+      restoreMobileMenuFocusRef.current = true;
+    };
+  }, [mobileMenuOpen, closeMobileMenu]);
+
   const commitNavigation = useCallback((next: NavigationHistory<View>) => {
     if (next === navigationRef.current) return;
+    if (mobileMenuOpenRef.current) closeMobileMenu(false);
     navigationRef.current = next;
     setNavigation(next);
-  }, []);
+  }, [closeMobileMenu]);
 
   const go = useCallback((
     next: View,
@@ -201,6 +271,11 @@ export default function App() {
   }, [commitNavigation]);
 
   const back = useCallback((): boolean => {
+    if (mobileMenuOpenRef.current) {
+      closeMobileMenu(true);
+      return true;
+    }
+
     const current = navigationRef.current;
 
     if (!canGoBack(current)) {
@@ -249,7 +324,7 @@ export default function App() {
     exitRequested.current = false;
     window.scrollTo({ top: 0 });
     return true;
-  }, [commitNavigation]);
+  }, [commitNavigation, closeMobileMenu]);
 
   useEffect(() => {
     const current = currentNavigation(navigationRef.current);
@@ -410,6 +485,8 @@ export default function App() {
   };
 
   const searchInputValue = view.kind === "search" ? view.draft : query;
+  const showGlobalSearch =
+    view.kind === "home" || view.kind === "search" || view.kind === "browse";
 
   return (
     <div className="app">
@@ -418,7 +495,18 @@ export default function App() {
         <button className="brand" type="button" onClick={() => go({ kind: "home" })}>
           <span className="brand-dot"><Icon name="play" size={15} /></span> Anime<b>3rb</b>
         </button>
-        {view.kind !== "watch" && (
+        <button
+          ref={mobileMenuToggleRef}
+          className="mobile-menu-toggle"
+          type="button"
+          aria-label={mobileMenuOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobile-navigation"
+          onClick={() => mobileMenuOpen ? closeMobileMenu(true) : openMobileMenu()}
+        >
+          <Icon name={mobileMenuOpen ? "close" : "menu"} size={21} />
+        </button>
+        {showGlobalSearch && (
           <form className="searchbox" role="search" aria-label="Anime search" onSubmit={submit}>
             <input
               value={searchInputValue}
@@ -485,6 +573,95 @@ export default function App() {
           </button>
         </nav>
       </header>
+
+      {mobileMenuOpen && (
+        <div className="mobile-navigation-layer">
+          <button
+            className="mobile-navigation-backdrop"
+            type="button"
+            aria-label="Close navigation"
+            tabIndex={-1}
+            onClick={() => closeMobileMenu(true)}
+          />
+          <aside
+            id="mobile-navigation"
+            className="mobile-navigation-drawer"
+            ref={mobileMenuDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation"
+            tabIndex={-1}
+          >
+            <div className="mobile-navigation-header">
+              <span>Menu</span>
+              <button
+                className="mobile-navigation-close"
+                type="button"
+                aria-label="Close navigation"
+                onClick={() => closeMobileMenu(true)}
+              >
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+            <nav className="mobile-navigation-links" aria-label="Mobile pages">
+              <button
+                className={`mobile-navigation-link${view.kind === "home" ? " is-active" : ""}`}
+                aria-current={view.kind === "home" ? "page" : undefined}
+                type="button"
+                onClick={() => { closeMobileMenu(false); go({ kind: "home" }); }}
+              >
+                <Icon name="home" size={20} /><span>Home</span>
+              </button>
+              <button
+                className={`mobile-navigation-link${view.kind === "browse" ? " is-active" : ""}`}
+                aria-current={view.kind === "browse" ? "page" : undefined}
+                type="button"
+                onClick={() => {
+                  closeMobileMenu(false);
+                  go(
+                    { kind: "browse", page: 1, genre: null, catalogType: null },
+                    view.kind === "browse" ? "replace" : "push",
+                  );
+                }}
+              >
+                <Icon name="compass" size={20} /><span>Browse</span>
+              </button>
+              <button
+                className={`mobile-navigation-link${view.kind === "history" ? " is-active" : ""}`}
+                aria-current={view.kind === "history" ? "page" : undefined}
+                type="button"
+                onClick={() => { closeMobileMenu(false); go({ kind: "history" }, view.kind === "history" ? "replace" : "push"); }}
+              >
+                <Icon name="history" size={20} /><span>History</span>
+              </button>
+              <button
+                className={`mobile-navigation-link${view.kind === "favorites" ? " is-active" : ""}`}
+                aria-current={view.kind === "favorites" ? "page" : undefined}
+                type="button"
+                onClick={() => { closeMobileMenu(false); go({ kind: "favorites" }, view.kind === "favorites" ? "replace" : "push"); }}
+              >
+                <Icon name="heart" size={20} /><span>Favorites</span>
+              </button>
+              <button
+                className={`mobile-navigation-link${view.kind === "watchlist" ? " is-active" : ""}`}
+                aria-current={view.kind === "watchlist" ? "page" : undefined}
+                type="button"
+                onClick={() => { closeMobileMenu(false); go({ kind: "watchlist" }); }}
+              >
+                <Icon name="bookmark" size={20} /><span>Watchlist</span>
+              </button>
+              <button
+                className={`mobile-navigation-link${view.kind === "settings" ? " is-active" : ""}`}
+                aria-current={view.kind === "settings" ? "page" : undefined}
+                type="button"
+                onClick={() => { closeMobileMenu(false); go({ kind: "settings" }, view.kind === "settings" ? "replace" : "push"); }}
+              >
+                <Icon name="settings" size={20} /><span>Settings</span>
+              </button>
+            </nav>
+          </aside>
+        </div>
+      )}
 
       <main id="main-content" ref={mainRef} tabIndex={-1}>
         {view.kind === "not-found" && (

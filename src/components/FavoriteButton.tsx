@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Icon } from "./Icon";
 import { usePersonalLibrary, type PersonalLibraryAnime } from "../lib/use-personal-library";
 
 type FavoriteButtonProps = {
@@ -39,7 +40,7 @@ export default function FavoriteButton({
         onClick={toggle}
       >
         {labelled ? (isFavorite ? "Remove from Favorites" : "Add to Favorites") : (
-          <span aria-hidden="true">{isFavorite ? "♥" : "♡"}</span>
+          <Icon name="heart" size={20} />
         )}
       </button>
       {saveFailed && (
