@@ -1,6 +1,21 @@
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
+/** Interface languages the app can render. */
+export type Locale = "en" | "ar";
+
+export const SUPPORTED_LOCALES: readonly Locale[] = Object.freeze(["en", "ar"]);
+
+/** First launch follows the system language when it is one we support. */
+export function detectLocale(): Locale {
+  try {
+    const language = (navigator.language || "en").toLowerCase();
+    return language.startsWith("ar") ? "ar" : "en";
+  } catch {
+    return "en";
+  }
+}
+
 export interface AppPreferences {
   /** Desktop video ambience rendered around the player window. */
   cinematicLight: boolean;
@@ -12,6 +27,8 @@ export interface AppPreferences {
   autoSkipOpening: boolean;
   /** Automatically skip verified, pure ending markers during playback. */
   autoSkipEnding: boolean;
+  /** Interface language, persisted across launches. */
+  locale: Locale;
 }
 
 export type PreferenceKey = keyof AppPreferences;
@@ -26,6 +43,7 @@ export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   theme: "dark",
   autoSkipOpening: false,
   autoSkipEnding: false,
+  locale: detectLocale(),
 });
 
 interface StoredPreferencesV1 {
@@ -39,6 +57,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function defaults(): AppPreferences {
   return { ...DEFAULT_PREFERENCES };
+}
+
+function isLocale(value: unknown): value is Locale {
+  return value === "en" || value === "ar";
 }
 
 function decodePreferences(serialized: string): AppPreferences | null {
@@ -67,6 +89,9 @@ function decodePreferences(serialized: string): AppPreferences | null {
       autoSkipEnding: typeof parsed.preferences.autoSkipEnding === "boolean"
         ? parsed.preferences.autoSkipEnding
         : DEFAULT_PREFERENCES.autoSkipEnding,
+      locale: isLocale(parsed.preferences.locale)
+        ? parsed.preferences.locale
+        : DEFAULT_PREFERENCES.locale,
     };
   } catch {
     return null;

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+﻿import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_PREFERENCES,
   LEGACY_CINEMATIC_LIGHT_STORAGE_KEY,
@@ -37,10 +37,11 @@ describe("local preferences", () => {
       theme: "light",
       autoSkipOpening: true,
       autoSkipEnding: false,
+      locale: DEFAULT_PREFERENCES.locale,
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, autoNext: true, theme: "light", autoSkipOpening: true, autoSkipEnding: false },
+      preferences: { cinematicLight: false, autoNext: true, theme: "light", autoSkipOpening: true, autoSkipEnding: false, locale: DEFAULT_PREFERENCES.locale },
     });
   });
 
@@ -53,10 +54,11 @@ describe("local preferences", () => {
       theme: "dark",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      locale: DEFAULT_PREFERENCES.locale,
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, autoNext: false, theme: "dark", autoSkipOpening: false, autoSkipEnding: false },
+      preferences: { cinematicLight: false, autoNext: false, theme: "dark", autoSkipOpening: false, autoSkipEnding: false, locale: DEFAULT_PREFERENCES.locale },
     });
     expect(localStorage.getItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY)).toBe("off");
   });
@@ -73,6 +75,7 @@ describe("local preferences", () => {
       theme: "dark",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      locale: DEFAULT_PREFERENCES.locale,
     });
   });
 
@@ -88,6 +91,7 @@ describe("local preferences", () => {
       theme: "dark",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      locale: DEFAULT_PREFERENCES.locale,
     });
   });
 
@@ -103,6 +107,7 @@ describe("local preferences", () => {
       theme: "system",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      locale: DEFAULT_PREFERENCES.locale,
     });
   });
 
@@ -126,6 +131,7 @@ describe("local preferences", () => {
       theme: "dark",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      locale: DEFAULT_PREFERENCES.locale,
     });
 
     localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
@@ -138,6 +144,7 @@ describe("local preferences", () => {
       theme: "light",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      locale: DEFAULT_PREFERENCES.locale,
     });
   });
 

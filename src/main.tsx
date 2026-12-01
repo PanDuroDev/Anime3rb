@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { applyDocumentLocale, currentLocale } from "./lib/i18n";
 import "./styles.css";
 
 async function waitForE2EHarness(): Promise<void> {
@@ -25,6 +26,8 @@ async function start(): Promise<void> {
 
   const root = document.getElementById("root");
   if (!root) throw new Error("The application root element is missing.");
+
+  applyDocumentLocale(currentLocale());
 
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
