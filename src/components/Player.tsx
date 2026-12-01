@@ -11,6 +11,7 @@ import {
 } from "../lib/api";
 import { Icon } from "./Icon";
 import { sourceQualityLabel } from "../lib/source-quality";
+import { applyPlaybackRate, DEFAULT_PLAYBACK_RATE, formatPlaybackRate, PLAYBACK_RATES, type PlaybackRate } from "../lib/playback-speed";
 import { usePlayerMediaLifecycle } from "../lib/use-player-media-lifecycle";
 import { IS_DESKTOP, readAmbientPreference, shouldGlow, writeAmbientPreference } from "../lib/ambient";
 import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../lib/halo";
@@ -58,7 +59,9 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const cueRetryAt = useRef(0);
 
   const [menu, setMenu] = useState(false);
-  const [settingsPage, setSettingsPage] = useState<"main" | "quality">("main");
+  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(DEFAULT_PLAYBACK_RATE);
+  const [playbackSpeedError, setPlaybackSpeedError] = useState("");
+  const [settingsPage, setSettingsPage] = useState<"main" | "quality" | "speed">("main");
   const [hidden, setHidden] = useState(false);
   const [cursorHidden, setCursorHidden] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -104,6 +107,29 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     isLoadedEpisode,
     updateArtworkForEpisode,
   } = media;
+
+  // Playback speed is scoped to this Player session. Keep it when the keyed
+  // video element changes for a quality/source switch, but reset for a new episode.
+  useEffect(() => {
+    setPlaybackRate(DEFAULT_PLAYBACK_RATE);
+    setPlaybackSpeedError("");
+  }, [url]);
+
+  useEffect(() => {
+    const node = video.current;
+    if (!node) return;
+
+    if (!applyPlaybackRate(node, playbackRate)) {
+      setPlaybackSpeedError("This video source does not support that speed. The player has reset to 1×.");
+      if (playbackRate !== DEFAULT_PLAYBACK_RATE) {
+        setPlaybackRate(DEFAULT_PLAYBACK_RATE);
+      }
+      return;
+    }
+
+    setPlaybackSpeedError("");
+  }, [playbackRate, source, sourceRetryKey]);
+
   const ended = Boolean(video.current?.ended);
   latestLocked.current = locked;
   latestMenu.current = menu;
@@ -842,7 +868,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
               id="player-settings-panel"
               className="panel"
               role="dialog"
-              aria-label={settingsPage === "quality" ? "Quality settings" : "Player settings"}
+              aria-label={settingsPage === "quality" ? "Quality settings" : settingsPage === "speed" ? "Playback speed settings" : "Player settings"}
               hidden={!menu}
             >
               {settingsPage === "main" ? (
@@ -867,12 +893,59 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                   <button
                     className="option settings-navigation"
                     type="button"
+                    onClick={() => setSettingsPage("speed")}
+                    aria-label="Open playback speed settings"
+                  >
+                    <span>Playback speed</span>
+                    <span className="settings-value">{formatPlaybackRate(playbackRate)}</span>
+                    <Icon name="arrowRight" size={16} />
+                  </button>
+                  <button
+                    className="option settings-navigation"
+                    type="button"
                     onClick={() => setSettingsPage("quality")}
                     aria-label="Open quality settings"
                   >
                     <span>Quality</span>
                     <Icon name="arrowRight" size={16} />
                   </button>
+                </>
+              ) : settingsPage === "speed" ? (
+                <>
+                  <div className="panel-header">
+                    <button
+                      className="panel-back"
+                      type="button"
+                      onClick={() => setSettingsPage("main")}
+                      aria-label="Back to settings"
+                    >
+                      <Icon name="arrowRight" size={16} />
+                    </button>
+                    <span className="panel-title">Playback speed</span>
+                  </div>
+                  <div className="playback-speed-options" role="radiogroup" aria-label="Playback speed">
+                    {PLAYBACK_RATES.map((rate) => (
+                      <button
+                        key={rate}
+                        className={`option${rate === playbackRate ? " is-selected" : ""}`}
+                        type="button"
+                        role="radio"
+                        aria-checked={rate === playbackRate}
+                        aria-label={`Set playback speed to ${formatPlaybackRate(rate)}`}
+                        onClick={() => {
+                          setPlaybackRate(rate);
+                          setPlaybackSpeedError("");
+                          setMenu(false);
+                          setSettingsPage("main");
+                          settingsButton.current?.focus();
+                        }}
+                      >
+                        <span>{formatPlaybackRate(rate)}{rate === DEFAULT_PLAYBACK_RATE ? " (Normal)" : ""}</span>
+                        {rate === playbackRate ? <Icon name="check" size={16} /> : null}
+                      </button>
+                    ))}
+                  </div>
+                  {playbackSpeedError && <span className="panel-empty" role="status">{playbackSpeedError}</span>}
                 </>
               ) : (
                 <>
@@ -888,23 +961,23 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     <span className="panel-title">Quality</span>
                   </div>
                   {data?.sources.length ? data.sources.map((item, index) => (
-                <button
-                  key={item.src}
-                  className={`option${index === source ? " is-selected" : ""}${item.premium ? " is-premium" : ""}${failedSources.includes(index) ? " is-failed" : ""}`}
-                  type="button"
-                  aria-pressed={index === source}
-                  onClick={() => {
-                    selectSource(index);
-                    setMenu(false);
-                    setSettingsPage("main");
-                    settingsButton.current?.focus();
-                  }}
-                >
-                  <span>{item.premium && !/premium/i.test(sourceQualityLabel(item)) ? `${sourceQualityLabel(item)} Premium` : sourceQualityLabel(item)}</span>
-                  {failedSources.includes(index)
-                    ? <span className="option-status">Failed</span>
-                    : <Icon name="check" size={16} />}
-                </button>
+                    <button
+                      key={item.src}
+                      className={`option${index === source ? " is-selected" : ""}${item.premium ? " is-premium" : ""}${failedSources.includes(index) ? " is-failed" : ""}`}
+                      type="button"
+                      aria-pressed={index === source}
+                      onClick={() => {
+                        selectSource(index);
+                        setMenu(false);
+                        setSettingsPage("main");
+                        settingsButton.current?.focus();
+                      }}
+                    >
+                      <span>{item.premium && !/premium/i.test(sourceQualityLabel(item)) ? `${sourceQualityLabel(item)} Premium` : sourceQualityLabel(item)}</span>
+                      {failedSources.includes(index)
+                        ? <span className="option-status">Failed</span>
+                        : <Icon name="check" size={16} />}
+                    </button>
                   )) : <span className="panel-empty">No quality sources available</span>}
                 </>
               )}
