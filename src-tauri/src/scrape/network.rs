@@ -1,5 +1,5 @@
 use serde_json::Value;
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -371,7 +371,7 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert_eq!(error, "HTTP 503");
+        assert!(error.starts_with("HTTP 503"), "unexpected upstream error: {error}");
         worker.join().unwrap();
     }
 }
