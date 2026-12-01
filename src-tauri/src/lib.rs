@@ -32,6 +32,7 @@ pub fn run() {
             scrape::browse,
             scrape::browse_filters,
             scrape::anime,
+            scrape::anime_metadata,
             scrape::filler_classifications,
             scrape::episode,
             scrape::episode_catalog_thumbnail,

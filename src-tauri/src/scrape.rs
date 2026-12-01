@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
 mod parsing;
+mod metadata;
+pub use metadata::anime_metadata;
 mod capture;
 mod network;
 
