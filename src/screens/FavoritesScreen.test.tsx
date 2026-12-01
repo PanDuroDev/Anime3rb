@@ -1,0 +1,49 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import FavoritesScreen from "./FavoritesScreen";
+import { addPersonalLibraryRecord } from "../lib/personal-library";
+import { readPersonalLibrary } from "../lib/personal-library";
+import { render, screen, userEvent } from "../test/test-utils";
+
+const savedAnime = {
+  name: "Saved Fixture",
+  url: "https://anime3rb.com/titles/saved-fixture",
+  image: "",
+};
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+it("shows the empty state when there are no saved titles", async () => {
+  render(<FavoritesScreen open={() => undefined} />);
+  expect(await screen.findByRole("heading", { name: "No favorites yet" })).toBeTruthy();
+});
+
+it("renders saved titles and removes them from the list immediately", async () => {
+  addPersonalLibraryRecord({ ...savedAnime, lists: ["favorites"] });
+  render(<FavoritesScreen open={() => undefined} />);
+
+  expect(await screen.findByRole("button", { name: "Saved Fixture" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Remove Saved Fixture from Favorites" }));
+  expect(await screen.findByRole("heading", { name: "No favorites yet" })).toBeTruthy();
+  expect(readPersonalLibrary().some((record) => record.url === savedAnime.url)).toBe(false);
+});
+
+it("opens a selected favorite through the owning navigation callback", async () => {
+  addPersonalLibraryRecord({ ...savedAnime, lists: ["favorites"] });
+  const open = vi.fn();
+  render(<FavoritesScreen open={open} />);
+
+  await userEvent.click(await screen.findByRole("button", { name: "Saved Fixture" }));
+  expect(open).toHaveBeenCalledWith(savedAnime.url);
+});
+
+it("preserves the Watchlist membership when removing a Favorite", async () => {
+  const { addPersonalLibraryRecord } = await import("../lib/personal-library");
+  addPersonalLibraryRecord({ ...savedAnime, lists: ["favorites", "watchlist"] });
+  render(<FavoritesScreen open={() => undefined} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Remove Saved Fixture from Favorites" }));
+  const saved = readPersonalLibrary().find((record) => record.url === savedAnime.url);
+  expect(saved?.lists).toEqual(["watchlist"]);
+});

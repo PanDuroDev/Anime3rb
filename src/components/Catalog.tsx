@@ -6,6 +6,7 @@ import { canonicalAnimeUrlFromEpisode } from "../lib/continue-watching";
 import { animeSlugFromUrl } from "../lib/routes";
 import { usePersonalLibrary } from "../lib/use-personal-library";
 import type { PersonalLibraryAnime } from "../lib/use-personal-library";
+import FavoriteButton from "./FavoriteButton";
 
 export function ErrorState({
   message,
@@ -93,6 +94,9 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
               >
                 {inWatchlist ? "Saved" : "Watchlist"}
               </button>
+            )}
+            {!item.episode && savedAnime && (
+              <FavoriteButton anime={savedAnime} className="card-favorite" />
             )}
           </div>
         );
@@ -219,6 +223,9 @@ export function Rail({
                   >
                     {inWatchlist ? "Saved" : "Watchlist"}
                   </button>
+                )}
+                {!item.episode && savedAnime && (
+                  <FavoriteButton anime={savedAnime} className="rail-favorite" />
                 )}
                 {onRemove && (
                   <button

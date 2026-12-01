@@ -8,7 +8,7 @@ import App from "./App";
 import { act, render, screen, userEvent, waitFor, within } from "./test/test-utils";
 
 vi.mock("./components/Img", () => ({
-  Img: ({ src }: { src?: string }) => <span data-testid="poster">{src}</span>,
+  Img: ({ src }: { src?: string }) => <span data-testid="poster" aria-hidden="true">{src}</span>,
 }));
 
 vi.mock("./components/Player", () => ({
@@ -121,7 +121,7 @@ it("moves focus to the main landmark after card navigation", async () => {
   render(<App />);
   await screen.findByRole("heading", { name: "Latest Episodes" });
 
-  await user.click(screen.getByRole("button", { name: /Navigation Fixture/ }));
+  await user.click(screen.getByRole("button", { name: "Navigation Fixture" }));
   await screen.findByRole("heading", { name: "Navigation Fixture" });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 });
@@ -142,10 +142,10 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
     expect(await screen.findByRole("heading", {
       name: "Results for “Navigation Fixture”",
     })).toBeTruthy();
-    await screen.findByRole("button", { name: /Navigation Fixture/ });
+    await screen.findByRole("button", { name: "Navigation Fixture" });
 
-    await screen.findByRole("button", { name: /Navigation Fixture/ });
-    await user.click(screen.getByRole("button", { name: /Navigation Fixture/ }));
+    await screen.findByRole("button", { name: "Navigation Fixture" });
+    await user.click(screen.getByRole("button", { name: "Navigation Fixture" }));
     expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
 
     const episodeSearch = screen.getByRole("searchbox", {
@@ -218,7 +218,7 @@ it("restores the Browse page after opening an anime", async () => {
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(await screen.findByText("Page 2")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: /Navigation Fixture/ }));
+    await user.click(screen.getByRole("button", { name: "Navigation Fixture" }));
     expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
 
     await act(async () => android.getHandler()?.({ canGoBack: false }));
@@ -367,4 +367,16 @@ it("opens the dedicated Settings destination from the main navigation", async ()
   expect(window.location.pathname).toBe("/settings");
   expect(screen.getByRole("button", { name: "Settings" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getByRole("switch", { name: "Cinematic light" }).getAttribute("aria-checked")).toBe("true");
+});
+
+it("opens Favorites from the main navigation", async () => {
+  configureRequests();
+  const user = userEvent.setup();
+  render(<App />);
+
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  await user.click(screen.getByRole("button", { name: "Favorites" }));
+
+  expect(await screen.findByRole("heading", { name: "No favorites yet" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/favorites");
 });

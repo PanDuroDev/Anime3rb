@@ -7,6 +7,7 @@ import { usePersonalLibrary } from "../lib/use-personal-library";
 import { ErrorState } from "../components/Catalog";
 import { AnimeSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
+import FavoriteButton from "../components/FavoriteButton";
 
 const EPISODES_PER_PAGE = 25;
 
@@ -121,6 +122,11 @@ export default function AnimeScreen({
             >
               {library.has("watchlist", data.url) ? "Remove from Watchlist" : "Add to Watchlist"}
             </button>
+            <FavoriteButton
+              anime={{ name: data.name, url: data.url, image: data.image }}
+              className="anime-favorite"
+              labelled
+            />
           </div>
         </div>
       </section>

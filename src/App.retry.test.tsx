@@ -5,7 +5,7 @@ import App from "./App";
 import { render, screen, userEvent } from "./test/test-utils";
 
 vi.mock("./components/Img", () => ({
-  Img: ({ src }: { src?: string }) => <span data-testid="poster">{src}</span>,
+  Img: ({ src }: { src?: string }) => <span data-testid="poster" aria-hidden="true">{src}</span>,
 }));
 
 vi.mock("./components/Player", () => ({
@@ -134,7 +134,7 @@ it("retries Anime details loading from the same screen", async () => {
 
   await screen.findByRole("heading", { name: "Latest Episodes" });
   await userEvent.setup().click(
-    screen.getByRole("button", { name: /Anime Retry Fixture/ }),
+    screen.getByRole("button", { name: "Anime Retry Fixture" }),
   );
 
   expect(await screen.findByRole("alert")).toBeTruthy();

@@ -23,6 +23,7 @@ import WatchScreen from "./screens/WatchScreen";
 import HistoryScreen from "./screens/HistoryScreen";
 import WatchlistScreen from "./screens/WatchlistScreen";
 import SettingsScreen from "./screens/SettingsScreen";
+import FavoritesScreen from "./screens/FavoritesScreen";
 
 type View =
   | { kind: "home" }
@@ -32,6 +33,7 @@ type View =
   | { kind: "watch"; url: string; number: number }
   | { kind: "history" }
   | { kind: "watchlist" }
+  | { kind: "favorites" }
   | { kind: "settings" }
   | { kind: "not-found"; path: string };
 
@@ -49,6 +51,8 @@ function viewFromRoute(route: AppRoute): View {
       return { kind: "history" };
     case "watchlist":
       return { kind: "watchlist" };
+    case "favorites":
+      return { kind: "favorites" };
     case "settings":
       return { kind: "settings" };
     case "anime":
@@ -72,6 +76,8 @@ function routeFromView(view: View): AppRoute {
       return { kind: "history" };
     case "watchlist":
       return { kind: "watchlist" };
+    case "favorites":
+      return { kind: "favorites" };
     case "settings":
       return { kind: "settings" };
     case "anime":
@@ -115,7 +121,9 @@ export default function App() {
   const mainRef = useRef<HTMLElement>(null);
   const activeViewKey = view.kind === "watchlist"
     ? "watchlist"
-    : view.kind === "watch"
+    : view.kind === "favorites"
+      ? "favorites"
+      : view.kind === "watch"
     ? `watch:${view.url}:${view.number}`
     : view.kind === "anime"
       ? `anime:${view.url}`
@@ -440,6 +448,14 @@ export default function App() {
             History
           </button>
           <button
+            className={`nav-link${view.kind === "favorites" ? " is-active" : ""}`}
+            aria-current={view.kind === "favorites" ? "page" : undefined}
+            type="button"
+            onClick={() => go({ kind: "favorites" }, view.kind === "favorites" ? "replace" : "push")}
+          >
+            Favorites
+          </button>
+          <button
             className={`nav-link${view.kind === "watchlist" ? " is-active" : ""}`}
             aria-current={view.kind === "watchlist" ? "page" : undefined}
             type="button"
@@ -479,6 +495,7 @@ export default function App() {
             onOpenEpisode={(url, number) => go({ kind: "watch", url, number })}
           />
         )}
+        {view.kind === "favorites" && <FavoritesScreen open={openCard} />}
         {view.kind === "watchlist" && (
           <WatchlistScreen
             open={openCard}
