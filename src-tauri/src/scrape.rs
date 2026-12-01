@@ -89,7 +89,6 @@ pub struct Anime {
 }
 
 #[derive(Serialize)]
-#[derive(Serialize)]
 pub struct EpisodeData {
     pub sources: Vec<Source>,
     pub poster: String,
