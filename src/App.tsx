@@ -120,8 +120,8 @@ export default function App() {
             : view.kind === "history"
               ? "history"
               : view.kind === "not-found"
-            ? `not-found:${view.path}`
-            : "home";
+                ? `not-found:${view.path}`
+                : "home";
   const previousViewKey = useRef(activeViewKey);
 
   useEffect(() => {
