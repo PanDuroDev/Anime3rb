@@ -6,7 +6,9 @@ export const EPISODE_COMPLETION_END_SECONDS = 15;
  * An episode is complete at 92% progress or within the final 15 seconds
  * after playback has advanced beyond the five-second start guard.
  */
-export function isEpisodeCompleted(time, duration) {
+export function isEpisodeCompleted(time, duration, manualWatched) {
+  if (typeof manualWatched === "boolean") return manualWatched;
+
   if (
     !Number.isFinite(time) ||
     !Number.isFinite(duration) ||
@@ -23,12 +25,14 @@ export function isEpisodeCompleted(time, duration) {
 }
 
 /** Resume only meaningful positions that are not already considered complete. */
-export function shouldResumeEpisode(time, duration) {
+export function shouldResumeEpisode(time, duration, manualWatched) {
+  if (manualWatched === true) return false;
+
   return (
     Number.isFinite(time) &&
     time > 5 &&
     Number.isFinite(duration) &&
     duration > 0 &&
-    !isEpisodeCompleted(time, duration)
+    (manualWatched === false || !isEpisodeCompleted(time, duration))
   );
 }

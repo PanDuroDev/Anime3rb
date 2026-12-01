@@ -198,3 +198,11 @@
        (max-width: 600px) and (pointer: coarse) {
   .player .seek-wrap .chapters { top: calc(50% + 12px); }
 }
+
+
+/* Keep primary navigation discoverable on narrow phone screens. */
+@media (max-width: 420px) {
+  .topbar { grid-template-columns: 1fr auto; }
+  .topnav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-end; }
+  .searchbox { grid-row: 3; }
+}

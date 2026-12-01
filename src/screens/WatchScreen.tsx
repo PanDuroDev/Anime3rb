@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Player from "../components/Player";
 import EpisodeCard, { episodeTitle } from "../components/EpisodeCard";
 import { Icon } from "../components/Icon";
-import { readProgress } from "../lib/api";
+import { readProgress, setEpisodeManualWatched } from "../lib/api";
 import { ErrorState } from "../components/Catalog";
 import { WatchSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
@@ -150,6 +150,15 @@ export default function WatchScreen({
                 current={item.number === current.number}
                 progress={seen.get(item.url)}
                 onPlay={onSelectEpisode}
+                onToggleWatched={(watched) => {
+                  setEpisodeManualWatched({
+                    url: item.url,
+                    name: `Episode ${item.number}`,
+                    anime: data.name,
+                    image: data.image,
+                  }, watched);
+                  setProgressRevision((revision) => revision + 1);
+                }}
                 layout="sidebar"
                 thumbnailRoot={side}
               />

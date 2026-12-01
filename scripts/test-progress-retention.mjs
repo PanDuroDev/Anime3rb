@@ -39,8 +39,10 @@ for (const entry of initialHistory) {
   );
 }
 
+const manuallyWatched = { ...createEntry(15), manualWatched: true };
+const withManualStatus = upsertProgress(expandedHistory, manuallyWatched);
 const updatedEpisode = { ...createEntry(15), time: 975, at: 99 };
-const updatedHistory = upsertProgress(expandedHistory, updatedEpisode);
+const updatedHistory = upsertProgress(withManualStatus, updatedEpisode);
 assert.equal(updatedHistory.length, 31, "Updating an episode must not change the number of distinct records");
 assert.equal(updatedHistory[0].url, updatedEpisode.url, "The updated episode should move to the front");
 assert.equal(
@@ -53,6 +55,18 @@ assert.equal(
   975,
   "The updated resume position should be retained"
 );
+assert.equal(
+  updatedHistory.find((entry) => entry.url === updatedEpisode.url)?.manualWatched,
+  true,
+  "Automatic playback checkpoints must retain the manual watched override"
+);
+
+const manuallyUnwatched = upsertProgress(updatedHistory, {
+  ...updatedEpisode,
+  manualWatched: false,
+});
+assert.equal(manuallyUnwatched[0].manualWatched, false);
+assert.equal(manuallyUnwatched[0].time, 975, "Changing status must not reset playback position");
 assert.ok(
   updatedHistory.some((entry) => entry.url === initialHistory[0].url),
   "An older unrelated episode must remain available after an update"

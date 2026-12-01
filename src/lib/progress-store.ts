@@ -8,5 +8,7 @@ export function upsertProgress<T extends UrlKeyedProgress>(
   entries: readonly T[],
   entry: T
 ): T[] {
-  return [entry, ...entries.filter((existing) => existing.url !== entry.url)];
+  const existing = entries.find((candidate) => candidate.url === entry.url);
+  const updated = existing ? { ...existing, ...entry } : entry;
+  return [updated, ...entries.filter((candidate) => candidate.url !== entry.url)];
 }

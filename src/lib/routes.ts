@@ -20,6 +20,7 @@ export type AppRoute =
   | { kind: "history" }
   | { kind: "watchlist" }
   | { kind: "favorites" }
+  | { kind: "settings" }
   | { kind: "not-found"; path: string };
 
 function notFound(path: string): AppRoute {
@@ -89,12 +90,16 @@ function parseAppUrl(url: URL): AppRoute {
     return url.search ? notFound(url.pathname) : { kind: "history" };
   }
 
+  if (segments.length === 1 && segments[0] === "watchlist") {
+    return url.search ? notFound(url.pathname) : { kind: "watchlist" };
+  }
+
   if (segments.length === 1 && segments[0] === "favorites") {
     return url.search ? notFound(url.pathname) : { kind: "favorites" };
   }
 
-  if (segments.length === 1 && segments[0] === "watchlist") {
-    return url.search ? notFound(url.pathname) : { kind: "watchlist" };
+  if (segments.length === 1 && segments[0] === "settings") {
+    return url.search ? notFound(url.pathname) : { kind: "settings" };
   }
 
   if (segments.length === 1 && segments[0] === "browse") {
@@ -217,6 +222,8 @@ export function serializeRoute(route: AppRoute): string | null {
       return "/watchlist";
     case "favorites":
       return "/favorites";
+    case "settings":
+      return "/settings";
     case "browse":
       if (
         !Number.isSafeInteger(route.page) ||
