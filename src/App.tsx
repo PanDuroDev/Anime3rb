@@ -546,6 +546,12 @@ export default function App() {
               "replace",
             )}
             onSelectEpisode={(number) => go({ kind: "watch", url: view.url, number })}
+            onSelectRelatedAnime={(relatedUrl) => go({
+              kind: "anime",
+              url: relatedUrl,
+              episodeQuery: "",
+              episodePage: 1,
+            })}
           />
         )}
         {view.kind === "watch" && (

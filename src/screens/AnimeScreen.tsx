@@ -4,7 +4,7 @@ import { Icon } from "../components/Icon";
 import { Img } from "../components/Img";
 import { readProgress, setEpisodeManualWatched } from "../lib/api";
 import { usePersonalLibrary } from "../lib/use-personal-library";
-import { ErrorState } from "../components/Catalog";
+import { CardGrid, ErrorState } from "../components/Catalog";
 import { AnimeSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
 import FavoriteButton from "../components/FavoriteButton";
@@ -29,6 +29,7 @@ export type AnimeScreenProps = {
   episodePage?: number;
   onEpisodeQueryChange?: (query: string) => void;
   onEpisodePageChange?: (page: number) => void;
+  onSelectRelatedAnime?: (url: string) => void;
 };
 
 export default function AnimeScreen({
@@ -38,6 +39,7 @@ export default function AnimeScreen({
   episodePage: controlledEpisodePage,
   onEpisodeQueryChange,
   onEpisodePageChange,
+  onSelectRelatedAnime,
 }: AnimeScreenProps) {
   const { state, retry } = useAnimeRequest(url);
   const library = usePersonalLibrary();
@@ -277,6 +279,26 @@ export default function AnimeScreen({
               <Icon name="arrowRight" size={18} />
             </button>
           </nav>
+        )}
+      </section>
+
+      <section className="related-anime" aria-labelledby="related-anime-heading">
+        <div className="section-head">
+          <h2 id="related-anime-heading">Related anime</h2>
+          {data.related?.length ? <span className="count">{data.related.length}</span> : null}
+        </div>
+        {data.related?.length ? (
+          <>
+            <p className="related-source">
+              Suggestions from Anime3rb’s “Similar anime” section.
+            </p>
+            <CardGrid items={data.related} open={(relatedUrl) => onSelectRelatedAnime?.(relatedUrl)} />
+          </>
+        ) : (
+          <div className="empty-state compact" role="status">
+            <h3>No related anime available</h3>
+            <p>Anime3rb did not provide verified suggestions for this title.</p>
+          </div>
         )}
       </section>
     </div>
