@@ -3,6 +3,7 @@ import EpisodeCard from "../components/EpisodeCard";
 import { Icon } from "../components/Icon";
 import { Img } from "../components/Img";
 import { readProgress, setEpisodeManualWatched } from "../lib/api";
+import { usePersonalLibrary } from "../lib/use-personal-library";
 import { ErrorState } from "../components/Catalog";
 import { AnimeSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
@@ -27,6 +28,7 @@ export default function AnimeScreen({
   onEpisodePageChange,
 }: AnimeScreenProps) {
   const { state, retry } = useAnimeRequest(url);
+  const library = usePersonalLibrary();
   const data = state.status === "success" ? state.data : null;
   const [localEpisodeQuery, setLocalEpisodeQuery] = useState("");
   const [localEpisodePage, setLocalEpisodePage] = useState(1);
@@ -104,6 +106,20 @@ export default function AnimeScreen({
             <button className="primary" type="button" onClick={() => onSelectEpisode(first)} disabled={!data.episodes.length}>
               <Icon name="play" size={18} />
               Play episode {first}
+            </button>
+            <button
+              className="ghost watchlist-toggle"
+              type="button"
+              aria-pressed={library.has("watchlist", data.url)}
+              onClick={() => library.has("watchlist", data.url)
+                ? library.remove("watchlist", data.url)
+                : library.add("watchlist", {
+                    url: data.url,
+                    name: data.name,
+                    image: data.image,
+                  })}
+            >
+              {library.has("watchlist", data.url) ? "Remove from Watchlist" : "Add to Watchlist"}
             </button>
           </div>
         </div>
