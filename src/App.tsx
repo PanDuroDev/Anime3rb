@@ -129,11 +129,11 @@ export default function App() {
   const nextEntryIdRef = useRef(initialNavigationId + 1);
   const exitRequested = useRef(false);
   const [query, setQuery] = useState("");
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const mobileMenuOpenRef = useRef(false);
-  const mobileMenuToggleRef = useRef<HTMLButtonElement>(null);
-  const mobileMenuDialogRef = useRef<HTMLElement>(null);
-  const restoreMobileMenuFocusRef = useRef(true);
+  const [navigationMenuOpen, setMobileMenuOpen] = useState(false);
+  const navigationMenuOpenRef = useRef(false);
+  const navigationMenuToggleRef = useRef<HTMLButtonElement>(null);
+  const navigationMenuDialogRef = useRef<HTMLElement>(null);
+  const restoreNavigationMenuFocusRef = useRef(true);
   const view = currentNavigation(navigation);
   const mainRef = useRef<HTMLElement>(null);
   const activeViewKey = view.kind === "watchlist"
@@ -163,36 +163,36 @@ export default function App() {
     mainRef.current?.focus({ preventScroll: true });
   }, [activeViewKey]);
 
-  const closeMobileMenu = useCallback((restoreFocus = true) => {
-    restoreMobileMenuFocusRef.current = restoreFocus;
-    mobileMenuOpenRef.current = false;
+  const closeNavigationMenu = useCallback((restoreFocus = true) => {
+    restoreNavigationMenuFocusRef.current = restoreFocus;
+    navigationMenuOpenRef.current = false;
     setMobileMenuOpen(false);
   }, []);
 
-  const openMobileMenu = useCallback(() => {
-    restoreMobileMenuFocusRef.current = true;
-    mobileMenuOpenRef.current = true;
+  const openNavigationMenu = useCallback(() => {
+    restoreNavigationMenuFocusRef.current = true;
+    navigationMenuOpenRef.current = true;
     setMobileMenuOpen(true);
   }, []);
 
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (!navigationMenuOpen) return;
 
     const previousBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    mobileMenuDialogRef.current
-      ?.querySelector<HTMLElement>(".mobile-navigation-link")
+    navigationMenuDialogRef.current
+      ?.querySelector<HTMLElement>(".navigation-menu-link")
       ?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        closeMobileMenu(true);
+        closeNavigationMenu(true);
         return;
       }
       if (event.key !== "Tab") return;
 
-      const dialog = mobileMenuDialogRef.current;
+      const dialog = navigationMenuDialogRef.current;
       if (!dialog) return;
       const focusable = Array.from(
         dialog.querySelectorAll<HTMLElement>(
@@ -220,19 +220,19 @@ export default function App() {
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = previousBodyOverflow;
-      if (restoreMobileMenuFocusRef.current) {
-        mobileMenuToggleRef.current?.focus();
+      if (restoreNavigationMenuFocusRef.current) {
+        navigationMenuToggleRef.current?.focus();
       }
-      restoreMobileMenuFocusRef.current = true;
+      restoreNavigationMenuFocusRef.current = true;
     };
-  }, [mobileMenuOpen, closeMobileMenu]);
+  }, [navigationMenuOpen, closeNavigationMenu]);
 
   const commitNavigation = useCallback((next: NavigationHistory<View>) => {
     if (next === navigationRef.current) return;
-    if (mobileMenuOpenRef.current) closeMobileMenu(false);
+    if (navigationMenuOpenRef.current) closeNavigationMenu(false);
     navigationRef.current = next;
     setNavigation(next);
-  }, [closeMobileMenu]);
+  }, [closeNavigationMenu]);
 
   const go = useCallback((
     next: View,
@@ -271,8 +271,8 @@ export default function App() {
   }, [commitNavigation]);
 
   const back = useCallback((): boolean => {
-    if (mobileMenuOpenRef.current) {
-      closeMobileMenu(true);
+    if (navigationMenuOpenRef.current) {
+      closeNavigationMenu(true);
       return true;
     }
 
@@ -324,7 +324,7 @@ export default function App() {
     exitRequested.current = false;
     window.scrollTo({ top: 0 });
     return true;
-  }, [commitNavigation, closeMobileMenu]);
+  }, [commitNavigation, closeNavigationMenu]);
 
   useEffect(() => {
     const current = currentNavigation(navigationRef.current);
@@ -491,20 +491,21 @@ export default function App() {
   return (
     <div className="app">
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <header className={`topbar${view.kind === "watch" ? " is-watch" : ""}`}>
-        <button className="brand" type="button" onClick={() => go({ kind: "home" })}>
-          <span className="brand-dot"><Icon name="play" size={15} /></span> Anime<b>3rb</b>
+      <header className="topbar">
+        <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
+          <span className="brand-dot"><Icon name="play" size={15} /></span>
+          <span className="brand-name">Anime<b>3rb</b></span>
         </button>
         <button
-          ref={mobileMenuToggleRef}
-          className="mobile-menu-toggle"
+          ref={navigationMenuToggleRef}
+          className="navigation-menu-toggle"
           type="button"
-          aria-label={mobileMenuOpen ? "Close navigation" : "Open navigation"}
-          aria-expanded={mobileMenuOpen}
-          aria-controls="mobile-navigation"
-          onClick={() => mobileMenuOpen ? closeMobileMenu(true) : openMobileMenu()}
+          aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={navigationMenuOpen}
+          aria-controls="app-navigation"
+          onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}
         >
-          <Icon name={mobileMenuOpen ? "close" : "menu"} size={21} />
+          <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
         </button>
         {showGlobalSearch && (
           <form className="searchbox" role="search" aria-label="Anime search" onSubmit={submit}>
@@ -519,105 +520,52 @@ export default function App() {
             </button>
           </form>
         )}
-        <nav className="topnav" aria-label="Main navigation">
-          <button
-            className={`nav-link${view.kind === "home" ? " is-active" : ""}`}
-            aria-current={view.kind === "home" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "home" })}
-          >
-            Home
-          </button>
-          <button
-            className={`nav-link${view.kind === "browse" ? " is-active" : ""}`}
-            aria-current={view.kind === "browse" ? "page" : undefined}
-            type="button"
-            onClick={() => go(
-              { kind: "browse", page: 1, genre: null, catalogType: null },
-              view.kind === "browse" ? "replace" : "push",
-            )}
-          >
-            Browse
-          </button>
-          <button
-            className={`nav-link${view.kind === "history" ? " is-active" : ""}`}
-            aria-current={view.kind === "history" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "history" }, view.kind === "history" ? "replace" : "push")}
-          >
-            History
-          </button>
-          <button
-            className={`nav-link${view.kind === "favorites" ? " is-active" : ""}`}
-            aria-current={view.kind === "favorites" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "favorites" }, view.kind === "favorites" ? "replace" : "push")}
-          >
-            Favorites
-          </button>
-          <button
-            className={`nav-link${view.kind === "watchlist" ? " is-active" : ""}`}
-            aria-current={view.kind === "watchlist" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "watchlist" })}
-          >
-            Watchlist
-          </button>
-          <button
-            className={`nav-link${view.kind === "settings" ? " is-active" : ""}`}
-            aria-current={view.kind === "settings" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "settings" }, view.kind === "settings" ? "replace" : "push")}
-          >
-            Settings
-          </button>
-        </nav>
       </header>
 
-      {mobileMenuOpen && (
-        <div className="mobile-navigation-layer">
+      {navigationMenuOpen && (
+        <div className="navigation-menu-layer">
           <button
-            className="mobile-navigation-backdrop"
+            className="navigation-menu-backdrop"
             type="button"
             aria-label="Close navigation"
             tabIndex={-1}
-            onClick={() => closeMobileMenu(true)}
+            onClick={() => closeNavigationMenu(true)}
           />
           <aside
-            id="mobile-navigation"
-            className="mobile-navigation-drawer"
-            ref={mobileMenuDialogRef}
+            id="app-navigation"
+            className="navigation-menu-drawer"
+            ref={navigationMenuDialogRef}
             role="dialog"
             aria-modal="true"
-            aria-label="Mobile navigation"
+            aria-label="App navigation"
             tabIndex={-1}
           >
-            <div className="mobile-navigation-header">
+            <div className="navigation-menu-header">
               <span>Menu</span>
               <button
-                className="mobile-navigation-close"
+                className="navigation-menu-close"
                 type="button"
                 aria-label="Close navigation"
-                onClick={() => closeMobileMenu(true)}
+                onClick={() => closeNavigationMenu(true)}
               >
                 <Icon name="close" size={20} />
               </button>
             </div>
-            <nav className="mobile-navigation-links" aria-label="Mobile pages">
+            <nav className="navigation-menu-links" aria-label="App pages">
               <button
-                className={`mobile-navigation-link${view.kind === "home" ? " is-active" : ""}`}
+                className={`navigation-menu-link${view.kind === "home" ? " is-active" : ""}`}
                 aria-current={view.kind === "home" ? "page" : undefined}
                 type="button"
-                onClick={() => { closeMobileMenu(false); go({ kind: "home" }); }}
+                onClick={() => { closeNavigationMenu(false); go({ kind: "home" }); }}
               >
                 <Icon name="home" size={20} /><span>Home</span>
               </button>
               <button
-                className={`mobile-navigation-link${view.kind === "browse" ? " is-active" : ""}`}
+                className={`navigation-menu-link${view.kind === "browse" ? " is-active" : ""}`}
                 aria-current={view.kind === "browse" ? "page" : undefined}
                 type="button"
                 onClick={() => {
-                  closeMobileMenu(false);
+                  closeNavigationMenu(false);
                   go(
                     { kind: "browse", page: 1, genre: null, catalogType: null },
                     view.kind === "browse" ? "replace" : "push",
@@ -627,34 +575,34 @@ export default function App() {
                 <Icon name="compass" size={20} /><span>Browse</span>
               </button>
               <button
-                className={`mobile-navigation-link${view.kind === "history" ? " is-active" : ""}`}
+                className={`navigation-menu-link${view.kind === "history" ? " is-active" : ""}`}
                 aria-current={view.kind === "history" ? "page" : undefined}
                 type="button"
-                onClick={() => { closeMobileMenu(false); go({ kind: "history" }, view.kind === "history" ? "replace" : "push"); }}
+                onClick={() => { closeNavigationMenu(false); go({ kind: "history" }, view.kind === "history" ? "replace" : "push"); }}
               >
                 <Icon name="history" size={20} /><span>History</span>
               </button>
               <button
-                className={`mobile-navigation-link${view.kind === "favorites" ? " is-active" : ""}`}
+                className={`navigation-menu-link${view.kind === "favorites" ? " is-active" : ""}`}
                 aria-current={view.kind === "favorites" ? "page" : undefined}
                 type="button"
-                onClick={() => { closeMobileMenu(false); go({ kind: "favorites" }, view.kind === "favorites" ? "replace" : "push"); }}
+                onClick={() => { closeNavigationMenu(false); go({ kind: "favorites" }, view.kind === "favorites" ? "replace" : "push"); }}
               >
                 <Icon name="heart" size={20} /><span>Favorites</span>
               </button>
               <button
-                className={`mobile-navigation-link${view.kind === "watchlist" ? " is-active" : ""}`}
+                className={`navigation-menu-link${view.kind === "watchlist" ? " is-active" : ""}`}
                 aria-current={view.kind === "watchlist" ? "page" : undefined}
                 type="button"
-                onClick={() => { closeMobileMenu(false); go({ kind: "watchlist" }); }}
+                onClick={() => { closeNavigationMenu(false); go({ kind: "watchlist" }); }}
               >
                 <Icon name="bookmark" size={20} /><span>Watchlist</span>
               </button>
               <button
-                className={`mobile-navigation-link${view.kind === "settings" ? " is-active" : ""}`}
+                className={`navigation-menu-link${view.kind === "settings" ? " is-active" : ""}`}
                 aria-current={view.kind === "settings" ? "page" : undefined}
                 type="button"
-                onClick={() => { closeMobileMenu(false); go({ kind: "settings" }, view.kind === "settings" ? "replace" : "push"); }}
+                onClick={() => { closeNavigationMenu(false); go({ kind: "settings" }, view.kind === "settings" ? "replace" : "push"); }}
               >
                 <Icon name="settings" size={20} /><span>Settings</span>
               </button>
