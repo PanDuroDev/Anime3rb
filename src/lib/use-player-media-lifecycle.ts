@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { episode as fetchEpisode, progressFor, saveProgress } from "./api";
+import { episode as fetchEpisode, progressEntryFor, progressFor, saveProgress } from "./api";
 import type { EpisodeData, Progress, ThumbnailData } from "./api";
 import { isCurrentMediaSourceEvent, isFatalMediaError } from "./media-source-guard";
 import { hasBufferAdvanced, shouldFailStalledSource, MEDIA_STALL_TIMEOUT_MS } from "./media-stall";
@@ -459,8 +459,9 @@ export function usePlayerMediaLifecycle({
       const total = Number.isFinite(node.duration) ? node.duration : 0;
       setDuration(total);
       if (resumeAppliedForUrl.current !== url) {
-        const resume = progressFor(url);
-        if (shouldResumeEpisode(resume, total)) node.currentTime = resume;
+        const savedProgress = progressEntryFor(url);
+        const resume = savedProgress?.time ?? progressFor(url);
+        if (shouldResumeEpisode(resume, total, savedProgress?.manualWatched)) node.currentTime = resume;
         resumeAppliedForUrl.current = url;
       }
       progressCheckpoint.current.reset(node.currentTime);

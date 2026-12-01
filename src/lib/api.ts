@@ -245,7 +245,17 @@ const toSeconds = (stamp: string) => {
   return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
 };
 
-export type Progress = { url: string; name: string; anime: string; image: string; time: number; duration: number; at: number };
+export type Progress = {
+  url: string;
+  name: string;
+  anime: string;
+  image: string;
+  time: number;
+  duration: number;
+  at: number;
+  /** Explicit user override; undefined keeps the automatic completion policy. */
+  manualWatched?: boolean;
+};
 
 const KEY = "a3:progress";
 
@@ -265,7 +275,8 @@ const isProgressEntry = (value: unknown): value is Progress => {
     typeof entry.duration === "number" &&
     Number.isFinite(entry.duration) &&
     typeof entry.at === "number" &&
-    Number.isFinite(entry.at)
+    Number.isFinite(entry.at) &&
+    (entry.manualWatched === undefined || typeof entry.manualWatched === "boolean")
   );
 };
 
@@ -294,6 +305,25 @@ export const saveProgress = (entry: Progress) => {
   }
 };
 
+/**
+ * Apply an explicit watched/unwatched override to the existing episode record.
+ * Playback position and every unrelated progress field remain untouched.
+ */
+export const setEpisodeManualWatched = (
+  details: Pick<Progress, "url" | "name" | "anime" | "image">,
+  watched: boolean
+) => {
+  const existing = readProgress().find((entry) => entry.url === details.url);
+  saveProgress({
+    ...(existing ?? {}),
+    ...details,
+    time: existing?.time ?? 0,
+    duration: existing?.duration ?? 0,
+    at: Date.now(),
+    manualWatched: watched,
+  });
+};
+
 export const removeProgress = (url: string) => {
   progressCache = readProgress().filter((item) => item.url !== url);
   try {
@@ -303,4 +333,5 @@ export const removeProgress = (url: string) => {
   }
 };
 
-export const progressFor = (url: string) => readProgress().find((item) => item.url === url)?.time || 0;
+export const progressEntryFor = (url: string) => readProgress().find((item) => item.url === url);
+export const progressFor = (url: string) => progressEntryFor(url)?.time || 0;

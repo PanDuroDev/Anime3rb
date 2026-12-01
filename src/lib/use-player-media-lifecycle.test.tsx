@@ -1,12 +1,13 @@
 import { useRef } from "react";
 import { fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { episode, progressFor, saveProgress } from "./api";
+import { episode, progressEntryFor, progressFor, saveProgress } from "./api";
 import { render, screen, waitFor } from "../test/test-utils";
 import { usePlayerMediaLifecycle } from "./use-player-media-lifecycle";
 
 vi.mock("./api", () => ({
   episode: vi.fn(),
+  progressEntryFor: vi.fn(() => undefined),
   progressFor: vi.fn(() => 0),
   saveProgress: vi.fn(),
 }));
@@ -59,6 +60,7 @@ beforeEach(() => {
     thumbs: "",
     thumbnail_page: "",
   });
+  vi.mocked(progressEntryFor).mockReturnValue(undefined);
   vi.mocked(progressFor).mockReturnValue(0);
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLMediaElement) {
@@ -78,6 +80,61 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it("resumes an automatically completed episode when it is manually marked unwatched", async () => {
+  vi.mocked(progressFor).mockReturnValue(920);
+  vi.mocked(progressEntryFor).mockReturnValue({
+    url: "https://anime3rb.com/episode/example/1",
+    name: "Episode 1",
+    anime: "Example",
+    image: "",
+    time: 920,
+    duration: 1000,
+    at: 1,
+    manualWatched: false,
+  });
+
+  render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(video, "duration", 1000);
+  setMediaValue(video, "currentTime", 0);
+  expect(video.duration).toBe(1000);
+  expect(video.currentTime).toBe(0);
+
+  fireEvent.loadedMetadata(video);
+
+  expect(progressEntryFor).toHaveBeenCalledWith("https://anime3rb.com/episode/example/1");
+  expect(vi.mocked(progressEntryFor)).toHaveLastReturnedWith(expect.objectContaining({
+    time: 920,
+    duration: 1000,
+    manualWatched: false,
+  }));
+  await waitFor(() => expect(video.currentTime).toBe(920));
+});
+
+it("does not resume an episode explicitly marked watched", async () => {
+  vi.mocked(progressFor).mockReturnValue(920);
+  vi.mocked(progressEntryFor).mockReturnValue({
+    url: "https://anime3rb.com/episode/example/1",
+    name: "Episode 1",
+    anime: "Example",
+    image: "",
+    time: 920,
+    duration: 1000,
+    at: 1,
+    manualWatched: true,
+  });
+
+  render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(video, "duration", 1000);
+  setMediaValue(video, "currentTime", 0);
+  fireEvent.loadedMetadata(video);
+
+  await waitFor(() => expect(video.currentTime).toBe(0));
 });
 
 it("replaces the source while preserving the active position and detaching old listeners", async () => {
@@ -134,7 +191,10 @@ it("falls back from a fatal active-source error without accepting a stale old-so
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
 
   const oldVideo = screen.getByTestId("player-video") as HTMLVideoElement;
-  await waitFor(() => expect(oldVideo.src).toBe(sourceA));
+  await waitFor(() => {
+    expect(oldVideo.src).toBe(sourceA);
+    expect(oldVideo.currentSrc).toBe(sourceA);
+  });
   setMediaValue(oldVideo, "error", { code: 4, message: "decode failure" } as MediaError);
   fireEvent.error(oldVideo);
 
@@ -187,10 +247,8 @@ it("does not attach the previous episode source while the next episode is loadin
     thumbnail_page: "",
   });
 
-  await waitFor(() => {
-    expect(screen.getByTestId("selected-source").textContent).toBe(nextEpisodeSource);
-    expect(nextVideo.src).toBe(nextEpisodeSource);
-  });
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(nextEpisodeSource));
+  expect(nextVideo.src).toBe(nextEpisodeSource);
 
   view.unmount();
 });
