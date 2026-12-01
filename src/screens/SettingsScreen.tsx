@@ -1,10 +1,28 @@
 import { useState } from "react";
 import { readAmbientPreference, writeAmbientPreference } from "../lib/ambient";
 import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
+import type { ResolvedTheme, ThemePreference } from "../lib/preferences";
 
-export default function SettingsScreen() {
+type SettingsScreenProps = {
+  themePreference: ThemePreference;
+  resolvedTheme: ResolvedTheme;
+  onThemePreferenceChange: (preference: ThemePreference) => void;
+};
+
+const THEME_OPTIONS: Array<{ value: ThemePreference; title: string; description: string }> = [
+  { value: "light", title: "Light", description: "Use a bright appearance throughout the app." },
+  { value: "dark", title: "Dark", description: "Keep the existing dark appearance." },
+  { value: "system", title: "System", description: "Follow the appearance selected by your device." },
+];
+
+export default function SettingsScreen({
+  themePreference,
+  resolvedTheme,
+  onThemePreferenceChange,
+}: SettingsScreenProps) {
   const [cinematicLight, setCinematicLight] = useState(readAmbientPreference);
   const [autoNext, setAutoNext] = useState(readAutoNextPreference);
+  const currentAppearance = resolvedTheme === "dark" ? "Dark" : "Light";
 
   const toggleCinematicLight = () => {
     const next = !cinematicLight;
@@ -25,6 +43,35 @@ export default function SettingsScreen() {
         <h1 id="settings-title">Settings</h1>
         <p>Manage the preferences that change how Anime3rb behaves.</p>
       </header>
+
+      <section className="settings-section" aria-labelledby="settings-appearance-title">
+        <div className="settings-section-heading">
+          <div>
+            <h2 id="settings-appearance-title">Appearance</h2>
+            <p>Choose how Anime3rb looks across the app.</p>
+          </div>
+        </div>
+
+        <div className="theme-options" role="group" aria-label="Theme">
+          {THEME_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              className="theme-option"
+              type="button"
+              aria-pressed={themePreference === option.value}
+              onClick={() => onThemePreferenceChange(option.value)}
+            >
+              <span className="theme-option-title">{option.title}</span>
+              <span className="theme-option-description">{option.description}</span>
+            </button>
+          ))}
+        </div>
+        <p className="settings-current" aria-live="polite">
+          {themePreference === "system"
+            ? `System appearance is currently using ${currentAppearance} mode.`
+            : `Current appearance: ${currentAppearance} mode.`}
+        </p>
+      </section>
 
       <section className="settings-section" aria-labelledby="settings-playback-title">
         <div className="settings-section-heading">

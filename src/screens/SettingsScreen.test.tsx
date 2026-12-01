@@ -1,18 +1,36 @@
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { readAmbientPreference } from "../lib/ambient";
 import { readAutoNextPreference } from "../lib/auto-next";
 import { PREFERENCES_STORAGE_KEY } from "../lib/preferences";
 import { render, screen, userEvent } from "../test/test-utils";
 import SettingsScreen from "./SettingsScreen";
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
 
-it("shows both playback settings and persists their choices across remounts", async () => {
+it("shows all implemented settings and persists their choices across remounts", async () => {
   const user = userEvent.setup();
-  const firstRender = render(<SettingsScreen />);
+  const onThemePreferenceChange = vi.fn();
+  const renderSettings = () => render(
+    <SettingsScreen
+      themePreference="dark"
+      resolvedTheme="dark"
+      onThemePreferenceChange={onThemePreferenceChange}
+    />,
+  );
+  const firstRender = renderSettings();
 
   expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Appearance" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Playback" })).toBeTruthy();
+
+  expect(screen.getByRole("button", { name: /^Dark/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: /^Light/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^System/ })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: /^System/ }));
+  expect(onThemePreferenceChange).toHaveBeenCalledWith("system");
 
   const cinematicLight = screen.getByRole("switch", { name: "Cinematic light" });
   const autoNext = screen.getByRole("switch", { name: "Auto Next" });
@@ -25,10 +43,14 @@ it("shows both playback settings and persists their choices across remounts", as
   expect(autoNext.getAttribute("aria-checked")).toBe("true");
   expect(readAmbientPreference()).toBe(false);
   expect(readAutoNextPreference()).toBe(true);
-  expect(localStorage.getItem(PREFERENCES_STORAGE_KEY)).not.toBeNull();
+  expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
+    schemaVersion: 1,
+    preferences: { cinematicLight: false, autoNext: true, theme: "dark" },
+  });
 
   firstRender.unmount();
-  render(<SettingsScreen />);
+  renderSettings();
+  expect(screen.getByRole("button", { name: /^Dark/ }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByRole("switch", { name: "Cinematic light" }).getAttribute("aria-checked")).toBe("false");
   expect(screen.getByRole("switch", { name: "Auto Next" }).getAttribute("aria-checked")).toBe("true");
 });
