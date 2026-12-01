@@ -55,7 +55,8 @@
   -webkit-box-orient: vertical;
 }
 
-.anime-actions { margin-top: auto; }
+.anime-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: auto; }
+.watchlist-toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
 
 /* ---------- Series page ---------- */
 

@@ -280,9 +280,35 @@ export function createPersonalLibraryStore(
       }
 
       if (stored.version === PERSONAL_LIBRARY_VERSION) {
-        records = Array.isArray(stored.records)
-          ? normalizeStoredRecords(stored.records, now())
-          : [];
+        if (Array.isArray(stored.records)) {
+          records = normalizeStoredRecords(stored.records, now());
+          return records;
+        }
+
+        // An earlier unmerged Watchlist draft used "entries" and "collections"
+        // under the same version number. Normalize it to the shared "records"
+        // contract before any subsequent write can replace that data.
+        if (Array.isArray(stored.entries)) {
+          const compatibleRecords = stored.entries.map((value) => {
+            if (typeof value !== "object" || value === null || Array.isArray(value)) {
+              return value;
+            }
+            const entry = value as Record<string, unknown>;
+            return {
+              url: entry.url,
+              name: entry.name,
+              image: entry.image,
+              lists: entry.lists ?? entry.collections,
+              addedAt: entry.addedAt,
+              updatedAt: entry.updatedAt ?? entry.addedAt,
+            };
+          });
+          records = normalizeStoredRecords(compatibleRecords, now());
+          persist(records);
+          return records;
+        }
+
+        records = [];
         return records;
       }
 

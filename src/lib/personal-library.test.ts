@@ -172,6 +172,34 @@ describe("personal library storage", () => {
     ]);
   });
 
+  it("migrates the earlier Watchlist v1 entries shape without losing list membership", () => {
+    const { storage, readRaw } = createMemoryStorage(JSON.stringify({
+      version: 1,
+      entries: [{
+        id: "saved-title",
+        url: "https://anime3rb.com/titles/saved-title",
+        name: "Saved Title",
+        image: "saved-poster.webp",
+        addedAt: 123,
+        collections: ["watchlist", "favorites"],
+      }],
+    }));
+    const store = createPersonalLibraryStore(storage, { now: () => 456 });
+
+    expect(store.read()).toEqual([{
+      url: "https://anime3rb.com/titles/saved-title",
+      name: "Saved Title",
+      image: "saved-poster.webp",
+      lists: ["watchlist", "favorites"],
+      addedAt: 123,
+      updatedAt: 123,
+    }]);
+    expect(JSON.parse(readRaw() ?? "null")).toEqual({
+      version: 1,
+      records: store.read(),
+    });
+  });
+
   it("does not overwrite data created by a newer schema version", () => {
     const future = JSON.stringify({ version: 2, records: [{ preserved: true }] });
     const { storage, readRaw } = createMemoryStorage(future);
