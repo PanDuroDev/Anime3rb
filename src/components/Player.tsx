@@ -84,6 +84,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [pipSupported, setPipSupported] = useState(false);
   const [theater, setTheater] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState("");
   const [seekFeedback, setSeekFeedback] = useState<"left" | "right" | null>(null);
   const [cues, setCues] = useState<Cue[]>([]);
   const [hover, setHover] = useState<{ x: number; time: number } | null>(null);
@@ -466,43 +467,132 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   }, [playing, menu, wake]);
 
   const toggleFullscreen = useCallback(async () => {
-    // Prefer the native desktop window API when this renderer is hosted by Tauri.
-    // Browser previews do not expose a current native window, so they fall back
-    // to the standard element Fullscreen API below.
-    if (IS_DESKTOP) {
-      let appWindow: ReturnType<typeof getCurrentWindow> | null = null;
-      try {
-        appWindow = getCurrentWindow();
-      } catch {
-        // Plain browser previews have no Tauri window metadata.
-      }
+    setFullscreenError("");
 
-      if (appWindow) {
-        try {
-          const active = await appWindow.isFullscreen();
-          await appWindow.setFullscreen(!active);
-          setFullscreen(!active);
-        } catch {
-          // Keep the current UI state if the native transition is rejected.
-        }
-        return;
-      }
-    }
-
-    // Android WebView does not consistently implement the Fullscreen API.
-    // Use a fixed, edge-to-edge player surface and let the native bridge hide
-    // system bars / rotate the activity for the same session.
+    // Android WebView uses the native immersive-mode bridge because its
+    // Fullscreen API support is inconsistent.
     if (window.Anime3rbAndroid) {
       setFullscreen((active) => !active);
       return;
     }
 
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await wrap.current?.requestFullscreen();
-    } catch {
-      // Browser fullscreen can be denied by the host; do not claim it changed.
+    const player = wrap.current;
+    if (!player) return;
+
+    let appWindow: ReturnType<typeof getCurrentWindow> | null = null;
+    if (IS_DESKTOP) {
+      try {
+        appWindow = getCurrentWindow();
+      } catch {
+        // A regular browser preview has no native Tauri window.
+      }
     }
+
+    const confirmNativeState = async (expected: boolean): Promise<boolean> => {
+      if (!appWindow) return true;
+
+      // Wry updates the native window in response to DOM fullscreen changes.
+      // Allow that event to settle before using the explicit native fallback.
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        if (await appWindow.isFullscreen() === expected) return true;
+        await new Promise((resolve) => window.setTimeout(resolve, 40));
+      }
+      return false;
+    };
+
+    const setNativeFullscreen = async (active: boolean) => {
+      if (!appWindow) throw new Error("The native Tauri window is unavailable.");
+      await appWindow.setFullscreen(active);
+      const confirmed = await appWindow.isFullscreen();
+      if (confirmed !== active) {
+        throw new Error("Tauri did not confirm the requested fullscreen state.");
+      }
+      setFullscreen(confirmed);
+    };
+
+    // Exit the player element's real DOM fullscreen mode first. On Windows,
+    // Tauri/Wry mirrors this transition to the host window automatically.
+    if (document.fullscreenElement === player) {
+      try {
+        await document.exitFullscreen();
+        if (appWindow && !(await confirmNativeState(false))) {
+          await setNativeFullscreen(false);
+        }
+        setFullscreen(false);
+        return;
+      } catch (error) {
+        // If the DOM exit path fails, continue with the verified native path.
+        if (appWindow) {
+          try {
+            await setNativeFullscreen(false);
+            return;
+          } catch (nativeError) {
+            console.error("Unable to exit player fullscreen.", { error, nativeError });
+          }
+        } else {
+          console.error("Unable to exit player fullscreen.", error);
+        }
+        setFullscreenError("Fullscreen could not be closed. Press Escape and try again.");
+        return;
+      }
+    }
+
+    // A previous fallback may have entered native fullscreen without a DOM
+    // fullscreen element. Toggle that state off rather than nesting modes.
+    if (appWindow) {
+      try {
+        if (await appWindow.isFullscreen()) {
+          await setNativeFullscreen(false);
+          return;
+        }
+      } catch (error) {
+        console.error("Unable to read the native fullscreen state.", error);
+      }
+    }
+
+    // Primary path: fullscreen the player element itself. In Tauri's Wry
+    // runtime this is forwarded to the native host window on Windows, while
+    // the element enters the browser top layer and replaces the rest of the UI.
+    let domFullscreenError: unknown = null;
+    if (typeof player.requestFullscreen === "function") {
+      try {
+        await player.requestFullscreen({ navigationUI: "hide" });
+        if (document.fullscreenElement !== player) {
+          throw new Error("The player did not become the active fullscreen element.");
+        }
+
+        if (appWindow && !(await confirmNativeState(true))) {
+          // Older or customized WebView runtimes may fullscreen only the DOM.
+          // Explicitly enter native fullscreen, then verify that the OS accepted it.
+          await setNativeFullscreen(true);
+        } else {
+          setFullscreen(true);
+        }
+        return;
+      } catch (error) {
+        domFullscreenError = error;
+      }
+    } else {
+      domFullscreenError = new Error("The WebView does not expose the Fullscreen API.");
+    }
+
+    // Compatibility fallback for a WebView that rejects the DOM Fullscreen API.
+    if (appWindow) {
+      try {
+        await setNativeFullscreen(true);
+        return;
+      } catch (nativeError) {
+        console.error("Both DOM and native fullscreen paths failed.", {
+          domFullscreenError,
+          nativeError,
+        });
+        setFullscreenError("Fullscreen is unavailable. The app window rejected the fullscreen request.");
+        return;
+      }
+    }
+
+    console.error("The browser rejected the player fullscreen request.", domFullscreenError);
+    setFullscreenError("Fullscreen is unavailable in this window.");
   }, []);
 
   useEffect(() => {
@@ -552,17 +642,9 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
   useEffect(() => {
     const onFull = () => {
-      const active = Boolean(document.fullscreenElement);
+      const active = document.fullscreenElement === wrap.current;
       setFullscreen(active);
-      // Keep a Tauri desktop host window in sync with DOM fullscreen changes.
-      // In a regular browser preview there is no native window to mirror.
-      if (IS_DESKTOP) {
-        try {
-          void getCurrentWindow().setFullscreen(active).catch(() => {});
-        } catch {
-          // No Tauri window is available in a browser preview.
-        }
-      }
+      if (active) setFullscreenError("");
     };
     document.addEventListener("fullscreenchange", onFull);
     return () => document.removeEventListener("fullscreenchange", onFull);
@@ -585,8 +667,9 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     let stopListening: (() => void) | null = null;
     const syncNativeFullscreen = async () => {
       try {
-        const active = await appWindow.isFullscreen();
-        if (!disposed) setFullscreen(active);
+        const nativeActive = await appWindow.isFullscreen();
+        const domActive = document.fullscreenElement === wrap.current;
+        if (!disposed) setFullscreen(nativeActive || domActive);
       } catch {
         // The window can disappear while the app is closing.
       }
@@ -854,6 +937,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
       {error && <div className="player-error" role="alert">{error}</div>}
       {playbackMessage && <div className="player-error player-message" role="status">{playbackMessage}</div>}
+      {fullscreenError && <div className="player-error player-message" role="alert">{fullscreenError}</div>}
       {!data && !error && <div className="spinner is-visible" role="status" aria-label="Loading video" />}
       {data && buffering && <div className="spinner" role="status" aria-label="Buffering video" />}
       {seekFeedback && (
