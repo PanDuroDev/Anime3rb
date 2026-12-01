@@ -58,23 +58,15 @@ assert.equal(
 assert.equal(
   updatedHistory.find((entry) => entry.url === updatedEpisode.url)?.manualWatched,
   true,
-  "Automatic progress checkpoints must preserve the explicit manual status"
+  "Automatic playback checkpoints must retain the manual watched override"
 );
 
 const manuallyUnwatched = upsertProgress(updatedHistory, {
   ...updatedEpisode,
   manualWatched: false,
 });
-assert.equal(
-  manuallyUnwatched.find((entry) => entry.url === updatedEpisode.url)?.manualWatched,
-  false,
-  "The manual status must be reversible without losing the saved progress position"
-);
-assert.equal(
-  manuallyUnwatched.find((entry) => entry.url === updatedEpisode.url)?.time,
-  975,
-  "Changing the manual status must not reset the saved playback position"
-);
+assert.equal(manuallyUnwatched[0].manualWatched, false);
+assert.equal(manuallyUnwatched[0].time, 975, "Changing status must not reset playback position");
 assert.ok(
   updatedHistory.some((entry) => entry.url === initialHistory[0].url),
   "An older unrelated episode must remain available after an update"

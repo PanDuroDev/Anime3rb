@@ -305,8 +305,8 @@ export const saveProgress = (entry: Progress) => {
 };
 
 /**
- * Set an explicit watched/unwatched override without discarding the episode's
- * saved position or any other progress metadata.
+ * Apply an explicit watched/unwatched override to the existing episode record.
+ * Playback position and every unrelated progress field remain untouched.
  */
 export const setEpisodeManualWatched = (
   details: Pick<Progress, "url" | "name" | "anime" | "image">,
@@ -332,4 +332,5 @@ export const removeProgress = (url: string) => {
   }
 };
 
-export const progressFor = (url: string) => readProgress().find((item) => item.url === url)?.time || 0;
+export const progressEntryFor = (url: string) => readProgress().find((item) => item.url === url);
+export const progressFor = (url: string) => progressEntryFor(url)?.time || 0;

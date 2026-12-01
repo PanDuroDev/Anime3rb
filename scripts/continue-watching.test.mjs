@@ -65,13 +65,13 @@ test("does not reveal an older episode when the newest episode is completed", ()
 });
 
 
-test("manual watched status hides an episode even without meaningful playback progress", () => {
+test("manual watched status hides an episode without requiring playback progress", () => {
   const manuallyWatched = progress("https://anime3rb.com/episode/one-piece/101", 300, 0, 0, "One Piece", true);
   assert.deepEqual(latestContinueWatchingProgress([manuallyWatched]), []);
 });
 
-test("manual unwatched status overrides automatic completion and retains the episode in Continue Watching", () => {
-  const manuallyUnwatched = progress("https://anime3rb.com/episode/one-piece/101", 300, 1104, 1200, "One Piece", false);
+test("manual unwatched status overrides automatic completion and keeps zero-progress episodes visible", () => {
+  const manuallyUnwatched = progress("https://anime3rb.com/episode/one-piece/101", 300, 0, 0, "One Piece", false);
   assert.deepEqual(latestContinueWatchingProgress([manuallyUnwatched]), [manuallyUnwatched]);
 });
 

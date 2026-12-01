@@ -1,0 +1,131 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import type { Anime } from "../lib/api";
+import { anime, fillerClassifications, readProgress } from "../lib/api";
+import { act, render, screen, userEvent, waitFor } from "../test/test-utils";
+import AnimeScreen from "./AnimeScreen";
+
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return {
+    ...actual,
+    anime: vi.fn(),
+    fillerClassifications: vi.fn(),
+    readProgress: vi.fn(),
+  };
+});
+
+vi.mock("../components/Img", () => ({
+  Img: ({ alt = "" }: { alt?: string }) => <img alt={alt} />,
+}));
+
+vi.mock("../components/EpisodeCard", () => ({
+  default: ({ item, onPlay }: { item: { number: number }; onPlay: (number: number) => void }) => (
+    <button type="button" onClick={() => onPlay(item.number)}>Episode {item.number}</button>
+  ),
+}));
+
+const mockAnime = vi.mocked(anime);
+const mockFillerClassifications = vi.mocked(fillerClassifications);
+const mockReadProgress = vi.mocked(readProgress);
+const animeUrl = "https://anime3rb.com/titles/example";
+
+function createAnime(count = 3, url = animeUrl, name = "Example Anime"): Anime {
+  return {
+    name,
+    url,
+    image: "https://images.example.test/poster.webp",
+    description: "A test description.",
+    genres: ["Action"],
+    episodes: Array.from({ length: count }, (_, index) => ({
+      number: index + 1,
+      name: `Episode ${index + 1}`,
+      url: `${url}/episode/${index + 1}`,
+    })),
+  };
+}
+
+beforeEach(() => {
+  mockAnime.mockResolvedValue(createAnime());
+  mockFillerClassifications.mockResolvedValue({});
+  mockReadProgress.mockReturnValue([]);
+});
+
+it("keeps the loading state, then renders anime details and selects an episode", async () => {
+  let resolveAnime!: (anime: Anime) => void;
+  mockAnime.mockReturnValue(new Promise((resolve) => {
+    resolveAnime = resolve;
+  }));
+
+  const onSelectEpisode = vi.fn();
+  render(<AnimeScreen url={animeUrl} onSelectEpisode={onSelectEpisode} />);
+
+  expect(screen.getByRole("status", { name: "Loading anime details" })).toBeTruthy();
+
+  resolveAnime(createAnime());
+  expect(await screen.findByRole("heading", { name: "Example Anime" })).toBeTruthy();
+  expect(await screen.findByRole("img", { name: "Poster for Example Anime" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Episode 2" }));
+  expect(onSelectEpisode).toHaveBeenCalledWith(2);
+});
+
+it("ignores a stale anime response after switching to another title", async () => {
+  const nextUrl = "https://anime3rb.com/titles/second";
+  const pending = new Map<string, (data: Anime) => void>();
+  mockAnime.mockImplementation((url) => new Promise((resolve) => pending.set(url, resolve)));
+
+  const onSelectEpisode = vi.fn();
+  const { rerender } = render(<AnimeScreen url={animeUrl} onSelectEpisode={onSelectEpisode} />);
+
+  await waitFor(() => expect(pending.has(animeUrl)).toBe(true));
+  rerender(<AnimeScreen url={nextUrl} onSelectEpisode={onSelectEpisode} />);
+  await waitFor(() => expect(pending.has(nextUrl)).toBe(true));
+
+  await act(async () => {
+    pending.get(nextUrl)?.(createAnime(3, nextUrl, "Second Anime"));
+  });
+  expect(await screen.findByRole("heading", { name: "Second Anime" })).toBeTruthy();
+
+  await act(async () => {
+    pending.get(animeUrl)?.(createAnime(3, animeUrl, "First Anime"));
+  });
+
+  expect(screen.getByRole("heading", { name: "Second Anime" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "First Anime" })).toBeNull();
+  expect(mockFillerClassifications).toHaveBeenCalledTimes(1);
+  expect(mockFillerClassifications).toHaveBeenCalledWith(nextUrl, "Second Anime");
+});
+
+it("paginates episode results and disables navigation at both boundaries", async () => {
+  mockAnime.mockResolvedValue(createAnime(26));
+  render(<AnimeScreen url={animeUrl} onSelectEpisode={vi.fn()} />);
+
+  expect(await screen.findByRole("heading", { name: "Example Anime" })).toBeTruthy();
+  expect(screen.getByLabelText("Episodes 1 to 25 of 26")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Previous episodes" }).hasAttribute("disabled")).toBe(true);
+
+  await userEvent.click(screen.getByRole("button", { name: "Next episodes" }));
+  expect(screen.getByLabelText("Episodes 26 to 26 of 26")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Next episodes" }).hasAttribute("disabled")).toBe(true);
+
+  await userEvent.click(screen.getByRole("button", { name: "Previous episodes" }));
+  expect(screen.getByLabelText("Episodes 1 to 25 of 26")).toBeTruthy();
+
+  const search = screen.getByRole("searchbox", { name: "Search episodes by number or title" });
+  await userEvent.type(search, "26");
+  expect(screen.getByRole("button", { name: "Episode 26" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Episode 1" })).toBeNull();
+});
+
+it("preserves the empty result state and offers retry after a loading error", async () => {
+  mockAnime
+    .mockRejectedValueOnce(new Error("Network unavailable"))
+    .mockResolvedValueOnce(createAnime(0));
+
+  render(<AnimeScreen url={animeUrl} onSelectEpisode={vi.fn()} />);
+
+  expect(await screen.findByText("Network unavailable")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+  expect(await screen.findByText("No episodes found")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Play episode 1" }).hasAttribute("disabled")).toBe(true);
+});

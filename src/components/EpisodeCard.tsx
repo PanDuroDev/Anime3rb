@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { episodeCatalogThumbnail } from "../lib/api";
 import type { Episode, FillerStatus, Progress } from "../lib/api";
 import { Img } from "./Img";
+import { Icon } from "./Icon";
 import { isEpisodeCompleted } from "../lib/episode-progress.js";
 
 /** "الحلقة 1071 - قمة لوفي" reads better as just "قمة لوفي" next to the episode label. */
@@ -154,7 +155,7 @@ export default function EpisodeCard({
   current: boolean;
   progress?: Progress;
   onPlay: (number: number) => void;
-  onToggleWatched: (watched: boolean) => void;
+  onToggleWatched?: (watched: boolean) => void;
   layout?: "grid" | "sidebar";
   thumbnailRoot?: Element | null;
 }) {
@@ -172,8 +173,8 @@ export default function EpisodeCard({
       <button
         className="ep-card-play"
         type="button"
+        aria-current={current ? "true" : undefined}
         onClick={() => onPlay(item.number)}
-        aria-label={`Play episode ${item.number}`}
       >
       <span className="ep-thumb">
         <EpisodeArtwork
@@ -212,7 +213,7 @@ export default function EpisodeCard({
         aria-label={watched ? `Mark episode ${item.number} as unwatched` : `Mark episode ${item.number} as watched`}
         aria-pressed={watched}
         title={watched ? "Mark as unwatched" : "Mark as watched"}
-        onClick={() => onToggleWatched(!watched)}
+        onClick={() => onToggleWatched?.(!watched)}
       >
         <Icon name={watched ? "refresh" : "check"} size={16} />
       </button>
