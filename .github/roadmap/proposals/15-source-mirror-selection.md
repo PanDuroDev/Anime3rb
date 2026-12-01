@@ -1,21 +1,27 @@
-# Verify whether playback sources expose distinct mirrors
+# Playback mirror selection
 
-## Goal
-Determine whether the upstream episode response provides distinct server/mirror identities in addition to video-quality variants.
+## Implemented behavior
 
-## Current limitation
-The current source model exposes `label`, `res`, `premium`, and `src`; it does not define a separate mirror identity. A list of quality choices must not be mislabeled as a list of servers.
+The player now exposes a separate **Mirror** setting only when the provider's source list contains at least two playable HTTPS URLs with the same explicit numeric resolution and different URL hosts.
 
-## Scope
-- Inspect real source responses and identify whether multiple mirrors are returned for the same quality.
-- Define a stable mirror identity only if the provider actually supplies one.
-- Document how mirror selection could preserve playback position and cooperate with existing fallback/retry behavior.
+The mirror identity is the exact host (including a non-default port) from the provider-supplied `src` URL. The UI displays that host as returned. It does not invent server names, derive mirrors from quality labels, or treat two URLs on one host as separate mirrors.
 
-## Out of scope
-No selector built from quality labels, guessed server names, new third-party providers, or changes to Premium filtering/source refresh.
+If the provider returns only one host per resolution, unknown resolutions, or multiple quality variants on one host, the Mirror setting remains hidden. The existing Quality setting continues to handle resolution selection.
 
-## Decision criteria
-Proceed to a UI implementation only when distinct mirrors can be identified reliably and choosing one changes the actual media source. Otherwise document the limitation and do not add a misleading control.
+## Playback and fallback behavior
 
-## PR type
-Planning/feasibility proposal only. No source-selection behavior is changed.
+Mirror selection calls the existing media lifecycle source-selection path with the selected source index. That path captures the current playback position, remembers whether playback was active, and resumes after the replacement media element loads its metadata.
+
+When a manually selected mirror fails, the fallback order tries the other returned hosts for that same resolution first, then continues through the existing platform-aware quality fallback order. Existing source refresh, Premium filtering, media-event guards, and retry behavior remain in place.
+
+## Verification boundaries
+
+The repository's current source contract carries `label`, `res`, `premium`, and `src`; it does not expose a separate server ID or display name. The source host is therefore the only non-guessed identity available to the client, and is used only when distinct hosts are present for the same numeric resolution.
+
+The public episode page could not be retrieved by the inspection environment during this implementation. The behavior is consequently conditional on the actual captured source list: when a live episode does not return multiple hosts for one resolution, no mirror control appears. The app's parser and player do not claim that every episode has multiple mirrors.
+
+## Tests
+
+- Distinct hosts at the same numeric resolution produce mirror options.
+- Different resolutions, unknown resolutions, duplicate URLs on one host, Premium entries, malformed URLs, and non-HTTPS URLs do not create mirror choices.
+- The selected mirror's same-quality alternatives are ordered ahead of normal quality fallback candidates.
