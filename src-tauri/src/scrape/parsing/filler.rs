@@ -3,6 +3,7 @@ use serde_json::Value;
 
 use super::super::FillerInfo;
 
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub(crate) struct FillerSourceRecord {
     pub(crate) status: String,
     #[serde(default)]
@@ -92,6 +93,18 @@ mod tests {
         assert_eq!(json_records(&wrapped).unwrap()[0]["id"], 2);
         assert!(json_records(&malformed).is_none());
         assert!(json_records(&json!({"data": []})).is_none());
+    }
+
+    #[test]
+    fn deserializes_optional_provider_fields_and_rejects_malformed_records() {
+        let record: FillerSourceRecord =
+            serde_json::from_value(json!({"status": "canon"})).unwrap();
+        assert_eq!(record.status, "canon");
+        assert_eq!(record.source_count, None);
+        assert_eq!(record.note, None);
+
+        assert!(serde_json::from_value::<FillerSourceRecord>(json!({"status": 42})).is_err());
+        assert!(serde_json::from_value::<FillerSourceRecord>(json!({"source_count": 2})).is_err());
     }
 
     #[test]
