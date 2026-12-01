@@ -15,6 +15,9 @@ const media = vi.hoisted(() => ({
   updateArtworkForEpisode: vi.fn(),
 }));
 
+let nativeFullscreen = false;
+let domFullscreenElement: Element | null = null;
+
 const nativeWindow = {
   isFullscreen: vi.fn<() => Promise<boolean>>(),
   setFullscreen: vi.fn<(active: boolean) => Promise<void>>(),
@@ -49,20 +52,53 @@ const episode: Episode = {
   url: "https://anime3rb.com/episode/fullscreen-fixture/1",
 };
 
+const requestFullscreenDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "requestFullscreen");
+const exitFullscreenDescriptor = Object.getOwnPropertyDescriptor(document, "exitFullscreen");
+const fullscreenElementDescriptor = Object.getOwnPropertyDescriptor(document, "fullscreenElement");
+
 beforeEach(() => {
-  nativeWindow.isFullscreen.mockResolvedValue(false);
-  nativeWindow.setFullscreen.mockResolvedValue(undefined);
+  nativeFullscreen = false;
+  domFullscreenElement = null;
+  nativeWindow.isFullscreen.mockImplementation(async () => nativeFullscreen);
+  nativeWindow.setFullscreen.mockImplementation(async (active) => {
+    nativeFullscreen = active;
+  });
   nativeWindow.onResized.mockResolvedValue(vi.fn());
   vi.mocked(getCurrentWindow).mockReturnValue(nativeWindow as never);
+
+  delete (HTMLElement.prototype as Partial<HTMLElement>).requestFullscreen;
+  Object.defineProperty(document, "fullscreenElement", {
+    configurable: true,
+    get: () => domFullscreenElement,
+  });
+  Object.defineProperty(document, "exitFullscreen", {
+    configurable: true,
+    value: vi.fn(async () => {
+      domFullscreenElement = null;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    }),
+  });
 });
 
 afterEach(() => {
+  if (requestFullscreenDescriptor) {
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", requestFullscreenDescriptor);
+  } else {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).requestFullscreen;
+  }
+
+  if (exitFullscreenDescriptor) Object.defineProperty(document, "exitFullscreen", exitFullscreenDescriptor);
+  else delete (document as Partial<Document>).exitFullscreen;
+
+  if (fullscreenElementDescriptor) Object.defineProperty(document, "fullscreenElement", fullscreenElementDescriptor);
+  else delete (document as Partial<Document>).fullscreenElement;
+
   document.documentElement.removeAttribute(fullscreenAttribute);
   document.body.removeAttribute(fullscreenAttribute);
   document.body.style.removeProperty("overflow");
 });
 
-it("locks the document scroll roots for native fullscreen and preserves other overflow locks", async () => {
+it("uses verified native window fullscreen only when the DOM Fullscreen API is unavailable", async () => {
   // The app navigation dialog also locks body overflow. Fullscreen must not
   // overwrite or later clear that independent inline style.
   document.body.style.overflow = "hidden";
@@ -83,16 +119,17 @@ it("locks the document scroll roots for native fullscreen and preserves other ov
 
   await waitFor(() => {
     expect(nativeWindow.setFullscreen).toHaveBeenCalledWith(true);
+    expect(nativeFullscreen).toBe(true);
     expect(document.documentElement.hasAttribute(fullscreenAttribute)).toBe(true);
     expect(document.body.hasAttribute(fullscreenAttribute)).toBe(true);
   });
   expect(document.body.style.overflow).toBe("hidden");
 
-  nativeWindow.isFullscreen.mockResolvedValue(true);
   await user.click(screen.getByRole("button", { name: "Fullscreen" }));
 
   await waitFor(() => {
     expect(nativeWindow.setFullscreen).toHaveBeenLastCalledWith(false);
+    expect(nativeFullscreen).toBe(false);
     expect(document.documentElement.hasAttribute(fullscreenAttribute)).toBe(false);
     expect(document.body.hasAttribute(fullscreenAttribute)).toBe(false);
   });
@@ -101,4 +138,48 @@ it("locks the document scroll roots for native fullscreen and preserves other ov
   view.unmount();
   expect(document.documentElement.hasAttribute(fullscreenAttribute)).toBe(false);
   expect(document.body.hasAttribute(fullscreenAttribute)).toBe(false);
+});
+
+it("uses the player element's real DOM fullscreen mode before the native fallback", async () => {
+  const requestFullscreen = vi.fn(async function (this: HTMLElement, options?: FullscreenOptions) {
+    expect(options).toEqual({ navigationUI: "hide" });
+    domFullscreenElement = this;
+    nativeFullscreen = true; // Mirrors Wry's native-window fullscreen handling.
+    document.dispatchEvent(new Event("fullscreenchange"));
+  });
+  Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+    configurable: true,
+    value: requestFullscreen,
+  });
+
+  const user = userEvent.setup();
+  render(
+    <Player
+      url={episode.url}
+      animeName="Fullscreen fixture"
+      animeImage=""
+      episode={episode}
+      onNext={vi.fn()}
+      onProgressSaved={vi.fn()}
+    />,
+  );
+
+  await user.click(screen.getByRole("button", { name: "Fullscreen" }));
+
+  await waitFor(() => {
+    expect(requestFullscreen).toHaveBeenCalledTimes(1);
+    expect(document.fullscreenElement).toBe(screen.getByRole("region", {
+      name: "Video player: Fullscreen fixture, episode 1",
+    }));
+    expect(document.documentElement.hasAttribute(fullscreenAttribute)).toBe(true);
+    expect(nativeWindow.setFullscreen).not.toHaveBeenCalled();
+  });
+
+  await user.click(screen.getByRole("button", { name: "Fullscreen" }));
+
+  await waitFor(() => {
+    expect(document.fullscreenElement).toBeNull();
+    expect(document.documentElement.hasAttribute(fullscreenAttribute)).toBe(false);
+    expect(nativeWindow.setFullscreen).not.toHaveBeenCalled();
+  });
 });
