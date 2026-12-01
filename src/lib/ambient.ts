@@ -1,3 +1,9 @@
+import {
+  getPreference,
+  setPreference,
+  LEGACY_CINEMATIC_LIGHT_STORAGE_KEY,
+} from "./preferences.ts";
+
 export type AmbientState = {
   src: string;
   time: number;
@@ -23,21 +29,18 @@ export function haloBounds(
   };
 }
 
-const STORAGE_KEY = "a3:cinematic-light";
-
+/** Keep the player API stable while preferences move to the shared store. */
 export function readAmbientPreference(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_KEY) !== "off";
-  } catch {
-    return true;
-  }
+  return getPreference("cinematicLight");
 }
 
 export function writeAmbientPreference(enabled: boolean): void {
+  setPreference("cinematicLight", enabled);
+  // Keep the previous key readable when users roll back to an older build.
   try {
-    localStorage.setItem(STORAGE_KEY, enabled ? "on" : "off");
+    localStorage.setItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY, enabled ? "on" : "off");
   } catch {
-    // Storage can be unavailable; the setting simply does not persist.
+    // Storage can be unavailable; the preference store degrades safely.
   }
 }
 

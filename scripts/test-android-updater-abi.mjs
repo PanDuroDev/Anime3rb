@@ -42,4 +42,25 @@ assert.equal(
   null,
 );
 
+
+const releaseFixtures = [
+  asset("app-armeabi-v7a-release.apk"),
+  asset("app-arm64-v8a-release.apk"),
+  asset("app-x86-release.apk"),
+  asset("app-x86_64-release.apk"),
+];
+assert.equal(
+  selectCompatibleApk(releaseFixtures, ["arm64-v8a"])?.name,
+  "app-arm64-v8a-release.apk",
+);
+assert.equal(
+  selectCompatibleApk(releaseFixtures, ["armeabi-v7a"])?.name,
+  "app-armeabi-v7a-release.apk",
+);
+assert.equal(selectCompatibleApk(releaseFixtures, ["x86"])?.name, "app-x86-release.apk");
+assert.equal(
+  selectCompatibleApk(releaseFixtures, ["x86_64"])?.name,
+  "app-x86_64-release.apk",
+);
+
 console.log("Android updater ABI selection tests passed.");

@@ -1,15 +1,42 @@
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
+use tauri::AppHandle;
 
-const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+mod parsing;
+mod metadata;
+pub use metadata::AnimeMetadata;
+
+#[tauri::command]
+pub async fn anime_metadata(anime_url: String, anime_name: String) -> Option<AnimeMetadata> {
+    metadata::anime_metadata(anime_url, anime_name).await
+}
+mod capture;
+mod network;
+
+use parsing::artwork::{
+    kitsu_match_score, nogitsu_match_score, normalize_artwork_title, normalize_kitsu_title,
+    parse_anizip_episode_images, parse_kitsu_episode_images, parse_nogitsu_unit_images,
+};
+use parsing::filler::{
+    combine_filler_records, json_id, json_records, normalized_filler_status, FillerSourceRecord,
+};
+use parsing::sources::{
+    extract_episode_player_url, extract_video_sources_from_page, parse_video_sources, Source,
+};
+#[cfg(test)]
+use parsing::sources::{is_premium_source, normalize_source, source_label, source_resolution};
+use parsing::urls::{
+    anime3rb_title_slug, kitsu_episode_page_offset, valid_anime3rb_episode_url,
+    valid_anime3rb_image_url, valid_anime3rb_url, valid_vid3rb_player_url,
+    valid_vid3rb_thumbnail_url,
+};
+#[cfg(test)]
+use parsing::urls::{valid_episode_artwork_url, valid_kitsu_image_url, valid_video_source_url};
+
 const BASE: &str = "https://anime3rb.com";
 const IMAGE_MAX_BYTES: usize = 10 * 1024 * 1024;
 
@@ -19,6 +46,47 @@ pub struct Card {
     pub url: String,
     pub image: String,
     pub episode: Option<u32>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct BrowseFilterOption {
+    pub value: String,
+    pub label: String,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct BrowseFilterOptions {
+    pub genres: Vec<BrowseFilterOption>,
+    pub types: Vec<BrowseFilterOption>,
+}
+
+static BROWSE_FILTER_OPTIONS_CACHE: OnceLock<tokio::sync::OnceCell<BrowseFilterOptions>> =
+    OnceLock::new();
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowseSortOption {
+    pub value: String,
+    pub label: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowseResult {
+    pub items: Vec<Card>,
+    pub sort_options: Vec<BrowseSortOption>,
+    pub selected_sort: Option<String>,
+    pub ascending: Option<bool>,
+}
+
+#[derive(Clone, Debug)]
+struct CatalogSortControls {
+    sort_property: String,
+    direction_property: Option<String>,
+    options: Vec<BrowseSortOption>,
+    selected_sort: Option<String>,
+    ascending: Option<bool>,
+    snapshot: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -70,14 +138,6 @@ pub struct Anime {
 }
 
 #[derive(Serialize)]
-pub struct Source {
-    pub label: String,
-    pub res: Option<u32>,
-    pub premium: bool,
-    pub src: String,
-}
-
-#[derive(Serialize)]
 pub struct EpisodeData {
     pub sources: Vec<Source>,
     pub poster: String,
@@ -98,21 +158,14 @@ struct ArtworkCacheEntry {
 }
 
 static ARTWORK_CACHE: OnceLock<Mutex<HashMap<String, ArtworkCacheEntry>>> = OnceLock::new();
-static SCRAPER_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static EPISODE_ARTWORK_SEMAPHORE: OnceLock<Arc<tokio::sync::Semaphore>> = OnceLock::new();
-static KITSU_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static ANIZIP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static FILLER_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static NOGITSU_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static NOGITSU_RATE_LOCK: OnceLock<tokio::sync::Mutex<Option<Instant>>> = OnceLock::new();
 
-const KITSU_API: &str = "https://kitsu.io/api/edge";
+const KITSU_API: &str = network::KITSU_API;
 const ANIZIP_API: &str = "https://api.ani.zip";
-const NOGITSU_API: &str = "https://api.nogitsu.com/v1";
+const NOGITSU_API: &str = network::NOGITSU_API;
 const ARTWORK_CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const KITSU_PAGE_SIZE: u32 = 20;
 const NOGITSU_PAGE_SIZE: u32 = 24;
-const NOGITSU_MIN_REQUEST_INTERVAL: Duration = Duration::from_millis(650);
 
 fn artwork_cache_get(key: &str) -> Option<String> {
     let mut cache = ARTWORK_CACHE
@@ -150,258 +203,6 @@ fn artwork_cache_put(key: String, value: String) {
     }
 }
 
-fn kitsu_client() -> &'static reqwest::Client {
-    KITSU_CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .user_agent("Anime3rb/0.1.5")
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
-    })
-}
-
-async fn kitsu_json(url: &str) -> Result<Value, String> {
-    let mut last_error = String::from("Kitsu API request failed");
-    for attempt in 0..3 {
-        let response = match kitsu_client()
-            .get(url)
-            .header(reqwest::header::ACCEPT, "application/vnd.api+json")
-            .send()
-            .await
-        {
-            Ok(response) => response,
-            Err(error) => {
-                last_error = error.to_string();
-                if attempt < 2 {
-                    tokio::time::sleep(Duration::from_millis(300 * (1 << attempt))).await;
-                    continue;
-                }
-                break;
-            }
-        };
-
-        let status = response.status();
-        if status.as_u16() == 429 {
-            last_error = "Kitsu rate limit reached (HTTP 429)".to_string();
-            if attempt < 2 {
-                let retry_after = response
-                    .headers()
-                    .get(reqwest::header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .unwrap_or(1)
-                    .clamp(1, 30);
-                tokio::time::sleep(Duration::from_secs(retry_after)).await;
-                continue;
-            }
-            break;
-        }
-
-        if status.is_server_error() && attempt < 2 {
-            last_error = format!("Kitsu API returned HTTP {status}");
-            tokio::time::sleep(Duration::from_millis(300 * (1 << attempt))).await;
-            continue;
-        }
-
-        let response = response.error_for_status().map_err(|error| error.to_string())?;
-        return response
-            .json::<Value>()
-            .await
-            .map_err(|error| format!("Invalid Kitsu API response: {error}"));
-    }
-
-    Err(last_error)
-}
-
-fn normalize_kitsu_title(value: &str) -> String {
-    value
-        .chars()
-        .filter(|character| character.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-fn kitsu_match_score(item: &Value, wanted_name: &str, wanted_slug: &str) -> u8 {
-    let attributes = match item.get("attributes") {
-        Some(attributes) => attributes,
-        None => return 0,
-    };
-    let slug = s(attributes.get("slug"));
-    if !wanted_slug.is_empty() && normalize_kitsu_title(&slug) == wanted_slug {
-        return 3;
-    }
-
-    let canonical = s(attributes.get("canonicalTitle"));
-    if !wanted_name.is_empty() && normalize_kitsu_title(&canonical) == wanted_name {
-        return 2;
-    }
-
-    attributes
-        .get("titles")
-        .and_then(Value::as_object)
-        .map(|titles| {
-            titles
-                .values()
-                .filter_map(Value::as_str)
-                .any(|title| normalize_kitsu_title(title) == wanted_name)
-        })
-        .unwrap_or(false)
-        .then_some(2)
-        .unwrap_or(0)
-}
-
-fn valid_kitsu_image_url(value: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(value) else {
-        return false;
-    };
-    url.scheme() == "https"
-        && matches!(url.host_str(), Some("media.kitsu.app" | "media.kitsu.io"))
-}
-
-fn kitsu_episode_page_offset(episode_number: u32) -> u32 {
-    episode_number.saturating_sub(1) / KITSU_PAGE_SIZE * KITSU_PAGE_SIZE
-}
-
-fn valid_anime3rb_slug(slug: &str) -> bool {
-    !slug.is_empty()
-        && slug
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || character == '-')
-}
-
-fn valid_anime3rb_url(url: &reqwest::Url, route: &str) -> bool {
-    matches!(url.scheme(), "https")
-        && matches!(url.host_str(), Some("anime3rb.com" | "www.anime3rb.com"))
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
-        && url
-            .path()
-            .strip_prefix(route)
-            .is_some_and(valid_anime3rb_slug)
-}
-
-fn anime3rb_title_slug(anime_url: &str) -> Result<String, String> {
-    let parsed = reqwest::Url::parse(anime_url).map_err(|error| error.to_string())?;
-    if !valid_anime3rb_url(&parsed, "/titles/") {
-        return Err("Unsupported anime page URL".to_string());
-    }
-    Ok(parsed.path().trim_start_matches("/titles/").to_string())
-}
-
-fn valid_anime3rb_episode_url(value: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(value) else {
-        return false;
-    };
-
-    if url.scheme() != "https"
-        || !matches!(url.host_str(), Some("anime3rb.com" | "www.anime3rb.com"))
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.port_or_known_default() != Some(443)
-        || url.fragment().is_some()
-    {
-        return false;
-    }
-
-    let Some(route) = url.path().strip_prefix("/episode/") else {
-        return false;
-    };
-    let segments: Vec<_> = route.split('/').collect();
-
-    // The live site uses /episode/{anime-slug}/{episode-number}.
-    // Single-segment legacy-looking URLs redirect to the homepage and are not valid episodes.
-    match segments.as_slice() {
-        [anime_slug, episode_number] => {
-            valid_anime3rb_slug(anime_slug)
-                && !episode_number.is_empty()
-                && episode_number.chars().all(|character| character.is_ascii_digit())
-                && episode_number
-                    .parse::<u32>()
-                    .map(|number| number > 0)
-                    .unwrap_or(false)
-        }
-        _ => false,
-    }
-}
-
-fn valid_vid3rb_player_url(value: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(value) else {
-        return false;
-    };
-    let host = url.host_str().unwrap_or_default();
-    let path = url.path();
-    let supported_path = ["/player", "/embed"].iter().any(|prefix| {
-        let prefix = *prefix;
-        path == prefix
-            || path
-                .strip_prefix(prefix)
-                .is_some_and(|suffix| suffix.starts_with('/'))
-    });
-    url.scheme() == "https"
-        && (host == "vid3rb.com" || host.ends_with(".vid3rb.com"))
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
-        && supported_path
-}
-
-fn valid_vid3rb_thumbnail_url(value: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(value) else {
-        return false;
-    };
-    url.scheme() == "https"
-        && url.host_str() == Some("thumbnails.vid3rb.com")
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
-        && url.path().starts_with('/')
-        && url.path().ends_with("/thumbnails.vtt")
-}
-
-fn valid_anime3rb_image_url(value: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(value) else {
-        return false;
-    };
-    url.scheme() == "https"
-        && url.host_str() == Some("images.anime3rb.com")
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
-}
-
-/// Video hosts are provider/CDN controlled and can change independently of Anime3rb.
-/// Keep the native boundary strict about transport and URL authority without pinning
-/// playback to one provider hostname.
-fn valid_video_source_url(value: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(value) else {
-        return false;
-    };
-    let Some(host) = url.host_str() else {
-        return false;
-    };
-    // URL parsers may retain brackets around IPv6 literals and accept a trailing
-    // DNS dot. Normalize both before rejecting local names and IP-literal hosts.
-    let host = host
-        .strip_prefix('[')
-        .and_then(|host| host.strip_suffix(']'))
-        .unwrap_or(host)
-        .trim_end_matches('.');
-    let local_suffixes = [".localhost", ".local", ".internal", ".lan", ".home.arpa"];
-    url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
-        && !host.eq_ignore_ascii_case("localhost")
-        && !local_suffixes.iter().any(|suffix| host.ends_with(suffix))
-        && host.parse::<std::net::IpAddr>().is_err()
-        && host.split('.').count() >= 2
-}
-
 async fn resolve_kitsu_anime_id(anime_url: &str, anime_name: &str) -> Result<String, String> {
     let slug = anime3rb_title_slug(anime_url)?;
     let wanted_name = normalize_kitsu_title(anime_name);
@@ -424,7 +225,7 @@ async fn resolve_kitsu_anime_id(anime_url: &str, anime_name: &str) -> Result<Str
     let endpoint = format!(
         "{KITSU_API}/anime?filter%5Btext%5D={search}&page%5Blimit%5D=10"
     );
-    let payload = kitsu_json(&endpoint).await?;
+    let payload = network::kitsu_json(&endpoint).await?;
     let records = payload
         .get("data")
         .and_then(Value::as_array)
@@ -450,31 +251,6 @@ async fn resolve_kitsu_anime_id(anime_url: &str, anime_name: &str) -> Result<Str
     }
 }
 
-fn parse_kitsu_episode_images(payload: &Value) -> HashMap<u32, String> {
-    let mut images = HashMap::new();
-    if let Some(records) = payload.get("data").and_then(Value::as_array) {
-        for record in records {
-            let Some(attributes) = record.get("attributes") else {
-                continue;
-            };
-            let number = attributes
-                .get("number")
-                .and_then(Value::as_u64)
-                .or_else(|| attributes.get("relativeNumber").and_then(Value::as_u64))
-                .and_then(|number| u32::try_from(number).ok());
-            let image = attributes
-                .pointer("/thumbnail/original")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if let Some(number) = number {
-                if !image.is_empty() && valid_kitsu_image_url(image) {
-                    images.insert(number, image.to_string());
-                }
-            }
-        }
-    }
-    images
-}
 
 async fn resolve_kitsu_anilist_id(kitsu_id: &str) -> Result<String, String> {
     let cache_key = format!("anilist-id:{kitsu_id}");
@@ -487,7 +263,7 @@ async fn resolve_kitsu_anilist_id(kitsu_id: &str) -> Result<String, String> {
     }
 
     let endpoint = format!("{KITSU_API}/anime/{kitsu_id}/mappings?page%5Blimit%5D=20");
-    let payload = kitsu_json(&endpoint).await?;
+    let payload = network::kitsu_json(&endpoint).await?;
     let id = payload
         .get("data")
         .and_then(Value::as_array)
@@ -510,65 +286,8 @@ async fn resolve_kitsu_anilist_id(kitsu_id: &str) -> Result<String, String> {
 }
 
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
-struct FillerSourceRecord {
-    status: String,
-    #[serde(default)]
-    source_count: Option<u32>,
-    #[serde(default)]
-    note: Option<String>,
-}
-
 const ANIFILLERPEDIA_API: &str = "https://anifillerpedia.wiki/api/v1";
 const FILLERLISTS_API: &str = "https://fillerlists.com/api/v1";
-
-fn filler_client() -> &'static reqwest::Client {
-    FILLER_CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .user_agent("Anime3rb/0.1.8 (episode filler metadata)")
-            .timeout(Duration::from_secs(5))
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
-    })
-}
-
-async fn filler_json(url: &str) -> Result<Value, String> {
-    let response = filler_client()
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| error.to_string())?
-        .error_for_status()
-        .map_err(|error| error.to_string())?;
-    response
-        .json::<Value>()
-        .await
-        .map_err(|error| format!("Invalid filler metadata response: {error}"))
-}
-
-fn json_records(payload: &Value) -> Option<&Vec<Value>> {
-    payload
-        .as_array()
-        .or_else(|| payload.get("items").and_then(Value::as_array))
-}
-
-fn json_id(value: Option<&Value>) -> Option<String> {
-    value.and_then(|item| {
-        item.as_u64()
-            .map(|number| number.to_string())
-            .or_else(|| item.as_str().map(str::to_string))
-    })
-}
-
-fn normalized_filler_status(value: &str) -> Option<String> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "filler" => Some("filler".to_string()),
-        "mixed" => Some("mixed".to_string()),
-        "anime-canon" => Some("anime-canon".to_string()),
-        "canon" => Some("canon".to_string()),
-        _ => None,
-    }
-}
 
 async fn anifillerpedia_episodes(
     anilist_id: &str,
@@ -584,7 +303,7 @@ async fn anifillerpedia_episodes(
     }
 
     let search_url = format!("{ANIFILLERPEDIA_API}/series?anilist_id={anilist_id}&limit=10");
-    let payload = filler_json(&search_url).await?;
+    let payload = network::filler_json(&search_url).await?;
     let series_id = json_records(&payload)
         .and_then(|items| {
             items.iter().find(|item| {
@@ -599,7 +318,7 @@ async fn anifillerpedia_episodes(
     };
 
     let episodes_url = format!("{ANIFILLERPEDIA_API}/series/{series_id}/episodes");
-    let payload = filler_json(&episodes_url).await?;
+    let payload = network::filler_json(&episodes_url).await?;
     let mut records = HashMap::new();
     if let Some(episodes) = json_records(&payload) {
         for episode in episodes {
@@ -647,7 +366,7 @@ async fn anizip_tvdb_id(anilist_id: &str) -> Result<Option<u64>, String> {
     }
 
     let url = format!("{ANIZIP_API}/mappings?anilist_id={anilist_id}");
-    let payload = filler_json(&url).await?;
+    let payload = network::filler_json(&url).await?;
     let id = payload
         .pointer("/mappings/thetvdb_id")
         .and_then(Value::as_u64)
@@ -675,7 +394,7 @@ async fn fillerlists_episodes(
     }
 
     let lookup_url = format!("{FILLERLISTS_API}/shows?tvdb={tvdb_id}");
-    let payload = filler_json(&lookup_url).await?;
+    let payload = network::filler_json(&lookup_url).await?;
     let show = payload
         .get("shows")
         .and_then(Value::as_array)
@@ -702,7 +421,7 @@ async fn fillerlists_episodes(
     };
 
     let data_url = format!("https://fillerlists.com/data/{slug}.json");
-    let payload = filler_json(&data_url).await?;
+    let payload = network::filler_json(&data_url).await?;
     let mut records = HashMap::new();
     if let Some(episodes) = payload.get("episodes").and_then(Value::as_array) {
         for episode in episodes {
@@ -738,48 +457,6 @@ async fn fillerlists_episodes(
     Ok(records)
 }
 
-fn combine_filler_records(
-    anifillerpedia: Option<&FillerSourceRecord>,
-    fillerlists: Option<&FillerSourceRecord>,
-) -> Option<FillerInfo> {
-    let (status, sources, note, source_count) = match (anifillerpedia, fillerlists) {
-        (Some(first), Some(second)) if first.status == second.status => (
-            first.status.clone(),
-            vec!["AniFillerPedia".to_string(), "FillerLists".to_string()],
-            first.note.clone(),
-            first.source_count,
-        ),
-        (Some(first), Some(second)) => (
-            "disputed".to_string(),
-            vec!["AniFillerPedia".to_string(), "FillerLists".to_string()],
-            Some(format!(
-                "AniFillerPedia: {}; FillerLists: {}",
-                first.status, second.status
-            )),
-            first.source_count,
-        ),
-        (Some(record), None) => (
-            record.status.clone(),
-            vec!["AniFillerPedia".to_string()],
-            record.note.clone(),
-            record.source_count,
-        ),
-        (None, Some(record)) => (
-            record.status.clone(),
-            vec!["FillerLists".to_string()],
-            None,
-            None,
-        ),
-        (None, None) => return None,
-    };
-
-    Some(FillerInfo {
-        status,
-        sources,
-        source_count,
-        note,
-    })
-}
 
 async fn anime_filler_classifications(
     anime_url: &str,
@@ -822,48 +499,6 @@ async fn anime_filler_classifications(
     classifications
 }
 
-fn valid_episode_artwork_url(value: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(value) else {
-        return false;
-    };
-    if url.scheme() != "https" {
-        return false;
-    }
-    matches!(
-        url.host_str(),
-        Some(
-            "media.kitsu.app"
-                | "media.kitsu.io"
-                | "artworks.thetvdb.com"
-                | "image.tmdb.org"
-                | "cdn.anidb.net"
-                | "cdn.nogitsu.com"
-        )
-    )
-}
-
-fn parse_anizip_episode_images(payload: &Value) -> HashMap<u32, String> {
-    let mut images = HashMap::new();
-    let Some(episodes) = payload.get("episodes").and_then(Value::as_object) else {
-        return images;
-    };
-
-    for (key, episode) in episodes {
-        let number = episode
-            .get("absoluteEpisodeNumber")
-            .and_then(Value::as_u64)
-            .or_else(|| key.parse::<u64>().ok())
-            .or_else(|| episode.get("episodeNumber").and_then(Value::as_u64))
-            .and_then(|number| u32::try_from(number).ok());
-        let image = s(episode.get("image"));
-        if let Some(number) = number {
-            if number > 0 && !image.is_empty() && valid_episode_artwork_url(&image) {
-                images.insert(number, image);
-            }
-        }
-    }
-    images
-}
 
 async fn anizip_episode_images(anilist_id: &str) -> Result<HashMap<u32, String>, String> {
     let cache_key = format!("anizip-episodes:{anilist_id}");
@@ -873,40 +508,10 @@ async fn anizip_episode_images(anilist_id: &str) -> Result<HashMap<u32, String>,
         }
     }
 
-    let endpoint = format!("{ANIZIP_API}/mappings?anilist_id={anilist_id}");
-    let response = ANIZIP_CLIENT
-        .get_or_init(|| {
-            reqwest::Client::builder()
-                .user_agent("Anime3rb/0.1.5")
-                .build()
-                .unwrap_or_else(|_| reqwest::Client::new())
-        })
-        .get(&endpoint)
-        .send()
-        .await
-        .map_err(|error| format!("AniZip request failed: {error}"))?;
-
-    if response.status().as_u16() == 404 {
+    let Some(payload) = network::anizip_json(anilist_id).await? else {
         artwork_cache_put(cache_key, "{}".to_string());
         return Ok(HashMap::new());
-    }
-    if response.status().as_u16() == 429 {
-        let delay = response
-            .headers()
-            .get(reqwest::header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.parse::<u64>().ok())
-            .unwrap_or(2)
-            .clamp(1, 30);
-        tokio::time::sleep(Duration::from_secs(delay)).await;
-        return Err("AniZip rate limit reached (HTTP 429)".to_string());
-    }
-
-    let response = response.error_for_status().map_err(|error| error.to_string())?;
-    let payload = response
-        .json::<Value>()
-        .await
-        .map_err(|error| format!("Invalid AniZip response: {error}"))?;
+    };
     let images = parse_anizip_episode_images(&payload);
     if let Ok(serialized) = serde_json::to_string(&images) {
         artwork_cache_put(cache_key, serialized);
@@ -914,101 +519,6 @@ async fn anizip_episode_images(anilist_id: &str) -> Result<HashMap<u32, String>,
     Ok(images)
 }
 
-fn normalize_artwork_title(value: &str) -> String {
-    value
-        .chars()
-        .filter(|character| character.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
-fn nogitsu_match_score(item: &Value, wanted_name: &str, wanted_slug: &str) -> u8 {
-    let slug = s(item.get("slug"));
-    if !wanted_slug.is_empty() && normalize_artwork_title(&slug) == wanted_slug {
-        return 3;
-    }
-
-    ["title", "romanizedTitle", "nativeTitle"]
-        .iter()
-        .map(|field| s(item.get(*field)))
-        .any(|title| !wanted_name.is_empty() && normalize_artwork_title(&title) == wanted_name)
-        .then_some(2)
-        .unwrap_or(0)
-}
-
-async fn wait_for_nogitsu_slot() {
-    let limiter = NOGITSU_RATE_LOCK.get_or_init(|| tokio::sync::Mutex::new(None));
-    let mut last_request = limiter.lock().await;
-    if let Some(previous) = *last_request {
-        let elapsed = previous.elapsed();
-        if elapsed < NOGITSU_MIN_REQUEST_INTERVAL {
-            tokio::time::sleep(NOGITSU_MIN_REQUEST_INTERVAL - elapsed).await;
-        }
-    }
-    *last_request = Some(Instant::now());
-}
-
-async fn nogitsu_json(url: &str) -> Result<Value, String> {
-    let client = NOGITSU_CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .user_agent("Anime3rb/0.1.5 (episode artwork)")
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
-    });
-
-    let mut last_error = String::from("Nogitsu API request failed");
-    for attempt in 0..3 {
-        wait_for_nogitsu_slot().await;
-        let response = match client.get(url).send().await {
-            Ok(response) => response,
-            Err(error) => {
-                last_error = error.to_string();
-                if attempt < 2 {
-                    tokio::time::sleep(Duration::from_millis(400 * (attempt + 1))).await;
-                    continue;
-                }
-                break;
-            }
-        };
-
-        let status = response.status();
-        if status.as_u16() == 429 {
-            last_error = "Nogitsu rate limit reached (HTTP 429)".to_string();
-            if attempt < 2 {
-                let delay = response
-                    .headers()
-                    .get(reqwest::header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .or_else(|| {
-                        response
-                            .headers()
-                            .get("RateLimit-Reset")
-                            .and_then(|value| value.to_str().ok())
-                            .and_then(|value| value.parse::<u64>().ok())
-                    })
-                    .unwrap_or(2)
-                    .clamp(1, 60);
-                tokio::time::sleep(Duration::from_secs(delay)).await;
-                continue;
-            }
-            break;
-        }
-
-        if status.is_server_error() && attempt < 2 {
-            last_error = format!("Nogitsu API returned HTTP {status}");
-            tokio::time::sleep(Duration::from_millis(400 * (attempt + 1))).await;
-            continue;
-        }
-
-        let response = response.error_for_status().map_err(|error| error.to_string())?;
-        return response
-            .json::<Value>()
-            .await
-            .map_err(|error| format!("Invalid Nogitsu response: {error}"));
-    }
-    Err(last_error)
-}
 
 async fn resolve_nogitsu_work_id(
     anime_url: &str,
@@ -1033,7 +543,7 @@ async fn resolve_nogitsu_work_id(
         anime_name
     });
     let endpoint = format!("{NOGITSU_API}/search/works?q={query}&medium=anime&limit=10");
-    let payload = nogitsu_json(&endpoint).await?;
+    let payload = network::nogitsu_json(&endpoint).await?;
     let best = payload
         .get("hits")
         .and_then(Value::as_array)
@@ -1057,29 +567,6 @@ async fn resolve_nogitsu_work_id(
     }
 }
 
-fn parse_nogitsu_unit_images(payload: &Value) -> HashMap<u32, String> {
-    let mut images = HashMap::new();
-    if let Some(items) = payload.get("items").and_then(Value::as_array) {
-        for item in items {
-            let number = item
-                .get("number")
-                .and_then(Value::as_u64)
-                .and_then(|number| u32::try_from(number).ok());
-            let image = s(item.pointer("/image/url"));
-            let trusted = reqwest::Url::parse(&image)
-                .map(|url| {
-                    url.scheme() == "https" && url.host_str() == Some("cdn.nogitsu.com")
-                })
-                .unwrap_or(false);
-            if let Some(number) = number {
-                if number > 0 && !image.is_empty() && trusted {
-                    images.insert(number, image);
-                }
-            }
-        }
-    }
-    images
-}
 
 async fn nogitsu_episode_page(
     work_id: &str,
@@ -1095,7 +582,7 @@ async fn nogitsu_episode_page(
     }
 
     let endpoint = format!("{NOGITSU_API}/works/{work_id}/unit-images?from={first}&to={last}");
-    let payload = nogitsu_json(&endpoint).await?;
+    let payload = network::nogitsu_json(&endpoint).await?;
     let images = parse_nogitsu_unit_images(&payload);
     if let Ok(serialized) = serde_json::to_string(&images) {
         artwork_cache_put(cache_key, serialized);
@@ -1118,31 +605,13 @@ async fn kitsu_episode_page(
     let endpoint = format!(
         "{KITSU_API}/anime/{anime_id}/episodes?page%5Blimit%5D={KITSU_PAGE_SIZE}&page%5Boffset%5D={offset}"
     );
-    let payload = kitsu_json(&endpoint).await?;
+    let payload = network::kitsu_json(&endpoint).await?;
     let images = parse_kitsu_episode_images(&payload);
 
     if let Ok(serialized) = serde_json::to_string(&images) {
         artwork_cache_put(cache_key, serialized);
     }
     Ok(images)
-}
-
-fn is_premium_source(item: &Value) -> bool {
-    let premium_flag = item
-        .get("premium")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let premium_label = item
-        .get("label")
-        .and_then(Value::as_str)
-        .map(|label| {
-            label
-                .split(|character: char| !character.is_ascii_alphanumeric())
-                .any(|part| part.eq_ignore_ascii_case("premium"))
-        })
-        .unwrap_or(false);
-
-    premium_flag || premium_label
 }
 
 #[tauri::command]
@@ -1204,37 +673,8 @@ fn thumbnail_data(page: &str) -> ThumbnailData {
     }
 }
 
-fn scraper_client() -> &'static reqwest::Client {
-    SCRAPER_CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .user_agent(UA)
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(30))
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
-    })
-}
-
 async fn get(url: &str) -> Result<String, String> {
-    let client = scraper_client();
-    // The CDN occasionally drops a connection; one retry is enough.
-    let mut last = String::new();
-    for _ in 0..2 {
-        match client
-            .get(url)
-            .timeout(Duration::from_secs(20))
-            .header("accept-language", "ar,en;q=0.8")
-            .header("referer", BASE)
-            .send()
-            .await
-        {
-            Ok(res) if res.status().is_success() => return res.text().await.map_err(|e| e.to_string()),
-            Ok(res) => last = format!("HTTP {}", res.status()),
-            Err(err) => last = err.to_string(),
-        }
-    }
-    Err(last)
+    network::get(url).await
 }
 
 fn unescape(s: &str) -> String {
@@ -1263,66 +703,6 @@ fn s(value: Option<&Value>) -> String {
     value.and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-fn source_metadata_text(value: Option<&Value>) -> String {
-    match value {
-        Some(Value::String(text)) => text.trim().to_string(),
-        Some(Value::Number(number)) => number.to_string(),
-        _ => String::new(),
-    }
-}
-
-fn source_resolution(value: Option<&Value>) -> Option<u32> {
-    let resolution = match value {
-        Some(Value::Number(number)) => number.as_u64().or_else(|| {
-            let number = number.as_f64()?;
-            (number.is_finite() && number > 0.0 && number.fract() == 0.0)
-                .then_some(number as u64)
-        }),
-        Some(Value::String(text)) => {
-            let text = text.trim();
-            let digits = text
-                .strip_suffix('p')
-                .or_else(|| text.strip_suffix('P'))
-                .unwrap_or(text)
-                .trim();
-            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-                None
-            } else {
-                digits.parse::<u64>().ok()
-            }
-        }
-        _ => None,
-    }?;
-
-    let resolution = u32::try_from(resolution).ok()?;
-    (resolution > 0).then_some(resolution)
-}
-
-fn source_label(value: Option<&Value>, resolution: Option<u32>) -> String {
-    let label = source_metadata_text(value);
-    if !label.is_empty() {
-        return label;
-    }
-
-    resolution
-        .map(|value| format!("{}p", value))
-        .unwrap_or_else(|| "Unknown quality".to_string())
-}
-
-fn normalize_source(item: &Value) -> Option<Source> {
-    let src = s(item.get("src"));
-    if src.is_empty() {
-        return None;
-    }
-
-    let resolution = source_resolution(item.get("res"));
-    Some(Source {
-        label: source_label(item.get("label"), resolution),
-        res: resolution,
-        premium: item.get("premium").and_then(Value::as_bool).unwrap_or(false),
-        src,
-    })
-}
 
 /// JSON-LD allows an image to be a URL string, an ImageObject, or an array of either.
 fn image_url(value: Option<&Value>) -> String {
@@ -1445,7 +825,7 @@ pub async fn home() -> Result<Home, String> {
     episodes.truncate(30);
 
     // Keep the latest-episodes rail usable even if one or more catalog pages fail.
-    let catalog = load_home_catalog_pages(browse_page).await;
+    let catalog = load_home_catalog_pages(browse_home_page).await;
     build_home(episodes, catalog)
 }
 
@@ -1516,13 +896,7 @@ pub async fn image(url: String) -> Result<String, String> {
     if !valid_anime3rb_image_url(&url) {
         return Err("Unsupported image URL".to_string());
     }
-    let mut res = scraper_client()
-        .get(&url)
-        .timeout(Duration::from_secs(15))
-        .header("referer", BASE)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut res = network::image_response(&url).await?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
@@ -1613,13 +987,421 @@ mod image_response_limit_tests {
 }
 
 #[tauri::command]
-pub async fn browse(page: u32) -> Result<Vec<Card>, String> {
-    browse_page(page).await
+pub async fn browse_filters() -> Result<BrowseFilterOptions, String> {
+    Ok(load_browse_filter_options().await?.clone())
 }
 
-/// The catalog is paginated server-side at 20 titles per page; an empty page means the end.
-async fn browse_page(page: u32) -> Result<Vec<Card>, String> {
-    let html = get(&format!("{BASE}/titles/list?page={page}")).await?;
+#[tauri::command]
+pub async fn browse(
+    page: u32,
+    genre: Option<String>,
+    catalog_type: Option<String>,
+    sort_value: Option<String>,
+    ascending: Option<bool>,
+) -> Result<BrowseResult, String> {
+    if page == 0 || page > 10_000 {
+        return Err("Invalid catalog page".to_string());
+    }
+
+    let path = match (genre.as_deref(), catalog_type.as_deref()) {
+        (None, None) => "/titles/list".to_string(),
+        (genre, catalog_type) => {
+            let options = load_browse_filter_options().await?;
+            catalog_path_for_filters(options, genre, catalog_type)?
+        }
+    };
+    browse_page(page, &path, sort_value, ascending).await
+}
+
+async fn load_browse_filter_options() -> Result<&'static BrowseFilterOptions, String> {
+    let cache = BROWSE_FILTER_OPTIONS_CACHE.get_or_init(|| tokio::sync::OnceCell::new());
+    cache
+        .get_or_try_init(|| async {
+            let html = get(&format!("{BASE}/titles/list")).await?;
+            let options = parse_catalog_filter_options(&html);
+            if options.genres.is_empty() || options.types.is_empty() {
+                return Err("The provider did not expose catalog filter options".to_string());
+            }
+            Ok(options)
+        })
+        .await
+}
+
+fn catalog_path_for_filters(
+    options: &BrowseFilterOptions,
+    genre: Option<&str>,
+    catalog_type: Option<&str>,
+) -> Result<String, String> {
+    match (genre, catalog_type) {
+        (Some(_), Some(_)) => {
+            Err("The provider does not expose a combined genre and type route".to_string())
+        }
+        (Some(value), None) => {
+            let value = value.trim().to_ascii_lowercase();
+            if !options.genres.iter().any(|option| option.value == value) {
+                return Err("Unsupported catalog genre".to_string());
+            }
+            Ok(format!("/genre/{value}"))
+        }
+        (None, Some(value)) => {
+            let value = value.trim().to_ascii_lowercase();
+            if !options.types.iter().any(|option| option.value == value) {
+                return Err("Unsupported catalog type".to_string());
+            }
+            Ok(format!("/titles/list/{value}"))
+        }
+        (None, None) => Ok("/titles/list".to_string()),
+    }
+}
+
+fn html_attribute(attributes: &str, name: &str) -> Option<String> {
+    let pattern = regex::Regex::new(&format!(
+        r#"(?is)(?:^|\s){}\s*=\s*["']([^"']*)["']"#,
+        regex::escape(name)
+    )).ok()?;
+    pattern.captures(attributes)?.get(1).map(|value| value.as_str().to_string())
+}
+
+fn wire_model(attributes: &str) -> Option<String> {
+    let pattern = regex::Regex::new(
+        r#"(?is)(?:^|\s)wire:model(?:\.[a-z0-9_-]+)*\s*=\s*["']([^"']+)["']"#
+    ).ok()?;
+    pattern.captures(attributes)?.get(1).map(|value| value.as_str().trim().to_string())
+}
+
+fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('.').filter(|part| !part.is_empty()).try_fold(value, |current, part| {
+        current.get(part)
+    })
+}
+
+fn json_value_string(value: &Value) -> Option<String> {
+    match value {
+        Value::String(value) => Some(value.clone()),
+        Value::Number(value) => Some(value.to_string()),
+        Value::Bool(value) => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+fn find_livewire_snapshot(html: &str, model: &str) -> Option<(String, Value)> {
+    // Snapshot JSON can be enclosed in single quotes with raw double quotes, or in
+    // double quotes with its inner quotes HTML-escaped as &quot;. Keep both forms valid.
+    let snapshots = regex::Regex::new(
+        r#"(?is)wire:snapshot\s*=\s*(?:"([^"]+)"|'([^']+)')"#
+    ).ok()?;
+
+    for capture in snapshots.captures_iter(html) {
+        let raw = unescape(
+            capture.get(1).or_else(|| capture.get(2))?.as_str()
+        );
+        let Ok(snapshot) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let Some(data) = snapshot.get("data") else {
+            continue;
+        };
+        if value_at_path(data, model).is_some() {
+            return Some((raw, snapshot));
+        }
+    }
+    None
+}
+
+fn supports_catalog_sort_value(controls: &CatalogSortControls, value: &str) -> bool {
+    controls.options.iter().any(|option| option.value == value)
+}
+
+/// Read only sort values and bindings rendered by Anime3rb itself. No client-side sort fields
+/// are invented, and the returned card order is always the provider's order.
+fn parse_catalog_sort_controls(html: &str) -> Option<CatalogSortControls> {
+    if !html.contains("ترتيب بـ") && !html.contains("Sort by") {
+        return None;
+    }
+
+    let selects = regex::Regex::new(r#"(?is)<select\b([^>]*)>(.*?)</select>"#).ok()?;
+    let options_pattern = regex::Regex::new(r#"(?is)<option\b([^>]*)>(.*?)</option>"#).ok()?;
+    let strip_tags = regex::Regex::new(r#"(?is)<[^>]+>"#).ok()?;
+
+    let mut selected_controls = None;
+    for select in selects.captures_iter(html) {
+        let attributes = select.get(1)?.as_str();
+        let Some(sort_property) = wire_model(attributes) else {
+            continue;
+        };
+
+        let mut options = Vec::new();
+        let mut selected_sort = None;
+        for option in options_pattern.captures_iter(select.get(2)?.as_str()) {
+            let option_attributes = option.get(1)?.as_str();
+            if regex::Regex::new(r#"(?i)(?:^|\s)disabled(?:\s|=|$)"#)
+                .ok()
+                .is_some_and(|disabled| disabled.is_match(option_attributes))
+            {
+                continue;
+            }
+            let Some(value) = html_attribute(option_attributes, "value") else {
+                continue;
+            };
+            let label = strip_tags
+                .replace_all(option.get(2)?.as_str(), "")
+                .to_string();
+            let label = unescape(label.trim());
+            if label.is_empty() {
+                continue;
+            }
+            let is_selected = regex::Regex::new(r#"(?i)(?:^|\s)selected(?:\s|=|$)"#)
+                .ok()
+                .is_some_and(|selected| selected.is_match(option_attributes));
+            if is_selected {
+                selected_sort = Some(value.clone());
+            }
+            options.push(BrowseSortOption { value, label });
+        }
+
+        if options.is_empty() {
+            continue;
+        }
+
+        let Some((snapshot_value, snapshot)) = find_livewire_snapshot(html, &sort_property) else {
+            continue;
+        };
+        let data = snapshot.get("data");
+        if selected_sort.is_none() {
+            selected_sort = data
+                .and_then(|data| value_at_path(data, &sort_property))
+                .and_then(json_value_string);
+        }
+
+        let input_pattern = regex::Regex::new(r#"(?is)<input\b([^>]*)>"#).ok()?;
+        let mut direction_property = None;
+        let mut ascending = None;
+        for input in input_pattern.captures_iter(html) {
+            let input_attributes = input.get(1)?.as_str();
+            if html_attribute(input_attributes, "type").as_deref() != Some("checkbox") {
+                continue;
+            }
+            let Some(model) = wire_model(input_attributes) else {
+                continue;
+            };
+            let start = input.get(0)?.start();
+            let end = input.get(0)?.end();
+            let before: String = html[..start].chars().rev().take(350).collect();
+            let after: String = html[end..].chars().take(350).collect();
+            let nearby = format!("{before}{after}");
+            if !nearby.contains("ترتيب تصاعدي") && !nearby.contains("Sort ascending") {
+                continue;
+            }
+            if let Some(value) = data.and_then(|data| value_at_path(data, &model)) {
+                direction_property = Some(model);
+                ascending = value.as_bool();
+            }
+            break;
+        }
+
+        selected_controls = Some(CatalogSortControls {
+            sort_property,
+            direction_property,
+            options,
+            selected_sort,
+            ascending,
+            snapshot: Some(snapshot_value),
+        });
+        break;
+    }
+
+    selected_controls
+}
+
+fn extract_catalog_cards(html: &str) -> Vec<Card> {
+    let Ok(card_pattern) = regex::Regex::new(
+        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#
+    ) else {
+        return Vec::new();
+    };
+
+    card_pattern
+        .captures_iter(html)
+        .map(|capture| Card {
+            name: unescape(&capture[3]).trim().to_string(),
+            url: format!("{BASE}/titles/{}", &capture[1]),
+            image: unescape(&capture[2]),
+            episode: None,
+        })
+        .filter(|item| !item.name.is_empty())
+        .collect()
+}
+
+
+fn parse_catalog_filter_options(html: &str) -> BrowseFilterOptions {
+    const SAFE_GENRE_SLUGS: &[&str] = &[
+        "action", "comedy", "fantasy", "adventure", "drama", "romance",
+        "school", "sci-fi", "mystery", "historical", "slice-of-life",
+    ];
+    let genres = parse_catalog_filter_links(
+        html,
+        r#"(?is)<a\b[^>]*href=["'](?:https?://(?:www\.)?anime3rb\.com)?/genre/([a-z0-9-]+)/?["'][^>]*>(.*?)</a>"#,
+    )
+    .into_iter()
+    .filter(|option| SAFE_GENRE_SLUGS.contains(&option.value.as_str()))
+    .collect();
+    let types = parse_catalog_filter_links(
+        html,
+        r#"(?is)<a\b[^>]*href=["'](?:https?://(?:www\.)?anime3rb\.com)?/titles/list/([a-z0-9-]+)/?["'][^>]*>(.*?)</a>"#,
+    )
+    .into_iter()
+    .filter(|option| matches!(
+        option.value.as_str(),
+        "tv" | "movie" | "ova" | "ona" | "special" | "tv-special" | "music" | "cm" | "pv" | "other"
+    ))
+    .collect();
+    BrowseFilterOptions { genres, types }
+}
+
+fn parse_catalog_filter_links(html: &str, pattern: &str) -> Vec<BrowseFilterOption> {
+    let links = regex::Regex::new(pattern).unwrap();
+    let tags = regex::Regex::new(r"(?is)<[^>]*>").unwrap();
+    let count = regex::Regex::new(r"\s+\d+\s*$").unwrap();
+    let mut seen = std::collections::HashSet::new();
+
+    links
+        .captures_iter(html)
+        .filter_map(|capture| {
+            let value = capture.get(1)?.as_str().to_ascii_lowercase();
+            if !seen.insert(value.clone()) {
+                return None;
+            }
+            let flattened = tags.replace_all(capture.get(2)?.as_str(), " ");
+            let decoded = unescape(&flattened)
+                .replace("&nbsp;", " ")
+                .replace('\u{00a0}', " ");
+            let without_count = count.replace(&decoded, " ");
+            let label = without_count.split_whitespace().collect::<Vec<_>>().join(" ");
+            if value.is_empty() || label.is_empty() {
+                return None;
+            }
+            Some(BrowseFilterOption { value, label })
+        })
+        .collect()
+}
+
+/// Browse uses the provider's paginated route and Livewire sort component.
+/// Filters are resolved from provider-backed paths; ordering is never reconstructed locally.
+async fn browse_page(
+    page: u32,
+    path: &str,
+    sort_value: Option<String>,
+    ascending: Option<bool>,
+) -> Result<BrowseResult, String> {
+    let response = network::livewire_catalog_page(page, path).await?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+
+    let mut cookies = Vec::new();
+    let mut xsrf = String::new();
+    for value in response.headers().get_all(reqwest::header::SET_COOKIE) {
+        let Ok(raw) = value.to_str() else { continue };
+        let Some(pair) = raw.split(';').next() else { continue };
+        cookies.push(pair.to_string());
+        if let Some(token) = pair.strip_prefix("XSRF-TOKEN=") {
+            xsrf = urlencoding::decode(token)
+                .map(|value| value.into_owned())
+                .unwrap_or_else(|_| token.to_string());
+        }
+    }
+
+    let html = response.text().await.map_err(|error| error.to_string())?;
+    let controls = parse_catalog_sort_controls(&html);
+
+    if sort_value.is_some() || ascending.is_some() {
+        let controls = controls.ok_or_else(|| {
+            "Anime3rb did not expose supported catalog sorting controls.".to_string()
+        })?;
+        let snapshot = controls.snapshot.clone().ok_or_else(|| {
+            "Anime3rb catalog sorting state could not be identified.".to_string()
+        })?;
+
+        if let Some(value) = sort_value.as_deref() {
+            if !supports_catalog_sort_value(&controls, value) {
+                return Err("Unsupported catalog sort option.".to_string());
+            }
+        }
+        if ascending.is_some() && controls.direction_property.is_none() {
+            return Err("Anime3rb did not expose a supported sort direction control.".to_string());
+        }
+
+        let csrf = regex::Regex::new(r#"name="csrf-token" content="([^"]+)""#)
+            .unwrap()
+            .captures(&html)
+            .and_then(|capture| capture.get(1))
+            .map(|value| value.as_str().to_string())
+            .unwrap_or_default();
+        let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update")
+            .unwrap()
+            .find(&html)
+            .map(|value| value.as_str().to_string())
+            .ok_or_else(|| "Catalog sorting endpoint not found.".to_string())?;
+
+        let mut updates = serde_json::Map::new();
+        if let Some(value) = sort_value.as_ref() {
+            updates.insert(controls.sort_property.clone(), Value::String(value.clone()));
+        }
+        if let (Some(value), Some(property)) = (ascending, controls.direction_property.as_ref()) {
+            updates.insert(property.clone(), Value::Bool(value));
+        }
+        // Apply provider updates first, then restore the requested page after sort hooks run.
+        let payload = serde_json::json!({
+            "_token": csrf,
+            "components": [{
+                "snapshot": snapshot,
+                "updates": updates,
+                "calls": [{
+                    "path": "",
+                    "method": "gotoPage",
+                    "params": [page]
+                }]
+            }]
+        });
+        let response = network::livewire_catalog_update(
+            path, page, &endpoint, &csrf, &xsrf, &cookies, &payload,
+        ).await?;
+        if !response.status().is_success() {
+            return Err(format!("HTTP {}", response.status()));
+        }
+        let body: Value = response.json().await.map_err(|error| error.to_string())?;
+        let results_html = body
+            .pointer("/components/0/effects/html")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "Catalog sorting response did not contain rendered results.".to_string())?;
+
+        return Ok(BrowseResult {
+            items: extract_catalog_cards(results_html),
+            sort_options: controls.options,
+            selected_sort: sort_value.or(controls.selected_sort),
+            ascending: ascending.or(controls.ascending),
+        });
+    }
+
+    let items = ld_nodes(&html)
+        .into_iter()
+        .find(|node| node.get("@type").and_then(Value::as_str) == Some("CollectionPage"))
+        .and_then(|node| node.get("mainEntity").cloned())
+        .map(|list| list_items(&list))
+        .unwrap_or_default();
+
+    Ok(BrowseResult {
+        items,
+        sort_options: controls.as_ref().map(|value| value.options.clone()).unwrap_or_default(),
+        selected_sort: controls.as_ref().and_then(|value| value.selected_sort.clone()),
+        ascending: controls.and_then(|value| value.ascending),
+    })
+}
+
+/// Retrieve catalog cards from the provider's JSON-LD while preserving its page route.
+/// This remains the non-Livewire path used by Home and un-sorted catalog pages.
+async fn browse_catalog_path(page: u32, path: &str) -> Result<Vec<Card>, String> {
+    let html = get(&format!("{BASE}{path}?page={page}")).await?;
     for node in ld_nodes(&html) {
         if node.get("@type").and_then(Value::as_str) == Some("CollectionPage") {
             if let Some(list) = node.get("mainEntity") {
@@ -1630,18 +1412,18 @@ async fn browse_page(page: u32) -> Result<Vec<Card>, String> {
     Ok(Vec::new())
 }
 
+/// Preserve Home's Vec<Card> loader contract while Browse also returns sorting controls.
+async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
+    // Keep Home on the established catalog GET/retry path; Livewire is only needed
+    // when Browse requests provider sorting.
+    browse_catalog_path(page, "/titles/list").await
+}
+
 /// The site's `?q=` is ignored server-side: search is a Livewire component, so the query is
 /// pushed through its update endpoint with the snapshot taken from the catalog page.
 #[tauri::command]
 pub async fn search(query: String) -> Result<Vec<Card>, String> {
-    let client = scraper_client();
-    let res = client
-        .get(format!("{BASE}/titles/list"))
-        .timeout(Duration::from_secs(30))
-        .header("accept-language", "ar,en;q=0.8")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let res = network::livewire_page().await?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
@@ -1684,19 +1466,7 @@ pub async fn search(query: String) -> Result<Vec<Card>, String> {
             "calls": [{ "path": "", "method": "$refresh", "params": [] }]
         }]
     });
-    let res = client
-        .post(format!("{BASE}/{endpoint}"))
-        .header("accept-language", "ar,en;q=0.8")
-        .header("x-livewire", "1")
-        .header("x-csrf-token", &csrf)
-        .header("x-xsrf-token", &xsrf)
-        .header("cookie", cookies.join("; "))
-        .header("referer", format!("{BASE}/titles/list"))
-        .header("origin", BASE)
-        .json(&payload)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let res = network::livewire_update(&endpoint, &csrf, &xsrf, &cookies, &payload).await?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
@@ -1770,20 +1540,6 @@ pub async fn filler_classifications(
 ) -> Result<HashMap<u32, FillerInfo>, String> {
     Ok(anime_filler_classifications(&anime_url, &anime_name).await)
 }
-fn extract_episode_player_url(html: &str) -> Option<String> {
-    // Episode markup may contain a plain JSON object or a JSON-escaped object.
-    // Match an optional escape before JSON quote delimiters, then normalize escaped
-    // slashes before applying the strict Vid3rb URL validator.
-    let player = regex::Regex::new(
-        r#"\\?"video_url\\?"\s*:\s*\\?"(https:[^"]+)"#,
-    )
-    .ok()?;
-    player
-        .captures(html)
-        .and_then(|cap| cap.get(1))
-        .map(|value| value.as_str().replace('\\', ""))
-        .filter(|url| valid_vid3rb_player_url(url))
-}
 
 #[tauri::command]
 pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String> {
@@ -1799,9 +1555,9 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
     let page = get(&player_url).await.unwrap_or_default();
     let parsed = match extract_video_sources_from_page(&page) {
         Some(sources) => sources,
-        None => browser_sources(&app, &player_url).await?,
+        None => capture::browser_sources(&app, &player_url, valid_vid3rb_player_url, parse_video_sources).await?,
     };
-    let sources = parsed.iter().filter_map(normalize_source).collect();
+    let sources = parsed;
 
     let thumbnails = thumbnail_data(&page);
 
@@ -1813,633 +1569,7 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
     })
 }
 
-/// The player page asks Cloudflare for a Turnstile token before it requests the sources, so a
-/// plain HTTP client gets nothing. A hidden webview runs the real challenge and its XHR is
-/// forwarded to a loopback listener started here.
-static WINDOW_ID: AtomicU64 = AtomicU64::new(0);
-
-const SOURCE_HOOK: &str = r#"(function () {
-  // Initialization scripts can run in subframes on some WebView implementations.
-  // Restrict the capture hook to the approved HTTPS Vid3rb player route.
-  var frameHost = (location.hostname || "").toLowerCase();
-  var framePath = location.pathname || "";
-  var trustedFrameHost = frameHost === "vid3rb.com" || frameHost.endsWith(".vid3rb.com");
-  var trustedPlayerPath = ["/player", "/embed"].some(function (prefix) {
-    return framePath === prefix || framePath.indexOf(prefix + "/") === 0;
-  });
-  if (location.protocol !== "https:" ||
-      (location.port && location.port !== "443") ||
-      !trustedFrameHost || !trustedPlayerPath) return;
-
-  var captured = false;
-  var sending = false;
-  var activeBody = null;
-  var pendingBody = null;
-  var queuedBodies = [];
-  var rejectedBodies = [];
-  var visible = __VISIBLE__;
-
-  function wasRejectedBody(text) {
-    return rejectedBodies.indexOf(text) !== -1;
-  }
-
-  function markRejectedBody(text) {
-    if (wasRejectedBody(text)) return;
-    rejectedBodies.push(text);
-    if (rejectedBodies.length > 16) rejectedBodies.shift();
-  }
-  var androidRuntime = /Android/i.test(navigator.userAgent || "");
-
-  function loopbackPermission() {
-    if (!navigator.permissions || !navigator.permissions.query) {
-      return Promise.resolve("unsupported");
-    }
-    return navigator.permissions.query({ name: "loopback-network" })
-      .then(function (status) { return status.state; })
-      // Older WebViews do not know this permission name; there is no LNA gate to wait for.
-      .catch(function () { return "unsupported"; });
-  }
-
-  function send(text) {
-    if (captured || !text || wasRejectedBody(text)) return;
-
-    if (sending) {
-      if (text !== activeBody && queuedBodies.indexOf(text) === -1) {
-        queuedBodies.push(text);
-      }
-      return;
-    }
-
-    sending = true;
-    activeBody = text;
-    fetch("http://127.0.0.1:__PORT__/capture", {
-      method: "POST",
-      mode: "cors",
-      cache: "no-store",
-      targetAddressSpace: "loopback",
-      body: text
-    }).then(function (response) {
-      if (response.status === 422) {
-        // The native parser rejected this candidate. Keep the listener alive and try
-        // the next response instead of treating any non-empty POST as a capture.
-        sending = false;
-        activeBody = null;
-        markRejectedBody(text);
-        if (pendingBody === text) pendingBody = null;
-
-        var next = null;
-        while (queuedBodies.length && !next) {
-          var candidate = queuedBodies.shift();
-          if (candidate && !wasRejectedBody(candidate)) next = candidate;
-        }
-        if (next) {
-          send(next);
-        } else if (!pendingBody) {
-          showWaitingForValidResponse();
-        }
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error("The local source-capture listener rejected the request");
-      }
-
-      captured = true;
-      sending = false;
-      activeBody = null;
-      pendingBody = null;
-      queuedBodies = [];
-    }).catch(function () {
-      sending = false;
-      activeBody = null;
-      pendingBody = text;
-      if (visible) {
-        if (androidRuntime) {
-          loopbackPermission().then(function (permission) {
-            showStatus(permission);
-          });
-        } else {
-          showStatus("prompt");
-        }
-      }
-    });
-  }
-
-  function isSources(url, method) {
-    var requestMethod = String(method || "GET").toUpperCase();
-    if (requestMethod !== "GET" && requestMethod !== "POST") return false;
-
-    try {
-      var candidate = new URL(String(url || ""), location.href);
-      var host = (candidate.hostname || "").toLowerCase();
-      var trustedHost = host === "vid3rb.com" || host.endsWith(".vid3rb.com");
-      var path = (candidate.pathname || "").replace(/\/+$/, "");
-
-      return candidate.protocol === "https:" &&
-        (!candidate.port || candidate.port === "443") &&
-        !candidate.username &&
-        !candidate.password &&
-        trustedHost &&
-        /(?:^|\/)sources$/i.test(path);
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function sendResponse(status, body) {
-    if (captured || status < 200 || status >= 300 || !body ||
-        wasRejectedBody(body)) return;
-    pendingBody = body;
-
-    if (androidRuntime) {
-      // Local Network Access wants the first loopback request to come from a user gesture
-      // when the permission is still "prompt". The native listener validates the body
-      // before it completes capture; rejected candidates leave this WebView listening.
-      loopbackPermission().then(function (permission) {
-        if (captured) return;
-        if (permission === "granted" || permission === "unsupported") {
-          send(body);
-        } else if (visible) {
-          showStatus(permission);
-        }
-      });
-      return;
-    }
-
-    // Preserve the existing quiet capture path on desktop WebViews.
-    send(body);
-  }
-
-  function showStatus(permission) {
-    if (!visible || !document.body) return;
-    var banner = document.getElementById("a3-checking");
-    if (!banner) {
-      banner = document.createElement("div");
-      banner.id = "a3-checking";
-      banner.dir = "rtl";
-      banner.setAttribute("role", "status");
-      banner.setAttribute("aria-live", "polite");
-      banner.style.cssText =
-        "position:fixed;top:12px;left:12px;z-index:2147483647;" +
-        "display:flex;align-items:center;gap:10px;padding:9px 12px;" +
-        "border:1px solid rgba(255,255,255,.18);border-radius:10px;" +
-        "background:rgba(15,15,15,.94);color:#fff;" +
-        "font:14px Segoe UI,Tahoma,sans-serif;box-shadow:0 4px 18px #0008;" +
-        "pointer-events:auto";
-      var label = document.createElement("span");
-      label.id = "a3-checking-label";
-      label.textContent = "جارٍ التحقق من مصدر الفيديو...";
-      banner.appendChild(label);
-      var button = document.createElement("button");
-      button.id = "a3-checking-continue";
-      button.type = "button";
-      button.textContent = "متابعة";
-      button.disabled = true;
-      button.style.cssText =
-        "border:0;border-radius:7px;padding:6px 10px;" +
-        "background:#2563eb;color:#fff;font:inherit;cursor:pointer";
-      button.addEventListener("click", function () {
-        if (pendingBody) send(pendingBody);
-      });
-      banner.appendChild(button);
-      document.body.appendChild(banner);
-    }
-
-    if (pendingBody) {
-      var status = document.getElementById("a3-checking-label");
-      var button = document.getElementById("a3-checking-continue");
-      if (status) {
-        status.textContent = permission === "denied"
-          ? "الوصول المحلي محظور. فعّل إذن الشبكة المحلية من إعدادات الموقع."
-          : "تم العثور على استجابة من المشغّل. اضغط للسماح بالتحقق منها.";
-      }
-      if (button) {
-        button.disabled = false;
-        button.textContent = permission === "denied" ? "حاول مجدداً" : "السماح والمتابعة";
-      }
-    }
-  }
-
-  function showWaitingForValidResponse() {
-    if (!visible) return;
-    var status = document.getElementById("a3-checking-label");
-    var button = document.getElementById("a3-checking-continue");
-    if (status) {
-      status.textContent = "الاستجابة لم تتضمن مصدرًا صالحًا. جارٍ انتظار استجابة أخرى...";
-    }
-    if (button) {
-      button.disabled = true;
-      button.textContent = "بانتظار مصدر صالح";
-    }
-  }
-
-  if (visible) {
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", function () {
-        showStatus("prompt");
-      });
-    } else {
-      showStatus("prompt");
-    }
-  }
-
-  var xhrOpen = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (method, url) {
-    this.__a3url = url;
-    this.__a3method = method;
-    return xhrOpen.apply(this, arguments);
-  };
-
-  var xhrSend = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.send = function () {
-    var xhr = this;
-    if (isSources(xhr.__a3url, xhr.__a3method)) {
-      xhr.addEventListener("load", function () {
-        sendResponse(xhr.status, xhr.responseText);
-      });
-    }
-    return xhrSend.apply(this, arguments);
-  };
-
-  var nativeFetch = window.fetch;
-  if (nativeFetch) {
-    window.fetch = function (input) {
-      var options = arguments[1];
-      var url = typeof input === "string"
-        ? input
-        : input && input.url ? input.url : input;
-      var method = options && options.method
-        ? options.method
-        : input && input.method ? input.method : "GET";
-      var request = nativeFetch.apply(this, arguments);
-      if (!isSources(url, method)) return request;
-      return request.then(function (response) {
-        response.clone().text().then(function (body) {
-          sendResponse(response.status, body);
-        }).catch(function () {});
-        return response;
-      });
-    };
-  }
-
-  // The player writes its source array into a script inside player.ready(), so read it from
-  // the rendered HTML; that works even when the request never passes through XHR/fetch.
-  // Try the largest populated assignment first; the native parser decides whether it is playable.
-  var checkInlineSources = function () {
-    try {
-      var html = document.documentElement.innerHTML;
-      var pattern = /\bvideo_sources\s*=\s*\[/g;
-      var best = null;
-      var match;
-      while ((match = pattern.exec(html))) {
-        var start = match.index + match[0].length - 1;
-        var depth = 0;
-        var inString = false;
-        var escaped = false;
-        for (var i = start; i < html.length; i++) {
-          var ch = html.charAt(i);
-          if (inString) {
-            if (escaped) escaped = false;
-            else if (ch === "\\") escaped = true;
-            else if (ch === '"') inString = false;
-            continue;
-          }
-          if (ch === '"') inString = true;
-          else if (ch === "[") depth++;
-          else if (ch === "]") {
-            depth--;
-            if (depth === 0) {
-              try {
-                var parsed = JSON.parse(html.slice(start, i + 1));
-                if (parsed.length &&
-                    parsed.some(function (item) {
-                      return item && typeof item.src === "string" && item.src;
-                    }) &&
-                    (!best || parsed.length > best.length)) {
-                  best = parsed;
-                }
-              } catch (e) {}
-              break;
-            }
-          }
-        }
-      }
-      if (best) sendResponse(200, JSON.stringify(best));
-    } catch (e) {}
-  };
-  checkInlineSources();
-  setInterval(checkInlineSources, 400);
-
-  var checkExistingSources = function () {
-    try {
-      if (typeof video_sources !== "undefined" &&
-          Array.isArray(video_sources) &&
-          video_sources.length) {
-        sendResponse(200, JSON.stringify(video_sources));
-      }
-    } catch (e) {}
-  };
-  checkExistingSources();
-  // Android can inject initialization scripts after remote-page scripts have run.
-  // Keep checking the page's populated global array so a missed XHR/fetch is recoverable.
-  setInterval(checkExistingSources, 300);
-
-  // Prevent a player preview from producing audio in either capture window.
-  document.addEventListener("play", function (event) {
-    if (event.target && typeof event.target.muted === "boolean") {
-      event.target.muted = true;
-      event.target.pause();
-    }
-  }, true);
-})();"#;
-
-fn read_callback_request(stream: &mut std::net::TcpStream) -> Option<(String, String, String)> {
-    const MAX_BODY: usize = 2 * 1024 * 1024;
-    let mut buffer = Vec::new();
-    let mut method = String::new();
-    let mut path = String::new();
-    let mut expected = None;
-
-    loop {
-        if buffer.len() > MAX_BODY + 16 * 1024 {
-            return None;
-        }
-
-        let mut chunk = [0u8; 4096];
-        let read = match stream.read(&mut chunk) {
-            Ok(0) | Err(_) => return None,
-            Ok(read) => read,
-        };
-        buffer.extend_from_slice(&chunk[..read]);
-
-        if expected.is_none() {
-            let Some(end) = buffer.windows(4).position(|part| part == b"\r\n\r\n") else {
-                continue;
-            };
-            let headers = String::from_utf8_lossy(&buffer[..end]);
-            let mut request_line = headers.lines().next()?.split_whitespace();
-            method = request_line.next()?.to_ascii_uppercase();
-            path = request_line.next()?.to_string();
-            if path.is_empty() {
-                return None;
-            }
-            expected = Some(
-                headers
-                    .lines()
-                    .filter_map(|line| line.split_once(':'))
-                    .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-length"))
-                    .and_then(|(_, value)| value.trim().parse::<usize>().ok())
-                    .unwrap_or(0),
-            );
-            buffer.drain(..end + 4);
-            if expected.is_some_and(|length| length > MAX_BODY) {
-                return None;
-            }
-        }
-
-        if let Some(length) = expected {
-            if buffer.len() >= length {
-                return Some((
-                    method,
-                    path,
-                    String::from_utf8_lossy(&buffer[..length]).to_string(),
-                ));
-            }
-        }
-    }
-}
-
-fn callback_response(stream: &mut std::net::TcpStream, status: u16) {
-    const CORS: &str =
-        "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: content-type\r\nCache-Control: no-store\r\n";
-    let (reason, body) = match status {
-        200 => ("OK", "OK"),
-        204 => ("No Content", ""),
-        404 => ("Not Found", ""),
-        405 => ("Method Not Allowed", ""),
-        422 => ("Unprocessable Content", ""),
-        _ => ("Internal Server Error", ""),
-    };
-    let content_type = if body.is_empty() {
-        ""
-    } else {
-        "Content-Type: text/plain; charset=utf-8\r\n"
-    };
-    let response = format!(
-        "HTTP/1.1 {status} {reason}\r\n{CORS}{content_type}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    let _ = stream.write_all(response.as_bytes());
-}
-
-fn callback_server(
-    timeout: Duration,
-) -> Result<(u16, std::sync::mpsc::Receiver<Vec<Value>>), String> {
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|error| error.to_string())?;
-    listener.set_nonblocking(true).map_err(|error| error.to_string())?;
-    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
-    let (sender, receiver) = std::sync::mpsc::channel();
-
-    std::thread::spawn(move || {
-        let deadline = Instant::now() + timeout + Duration::from_secs(3);
-        while Instant::now() < deadline {
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    let _ = stream.set_read_timeout(Some(Duration::from_secs(8)));
-                    let Some((method, path, body)) = read_callback_request(&mut stream) else {
-                        continue;
-                    };
-                    let sources = match validate_callback_request(&method, &path, &body) {
-                        Ok(Some(sources)) => sources,
-                        Ok(None) => {
-                            callback_response(&mut stream, 204);
-                            continue;
-                        }
-                        Err(status) => {
-                            callback_response(&mut stream, status);
-                            continue;
-                        }
-                    };
-
-                    callback_response(&mut stream, 200);
-                    let _ = sender.send(sources);
-                    break;
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(25));
-                }
-                Err(_) => break,
-            }
-        }
-    });
-
-    Ok((port, receiver))
-}
-
-fn parse_video_sources(body: &str) -> Result<Vec<Value>, String> {
-    let value: Value = serde_json::from_str(body)
-        .map_err(|error| format!("Could not parse the player source response: {error}"))?;
-    let sources = value
-        .as_array()
-        .cloned()
-        .or_else(|| value.get("sources").and_then(Value::as_array).cloned())
-        .or_else(|| value.pointer("/data/sources").and_then(Value::as_array).cloned())
-        .or_else(|| value.get("data").and_then(Value::as_array).cloned())
-        .or_else(|| value.get("results").and_then(Value::as_array).cloned())
-        .ok_or_else(|| "The player response did not contain a source list".to_string())?;
-
-    let sources: Vec<Value> = sources
-        .into_iter()
-        .filter(|item| valid_video_source_url(&s(item.get("src"))))
-        .collect();
-    if sources.is_empty() {
-        return Err("The player returned no supported HTTPS video sources".to_string());
-    }
-
-    Ok(sources
-        .into_iter()
-        .filter(|item| !is_premium_source(item))
-        .collect())
-}
-
-/// Read a populated video_sources assignment from the player HTML without relying on
-/// a WebView. Parse balanced brackets so nested arrays and quoted brackets are safe.
-fn extract_video_sources_from_page(page: &str) -> Option<Vec<Value>> {
-    let assignment = regex::Regex::new(r"\bvideo_sources\s*=\s*\[").ok()?;
-    let bytes = page.as_bytes();
-    let mut best: Option<Vec<Value>> = None;
-
-    for matched in assignment.find_iter(page) {
-        let start = matched.end().checked_sub(1)?;
-        let mut depth = 0usize;
-        let mut in_string = false;
-        let mut escaped = false;
-
-        for index in start..bytes.len() {
-            let byte = bytes[index];
-            if in_string {
-                if escaped {
-                    escaped = false;
-                } else if byte == b'\\' {
-                    escaped = true;
-                } else if byte == b'"' {
-                    in_string = false;
-                }
-                continue;
-            }
-
-            match byte {
-                b'"' => in_string = true,
-                b'[' => depth += 1,
-                b']' => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        if let Ok(sources) = parse_video_sources(&page[start..=index]) {
-                            // An empty parsed list is meaningful: the page only exposed
-                            // Premium sources, which must not trigger another capture window.
-                            if best.as_ref().map_or(true, |current| sources.len() > current.len()) {
-                                best = Some(sources);
-                            }
-                        }
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    best
-}
-
-async fn browser_sources_once(
-    app: &AppHandle,
-    player_url: &str,
-    visible: bool,
-    timeout: Duration,
-) -> Result<Vec<Value>, String> {
-    if !valid_vid3rb_player_url(player_url) {
-        return Err("Unsupported player page URL".to_string());
-    }
-    let (port, receiver) = callback_server(timeout)?;
-    let label = format!("sources-{}", WINDOW_ID.fetch_add(1, Ordering::Relaxed));
-    let script = SOURCE_HOOK
-        .replace("__PORT__", &port.to_string())
-        .replace("__VISIBLE__", if visible { "true" } else { "false" });
-    let url = player_url.parse().map_err(|error| format!("{error}"))?;
-
-    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
-        // Do not allow a validated player page to navigate the capture window
-        // to another origin while the source-capture initialization script is installed.
-        .on_navigation(|url| valid_vid3rb_player_url(url.as_str()))
-        .title(if visible {
-            "Anime3rb - جاري التحقق"
-        } else {
-            "Anime3rb - Source capture"
-        })
-        .inner_size(
-            if visible { 720.0 } else { 1280.0 },
-            if visible { 480.0 } else { 820.0 },
-        )
-        .visible(visible)
-        .initialization_script(&script)
-        .build()
-        .map_err(|error| error.to_string())?;
-
-    let received = tauri::async_runtime::spawn_blocking(move || {
-        receiver.recv_timeout(timeout)
-    })
-    .await;
-    // Always close the temporary WebView, including timeout and task-error paths.
-    let _ = window.close();
-
-    let sources = received
-        .map_err(|error| error.to_string())?
-        .map_err(|error| match error {
-            std::sync::mpsc::RecvTimeoutError::Timeout => {
-                "Timed out waiting for a valid player source response".to_string()
-            }
-            std::sync::mpsc::RecvTimeoutError::Disconnected => {
-                "The player capture listener stopped unexpectedly".to_string()
-            }
-        })?;
-
-    Ok(sources)
-}
-
-async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Value>, String> {
-    match browser_sources_once(app, player_url, false, Duration::from_secs(12)).await {
-        Ok(sources) => Ok(sources),
-        Err(hidden_error) => {
-            browser_sources_once(app, player_url, true, Duration::from_secs(60))
-                .await
-                .map_err(|visible_error| {
-                    format!("Hidden capture failed ({hidden_error}); visible verification failed: {visible_error}")
-                })
-        }
-    }
-}
-/// Validate a loopback capture request before acknowledging it or stopping the listener.
-/// The source parser is the single authority for JSON shape and playable HTTPS URLs.
-fn validate_callback_request(
-    method: &str,
-    path: &str,
-    body: &str,
-) -> Result<Option<Vec<Value>>, u16> {
-    if path != "/capture" {
-        return Err(404);
-    }
-
-    match method {
-        "OPTIONS" => Ok(None),
-        // parse_video_sources rejects malformed/empty upstream payloads. A policy
-        // filter may still return an empty list when every otherwise-valid source is Premium;
-        // preserve that valid "no free sources" result for the player UI.
-        "POST" => parse_video_sources(body).map(Some).map_err(|_| 422),
-        _ => Err(405),
-    }
-}
-
+// WebView and loopback source capture is isolated in capture.rs.
 
 #[cfg(test)]
 mod home_catalog_loading_tests {
@@ -2575,9 +1705,9 @@ mod live_network_integration_tests {
             "search did not find One Piece: {found:?}"
         );
 
-        let first = super::browse(1).await.unwrap();
-        assert_eq!(first.len(), 20, "catalog page 1 should have 20 titles");
-        assert!(super::browse(5000).await.unwrap().is_empty(), "catalog should end");
+        let first = super::browse(1, None, None, None, None).await.unwrap();
+        assert_eq!(first.items.len(), 20, "catalog page 1 should have 20 titles");
+        assert!(super::browse(5000, None, None, None, None).await.unwrap().items.is_empty(), "catalog should end");
 
         let show = super::anime("https://anime3rb.com/titles/one-piece".into()).await.unwrap();
         assert_eq!(show.name, "One Piece");
@@ -2595,7 +1725,7 @@ mod source_parser_tests {
         let direct = r#"[{"label":"1080p","res":"1080","src":"https://video.example/1080.m3u8"}]"#;
         let parsed = super::parse_video_sources(direct).unwrap();
         assert_eq!(parsed.len(), 1);
-        assert_eq!(super::source_resolution(parsed[0].get("res")), Some(1080));
+        assert_eq!(parsed[0].res, Some(1080));
 
         let wrapped = json!({
             "data": {
@@ -2605,7 +1735,7 @@ mod source_parser_tests {
             }
         });
         let parsed = super::parse_video_sources(&wrapped.to_string()).unwrap();
-        assert_eq!(super::source_resolution(parsed[0].get("res")), Some(720));
+        assert_eq!(parsed[0].res, Some(720));
     }
 
     #[test]
@@ -2823,7 +1953,7 @@ mod external_url_validation_tests {
         ]);
         let parsed = super::parse_video_sources(&payload.to_string()).unwrap();
         assert_eq!(parsed.len(), 1);
-        assert_eq!(super::s(parsed[0].get("label")), "good");
+        assert_eq!(parsed[0].label, "good");
 
         assert!(super::parse_video_sources(
             r#"[{"label":"bad","res":"720","src":"http://bad.example/video.m3u8"}]"#
@@ -3082,7 +2212,7 @@ mod player_page_source_tests {
 
         let sources = super::extract_video_sources_from_page(page).unwrap();
         assert_eq!(sources.len(), 2);
-        assert_eq!(super::s(sources[1].get("res")), "1080");
+        assert_eq!(sources[1].res, Some(1080));
     }
 
     #[test]
@@ -3098,7 +2228,7 @@ mod player_page_source_tests {
 
         let sources = super::extract_video_sources_from_page(page).unwrap();
         assert_eq!(sources.len(), 1);
-        assert_eq!(super::s(sources[0].get("res")), "720");
+        assert_eq!(sources[0].res, Some(720));
     }
 
     #[test]
@@ -3114,88 +2244,6 @@ mod player_page_source_tests {
         assert!(super::extract_video_sources_from_page(&page).is_none());
     }
 }
-
-#[cfg(test)]
-mod source_capture_validation_tests {
-    use super::{callback_server, validate_callback_request};
-    use std::io::{Read, Write};
-    use std::net::TcpStream;
-    use std::time::Duration;
-
-    const VALID_SOURCES: &str = r#"[{"label":"720p","res":"720","src":"https://cdn.provider.example/720.m3u8"}]"#;
-
-    fn post_capture(port: u16, path: &str, body: &str) -> String {
-        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        let request = format!(
-            "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.as_bytes().len()
-        );
-        stream.write_all(request.as_bytes()).unwrap();
-
-        let mut response = Vec::new();
-        stream.read_to_end(&mut response).unwrap();
-        String::from_utf8(response).unwrap()
-    }
-
-    #[test]
-    fn rejects_non_capture_paths_and_unsupported_methods() {
-        assert_eq!(validate_callback_request("POST", "/api/sources", VALID_SOURCES), Err(404));
-        assert_eq!(validate_callback_request("GET", "/capture", VALID_SOURCES), Err(405));
-        assert_eq!(validate_callback_request("OPTIONS", "/capture", ""), Ok(None));
-    }
-
-    #[test]
-    fn rejects_error_empty_and_unplayable_source_payloads() {
-        for body in [
-            "not json",
-            r#"{"error":"upstream unavailable"}"#,
-            "[]",
-            r#"[{"label":"720p","res":"720"}]"#,
-            r#"[{"src":"http://cdn.provider.example/720.m3u8"}]"#,
-        ] {
-            assert_eq!(validate_callback_request("POST", "/capture", body), Err(422));
-        }
-    }
-
-    #[test]
-    fn accepts_only_payloads_with_at_least_one_valid_playable_source() {
-        let sources = validate_callback_request("POST", "/capture", VALID_SOURCES)
-            .unwrap()
-            .unwrap();
-        assert_eq!(sources.len(), 1);
-        assert_eq!(sources[0]["label"], "720p");
-    }
-
-    #[test]
-    fn callback_listener_keeps_waiting_after_invalid_and_unrelated_posts() {
-        let (port, receiver) = callback_server(Duration::from_secs(3)).unwrap();
-
-        let invalid = post_capture(port, "/capture", r#"{"error":"not a source list"}"#);
-        assert!(invalid.starts_with("HTTP/1.1 422 "), "{invalid}");
-
-        let unrelated = post_capture(port, "/api/sources", VALID_SOURCES);
-        assert!(unrelated.starts_with("HTTP/1.1 404 "), "{unrelated}");
-
-        let valid = post_capture(port, "/capture", VALID_SOURCES);
-        assert!(valid.starts_with("HTTP/1.1 200 "), "{valid}");
-
-        let sources = receiver.recv_timeout(Duration::from_secs(1)).unwrap();
-        assert_eq!(sources.len(), 1);
-        assert_eq!(sources[0]["src"], "https://cdn.provider.example/720.m3u8");
-    }
-}
-
-#[cfg(test)]
-mod scraper_client_reuse_tests {
-    #[test]
-    fn reuses_one_process_wide_client() {
-        assert!(std::ptr::eq(
-            super::scraper_client(),
-            super::scraper_client()
-        ));
-    }
-}
-
 
 #[cfg(test)]
 mod premium_source_policy_tests {
@@ -3244,7 +2292,7 @@ mod premium_source_policy_tests {
 
         let parsed = super::parse_video_sources(&body).unwrap();
         assert_eq!(parsed.len(), 1);
-        assert_eq!(parsed[0]["label"], "1080p");
+        assert_eq!(parsed[0].label, "1080p");
     }
 
     #[test]
@@ -3268,5 +2316,79 @@ mod premium_source_policy_tests {
 
         let parsed = super::extract_video_sources_from_page(page).unwrap();
         assert!(parsed.is_empty());
+    }
+}
+
+
+#[cfg(test)]
+mod catalog_sorting_tests {
+    use super::{
+        extract_catalog_cards, parse_catalog_sort_controls, supports_catalog_sort_value,
+    };
+
+    #[test]
+    fn exposes_only_sort_values_and_direction_bound_by_the_provider() {
+        let html = r#"
+            <div wire:snapshot='{"data":{"sortBy":"score","ascending":true},"memo":{"name":"catalog"}}'>
+                <label>ترتيب بـ
+                    <select wire:model.live="sortBy">
+                        <option value="title">الاسم</option>
+                        <option value="score" selected>التقييم</option>
+                    </select>
+                </label>
+                <label><input type="checkbox" wire:model="ascending" checked> ترتيب تصاعدي</label>
+            </div>
+        "#;
+        let controls = parse_catalog_sort_controls(html).expect("provider sort control is present");
+
+        assert_eq!(controls.sort_property, "sortBy");
+        assert_eq!(controls.direction_property.as_deref(), Some("ascending"));
+        assert_eq!(controls.selected_sort.as_deref(), Some("score"));
+        assert_eq!(controls.ascending, Some(true));
+        assert_eq!(
+            controls.options.iter().map(|option| option.value.as_str()).collect::<Vec<_>>(),
+            vec!["title", "score"]
+        );
+        assert!(supports_catalog_sort_value(&controls, "score"));
+        assert!(!supports_catalog_sort_value(&controls, "popularity"));
+    }
+
+    #[test]
+    fn reads_html_escaped_snapshot_in_a_double_quoted_attribute() {
+        let html = r#"
+            <div wire:snapshot="{&quot;data&quot;:{&quot;sortBy&quot;:&quot;score&quot;},&quot;memo&quot;:{&quot;name&quot;:&quot;catalog&quot;}}">
+                <label>Sort by
+                    <select wire:model="sortBy">
+                        <option value="score">Score</option>
+                    </select>
+                </label>
+            </div>
+        "#;
+        let controls = parse_catalog_sort_controls(html)
+            .expect("HTML-escaped Livewire snapshot should be parsed");
+
+        assert_eq!(controls.selected_sort.as_deref(), Some("score"));
+        assert_eq!(controls.options[0].value, "score");
+    }
+
+    #[test]
+    fn ignores_pages_without_a_provider_sort_control() {
+        assert!(parse_catalog_sort_controls(
+            r#"<h1>قائمة الأنمي</h1><p>ترتيب بـ</p><div>no bound select</div>"#
+        ).is_none());
+    }
+
+    #[test]
+    fn preserves_provider_order_instead_of_reordering_titles_locally() {
+        let html = r#"
+            <a href="https://anime3rb.com/titles/second"><img src="second.webp"><div><h4>Second</h4></div></a>
+            <a href="https://anime3rb.com/titles/first"><img src="first.webp"><div><h4>First</h4></div></a>
+        "#;
+        let cards = extract_catalog_cards(html);
+
+        assert_eq!(
+            cards.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
+            vec!["Second", "First"]
+        );
     }
 }

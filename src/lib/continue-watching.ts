@@ -84,7 +84,8 @@ export function latestContinueWatchingProgress(entries: readonly Progress[]): Pr
   return Array.from(latestByAnime.values())
     .sort((left, right) => right.entry.at - left.entry.at || left.index - right.index)
     .filter(({ entry }) =>
-      entry.time > 5 && !isEpisodeCompleted(entry.time, entry.duration)
+      !isEpisodeCompleted(entry.time, entry.duration, entry.manualWatched) &&
+      (entry.time > 5 || entry.manualWatched === false)
     )
     .map(({ entry }) => entry);
 }

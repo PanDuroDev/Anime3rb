@@ -305,3 +305,48 @@
 .watch-player-skeleton { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-md); background: var(--soft); animation: placeholder-pulse 1.35s ease-in-out infinite alternate; }
 .watch-back-skeleton { width: 160px; height: 18px; }
 .state-error { border-style: solid; border-color: var(--line); }
+
+
+/* Watchlist actions on reusable catalogue cards and rails. */
+.catalog-card { position: relative; min-width: 0; }
+.catalog-card .card { display: block; width: 100%; }
+.catalog-watchlist,
+.rail-watchlist {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, .24);
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, .82);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+  transition: opacity .15s ease, background .15s ease, border-color .15s ease;
+}
+.catalog-watchlist { top: 8px; inset-inline-end: 8px; }
+.rail-watchlist { top: 8px; inset-inline-end: 8px; }
+.catalog-card:hover .catalog-watchlist,
+.catalog-card:focus-within .catalog-watchlist,
+.rail-item:hover .rail-watchlist,
+.rail-item:focus-within .rail-watchlist {
+  opacity: 1;
+  pointer-events: auto;
+}
+.catalog-watchlist:hover,
+.rail-watchlist:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+@media (hover: none), (pointer: coarse) {
+  .catalog-watchlist,
+  .rail-watchlist { opacity: 1; pointer-events: auto; }
+}

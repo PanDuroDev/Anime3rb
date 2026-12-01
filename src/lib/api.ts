@@ -3,8 +3,18 @@ import { upsertProgress } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
 
 export type Card = { name: string; url: string; image: string; episode?: number };
+export type BrowseSortOption = { value: string; label: string };
+export type BrowseResult = {
+  items: Card[];
+  sortOptions: BrowseSortOption[];
+  selectedSort: string | null;
+  ascending: boolean | null;
+};
 export type Rail = { title: string; items: Card[] };
 export type Home = { rails: Rail[]; warnings?: string[] };
+export type BrowseFilterOption = { value: string; label: string };
+export type BrowseFilterOptions = { genres: BrowseFilterOption[]; types: BrowseFilterOption[] };
+export type BrowseSelection = { genre: string | null; catalogType: string | null };
 export type FillerStatus = "filler" | "mixed" | "anime-canon" | "canon" | "disputed";
 export type FillerInfo = {
   status: FillerStatus;
@@ -13,6 +23,16 @@ export type FillerInfo = {
   note?: string;
 };
 export type Episode = { number: number; name: string; url: string; filler?: FillerInfo };
+export type AnimeMetadata = {
+  year: number | null;
+  season: string | null;
+  studio: string | null;
+  status: string | null;
+  /** Kitsu averageRating uses a 0–100 scale. */
+  score: number | null;
+  provider: string;
+  providerId: string;
+};
 export type Anime = {
   name: string;
   url: string;
@@ -20,11 +40,17 @@ export type Anime = {
   description: string;
   genres: string[];
   episodes: Episode[];
+  metadata?: AnimeMetadata | null;
 };
 export type Source = { label: string; res: number | null; premium: boolean; src: string };
 export type EpisodeData = { sources: Source[]; poster: string; thumbs: string; thumbnail_page: string };
 export type ThumbnailData = { poster: string; thumbs: string };
-export type Skips = { ranges: { start: number; end: number }[] };
+export type AutoSkipRange = { start: number; end: number; kind: "opening" | "ending" };
+export type Skips = {
+  ranges: { start: number; end: number }[];
+  /** Only unambiguous AniSkip OP/ED markers; mixed and recap markers are excluded. */
+  autoRanges: AutoSkipRange[];
+};
 
 type RequestCacheEntry = { value: unknown; expiresAt: number };
 const requestCache = new Map<string, RequestCacheEntry>();
@@ -60,8 +86,20 @@ export const search = (query: string) =>
   cachedRequest(`search:${query.trim().toLocaleLowerCase()}`, 5 * 60 * 1000, () =>
     invoke<Card[]>("search", { query })
   );
-export const browse = (page: number) =>
-  cachedRequest(`browse:${page}`, 15 * 60 * 1000, () => invoke<Card[]>("browse", { page }));
+export const browseFilters = () =>
+  cachedRequest("browse-filters", 60 * 60 * 1000, () => invoke<BrowseFilterOptions>("browse_filters"));
+export const browse = (
+  page: number,
+  filters: BrowseSelection,
+  sortValue: string | null = null,
+  ascending: boolean | null = null,
+) => {
+  const { genre, catalogType } = filters;
+  const key = `browse:${page}:${genre ?? ""}:${catalogType ?? ""}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`;
+  return cachedRequest(key, 15 * 60 * 1000, () =>
+    invoke<BrowseResult>("browse", { page, genre, catalogType, sortValue, ascending })
+  );
+};
 const animeCache = new Map<string, { data: Anime; expiresAt: number }>();
 const animeRequests = new Map<string, Promise<Anime>>();
 const ANIME_CACHE_TTL = 15 * 60 * 1000;
@@ -94,6 +132,9 @@ export function anime(url: string): Promise<Anime> {
 const fillerCache = new Map<string, { data: Record<number, FillerInfo>; expiresAt: number }>();
 const fillerRequests = new Map<string, Promise<Record<number, FillerInfo>>>();
 const FILLER_CACHE_TTL = 24 * 60 * 60 * 1000;
+
+export const animeMetadata = (url: string, name: string) =>
+  invoke<AnimeMetadata | null>("anime_metadata", { animeUrl: url, animeName: name });
 
 export function fillerClassifications(
   animeUrl: string,
@@ -245,9 +286,21 @@ const toSeconds = (stamp: string) => {
   return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
 };
 
-export type Progress = { url: string; name: string; anime: string; image: string; time: number; duration: number; at: number };
+export type Progress = {
+  url: string;
+  name: string;
+  anime: string;
+  image: string;
+  time: number;
+  duration: number;
+  at: number;
+  /** Explicit user override; undefined keeps the automatic completion policy. */
+  manualWatched?: boolean;
+};
 
-const KEY = "a3:progress";
+export const PROGRESS_STORAGE_KEY = "a3:progress";
+
+const KEY = PROGRESS_STORAGE_KEY;
 
 let progressCache: Progress[] = [];
 let progressCacheLoaded = false;
@@ -265,7 +318,8 @@ const isProgressEntry = (value: unknown): value is Progress => {
     typeof entry.duration === "number" &&
     Number.isFinite(entry.duration) &&
     typeof entry.at === "number" &&
-    Number.isFinite(entry.at)
+    Number.isFinite(entry.at) &&
+    (entry.manualWatched === undefined || typeof entry.manualWatched === "boolean")
   );
 };
 
@@ -294,6 +348,25 @@ export const saveProgress = (entry: Progress) => {
   }
 };
 
+/**
+ * Apply an explicit watched/unwatched override to the existing episode record.
+ * Playback position and every unrelated progress field remain untouched.
+ */
+export const setEpisodeManualWatched = (
+  details: Pick<Progress, "url" | "name" | "anime" | "image">,
+  watched: boolean
+) => {
+  const existing = readProgress().find((entry) => entry.url === details.url);
+  saveProgress({
+    ...(existing ?? {}),
+    ...details,
+    time: existing?.time ?? 0,
+    duration: existing?.duration ?? 0,
+    at: Date.now(),
+    manualWatched: watched,
+  });
+};
+
 export const removeProgress = (url: string) => {
   progressCache = readProgress().filter((item) => item.url !== url);
   try {
@@ -303,4 +376,5 @@ export const removeProgress = (url: string) => {
   }
 };
 
-export const progressFor = (url: string) => readProgress().find((item) => item.url === url)?.time || 0;
+export const progressEntryFor = (url: string) => readProgress().find((item) => item.url === url);
+export const progressFor = (url: string) => progressEntryFor(url)?.time || 0;

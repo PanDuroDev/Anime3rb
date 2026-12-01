@@ -1,0 +1,161 @@
+import { fireEvent, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { writeAutoSkipOpeningPreference } from "../lib/auto-skip";
+import { render } from "../test/test-utils";
+import Player from "./Player";
+
+const api = vi.hoisted(() => ({
+  skips: vi.fn(),
+}));
+const media = vi.hoisted(() => ({
+  time: 100,
+  duration: 1200,
+  setTime: vi.fn(),
+  toggle: vi.fn(),
+  seekBy: vi.fn(),
+  syncVolume: vi.fn(),
+  selectSource: vi.fn(),
+  isCurrentEpisode: vi.fn(() => true),
+  isLoadedEpisode: vi.fn(() => true),
+  updateArtworkForEpisode: vi.fn(),
+}));
+
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return { ...actual, skips: api.skips };
+});
+
+vi.mock("../lib/use-player-media-lifecycle", () => ({
+  usePlayerMediaLifecycle: () => ({
+    data: null,
+    current: null,
+    error: "",
+    playbackMessage: "",
+    failedSources: [],
+    source: 0,
+    sourceRetryKey: 0,
+    time: media.time,
+    setTime: media.setTime,
+    duration: media.duration,
+    playing: false,
+    buffering: false,
+    buffered: 0,
+    volume: 1,
+    muted: false,
+    toggle: media.toggle,
+    seekBy: media.seekBy,
+    syncVolume: media.syncVolume,
+    selectSource: media.selectSource,
+    isCurrentEpisode: media.isCurrentEpisode,
+    isLoadedEpisode: media.isLoadedEpisode,
+    updateArtworkForEpisode: media.updateArtworkForEpisode,
+  }),
+}));
+
+vi.mock("../lib/ambient", () => ({
+  IS_DESKTOP: false,
+  readAmbientPreference: () => false,
+  shouldGlow: () => false,
+  writeAmbientPreference: vi.fn(),
+}));
+vi.mock("../lib/halo", () => ({
+  disposeHalo: vi.fn(),
+  hideHalo: vi.fn(),
+  prepareHalo: vi.fn(),
+  showHalo: vi.fn(),
+  syncHalo: vi.fn(),
+}));
+
+const episode = {
+  number: 1,
+  name: "Episode 1",
+  url: "https://anime3rb.com/episode/auto-skip-fixture/1",
+};
+
+function renderPlayer() {
+  const view = render(
+    <Player
+      url={episode.url}
+      animeName="Auto Skip Fixture"
+      animeImage=""
+      episode={episode}
+      onNext={vi.fn()}
+      onProgressSaved={vi.fn()}
+    />,
+  );
+  const video = view.container.querySelector("video")!;
+  Object.defineProperties(video, {
+    duration: { configurable: true, value: 1200 },
+    currentTime: { configurable: true, writable: true, value: 100 },
+    paused: { configurable: true, writable: true, value: false },
+  });
+  return { ...view, video };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  media.time = 100;
+  media.duration = 1200;
+  media.isCurrentEpisode.mockReturnValue(true);
+  media.isLoadedEpisode.mockReturnValue(true);
+  api.skips.mockResolvedValue({
+    ranges: [{ start: 90, end: 180 }],
+    autoRanges: [{ start: 90, end: 180, kind: "opening" }],
+  });
+});
+
+it("keeps Auto Skip off by default, then applies a live preference change without restarting playback", async () => {
+  const { video } = renderPlayer();
+  await waitFor(() => expect(api.skips).toHaveBeenCalledTimes(1));
+
+  fireEvent.timeUpdate(video);
+  expect(video.currentTime).toBe(100);
+
+  writeAutoSkipOpeningPreference(true);
+  await waitFor(() => {
+    fireEvent.timeUpdate(video);
+    expect(video.currentTime).toBe(180);
+  });
+  expect(media.setTime).toHaveBeenCalledWith(180);
+});
+
+it("applies a verified marker at most once even after the playhead is manually moved back", async () => {
+  writeAutoSkipOpeningPreference(true);
+  const { video } = renderPlayer();
+  await waitFor(() => expect(api.skips).toHaveBeenCalledTimes(1));
+
+  await waitFor(() => {
+    fireEvent.timeUpdate(video);
+    expect(video.currentTime).toBe(180);
+  });
+
+  video.currentTime = 100;
+  fireEvent.timeUpdate(video);
+  expect(video.currentTime).toBe(100);
+});
+
+it("keeps the manual Skip button available when Auto Skip is disabled", async () => {
+  const { container, video } = renderPlayer();
+  const manualSkip = container.querySelector<HTMLButtonElement>(".pill.skip")!;
+  await waitFor(() => expect(manualSkip.hidden).toBe(false));
+
+  expect(video.currentTime).toBe(100);
+  fireEvent.click(manualSkip);
+  expect(video.currentTime).toBe(180);
+});
+
+it("does not auto-seek when playback is paused or the marker end boundary has passed", async () => {
+  writeAutoSkipOpeningPreference(true);
+  const { video } = renderPlayer();
+  await waitFor(() => expect(api.skips).toHaveBeenCalledTimes(1));
+
+  Object.defineProperty(video, "paused", { configurable: true, value: true });
+  fireEvent.timeUpdate(video);
+  expect(video.currentTime).toBe(100);
+
+  Object.defineProperty(video, "paused", { configurable: true, value: false });
+  video.currentTime = 180;
+  fireEvent.timeUpdate(video);
+  expect(video.currentTime).toBe(180);
+});

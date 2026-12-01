@@ -1,0 +1,331 @@
+import { useState } from "react";
+import { readAmbientPreference, IS_DESKTOP, writeAmbientPreference } from "../lib/ambient";
+import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
+import { readProgress } from "../lib/api";
+import {
+  applyBackup,
+  createBackup,
+  mergeBackups,
+  parseBackup,
+  summarizeBackup,
+  type BackupFile,
+  type ImportPolicy,
+} from "../lib/backup";
+import { pickBackupFile, readBackupFile, writeBackupFile } from "../lib/backup-file";
+import { readPersonalLibrary } from "../lib/personal-library";
+import { readPreferences, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
+import {
+  readAutoSkipEndingPreference,
+  readAutoSkipOpeningPreference,
+  writeAutoSkipEndingPreference,
+  writeAutoSkipOpeningPreference,
+} from "../lib/auto-skip";
+
+type SettingsScreenProps = {
+  themePreference: ThemePreference;
+  resolvedTheme: ResolvedTheme;
+  onThemePreferenceChange: (preference: ThemePreference) => void;
+};
+
+const THEME_OPTIONS: Array<{ value: ThemePreference; title: string; description: string }> = [
+  { value: "light", title: "Light", description: "Use a bright appearance throughout the app." },
+  { value: "dark", title: "Dark", description: "Keep the existing dark appearance." },
+  { value: "system", title: "System", description: "Follow the appearance selected by your device." },
+];
+
+export default function SettingsScreen({
+  themePreference,
+  resolvedTheme,
+  onThemePreferenceChange,
+}: SettingsScreenProps) {
+  const [cinematicLight, setCinematicLight] = useState(readAmbientPreference);
+  const [autoNext, setAutoNext] = useState(readAutoNextPreference);
+  const [autoSkipOpening, setAutoSkipOpening] = useState(readAutoSkipOpeningPreference);
+  const [autoSkipEnding, setAutoSkipEnding] = useState(readAutoSkipEndingPreference);
+  const [busy, setBusy] = useState(false);
+  const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null);
+  const [policy, setPolicy] = useState<ImportPolicy>("merge");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const currentAppearance = resolvedTheme === "dark" ? "Dark" : "Light";
+
+  const toggleCinematicLight = () => {
+    const next = !cinematicLight;
+    setCinematicLight(next);
+    writeAmbientPreference(next);
+  };
+
+  const toggleAutoNext = () => {
+    const enabled = !autoNext;
+    setAutoNext(enabled);
+    writeAutoNextPreference(enabled);
+  };
+
+  const toggleAutoSkipOpening = () => {
+    const enabled = !autoSkipOpening;
+    setAutoSkipOpening(enabled);
+    writeAutoSkipOpeningPreference(enabled);
+  };
+
+  const toggleAutoSkipEnding = () => {
+    const enabled = !autoSkipEnding;
+    setAutoSkipEnding(enabled);
+    writeAutoSkipEndingPreference(enabled);
+  };
+
+  const resetBackupMessages = () => {
+    setNotice(null);
+    setProblem(null);
+  };
+
+  const exportBackup = async () => {
+    resetBackupMessages();
+    setBusy(true);
+    try {
+      const backup = createBackup({
+        preferences: readPreferences(),
+        library: readPersonalLibrary(),
+        progress: readProgress(),
+      });
+      if (await writeBackupFile(JSON.stringify(backup, null, 2))) {
+        setNotice("Backup saved.");
+      }
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "Could not export your data.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const chooseBackup = async () => {
+    resetBackupMessages();
+    setBusy(true);
+    try {
+      const path = await pickBackupFile();
+      if (path) setPendingBackup(parseBackup(await readBackupFile(path)));
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "Could not read that backup.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmImport = () => {
+    if (!pendingBackup) return;
+    resetBackupMessages();
+    setBusy(true);
+    try {
+      const current = {
+        preferences: readPreferences(),
+        library: readPersonalLibrary(),
+        progress: readProgress(),
+      };
+      applyBackup(policy === "merge" ? mergeBackups(current, pendingBackup) : pendingBackup, localStorage);
+      setNotice("Backup imported. Reloading…");
+      window.location.reload();
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "Could not import that backup.");
+      setBusy(false);
+    }
+  };
+
+  const pendingSummary = pendingBackup ? summarizeBackup(pendingBackup) : null;
+
+  return (
+    <section className="settings-page" aria-labelledby="settings-title">
+      <header className="settings-intro">
+        <p className="settings-eyebrow">Personalize your app</p>
+        <h1 id="settings-title">Settings</h1>
+        <p>Manage the preferences that change how Anime3rb behaves.</p>
+      </header>
+
+      <section className="settings-section" aria-labelledby="settings-appearance-title">
+        <div className="settings-section-heading">
+          <div>
+            <h2 id="settings-appearance-title">Appearance</h2>
+            <p>Choose how Anime3rb looks across the app.</p>
+          </div>
+        </div>
+
+        <div className="theme-options" role="group" aria-label="Theme">
+          {THEME_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              className="theme-option"
+              type="button"
+              aria-pressed={themePreference === option.value}
+              onClick={() => onThemePreferenceChange(option.value)}
+            >
+              <span className="theme-option-title">{option.title}</span>
+              <span className="theme-option-description">{option.description}</span>
+            </button>
+          ))}
+        </div>
+        <p className="settings-current" aria-live="polite">
+          {themePreference === "system"
+            ? `System appearance is currently using ${currentAppearance} mode.`
+            : `Current appearance: ${currentAppearance} mode.`}
+        </p>
+      </section>
+
+      <section className="settings-section" aria-labelledby="settings-playback-title">
+        <div className="settings-section-heading">
+          <div>
+            <h2 id="settings-playback-title">Playback</h2>
+            <p>Control the viewing experience.</p>
+          </div>
+        </div>
+
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Cinematic light</h3>
+              <p>Adds a soft, video-matched ambient glow around the player on desktop.</p>
+            </div>
+            <button
+              className="settings-switch"
+              type="button"
+              role="switch"
+              aria-label="Cinematic light"
+              aria-checked={cinematicLight}
+              onClick={toggleCinematicLight}
+            >
+              <span className={`toggle-switch${cinematicLight ? " is-on" : ""}`} aria-hidden="true">
+                <span className="toggle-switch-thumb" />
+              </span>
+            </button>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Auto Skip Opening</h3>
+              <p>Automatically skip verified opening sequences. Mixed opening/story segments are left untouched.</p>
+            </div>
+            <button
+              className="settings-switch"
+              type="button"
+              role="switch"
+              aria-label="Auto Skip Opening"
+              aria-checked={autoSkipOpening}
+              onClick={toggleAutoSkipOpening}
+            >
+              <span className={`toggle-switch${autoSkipOpening ? " is-on" : ""}`} aria-hidden="true">
+                <span className="toggle-switch-thumb" />
+              </span>
+            </button>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Auto Skip Ending</h3>
+              <p>Automatically skip verified ending sequences. Mixed ending/story segments are left untouched.</p>
+            </div>
+            <button
+              className="settings-switch"
+              type="button"
+              role="switch"
+              aria-label="Auto Skip Ending"
+              aria-checked={autoSkipEnding}
+              onClick={toggleAutoSkipEnding}
+            >
+              <span className={`toggle-switch${autoSkipEnding ? " is-on" : ""}`} aria-hidden="true">
+                <span className="toggle-switch-thumb" />
+              </span>
+            </button>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Auto Next</h3>
+              <p>Start the next episode automatically when the current episode ends.</p>
+            </div>
+            <button
+              className="settings-switch"
+              type="button"
+              role="switch"
+              aria-label="Auto Next"
+              aria-checked={autoNext}
+              onClick={toggleAutoNext}
+            >
+              <span className={`toggle-switch${autoNext ? " is-on" : ""}`} aria-hidden="true">
+                <span className="toggle-switch-thumb" />
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+      {IS_DESKTOP && (
+        <section className="settings-section" aria-labelledby="settings-data-title">
+          <div className="settings-section-heading">
+            <div>
+              <h2 id="settings-data-title">Data</h2>
+              <p>Keep a local backup of your library, watch progress and preferences.</p>
+            </div>
+          </div>
+
+          <div className="settings-card">
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <h3>Backup file</h3>
+                <p>A single JSON file. It never includes video links, sessions or your downloads.</p>
+              </div>
+              <div className="settings-actions">
+                <button className="settings-action" type="button" disabled={busy} onClick={exportBackup}>
+                  Export
+                </button>
+                <button className="settings-action" type="button" disabled={busy} onClick={chooseBackup}>
+                  Import
+                </button>
+              </div>
+            </div>
+
+            {pendingBackup && pendingSummary && (
+              <div className="settings-import">
+                <p>
+                  This backup has {pendingSummary.favorites} favorites, {pendingSummary.watchlist} watchlist
+                  titles and {pendingSummary.progress} watch entries.
+                </p>
+                <div className="settings-import-choices" role="group" aria-label="Import mode">
+                  <button
+                    className="settings-action"
+                    type="button"
+                    aria-pressed={policy === "merge"}
+                    onClick={() => setPolicy("merge")}
+                  >
+                    Merge
+                  </button>
+                  <button
+                    className="settings-action"
+                    type="button"
+                    aria-pressed={policy === "replace"}
+                    onClick={() => setPolicy("replace")}
+                  >
+                    Replace
+                  </button>
+                </div>
+                <p>
+                  {policy === "merge"
+                    ? "Merge keeps your current titles and the furthest position for each episode. Preferences come from the backup."
+                    : "Replace clears the titles and progress stored now and uses only this backup."}
+                </p>
+                <div className="settings-actions">
+                  <button className="settings-action" type="button" disabled={busy} onClick={confirmImport}>
+                    Import backup
+                  </button>
+                  <button
+                    className="settings-action"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setPendingBackup(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {notice && <p className="settings-note" role="status">{notice}</p>}
+            {problem && <p className="settings-note is-error" role="alert">{problem}</p>}
+          </div>
+        </section>
+      )}
+    </section>
+  );
+}

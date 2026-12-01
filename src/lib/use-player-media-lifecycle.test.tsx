@@ -1,0 +1,282 @@
+import { useRef } from "react";
+import { fireEvent } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { episode, progressEntryFor, progressFor, saveProgress } from "./api";
+import { render, screen, waitFor } from "../test/test-utils";
+import { usePlayerMediaLifecycle } from "./use-player-media-lifecycle";
+
+vi.mock("./api", () => ({
+  episode: vi.fn(),
+  progressEntryFor: vi.fn(() => undefined),
+  progressFor: vi.fn(() => 0),
+  saveProgress: vi.fn(),
+}));
+
+const sourceA = "https://cdn.example.test/episode-720.mp4";
+const sourceB = "https://cdn.example.test/episode-360.mp4";
+const noopProgressSaved = () => {};
+
+function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: string }) {
+  const video = useRef<HTMLVideoElement | null>(null);
+  const media = usePlayerMediaLifecycle({
+    video,
+    url,
+    animeName: "Example",
+    animeImage: "https://images.example.test/poster.webp",
+    episodeNumber: 1,
+    onProgressSaved: noopProgressSaved,
+  });
+
+  return (
+    <>
+      <video
+        key={url + ":" + media.source + ":" + media.sourceRetryKey}
+        ref={video}
+        data-testid="player-video"
+      />
+      <button type="button" onClick={() => media.selectSource(1)}>Switch source</button>
+      <button type="button" onClick={() => media.selectSource(0)}>Switch back</button>
+      <output data-testid="selected-source">{media.current?.src ?? ""}</output>
+      <output data-testid="failed-sources">{media.failedSources.join(",")}</output>
+    </>
+  );
+}
+
+function setMediaValue<K extends keyof HTMLMediaElement>(
+  node: HTMLMediaElement,
+  key: K,
+  value: HTMLMediaElement[K],
+) {
+  Object.defineProperty(node, key, { configurable: true, writable: true, value });
+}
+
+beforeEach(() => {
+  vi.mocked(episode).mockResolvedValue({
+    sources: [
+      { label: "720p", res: 720, premium: false, src: sourceA },
+      { label: "360p", res: 360, premium: false, src: sourceB },
+    ],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  });
+  vi.mocked(progressEntryFor).mockReturnValue(undefined);
+  vi.mocked(progressFor).mockReturnValue(0);
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLMediaElement) {
+    setMediaValue(this, "paused", true);
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
+    setMediaValue(this, "paused", false);
+    return Promise.resolve();
+  });
+  Object.defineProperty(HTMLMediaElement.prototype, "currentSrc", {
+    configurable: true,
+    get() {
+      return (this as HTMLMediaElement).src;
+    },
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("resumes an automatically completed episode when it is manually marked unwatched", async () => {
+  vi.mocked(progressFor).mockReturnValue(920);
+  vi.mocked(progressEntryFor).mockReturnValue({
+    url: "https://anime3rb.com/episode/example/1",
+    name: "Episode 1",
+    anime: "Example",
+    image: "",
+    time: 920,
+    duration: 1000,
+    at: 1,
+    manualWatched: false,
+  });
+
+  render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(video, "duration", 1000);
+  setMediaValue(video, "currentTime", 0);
+  expect(video.duration).toBe(1000);
+  expect(video.currentTime).toBe(0);
+
+  // Wait until the source guard can identify this as the active media resource.
+  // The selected-source output updates during render, before the media effect
+  // necessarily assigns src/currentSrc to the video element.
+  await waitFor(() => {
+    expect(video.src).toBe(sourceA);
+    expect(video.currentSrc).toBe(sourceA);
+  });
+
+  fireEvent.loadedMetadata(video);
+
+  await waitFor(() => {
+    expect(progressEntryFor).toHaveBeenCalledWith("https://anime3rb.com/episode/example/1");
+  });
+  expect(vi.mocked(progressEntryFor)).toHaveLastReturnedWith(expect.objectContaining({
+    time: 920,
+    duration: 1000,
+    manualWatched: false,
+  }));
+  await waitFor(() => expect(video.currentTime).toBe(920));
+});
+
+it("does not resume an episode explicitly marked watched", async () => {
+  vi.mocked(progressFor).mockReturnValue(920);
+  vi.mocked(progressEntryFor).mockReturnValue({
+    url: "https://anime3rb.com/episode/example/1",
+    name: "Episode 1",
+    anime: "Example",
+    image: "",
+    time: 920,
+    duration: 1000,
+    at: 1,
+    manualWatched: true,
+  });
+
+  render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(video, "duration", 1000);
+  setMediaValue(video, "currentTime", 0);
+  fireEvent.loadedMetadata(video);
+
+  await waitFor(() => expect(video.currentTime).toBe(0));
+});
+
+it("replaces the source while preserving the active position and detaching old listeners", async () => {
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+
+  const oldVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(oldVideo, "currentTime", 42);
+  setMediaValue(oldVideo, "paused", false);
+  const removeListener = vi.spyOn(oldVideo, "removeEventListener");
+
+  fireEvent.click(screen.getByRole("button", { name: "Switch source" }));
+
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceB));
+  const newVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  expect(newVideo).not.toBe(oldVideo);
+  expect(newVideo.src).toBe(sourceB);
+  setMediaValue(newVideo, "currentTime", 0);
+  fireEvent.loadedMetadata(newVideo);
+  await waitFor(() => expect(newVideo.currentTime).toBe(42));
+
+  fireEvent.error(oldVideo);
+  expect(screen.getByTestId("failed-sources").textContent).toBe("");
+  expect(vi.mocked(saveProgress)).not.toHaveBeenCalled();
+  expect(removeListener).toHaveBeenCalledWith("timeupdate", expect.any(Function));
+
+  view.unmount();
+});
+
+it("removes a pending resume listener from the outgoing node during a rapid source switch", async () => {
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+
+  const firstVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(firstVideo, "currentTime", 27);
+  setMediaValue(firstVideo, "paused", false);
+  fireEvent.click(screen.getByRole("button", { name: "Switch source" }));
+
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceB));
+  const outgoingVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  const removeListener = vi.spyOn(outgoingVideo, "removeEventListener");
+
+  // Switch again before loadedmetadata can consume the pending resume callback.
+  fireEvent.click(screen.getByRole("button", { name: "Switch back" }));
+
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  expect(removeListener).toHaveBeenCalledWith("loadedmetadata", expect.any(Function));
+
+  view.unmount();
+});
+
+it("falls back from a fatal active-source error without accepting a stale old-source error", async () => {
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+
+  const oldVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  await waitFor(() => {
+    expect(oldVideo.src).toBe(sourceA);
+    expect(oldVideo.currentSrc).toBe(sourceA);
+  });
+  setMediaValue(oldVideo, "error", { code: 4, message: "decode failure" } as MediaError);
+  fireEvent.error(oldVideo);
+
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceB));
+  expect(screen.getByTestId("failed-sources").textContent).toBe("0");
+
+  fireEvent.error(oldVideo);
+  expect(screen.getByTestId("selected-source").textContent).toBe(sourceB);
+  expect(screen.getByTestId("failed-sources").textContent).toBe("0");
+
+  view.unmount();
+});
+
+it("does not attach the previous episode source while the next episode is loading", async () => {
+  const nextEpisodeUrl = "https://anime3rb.com/episode/example/2";
+  const nextEpisodeSource = "https://cdn.example.test/episode-2-720.mp4";
+  const pendingNextEpisode: { resolve?: (value: Awaited<ReturnType<typeof episode>>) => void } = {};
+
+  vi.mocked(episode).mockImplementation((requestedUrl) => {
+    if (requestedUrl === nextEpisodeUrl) {
+      return new Promise((resolve) => {
+        pendingNextEpisode.resolve = resolve;
+      });
+    }
+    return Promise.resolve({
+      sources: [
+        { label: "720p", res: 720, premium: false, src: sourceA },
+        { label: "360p", res: 360, premium: false, src: sourceB },
+      ],
+      poster: "",
+      thumbs: "",
+      thumbnail_page: "",
+    });
+  });
+
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  const oldVideo = screen.getByTestId("player-video");
+
+  view.rerender(<Harness url={nextEpisodeUrl} />);
+  await waitFor(() => expect(screen.getByTestId("player-video")).not.toBe(oldVideo));
+
+  const nextVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  expect(nextVideo.hasAttribute("src")).toBe(false);
+
+  pendingNextEpisode.resolve?.({
+    sources: [{ label: "720p", res: 720, premium: false, src: nextEpisodeSource }],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  });
+
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(nextEpisodeSource));
+  expect(nextVideo.src).toBe(nextEpisodeSource);
+
+  view.unmount();
+});
+
+it("cleans up the active media listeners and stalled timer on unmount", async () => {
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  const removeListener = vi.spyOn(video, "removeEventListener");
+  vi.useFakeTimers();
+  setMediaValue(video, "paused", false);
+  fireEvent.play(video);
+  fireEvent.waiting(video);
+
+  expect(vi.getTimerCount()).toBe(1);
+  view.unmount();
+
+  expect(removeListener).toHaveBeenCalledWith("timeupdate", expect.any(Function));
+  expect(vi.getTimerCount()).toBe(0);
+});

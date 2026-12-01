@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { episodeCatalogThumbnail } from "../lib/api";
 import type { Episode, FillerStatus, Progress } from "../lib/api";
 import { Img } from "./Img";
+import { Icon } from "./Icon";
 import { isEpisodeCompleted } from "../lib/episode-progress.js";
 
 /** "الحلقة 1071 - قمة لوفي" reads better as just "قمة لوفي" next to the episode label. */
@@ -143,6 +144,7 @@ export default function EpisodeCard({
   current,
   progress,
   onPlay,
+  onToggleWatched,
   layout = "grid",
   thumbnailRoot,
 }: {
@@ -153,49 +155,69 @@ export default function EpisodeCard({
   current: boolean;
   progress?: Progress;
   onPlay: (number: number) => void;
+  onToggleWatched?: (watched: boolean) => void;
   layout?: "grid" | "sidebar";
   thumbnailRoot?: Element | null;
 }) {
   const title = episodeTitle(item.name, item.number);
   const percent = progress?.duration ? Math.min(100, (progress.time / progress.duration) * 100) : 0;
-  const watched = isEpisodeCompleted(progress?.time ?? 0, progress?.duration ?? 0);
+  const watched = isEpisodeCompleted(
+    progress?.time ?? 0,
+    progress?.duration ?? 0,
+    progress?.manualWatched
+  );
   return (
-    <button
+    <div
       className={`ep-card${current ? " is-current" : ""}${layout === "grid" ? " is-grid" : ""}${layout === "sidebar" ? " is-sidebar" : ""}`}
-      type="button"
-      onClick={() => onPlay(item.number)}
     >
-      <span className="ep-thumb">
-        <EpisodeArtwork
-          animeUrl={animeUrl}
-          animeName={animeName}
-          episodeNumber={item.number}
-          fallbackImage={fallbackImage}
-          root={thumbnailRoot}
-        />
-        {percent > 0 && (
-          <span className="ep-bar">
-            <i style={{ width: `${percent}%` }} />
-          </span>
-        )}
-      </span>
-      <span className="ep-text">
-        <span className="ep-num">
-          Episode {item.number}
-          {watched && <span className="ep-done">Watched</span>}
-          {item.filler && (
-            <span
-              className={`filler-tag is-${item.filler.status}`}
-              title={`Source: ${item.filler.sources.join(", ")}${item.filler.sourceCount ? ` · ${item.filler.sourceCount} references` : ""}${item.filler.note ? `\n${item.filler.note}` : ""}`}
-              aria-label={`Filler classification: ${FILLER_LABELS[item.filler.status]}`}
-            >
-              {FILLER_LABELS[item.filler.status]}
+      <button
+        className={`ep-card-play${current ? " is-current" : ""}`}
+        type="button"
+        aria-current={current ? "true" : undefined}
+        onClick={() => onPlay(item.number)}
+      >
+        <span className="ep-thumb">
+          <EpisodeArtwork
+            animeUrl={animeUrl}
+            animeName={animeName}
+            episodeNumber={item.number}
+            fallbackImage={fallbackImage}
+            root={thumbnailRoot}
+          />
+          {percent > 0 && (
+            <span className="ep-bar">
+              <i style={{ width: `${percent}%` }} />
             </span>
           )}
         </span>
-        {title && <span className="ep-name">{title}</span>}
-      </span>
-    </button>
+        <span className="ep-text">
+          <span className="ep-num">
+            Episode {item.number}
+            {watched && <span className="ep-done">Watched</span>}
+            {item.filler && (
+              <span
+                className={`filler-tag is-${item.filler.status}`}
+                title={`Source: ${item.filler.sources.join(", ")}${item.filler.sourceCount ? ` · ${item.filler.sourceCount} references` : ""}${item.filler.note ? `\n${item.filler.note}` : ""}`}
+                aria-label={`Filler classification: ${FILLER_LABELS[item.filler.status]}`}
+              >
+                {FILLER_LABELS[item.filler.status]}
+              </span>
+            )}
+          </span>
+          {title && <span className="ep-name">{title}</span>}
+        </span>
+      </button>
+      <button
+        className={`ep-status-toggle${watched ? " is-watched" : ""}`}
+        type="button"
+        aria-label={watched ? `Mark episode ${item.number} as unwatched` : `Mark episode ${item.number} as watched`}
+        aria-pressed={watched}
+        title={watched ? "Mark as unwatched" : "Mark as watched"}
+        onClick={() => onToggleWatched?.(!watched)}
+      >
+        <Icon name={watched ? "refresh" : "check"} size={16} />
+      </button>
+    </div>
   );
 }
 
