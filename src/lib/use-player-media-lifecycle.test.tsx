@@ -14,11 +14,11 @@ vi.mock("./api", () => ({
 const sourceA = "https://cdn.example.test/episode-720.mp4";
 const sourceB = "https://cdn.example.test/episode-360.mp4";
 
-function Harness() {
+function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: string }) {
   const video = useRef<HTMLVideoElement | null>(null);
   const media = usePlayerMediaLifecycle({
     video,
-    url: "https://anime3rb.com/episode/example/1",
+    url,
     animeName: "Example",
     animeImage: "https://images.example.test/poster.webp",
     episodeNumber: 1,
@@ -142,6 +142,51 @@ it("falls back from a fatal active-source error without accepting a stale old-so
   fireEvent.error(oldVideo);
   expect(screen.getByTestId("selected-source").textContent).toBe(sourceB);
   expect(screen.getByTestId("failed-sources").textContent).toBe("0");
+
+  view.unmount();
+});
+
+it("does not attach the previous episode source while the next episode is loading", async () => {
+  const nextEpisodeUrl = "https://anime3rb.com/episode/example/2";
+  const nextEpisodeSource = "https://cdn.example.test/episode-2-720.mp4";
+  let resolveNextEpisode: ((value: Awaited<ReturnType<typeof episode>>) => void) | null = null;
+
+  vi.mocked(episode).mockImplementation((requestedUrl) => {
+    if (requestedUrl === nextEpisodeUrl) {
+      return new Promise((resolve) => {
+        resolveNextEpisode = resolve;
+      });
+    }
+    return Promise.resolve({
+      sources: [
+        { label: "720p", res: 720, premium: false, src: sourceA },
+        { label: "360p", res: 360, premium: false, src: sourceB },
+      ],
+      poster: "",
+      thumbs: "",
+      thumbnail_page: "",
+    });
+  });
+
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  const oldVideo = screen.getByTestId("player-video");
+
+  view.rerender(<Harness url={nextEpisodeUrl} />);
+  await waitFor(() => expect(screen.getByTestId("player-video")).not.toBe(oldVideo));
+
+  const nextVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  expect(nextVideo.hasAttribute("src")).toBe(false);
+
+  resolveNextEpisode?.({
+    sources: [{ label: "720p", res: 720, premium: false, src: nextEpisodeSource }],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  });
+
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(nextEpisodeSource));
+  expect(nextVideo.src).toBe(nextEpisodeSource);
 
   view.unmount();
 });
