@@ -405,6 +405,37 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     };
   }, [playing, menu, wake]);
 
+  const toggleFullscreen = useCallback(async () => {
+    // Tauri desktop windows have a native fullscreen API. Do not depend on the
+    // WebView Fullscreen API: it may be unavailable or reject the request.
+    if (IS_DESKTOP) {
+      const appWindow = getCurrentWindow();
+      try {
+        const active = await appWindow.isFullscreen();
+        await appWindow.setFullscreen(!active);
+        setFullscreen(!active);
+      } catch {
+        // Keep the current UI state if the native transition is rejected.
+      }
+      return;
+    }
+
+    // Android WebView does not consistently implement the Fullscreen API.
+    // Use a fixed, edge-to-edge player surface and let the native bridge hide
+    // system bars / rotate the activity for the same session.
+    if (window.Anime3rbAndroid) {
+      setFullscreen((active) => !active);
+      return;
+    }
+
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await wrap.current?.requestFullscreen();
+    } catch {
+      // Browser fullscreen can be denied by the host; do not claim it changed.
+    }
+  }, []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (
@@ -439,11 +470,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       } else if (key === "f") {
         if (event.repeat) return;
         event.preventDefault();
-        if (document.fullscreenElement) {
-          void document.exitFullscreen().catch(() => {});
-        } else {
-          void wrap.current?.requestFullscreen().catch(() => {});
-        }
+        void toggleFullscreen();
       } else if (key === "m") {
         if (event.repeat) return;
         event.preventDefault();
@@ -452,7 +479,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [seekBy, toggle]);
+  }, [seekBy, toggle, toggleFullscreen]);
 
   useEffect(() => {
     const onFull = () => {
@@ -674,7 +701,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   return (
     <div
       ref={wrap}
-      className={`player${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
+      className={`player${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${fullscreen && window.Anime3rbAndroid ? " is-native-fullscreen" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
       role="region"
       aria-label={`Video player: ${animeName}, episode ${episode.number}`}
       tabIndex={-1}
@@ -1044,10 +1071,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           <button
             className="btn"
             type="button"
-            onClick={() => {
-              if (document.fullscreenElement) document.exitFullscreen();
-              else wrap.current?.requestFullscreen().catch(() => {});
-            }}
+            onClick={() => { void toggleFullscreen(); }}
             aria-label="Fullscreen"
           >
             <Icon name={fullscreen ? "fullscreen-exit" : "fullscreen"} />

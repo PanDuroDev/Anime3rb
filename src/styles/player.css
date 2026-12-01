@@ -29,6 +29,20 @@
   border-radius: 0;
 }
 
+/* Android WebView uses a native immersive-mode bridge instead of the
+   inconsistently supported DOM Fullscreen API. */
+.player.is-native-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 100vh;
+  aspect-ratio: auto;
+  border-radius: 0;
+  overflow: hidden;
+}
+
 .player.theater {
   position: fixed;
   inset: 0;
@@ -137,7 +151,8 @@
 /* Fullscreen and theater playback must keep controls outside system gesture areas. */
 .player:fullscreen .controls,
 .player:-webkit-full-screen .controls,
-.player.theater .controls {
+.player.theater .controls,
+.player.is-native-fullscreen .controls {
   padding-left: max(12px, env(safe-area-inset-left, 0px));
   padding-right: max(12px, env(safe-area-inset-right, 0px));
   padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
@@ -210,14 +225,16 @@
 
 .player:fullscreen .unlock,
 .player:-webkit-full-screen .unlock,
-.player.theater .unlock {
+.player.theater .unlock,
+.player.is-native-fullscreen .unlock {
   top: 12px;
   inset-inline-end: max(12px, env(safe-area-inset-right, 0px));
 }
 
 :dir(rtl) .player:fullscreen .unlock,
 :dir(rtl) .player:-webkit-full-screen .unlock,
-:dir(rtl) .player.theater .unlock {
+:dir(rtl) .player.theater .unlock,
+:dir(rtl) .player.is-native-fullscreen .unlock {
   inset-inline-end: max(12px, env(safe-area-inset-left, 0px));
 }
 
