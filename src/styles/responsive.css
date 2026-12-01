@@ -13,12 +13,14 @@
   .watch-player-skeleton { border-radius: 10px; }
   .app { padding-inline: 14px; }
   .topbar {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 10px 14px;
-    padding: 12px 0;
+    margin-inline: -14px;
+    padding: 12px 14px;
   }
-  .searchbox { grid-column: 1 / -1; max-width: none; order: 3; }
-  .topnav { grid-column: 2; grid-row: 1; }
+  .brand-name { display: none; }
+  .searchbox { grid-column: 1 / -1; grid-row: 2; max-width: none; margin: 0; }
+  .navigation-menu-toggle { grid-column: 2; grid-row: 1; }
   .rail-item { flex-basis: 128px; width: 128px; }
   .anime-head { grid-template-columns: 110px 1fr; gap: 14px; padding: 14px; }
   .anime-info h1 { font-size: 20px; }
@@ -200,9 +202,3 @@
 }
 
 
-/* Keep primary navigation discoverable on narrow phone screens. */
-@media (max-width: 420px) {
-  .topbar { grid-template-columns: 1fr auto; }
-  .topnav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-end; }
-  .searchbox { grid-row: 3; }
-}

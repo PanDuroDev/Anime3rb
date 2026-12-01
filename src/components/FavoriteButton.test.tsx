@@ -23,6 +23,8 @@ it("updates every visible favorite action when the same anime is saved or remove
 
   const addButtons = screen.getAllByRole("button", { name: "Add Favorite Fixture to Favorites" });
   expect(addButtons).toHaveLength(2);
+  expect(addButtons[0].querySelector("svg")).not.toBeNull();
+  expect(addButtons[0].textContent).toBe("");
   await userEvent.click(addButtons[0]);
 
   const removeButtons = screen.getAllByRole("button", { name: "Remove Favorite Fixture from Favorites" });

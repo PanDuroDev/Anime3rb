@@ -68,6 +68,15 @@ function configureRequests() {
   });
 }
 
+async function selectMenuDestination(
+  user: ReturnType<typeof userEvent.setup>,
+  destination: string,
+) {
+  await user.click(screen.getByRole("button", { name: "Open navigation" }));
+  const dialog = screen.getByRole("dialog", { name: "App navigation" });
+  await user.click(within(dialog).getByRole("button", { name: destination }));
+}
+
 function configureAndroidBack() {
   const originalUserAgent = navigator.userAgent;
   Object.defineProperty(navigator, "userAgent", {
@@ -102,7 +111,7 @@ beforeEach(() => {
   mockOnOpenUrl.mockResolvedValue(vi.fn());
 });
 
-it("provides a keyboard skip link and named navigation landmarks", async () => {
+it("provides the shared page menu and keeps it in the header", async () => {
   configureRequests();
   const user = userEvent.setup();
   render(<App />);
@@ -110,11 +119,25 @@ it("provides a keyboard skip link and named navigation landmarks", async () => {
   const skipLink = screen.getByRole("link", { name: "Skip to main content" });
   expect(skipLink.getAttribute("href")).toBe("#main-content");
   expect(screen.getByRole("main").getAttribute("tabindex")).toBe("-1");
-  expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeTruthy();
-  expect(screen.getByRole("search", { name: "Anime search" })).toBeTruthy();
 
   await user.tab();
   expect(document.activeElement).toBe(skipLink);
+
+  await user.click(screen.getByRole("button", { name: "Open navigation" }));
+  const navigationDialog = screen.getByRole("dialog", { name: "App navigation" });
+  expect(within(navigationDialog).getByRole("navigation", { name: "App pages" })).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.getByRole("search", { name: "Anime search" })).toBeTruthy();
+});
+
+it("keeps the app menu as the only page navigation in the shared header", async () => {
+  configureRequests();
+  render(<App />);
+
+  const header = document.querySelector(".topbar") as HTMLElement;
+  expect(within(header).getByRole("button", { name: "Anime3rb home" })).toBeTruthy();
+  expect(within(header).getByRole("button", { name: "Open navigation" })).toBeTruthy();
+  expect(header.querySelector(".topnav")).toBeNull();
 });
 
 it("moves focus to the main landmark after card navigation", async () => {
@@ -211,7 +234,7 @@ it("restores the Browse page after opening an anime", async () => {
     await screen.findByRole("heading", { name: "Latest Episodes" });
     await waitFor(() => expect(android.getHandler()).toBeDefined());
 
-    await user.click(screen.getByRole("button", { name: "Browse" }));
+    await selectMenuDestination(user, "Browse");
     expect(await screen.findByText("Page 1")).toBeTruthy();
 
     await waitFor(() => {
@@ -344,7 +367,7 @@ it("opens a saved History episode at its exact playback route", async () => {
   try {
     render(<App />);
     await screen.findByRole("heading", { name: "Latest Episodes" });
-    await user.click(screen.getByRole("button", { name: "History" }));
+    await selectMenuDestination(user, "History");
     expect(await screen.findByRole("heading", { name: "Watch history" })).toBeTruthy();
 
     await user.click(await screen.findByRole("button", {
@@ -363,11 +386,14 @@ it("opens the dedicated Settings destination from the main navigation", async ()
   const user = userEvent.setup();
   render(<App />);
 
-  await user.click(screen.getByRole("button", { name: "Settings" }));
+  await selectMenuDestination(user, "Settings");
 
   expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
   expect(window.location.pathname).toBe("/settings");
-  expect(screen.getByRole("button", { name: "Settings" }).getAttribute("aria-current")).toBe("page");
+  await user.click(screen.getByRole("button", { name: "Open navigation" }));
+  const navigationDialog = screen.getByRole("dialog", { name: "App navigation" });
+  expect(within(navigationDialog).getByRole("button", { name: "Settings" }).getAttribute("aria-current")).toBe("page");
+  await user.keyboard("{Escape}");
   expect(screen.getByRole("switch", { name: "Cinematic light" }).getAttribute("aria-checked")).toBe("true");
 });
 
@@ -377,7 +403,7 @@ it("opens Favorites from the main navigation", async () => {
   render(<App />);
 
   await screen.findByRole("heading", { name: "Latest Episodes" });
-  await user.click(screen.getByRole("button", { name: "Favorites" }));
+  await selectMenuDestination(user, "Favorites");
 
   expect(await screen.findByRole("heading", { name: "No favorites yet" })).toBeTruthy();
   expect(window.location.pathname).toBe("/favorites");
@@ -389,7 +415,7 @@ it("opens Settings as its own route and restores the persisted Auto Next choice"
   render(<App />);
   await screen.findByRole("heading", { name: "Latest Episodes" });
 
-  await user.click(screen.getByRole("button", { name: "Settings" }));
+  await selectMenuDestination(user, "Settings");
   expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
   expect(window.location.pathname).toBe("/settings");
 
@@ -398,8 +424,91 @@ it("opens Settings as its own route and restores the persisted Auto Next choice"
   await user.click(toggle);
   expect(readAutoNextPreference()).toBe(true);
 
-  await user.click(screen.getByRole("button", { name: "History" }));
+  await selectMenuDestination(user, "History");
   expect(await screen.findByRole("heading", { name: "Watch history" })).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: "Settings" }));
+  await selectMenuDestination(user, "Settings");
   expect(screen.getByRole("switch", { name: "Auto Next" }).getAttribute("aria-checked")).toBe("true");
+});
+
+
+it("opens an accessible shared app navigation drawer and restores trigger focus after Escape", async () => {
+  configureRequests();
+  const user = userEvent.setup();
+  render(<App />);
+
+  const trigger = screen.getByRole("button", { name: "Open navigation" });
+  await user.click(trigger);
+
+  const dialog = screen.getByRole("dialog", { name: "App navigation" });
+  const homeLink = within(dialog).getByRole("button", { name: "Home" });
+  expect(dialog.getAttribute("aria-modal")).toBe("true");
+  expect(document.activeElement).toBe(homeLink);
+  expect(document.body.style.overflow).toBe("hidden");
+
+  await user.keyboard("{Escape}");
+
+  expect(screen.queryByRole("dialog", { name: "App navigation" })).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  expect(document.body.style.overflow).toBe("");
+});
+
+it("closes the app drawer when a destination is selected", async () => {
+  configureRequests();
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Open navigation" }));
+  const dialog = screen.getByRole("dialog", { name: "App navigation" });
+  await user.click(within(dialog).getByRole("button", { name: "Settings" }));
+
+  expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/settings");
+  expect(screen.queryByRole("dialog", { name: "App navigation" })).toBeNull();
+});
+
+it("hides global search on Settings, Anime details, and Watch while keeping it on catalog screens", async () => {
+  configureRequests();
+  const user = userEvent.setup();
+  render(<App />);
+
+  expect(await screen.findByRole("search", { name: "Anime search" })).toBeTruthy();
+
+  await selectMenuDestination(user, "Settings");
+  expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+  expect(screen.queryByRole("search", { name: "Anime search" })).toBeNull();
+
+  await selectMenuDestination(user, "Home");
+  expect(await screen.findByRole("search", { name: "Anime search" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Navigation Fixture" }));
+  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+  expect(screen.queryByRole("search", { name: "Anime search" })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Play episode 1" }));
+  expect(await screen.findByRole("heading", { name: "Episode 1" })).toBeTruthy();
+  expect(screen.queryByRole("search", { name: "Anime search" })).toBeNull();
+});
+
+it("uses Android Back to close the app drawer before navigating or exiting", async () => {
+  configureRequests();
+  const android = configureAndroidBack();
+  const user = userEvent.setup();
+
+  try {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+
+    const trigger = screen.getByRole("button", { name: "Open navigation" });
+    await user.click(trigger);
+    expect(screen.getByRole("dialog", { name: "App navigation" })).toBeTruthy();
+
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
+
+    expect(screen.queryByRole("dialog", { name: "App navigation" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(screen.getByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+    expect(mockExit).not.toHaveBeenCalled();
+  } finally {
+    android.restoreUserAgent();
+  }
 });

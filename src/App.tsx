@@ -129,6 +129,11 @@ export default function App() {
   const nextEntryIdRef = useRef(initialNavigationId + 1);
   const exitRequested = useRef(false);
   const [query, setQuery] = useState("");
+  const [navigationMenuOpen, setNavigationMenuOpen] = useState(false);
+  const navigationMenuOpenRef = useRef(false);
+  const navigationMenuToggleRef = useRef<HTMLButtonElement>(null);
+  const navigationMenuDialogRef = useRef<HTMLElement>(null);
+  const restoreNavigationMenuFocusRef = useRef(true);
   const view = currentNavigation(navigation);
   const mainRef = useRef<HTMLElement>(null);
   const activeViewKey = view.kind === "watchlist"
@@ -158,11 +163,76 @@ export default function App() {
     mainRef.current?.focus({ preventScroll: true });
   }, [activeViewKey]);
 
+  const closeNavigationMenu = useCallback((restoreFocus = true) => {
+    restoreNavigationMenuFocusRef.current = restoreFocus;
+    navigationMenuOpenRef.current = false;
+    setNavigationMenuOpen(false);
+  }, []);
+
+  const openNavigationMenu = useCallback(() => {
+    restoreNavigationMenuFocusRef.current = true;
+    navigationMenuOpenRef.current = true;
+    setNavigationMenuOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!navigationMenuOpen) return;
+
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    navigationMenuDialogRef.current
+      ?.querySelector<HTMLElement>(".navigation-menu-link")
+      ?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeNavigationMenu(true);
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const dialog = navigationMenuDialogRef.current;
+      if (!dialog) return;
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousBodyOverflow;
+      if (restoreNavigationMenuFocusRef.current) {
+        navigationMenuToggleRef.current?.focus();
+      }
+      restoreNavigationMenuFocusRef.current = true;
+    };
+  }, [navigationMenuOpen, closeNavigationMenu]);
+
   const commitNavigation = useCallback((next: NavigationHistory<View>) => {
     if (next === navigationRef.current) return;
+    if (navigationMenuOpenRef.current) closeNavigationMenu(false);
     navigationRef.current = next;
     setNavigation(next);
-  }, []);
+  }, [closeNavigationMenu]);
 
   const go = useCallback((
     next: View,
@@ -201,6 +271,11 @@ export default function App() {
   }, [commitNavigation]);
 
   const back = useCallback((): boolean => {
+    if (navigationMenuOpenRef.current) {
+      closeNavigationMenu(true);
+      return true;
+    }
+
     const current = navigationRef.current;
 
     if (!canGoBack(current)) {
@@ -249,7 +324,7 @@ export default function App() {
     exitRequested.current = false;
     window.scrollTo({ top: 0 });
     return true;
-  }, [commitNavigation]);
+  }, [commitNavigation, closeNavigationMenu]);
 
   useEffect(() => {
     const current = currentNavigation(navigationRef.current);
@@ -410,15 +485,29 @@ export default function App() {
   };
 
   const searchInputValue = view.kind === "search" ? view.draft : query;
+  const showGlobalSearch =
+    view.kind === "home" || view.kind === "search" || view.kind === "browse";
 
   return (
     <div className="app">
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <header className={`topbar${view.kind === "watch" ? " is-watch" : ""}`}>
-        <button className="brand" type="button" onClick={() => go({ kind: "home" })}>
-          <span className="brand-dot"><Icon name="play" size={15} /></span> Anime<b>3rb</b>
+      <header className="topbar">
+        <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
+          <span className="brand-dot"><Icon name="play" size={15} /></span>
+          <span className="brand-name">Anime<b>3rb</b></span>
         </button>
-        {view.kind !== "watch" && (
+        <button
+          ref={navigationMenuToggleRef}
+          className="navigation-menu-toggle"
+          type="button"
+          aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={navigationMenuOpen}
+          aria-controls="app-navigation"
+          onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}
+        >
+          <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
+        </button>
+        {showGlobalSearch && (
           <form className="searchbox" role="search" aria-label="Anime search" onSubmit={submit}>
             <input
               value={searchInputValue}
@@ -431,60 +520,96 @@ export default function App() {
             </button>
           </form>
         )}
-        <nav className="topnav" aria-label="Main navigation">
-          <button
-            className={`nav-link${view.kind === "home" ? " is-active" : ""}`}
-            aria-current={view.kind === "home" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "home" })}
-          >
-            Home
-          </button>
-          <button
-            className={`nav-link${view.kind === "browse" ? " is-active" : ""}`}
-            aria-current={view.kind === "browse" ? "page" : undefined}
-            type="button"
-            onClick={() => go(
-              { kind: "browse", page: 1, genre: null, catalogType: null },
-              view.kind === "browse" ? "replace" : "push",
-            )}
-          >
-            Browse
-          </button>
-          <button
-            className={`nav-link${view.kind === "history" ? " is-active" : ""}`}
-            aria-current={view.kind === "history" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "history" }, view.kind === "history" ? "replace" : "push")}
-          >
-            History
-          </button>
-          <button
-            className={`nav-link${view.kind === "favorites" ? " is-active" : ""}`}
-            aria-current={view.kind === "favorites" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "favorites" }, view.kind === "favorites" ? "replace" : "push")}
-          >
-            Favorites
-          </button>
-          <button
-            className={`nav-link${view.kind === "watchlist" ? " is-active" : ""}`}
-            aria-current={view.kind === "watchlist" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "watchlist" })}
-          >
-            Watchlist
-          </button>
-          <button
-            className={`nav-link${view.kind === "settings" ? " is-active" : ""}`}
-            aria-current={view.kind === "settings" ? "page" : undefined}
-            type="button"
-            onClick={() => go({ kind: "settings" }, view.kind === "settings" ? "replace" : "push")}
-          >
-            Settings
-          </button>
-        </nav>
       </header>
+
+      {navigationMenuOpen && (
+        <div className="navigation-menu-layer">
+          <button
+            className="navigation-menu-backdrop"
+            type="button"
+            aria-label="Close navigation"
+            tabIndex={-1}
+            onClick={() => closeNavigationMenu(true)}
+          />
+          <aside
+            id="app-navigation"
+            className="navigation-menu-drawer"
+            ref={navigationMenuDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="App navigation"
+            tabIndex={-1}
+          >
+            <div className="navigation-menu-header">
+              <span>Menu</span>
+              <button
+                className="navigation-menu-close"
+                type="button"
+                aria-label="Close navigation"
+                onClick={() => closeNavigationMenu(true)}
+              >
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+            <nav className="navigation-menu-links" aria-label="App pages">
+              <button
+                className={`navigation-menu-link${view.kind === "home" ? " is-active" : ""}`}
+                aria-current={view.kind === "home" ? "page" : undefined}
+                type="button"
+                onClick={() => { closeNavigationMenu(false); go({ kind: "home" }); }}
+              >
+                <Icon name="home" size={20} /><span>Home</span>
+              </button>
+              <button
+                className={`navigation-menu-link${view.kind === "browse" ? " is-active" : ""}`}
+                aria-current={view.kind === "browse" ? "page" : undefined}
+                type="button"
+                onClick={() => {
+                  closeNavigationMenu(false);
+                  go(
+                    { kind: "browse", page: 1, genre: null, catalogType: null },
+                    view.kind === "browse" ? "replace" : "push",
+                  );
+                }}
+              >
+                <Icon name="compass" size={20} /><span>Browse</span>
+              </button>
+              <button
+                className={`navigation-menu-link${view.kind === "history" ? " is-active" : ""}`}
+                aria-current={view.kind === "history" ? "page" : undefined}
+                type="button"
+                onClick={() => { closeNavigationMenu(false); go({ kind: "history" }, view.kind === "history" ? "replace" : "push"); }}
+              >
+                <Icon name="history" size={20} /><span>History</span>
+              </button>
+              <button
+                className={`navigation-menu-link${view.kind === "favorites" ? " is-active" : ""}`}
+                aria-current={view.kind === "favorites" ? "page" : undefined}
+                type="button"
+                onClick={() => { closeNavigationMenu(false); go({ kind: "favorites" }, view.kind === "favorites" ? "replace" : "push"); }}
+              >
+                <Icon name="heart" size={20} /><span>Favorites</span>
+              </button>
+              <button
+                className={`navigation-menu-link${view.kind === "watchlist" ? " is-active" : ""}`}
+                aria-current={view.kind === "watchlist" ? "page" : undefined}
+                type="button"
+                onClick={() => { closeNavigationMenu(false); go({ kind: "watchlist" }); }}
+              >
+                <Icon name="bookmark" size={20} /><span>Watchlist</span>
+              </button>
+              <button
+                className={`navigation-menu-link${view.kind === "settings" ? " is-active" : ""}`}
+                aria-current={view.kind === "settings" ? "page" : undefined}
+                type="button"
+                onClick={() => { closeNavigationMenu(false); go({ kind: "settings" }, view.kind === "settings" ? "replace" : "push"); }}
+              >
+                <Icon name="settings" size={20} /><span>Settings</span>
+              </button>
+            </nav>
+          </aside>
+        </div>
+      )}
 
       <main id="main-content" ref={mainRef} tabIndex={-1}>
         {view.kind === "not-found" && (
