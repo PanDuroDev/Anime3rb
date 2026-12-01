@@ -2,6 +2,12 @@ import { useState } from "react";
 import { readAmbientPreference, writeAmbientPreference } from "../lib/ambient";
 import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
 import type { ResolvedTheme, ThemePreference } from "../lib/preferences";
+import {
+  readAutoSkipEndingPreference,
+  readAutoSkipOpeningPreference,
+  writeAutoSkipEndingPreference,
+  writeAutoSkipOpeningPreference,
+} from "../lib/auto-skip";
 
 type SettingsScreenProps = {
   themePreference: ThemePreference;
@@ -22,6 +28,8 @@ export default function SettingsScreen({
 }: SettingsScreenProps) {
   const [cinematicLight, setCinematicLight] = useState(readAmbientPreference);
   const [autoNext, setAutoNext] = useState(readAutoNextPreference);
+  const [autoSkipOpening, setAutoSkipOpening] = useState(readAutoSkipOpeningPreference);
+  const [autoSkipEnding, setAutoSkipEnding] = useState(readAutoSkipEndingPreference);
   const currentAppearance = resolvedTheme === "dark" ? "Dark" : "Light";
 
   const toggleCinematicLight = () => {
@@ -34,6 +42,18 @@ export default function SettingsScreen({
     const enabled = !autoNext;
     setAutoNext(enabled);
     writeAutoNextPreference(enabled);
+  };
+
+  const toggleAutoSkipOpening = () => {
+    const enabled = !autoSkipOpening;
+    setAutoSkipOpening(enabled);
+    writeAutoSkipOpeningPreference(enabled);
+  };
+
+  const toggleAutoSkipEnding = () => {
+    const enabled = !autoSkipEnding;
+    setAutoSkipEnding(enabled);
+    writeAutoSkipEndingPreference(enabled);
   };
 
   return (
@@ -96,6 +116,42 @@ export default function SettingsScreen({
               onClick={toggleCinematicLight}
             >
               <span className={`toggle-switch${cinematicLight ? " is-on" : ""}`} aria-hidden="true">
+                <span className="toggle-switch-thumb" />
+              </span>
+            </button>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Auto Skip Opening</h3>
+              <p>Automatically skip verified opening sequences. Mixed opening/story segments are left untouched.</p>
+            </div>
+            <button
+              className="settings-switch"
+              type="button"
+              role="switch"
+              aria-label="Auto Skip Opening"
+              aria-checked={autoSkipOpening}
+              onClick={toggleAutoSkipOpening}
+            >
+              <span className={`toggle-switch${autoSkipOpening ? " is-on" : ""}`} aria-hidden="true">
+                <span className="toggle-switch-thumb" />
+              </span>
+            </button>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Auto Skip Ending</h3>
+              <p>Automatically skip verified ending sequences. Mixed ending/story segments are left untouched.</p>
+            </div>
+            <button
+              className="settings-switch"
+              type="button"
+              role="switch"
+              aria-label="Auto Skip Ending"
+              aria-checked={autoSkipEnding}
+              onClick={toggleAutoSkipEnding}
+            >
+              <span className={`toggle-switch${autoSkipEnding ? " is-on" : ""}`} aria-hidden="true">
                 <span className="toggle-switch-thumb" />
               </span>
             </button>

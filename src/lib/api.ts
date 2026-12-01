@@ -24,7 +24,12 @@ export type Anime = {
 export type Source = { label: string; res: number | null; premium: boolean; src: string };
 export type EpisodeData = { sources: Source[]; poster: string; thumbs: string; thumbnail_page: string };
 export type ThumbnailData = { poster: string; thumbs: string };
-export type Skips = { ranges: { start: number; end: number }[] };
+export type AutoSkipRange = { start: number; end: number; kind: "opening" | "ending" };
+export type Skips = {
+  ranges: { start: number; end: number }[];
+  /** Only unambiguous AniSkip OP/ED markers; mixed and recap markers are excluded. */
+  autoRanges: AutoSkipRange[];
+};
 
 type RequestCacheEntry = { value: unknown; expiresAt: number };
 const requestCache = new Map<string, RequestCacheEntry>();

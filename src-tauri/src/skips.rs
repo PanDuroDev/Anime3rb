@@ -36,11 +36,30 @@ pub struct Skip {
     pub end: f64,
 }
 
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AutoSkipKind {
+    Opening,
+    Ending,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoSkip {
+    pub start: f64,
+    pub end: f64,
+    pub kind: AutoSkipKind,
+}
+
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Skips {
     /// True only when AniSkip returned at least one usable skip marker.
     pub found: bool,
+    /// Combined intervals retained for the existing manual Skip action.
     pub ranges: Vec<Skip>,
+    /// Only unambiguous OP/ED markers; mixed and recap markers remain manual-only.
+    pub auto_ranges: Vec<AutoSkip>,
 }
 
 #[derive(Debug)]
@@ -287,6 +306,7 @@ async fn fetch_ranges(mal: u64, episode: u32, length: u32) -> Result<Option<Vec<
 
 fn parse_skip_results(results: &[Value], length: f64) -> Skips {
     let mut ranges: Vec<Skip> = Vec::new();
+    let mut auto_ranges: Vec<AutoSkip> = Vec::new();
     for item in results {
         let kind = item.pointer("/skipType").and_then(Value::as_str).unwrap_or("");
         let start = item.pointer("/interval/startTime").and_then(Value::as_f64);
@@ -302,9 +322,21 @@ fn parse_skip_results(results: &[Value], length: f64) -> Skips {
             continue;
         }
         ranges.push(Skip { start, end });
+
+        // Do not auto-skip mixed markers: AniSkip defines them as OP/ED mixed with story.
+        // Recaps are also deliberately manual-only.
+        let auto_kind = match kind {
+            "op" => Some(AutoSkipKind::Opening),
+            "ed" => Some(AutoSkipKind::Ending),
+            _ => None,
+        };
+        if let Some(kind) = auto_kind {
+            auto_ranges.push(AutoSkip { start, end, kind });
+        }
     }
 
     ranges.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
+    auto_ranges.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
     let mut merged: Vec<Skip> = Vec::new();
     for range in ranges {
         match merged.last_mut() {
@@ -313,18 +345,22 @@ fn parse_skip_results(results: &[Value], length: f64) -> Skips {
         }
     }
 
-    Skips { found: !merged.is_empty(), ranges: merged }
+    Skips {
+        found: !merged.is_empty(),
+        ranges: merged,
+        auto_ranges,
+    }
 }
 
 #[tauri::command]
 pub async fn skips(title: String, episode: u32, length: f64) -> Result<Skips, String> {
     if !length.is_finite() || length <= 0.0 {
-        return Ok(Skips { found: false, ranges: Vec::new() });
+        return Ok(Skips { found: false, ranges: Vec::new(), auto_ranges: Vec::new() });
     }
 
     let Some(mal) = mal_id(&title).await? else {
         // A successful AniList response without a MAL mapping is valid no-data, not a request error.
-        return Ok(Skips { found: false, ranges: Vec::new() });
+        return Ok(Skips { found: false, ranges: Vec::new(), auto_ranges: Vec::new() });
     };
     let size = length.round().max(0.0) as u32;
 
@@ -526,6 +562,10 @@ mod tests {
         assert_eq!(result.ranges.len(), 2);
         assert_eq!((result.ranges[0].start, result.ranges[0].end), (0.0, 100.0));
         assert_eq!((result.ranges[1].start, result.ranges[1].end), (1200.0, 1430.0));
+        assert_eq!(result.auto_ranges.len(), 2);
+        assert_eq!(result.auto_ranges[0].kind, AutoSkipKind::Opening);
+        assert_eq!((result.auto_ranges[0].start, result.auto_ranges[0].end), (0.0, 80.0));
+        assert_eq!(result.auto_ranges[1].kind, AutoSkipKind::Ending);
     }
 
     #[test]
@@ -544,6 +584,8 @@ mod tests {
         assert_eq!((result.ranges[0].start, result.ranges[0].end), (0.0, 20.0));
         assert_eq!((result.ranges[1].start, result.ranges[1].end), (30.0, 100.0));
         assert_eq!((result.ranges[2].start, result.ranges[2].end), (350.0, 500.0));
+        assert_eq!(result.auto_ranges.len(), 3);
+        assert_eq!((result.auto_ranges[2].start, result.auto_ranges[2].end), (350.0, 500.0));
     }
 
     #[test]
@@ -561,6 +603,8 @@ mod tests {
         assert!(result.found);
         assert_eq!(result.ranges.len(), 1);
         assert_eq!((result.ranges[0].start, result.ranges[0].end), (0.0, 80.0));
+        assert_eq!(result.auto_ranges.len(), 1);
+        assert_eq!(result.auto_ranges[0].kind, AutoSkipKind::Opening);
     }
 
     #[test]
@@ -577,6 +621,25 @@ mod tests {
 
         assert!(!result.found);
         assert!(result.ranges.is_empty());
+        assert!(result.auto_ranges.is_empty());
+    }
+
+    #[test]
+    fn auto_ranges_include_only_pure_opening_and_ending_markers() {
+        let result = parse_skip_results(
+            &[
+                json!({"skipType":"op","interval":{"startTime":90.0,"endTime":170.0}}),
+                json!({"skipType":"mixed-op","interval":{"startTime":170.0,"endTime":220.0}}),
+                json!({"skipType":"ed","interval":{"startTime":1200.0,"endTime":1400.0}}),
+                json!({"skipType":"mixed-ed","interval":{"startTime":1240.0,"endTime":1380.0}}),
+                json!({"skipType":"recap","interval":{"startTime":500.0,"endTime":600.0}}),
+            ],
+            1420.0,
+        );
+
+        assert_eq!(result.auto_ranges.len(), 2);
+        assert_eq!(result.auto_ranges[0].kind, AutoSkipKind::Opening);
+        assert_eq!(result.auto_ranges[1].kind, AutoSkipKind::Ending);
     }
 
     #[tokio::test]
@@ -585,6 +648,7 @@ mod tests {
             let result = super::skips("One Piece".into(), 1071, length).await.unwrap();
             assert!(!result.found);
             assert!(result.ranges.is_empty());
+            assert!(result.auto_ranges.is_empty());
         }
     }
 
