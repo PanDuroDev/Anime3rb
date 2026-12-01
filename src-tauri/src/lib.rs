@@ -1,3 +1,4 @@
+mod backup;
 mod scrape;
 mod skips;
 
@@ -15,6 +16,7 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|_app| {
             #[cfg(desktop)]
             {
@@ -35,7 +37,9 @@ pub fn run() {
             scrape::thumbnail_info,
             scrape::thumbnail_vtt,
             scrape::image,
-            skips::skips
+            skips::skips,
+            backup::backup_read,
+            backup::backup_write
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

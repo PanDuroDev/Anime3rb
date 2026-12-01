@@ -1,7 +1,19 @@
 import { useState } from "react";
-import { readAmbientPreference, writeAmbientPreference } from "../lib/ambient";
+import { readAmbientPreference, IS_DESKTOP, writeAmbientPreference } from "../lib/ambient";
 import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
-import type { ResolvedTheme, ThemePreference } from "../lib/preferences";
+import { readProgress } from "../lib/api";
+import {
+  applyBackup,
+  createBackup,
+  mergeBackups,
+  parseBackup,
+  summarizeBackup,
+  type BackupFile,
+  type ImportPolicy,
+} from "../lib/backup";
+import { pickBackupFile, readBackupFile, writeBackupFile } from "../lib/backup-file";
+import { readPersonalLibrary } from "../lib/personal-library";
+import { readPreferences, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
 import {
   readAutoSkipEndingPreference,
   readAutoSkipOpeningPreference,
@@ -30,6 +42,11 @@ export default function SettingsScreen({
   const [autoNext, setAutoNext] = useState(readAutoNextPreference);
   const [autoSkipOpening, setAutoSkipOpening] = useState(readAutoSkipOpeningPreference);
   const [autoSkipEnding, setAutoSkipEnding] = useState(readAutoSkipEndingPreference);
+  const [busy, setBusy] = useState(false);
+  const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null);
+  const [policy, setPolicy] = useState<ImportPolicy>("merge");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const currentAppearance = resolvedTheme === "dark" ? "Dark" : "Light";
 
   const toggleCinematicLight = () => {
@@ -55,6 +72,64 @@ export default function SettingsScreen({
     setAutoSkipEnding(enabled);
     writeAutoSkipEndingPreference(enabled);
   };
+
+  const resetBackupMessages = () => {
+    setNotice(null);
+    setProblem(null);
+  };
+
+  const exportBackup = async () => {
+    resetBackupMessages();
+    setBusy(true);
+    try {
+      const backup = createBackup({
+        preferences: readPreferences(),
+        library: readPersonalLibrary(),
+        progress: readProgress(),
+      });
+      if (await writeBackupFile(JSON.stringify(backup, null, 2))) {
+        setNotice("Backup saved.");
+      }
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "Could not export your data.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const chooseBackup = async () => {
+    resetBackupMessages();
+    setBusy(true);
+    try {
+      const path = await pickBackupFile();
+      if (path) setPendingBackup(parseBackup(await readBackupFile(path)));
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "Could not read that backup.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmImport = () => {
+    if (!pendingBackup) return;
+    resetBackupMessages();
+    setBusy(true);
+    try {
+      const current = {
+        preferences: readPreferences(),
+        library: readPersonalLibrary(),
+        progress: readProgress(),
+      };
+      applyBackup(policy === "merge" ? mergeBackups(current, pendingBackup) : pendingBackup, localStorage);
+      setNotice("Backup imported. Reloading…");
+      window.location.reload();
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "Could not import that backup.");
+      setBusy(false);
+    }
+  };
+
+  const pendingSummary = pendingBackup ? summarizeBackup(pendingBackup) : null;
 
   return (
     <section className="settings-page" aria-labelledby="settings-title">
@@ -176,6 +251,81 @@ export default function SettingsScreen({
           </div>
         </div>
       </section>
+      {IS_DESKTOP && (
+        <section className="settings-section" aria-labelledby="settings-data-title">
+          <div className="settings-section-heading">
+            <div>
+              <h2 id="settings-data-title">Data</h2>
+              <p>Keep a local backup of your library, watch progress and preferences.</p>
+            </div>
+          </div>
+
+          <div className="settings-card">
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <h3>Backup file</h3>
+                <p>A single JSON file. It never includes video links, sessions or your downloads.</p>
+              </div>
+              <div className="settings-actions">
+                <button className="settings-action" type="button" disabled={busy} onClick={exportBackup}>
+                  Export
+                </button>
+                <button className="settings-action" type="button" disabled={busy} onClick={chooseBackup}>
+                  Import
+                </button>
+              </div>
+            </div>
+
+            {pendingBackup && pendingSummary && (
+              <div className="settings-import">
+                <p>
+                  This backup has {pendingSummary.favorites} favorites, {pendingSummary.watchlist} watchlist
+                  titles and {pendingSummary.progress} watch entries.
+                </p>
+                <div className="settings-import-choices" role="group" aria-label="Import mode">
+                  <button
+                    className="settings-action"
+                    type="button"
+                    aria-pressed={policy === "merge"}
+                    onClick={() => setPolicy("merge")}
+                  >
+                    Merge
+                  </button>
+                  <button
+                    className="settings-action"
+                    type="button"
+                    aria-pressed={policy === "replace"}
+                    onClick={() => setPolicy("replace")}
+                  >
+                    Replace
+                  </button>
+                </div>
+                <p>
+                  {policy === "merge"
+                    ? "Merge keeps your current titles and the furthest position for each episode. Preferences come from the backup."
+                    : "Replace clears the titles and progress stored now and uses only this backup."}
+                </p>
+                <div className="settings-actions">
+                  <button className="settings-action" type="button" disabled={busy} onClick={confirmImport}>
+                    Import backup
+                  </button>
+                  <button
+                    className="settings-action"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setPendingBackup(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {notice && <p className="settings-note" role="status">{notice}</p>}
+            {problem && <p className="settings-note is-error" role="alert">{problem}</p>}
+          </div>
+        </section>
+      )}
     </section>
   );
 }
