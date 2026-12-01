@@ -103,9 +103,19 @@ it("resumes an automatically completed episode when it is manually marked unwatc
   expect(video.duration).toBe(1000);
   expect(video.currentTime).toBe(0);
 
+  // Wait until the source guard can identify this as the active media resource.
+  // The selected-source output updates during render, before the media effect
+  // necessarily assigns src/currentSrc to the video element.
+  await waitFor(() => {
+    expect(video.src).toBe(sourceA);
+    expect(video.currentSrc).toBe(sourceA);
+  });
+
   fireEvent.loadedMetadata(video);
 
-  expect(progressEntryFor).toHaveBeenCalledWith("https://anime3rb.com/episode/example/1");
+  await waitFor(() => {
+    expect(progressEntryFor).toHaveBeenCalledWith("https://anime3rb.com/episode/example/1");
+  });
   expect(vi.mocked(progressEntryFor)).toHaveLastReturnedWith(expect.objectContaining({
     time: 920,
     duration: 1000,
