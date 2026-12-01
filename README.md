@@ -18,6 +18,7 @@ HackerTube-style control bar from [Anime3rb-Skin](https://github.com/PanDuroDev/
   and resets to 1× for a new episode or player session.
 - **Player settings** — a main settings view with dedicated Playback speed and Quality subpages;
   Cinematic light remains directly accessible through its animated toggle.
+- **Auto Next** — optionally opens the next catalogue episode when the current video ends; disabled by default and saved locally.
 - **Skip / Next** — opening and ending ranges from AniSkip, plus a Next pill with a frame thumbnail.
 - **Progress** — resume position is stored locally.
 

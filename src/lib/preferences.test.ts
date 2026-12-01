@@ -10,57 +10,83 @@ import {
 } from "./preferences";
 
 describe("local preferences", () => {
-  beforeEach(() => localStorage.clear());
-
-  it("uses typed defaults when no preferences have been saved", () => {
-    expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
-    expect(getPreference("cinematicLight")).toBe(true);
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
   });
 
-  it("persists changes in a versioned envelope", () => {
+  it("uses safe defaults and keeps Auto Next opt-in", () => {
+    expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
+    expect(getPreference("cinematicLight")).toBe(true);
+    expect(getPreference("autoNext")).toBe(false);
+  });
+
+  it("persists both playback preferences together in the versioned store", () => {
+    setPreference("autoNext", true);
     setPreference("cinematicLight", false);
-    expect(getPreference("cinematicLight")).toBe(false);
+
+    expect(readPreferences()).toEqual({
+      cinematicLight: false,
+      autoNext: true,
+    });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false },
+      preferences: { cinematicLight: false, autoNext: true },
     });
   });
 
-  it("migrates the existing Cinematic light value without changing it", () => {
+  it("migrates the legacy Cinematic light value without enabling Auto Next", () => {
     localStorage.setItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY, "off");
-    expect(getPreference("cinematicLight")).toBe(false);
+
+    expect(readPreferences()).toEqual({
+      cinematicLight: false,
+      autoNext: false,
+    });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false },
+      preferences: { cinematicLight: false, autoNext: false },
     });
     expect(localStorage.getItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY)).toBe("off");
   });
 
-  it("falls back safely for malformed data and unknown schema versions", () => {
-    localStorage.setItem(PREFERENCES_STORAGE_KEY, "{not-json");
-    expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
-    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
-      schemaVersion: 999,
-      preferences: { cinematicLight: false },
-    }));
-    expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
+  it("preserves existing version-1 preferences created before Auto Next was added", () => {
     localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: "off" },
+      preferences: { cinematicLight: false },
+    }));
+
+    expect(readPreferences()).toEqual({
+      cinematicLight: false,
+      autoNext: false,
+    });
+  });
+
+  it("falls back safely for malformed data and unsupported schema versions", () => {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, "{not-json");
+    expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
+
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 999,
+      preferences: { cinematicLight: false, autoNext: true },
+    }));
+    expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
+
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
+      schemaVersion: PREFERENCES_SCHEMA_VERSION,
+      preferences: { cinematicLight: "off", autoNext: "yes" },
     }));
     expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
   });
 
   it("does not throw when browser storage is unavailable", () => {
-    const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("storage unavailable");
     });
-    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("storage unavailable");
     });
+
     expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
-    expect(() => setPreference("cinematicLight", false)).not.toThrow();
-    getItem.mockRestore();
-    setItem.mockRestore();
+    expect(() => setPreference("autoNext", true)).not.toThrow();
   });
 });

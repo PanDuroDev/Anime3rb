@@ -3,6 +3,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { removeProgress, saveProgress } from "./lib/api";
+import { readAutoNextPreference } from "./lib/auto-next";
 import type { Anime, Card, Home } from "./lib/api";
 import App from "./App";
 import { act, render, screen, userEvent, waitFor, within } from "./test/test-utils";
@@ -367,4 +368,25 @@ it("opens the dedicated Settings destination from the main navigation", async ()
   expect(window.location.pathname).toBe("/settings");
   expect(screen.getByRole("button", { name: "Settings" }).getAttribute("aria-current")).toBe("page");
   expect(screen.getByRole("switch", { name: "Cinematic light" }).getAttribute("aria-checked")).toBe("true");
+});
+
+it("opens Settings as its own route and restores the persisted Auto Next choice", async () => {
+  configureRequests();
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/settings");
+
+  const toggle = screen.getByRole("switch", { name: "Auto Next" });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  await user.click(toggle);
+  expect(readAutoNextPreference()).toBe(true);
+
+  await user.click(screen.getByRole("button", { name: "History" }));
+  expect(await screen.findByRole("heading", { name: "Watch history" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  expect(screen.getByRole("switch", { name: "Auto Next" }).getAttribute("aria-checked")).toBe("true");
 });
