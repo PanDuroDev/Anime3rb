@@ -14,7 +14,8 @@ HackerTube-style control bar from [Anime3rb-Skin](https://github.com/PanDuroDev/
 - **Anime page** — poster, genres, synopsis, and every episode.
 - **Player** — play/pause, ±10s, mute, quality, fullscreen, picture-in-picture, cinema mode,
   hover previews on the progress bar, and auto-hiding controls.
-- **Player settings** — a main settings view with a persistent, opt-in Auto Next toggle and a dedicated Quality subpage; Cinematic light remains directly accessible through its animated toggle.
+- **Player settings** — a main settings view with a persistent, opt-in Auto Next toggle and a
+  dedicated Quality subpage; Cinematic light remains directly accessible through its animated toggle.
 - **Skip / Next** — opening and ending ranges from AniSkip, plus a Next pill with a frame thumbnail.
 - **Progress** — resume position is stored locally.
 
