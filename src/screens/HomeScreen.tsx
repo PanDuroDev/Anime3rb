@@ -8,6 +8,7 @@ import {
 } from "../lib/continue-watching";
 import { animeUrlForEpisode as animeUrlFor, episodeNumber } from "../lib/episode-url";
 import { ErrorState, HomeSkeleton, Rail } from "../components/Catalog";
+import { t } from "../lib/i18n";
 
 export default function HomeScreen({ open, resume }: { open: (url: string) => void; resume: (url: string, play: number) => void }) {
   const requests = useRef(createLatestRequest<Home>());
@@ -47,7 +48,7 @@ export default function HomeScreen({ open, resume }: { open: (url: string) => vo
   return (
     <div className="home-page">
       <header className="catalog-page-heading">
-        <h1>Home</h1>
+        <h1>{t("nav.home")}</h1>
       </header>
       {/* Local Continue watching stays independent from remote catalog request state. */}
       {watching.length > 0 && (
