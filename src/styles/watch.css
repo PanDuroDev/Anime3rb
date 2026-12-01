@@ -527,3 +527,12 @@
     transition: none;
   }
 }
+
+
+.ep-card.is-sidebar .ep-card-play:active {
+  background: var(--surface-2, var(--soft));
+}
+
+.ep-card.is-sidebar .ep-status-toggle:active {
+  transform: translateY(1px);
+}
