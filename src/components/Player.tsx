@@ -71,7 +71,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [hover, setHover] = useState<{ x: number; time: number } | null>(null);
   const [ranges, setRanges] = useState<{ start: number; end: number }[]>([]);
   const [ambient, setAmbient] = useState(readAmbientPreference);
-  const autoNextRef = useRef(readAutoNextPreference());
+  const autoNextRef = useRef<boolean | null>(null);
+  if (autoNextRef.current === null) {
+    autoNextRef.current = readAutoNextPreference();
+  }
   const nextEpisodeRef = useRef(next);
   nextEpisodeRef.current = next;
   const onNextRef = useRef(onNext);
