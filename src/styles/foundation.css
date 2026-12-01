@@ -95,6 +95,22 @@
 *::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); background-clip: padding-box; }
 *::-webkit-scrollbar-corner { background: transparent; }
 
+/* Native fullscreen expands the Tauri window, not the DOM fullscreen element.
+   Lock both document scroll roots so the page scrollbar never overlays the video. */
+html[data-anime3rb-player-fullscreen],
+body[data-anime3rb-player-fullscreen] {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+  scrollbar-width: none !important;
+}
+
+html[data-anime3rb-player-fullscreen]::-webkit-scrollbar,
+body[data-anime3rb-player-fullscreen]::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 html, body, #root { min-height: 100%; }
 
 body {
