@@ -267,7 +267,7 @@ it("handles incoming custom-scheme deep links while the app is running", async (
   let openUrlHandler: ((urls: string[]) => void) | undefined;
   mockOnOpenUrl.mockImplementation(async (handler) => {
     openUrlHandler = handler;
-    return vi.fn();
+    return () => undefined;
   });
 
   render(<App />);
