@@ -191,7 +191,7 @@ it("Browse switches between provider-backed genre and type filters", async () =>
   view.rerender(
     <BrowseScreen page={1} genre={null} catalogType="tv" open={vi.fn()} onPage={vi.fn()} onFilters={onFilters} />
   );
-  await waitFor(() => expect(api.browse).toHaveBeenLastCalledWith(1, { genre: null, catalogType: "tv" }));
+  await waitFor(() => expect(api.browse).toHaveBeenLastCalledWith(1, { genre: null, catalogType: "tv" }, null, null));
 });
 
 it("Browse reset restores the unfiltered catalog", async () => {

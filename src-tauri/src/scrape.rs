@@ -1391,6 +1391,20 @@ async fn browse_page(
     })
 }
 
+/// Retrieve catalog cards from the provider's JSON-LD while preserving its page route.
+/// This remains the non-Livewire path used by Home and un-sorted catalog pages.
+async fn browse_catalog_path(page: u32, path: &str) -> Result<Vec<Card>, String> {
+    let html = get(&format!("{BASE}{path}?page={page}")).await?;
+    for node in ld_nodes(&html) {
+        if node.get("@type").and_then(Value::as_str) == Some("CollectionPage") {
+            if let Some(list) = node.get("mainEntity") {
+                return Ok(list_items(list));
+            }
+        }
+    }
+    Ok(Vec::new())
+}
+
 /// Preserve Home's Vec<Card> loader contract while Browse also returns sorting controls.
 async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
     // Keep Home on the established catalog GET/retry path; Livewire is only needed
