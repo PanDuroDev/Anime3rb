@@ -26,6 +26,8 @@
   --skeleton-highlight: #303030;
   --scrollbar-thumb: #454545;
   --scrollbar-thumb-hover: #666666;
+  --topbar-bg: rgba(15, 15, 15, .9);
+  --accent-glow: rgba(37, 99, 235, .12);
 
   /* Shared shape, spacing and elevation scale */
   --radius-xs: 6px;
@@ -41,6 +43,37 @@
   --space-5: 20px;
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, .35);
   --transition-fast: 150ms ease;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f6fa;
+  --bg-deep: #edf1f6;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --panel: #ffffff;
+  --soft: #e9edf3;
+  --line: #d8e0ea;
+  --line-strong: #b8c4d3;
+  --text: #172033;
+  --muted: #5d687b;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-tint: rgba(37, 99, 235, .09);
+  --accent-tint-strong: rgba(37, 99, 235, .16);
+  --accent-soft-text: #1d4ed8;
+  --accent-text: #1e3a8a;
+  --accent-contrast: #ffffff;
+  --accent-surface: #eaf1ff;
+  --focus-ring: #2563eb;
+  --white: #ffffff;
+  --black: #000000;
+  --skeleton-highlight: #f1f4f8;
+  --scrollbar-thumb: #c2cbd7;
+  --scrollbar-thumb-hover: #9eabba;
+  --topbar-bg: rgba(244, 246, 250, .92);
+  --accent-glow: rgba(37, 99, 235, .14);
+  --shadow-popover: 0 8px 24px rgba(15, 23, 42, .14);
 }
 
 * { box-sizing: border-box; }

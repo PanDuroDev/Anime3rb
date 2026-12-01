@@ -24,6 +24,7 @@ import HistoryScreen from "./screens/HistoryScreen";
 import WatchlistScreen from "./screens/WatchlistScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import FavoritesScreen from "./screens/FavoritesScreen";
+import { useThemePreference } from "./lib/use-theme-preference";
 
 type View =
   | { kind: "home" }
@@ -108,6 +109,7 @@ function stateWithNavigationId(state: unknown, id: number): Record<string, unkno
 }
 
 export default function App() {
+  const { themePreference, resolvedTheme, setThemePreference } = useThemePreference();
   const initialNavigationId = readNavigationId(window.history.state) ?? 0;
   const [navigation, setNavigation] = useState<NavigationHistory<View>>(() =>
     createNavigationHistory<View>(viewFromRoute(parseRoute(window.location.href))),
@@ -502,7 +504,13 @@ export default function App() {
             onBrowse={() => go({ kind: "browse", page: 1 })}
           />
         )}
-        {view.kind === "settings" && <SettingsScreen />}
+        {view.kind === "settings" && (
+          <SettingsScreen
+            themePreference={themePreference}
+            resolvedTheme={resolvedTheme}
+            onThemePreferenceChange={setThemePreference}
+          />
+        )}
         {view.kind === "search" && <SearchScreen query={view.query} open={openCard} />}
         {view.kind === "browse" && (
           <BrowseScreen

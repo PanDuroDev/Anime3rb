@@ -9,7 +9,7 @@
   align-items: center;
   gap: 24px;
   padding: 16px 0;
-  background: rgba(15, 15, 15, .9);
+  background: var(--topbar-bg);
   backdrop-filter: blur(12px);
 }
 
@@ -54,7 +54,7 @@
   background: var(--panel);
 }
 
-.searchbox:focus-within { border-color: var(--line-strong); outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+.searchbox:focus-within { border-color: var(--line-strong); outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: 0 0 0 3px var(--accent-glow); }
 
 .searchbox input {
   flex: 1;

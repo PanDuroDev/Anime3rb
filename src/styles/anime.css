@@ -91,7 +91,7 @@
 }
 
 .episode-search input::placeholder { color: var(--muted); }
-.episode-search input:focus { border-color: var(--line-strong); box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+.episode-search input:focus { border-color: var(--line-strong); box-shadow: 0 0 0 3px var(--accent-glow); }
 
 .ep-grid {
   display: grid;

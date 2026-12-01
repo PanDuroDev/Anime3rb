@@ -23,3 +23,60 @@
   .settings-row { gap: 10px; padding: 15px 12px; }
   .settings-row-copy p { max-width: 34ch; }
 }
+
+
+/* ---------- Appearance theme choices ---------- */
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+}
+
+.theme-option {
+  display: flex;
+  min-width: 0;
+  min-height: 100px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.theme-option:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+}
+
+.theme-option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.theme-option-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.theme-option-description {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.settings-current {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .theme-options { grid-template-columns: 1fr; gap: 8px; }
+  .theme-option { min-height: 0; padding: 12px; }
+}
