@@ -1,40 +1,35 @@
 # Improve keyboard and screen-reader accessibility across core flows
 
 ## Goal
-Audit and fix concrete accessibility gaps in the main navigation, Search/Browse, anime details, Watch page, dialogs, and player controls.
+Make essential actions usable without a mouse and improve clarity for assistive technologies across the main navigation, Search/Browse, anime details, Watch, dialogs, and player controls.
 
-## User benefit
-Makes essential actions usable without a mouse and improves clarity for assistive technologies, including icon-only controls and dynamic loading/error states.
+## Implemented
 
-## Proposed scope
-- Review semantic landmarks, heading order, accessible names, roles/states, and keyboard reachability on the core screens.
-- Fix missing or ambiguous accessible names for icon-only actions and meaningful images.
-- Ensure menus/dialog-like panels expose appropriate semantics and predictable focus/escape behavior where applicable.
-- Make loading, error, and result updates understandable to assistive technologies without excessive announcements.
-- Verify visible focus indicators and contrast for interactive controls; respect reduced-motion preferences for nonessential animation.
+- Added a skip link, named search/navigation landmarks, page-level headings, and focus transfer to the main landmark after route changes.
+- Added concise Search/Browse loading and result announcements, a useful anime-poster alternative, current-episode state, and labelled Watch navigation groups.
+- Labelled the player region and media element; exposed loading, buffering, error, expanded, selected-source, and switch states.
+- Added focus entry and Escape/source-selection focus restoration for the Player settings panel.
+- Added stronger visible focus treatment, a screen-reader-only utility, and reduced-motion support for CSS effects and shelf scrolling.
+- Added component tests and `docs/testing/accessibility-manual-checklist.md`.
 
-## Explicit non-goals
-- Do not redesign the visual system or introduce a new component library.
-- Do not claim full WCAG certification from an automated scan.
-- Do not duplicate localization/RTL work owned by PRs #103 and #104.
-- Do not change playback behavior except where needed to make existing controls accessible.
+## Scope boundaries
 
-## Acceptance criteria
-- [ ] Core flows can be completed using keyboard alone.
-- [ ] Icon-only interactive controls have meaningful accessible names and state.
-- [ ] Focus is visible and not lost when menus or dialogs open/close.
-- [ ] Dynamic loading/error states expose useful announcements.
-- [ ] Reduced-motion preference is respected for nonessential motion.
-- [ ] A documented manual test checklist and automated checks cover the changed controls.
+- No visual-system redesign or new component library.
+- No playback policy or source-selection behavior changes.
+- No duplicate localization/RTL work from PRs #103 and #104.
+- No claim of full WCAG certification.
 
-## Dependencies and coordination
-Build on the component-test foundation in PR #107 where practical. Coordinate player-file ownership with PR #111 and localization/RTL work.
+## Acceptance coverage
 
-## Work constraints
-- Inspect the current main branch and all related open PRs before implementation.
-- Keep this work limited to the behavior described here.
-- Add focused tests and report actual platform/test coverage.
-- Do not merge without explicit maintainer approval.
+- [x] Keyboard skip path and main-content focus after route changes.
+- [x] Accessible names and selected/current/expanded states for the touched controls.
+- [x] Visible focus styles and predictable Player settings focus behavior.
+- [x] Concise announcements for Search/Browse results and playback loading/error states.
+- [x] Reduced-motion support in styles and programmatic shelf scrolling.
+- [x] Automated component tests and documented manual verification steps.
 
-## PR type
-Planning-only proposal. This document does not implement the feature or change runtime behavior.
+## Validation
+
+The existing pull-request build workflow runs the component suite and frontend type-check. A real-browser and screen-reader pass remains a manual verification step; this PR does not claim WCAG certification.
+
+**Implementation:** this PR now includes the application changes and tests described above.

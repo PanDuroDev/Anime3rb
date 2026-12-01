@@ -1,0 +1,187 @@
+import { useEffect, useMemo, useState } from "react";
+import EpisodeCard from "../components/EpisodeCard";
+import { Icon } from "../components/Icon";
+import { Img } from "../components/Img";
+import { readProgress } from "../lib/api";
+import { ErrorState } from "../components/Catalog";
+import { AnimeSkeleton } from "./ScreenStates";
+import { useAnimeRequest } from "./useAnimeRequest";
+
+const EPISODES_PER_PAGE = 25;
+
+export type AnimeScreenProps = {
+  url: string;
+  onSelectEpisode: (number: number) => void;
+  episodeQuery?: string;
+  episodePage?: number;
+  onEpisodeQueryChange?: (query: string) => void;
+  onEpisodePageChange?: (page: number) => void;
+};
+
+export default function AnimeScreen({
+  url,
+  onSelectEpisode,
+  episodeQuery: controlledEpisodeQuery,
+  episodePage: controlledEpisodePage,
+  onEpisodeQueryChange,
+  onEpisodePageChange,
+}: AnimeScreenProps) {
+  const { state, retry } = useAnimeRequest(url);
+  const data = state.status === "success" ? state.data : null;
+  const [localEpisodeQuery, setLocalEpisodeQuery] = useState("");
+  const [localEpisodePage, setLocalEpisodePage] = useState(1);
+  const episodeQuery = controlledEpisodeQuery ?? localEpisodeQuery;
+  const episodePage = controlledEpisodePage ?? localEpisodePage;
+
+  const changeEpisodeQuery = (next: string) => {
+    if (onEpisodeQueryChange) {
+      onEpisodeQueryChange(next);
+    } else {
+      setLocalEpisodeQuery(next);
+      setLocalEpisodePage(1);
+    }
+  };
+  const changeEpisodePage = (next: number) => {
+    if (onEpisodePageChange) onEpisodePageChange(next);
+    else setLocalEpisodePage(next);
+  };
+
+  useEffect(() => {
+    setLocalEpisodeQuery("");
+    setLocalEpisodePage(1);
+  }, [url]);
+
+  const seen = useMemo(() => new Map(readProgress().map((item) => [item.url, item])), [data]);
+  const normalizedQuery = episodeQuery.trim().toLocaleLowerCase();
+  const filteredEpisodes = useMemo(() => {
+    const episodes = data?.episodes ?? [];
+    return normalizedQuery
+      ? episodes.filter((item) =>
+          `${item.number} episode ${item.number} الحلقة ${item.number} ${item.name}`
+            .toLocaleLowerCase()
+            .includes(normalizedQuery)
+        )
+      : episodes;
+  }, [data, normalizedQuery]);
+  const pageCount = Math.max(1, Math.ceil(filteredEpisodes.length / EPISODES_PER_PAGE));
+  const activePage = Math.min(episodePage, pageCount);
+  const startIndex = (activePage - 1) * EPISODES_PER_PAGE;
+  const visibleEpisodes = useMemo(
+    () => filteredEpisodes.slice(startIndex, startIndex + EPISODES_PER_PAGE),
+    [filteredEpisodes, startIndex]
+  );
+  const firstVisible = filteredEpisodes.length ? startIndex + 1 : 0;
+  const lastVisible = Math.min(startIndex + EPISODES_PER_PAGE, filteredEpisodes.length);
+
+  if (!data || data.url !== url) {
+    return state.status === "error"
+      ? <ErrorState message={state.message} onRetry={retry} />
+      : <AnimeSkeleton />;
+  }
+
+  const first = data.episodes[0]?.number ?? 1;
+
+  return (
+    <div className="anime-page">
+      <section className="anime-head" aria-labelledby="anime-heading">
+        <Img className="poster-lg" src={data.image} alt={`Poster for ${data.name}`} />
+        <div className="anime-info">
+          <h1 id="anime-heading">{data.name}</h1>
+          <div className="meta">
+            <span>{data.episodes.length} episodes</span>
+            {data.genres.map((genre) => (
+              <span className="genre" key={genre}>
+                {genre}
+              </span>
+            ))}
+          </div>
+          <p className="desc">{data.description}</p>
+          <div className="anime-actions">
+            <button className="primary" type="button" onClick={() => onSelectEpisode(first)} disabled={!data.episodes.length}>
+              <Icon name="play" size={18} />
+              Play episode {first}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="episodes" aria-labelledby="episodes-heading">
+        <div className="episodes-toolbar">
+          <div className="section-head">
+            <h2 id="episodes-heading">Episodes</h2>
+            <span className="count">{data.episodes.length}</span>
+          </div>
+          <label className="episode-search">
+            <input
+              type="search"
+              value={episodeQuery}
+              onChange={(event) => {
+                changeEpisodeQuery(event.currentTarget.value);
+              }}
+              placeholder="Search by episode number or title…"
+              aria-label="Search episodes by number or title"
+              aria-controls="anime-episode-results"
+            />
+          </label>
+        </div>
+
+        {visibleEpisodes.length ? (
+          <div className="ep-grid" id="anime-episode-results">
+            {visibleEpisodes.map((item) => (
+              <EpisodeCard
+                key={item.number}
+                animeUrl={url}
+                animeName={data.name}
+                fallbackImage={data.image}
+                item={item}
+                current={false}
+                progress={seen.get(item.url)}
+                onPlay={onSelectEpisode}
+                layout="grid"
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state compact" role="status">
+            <h2>No episodes found</h2>
+            <p>Try another episode number or title.</p>
+          </div>
+        )}
+
+        {filteredEpisodes.length > EPISODES_PER_PAGE && (
+          <nav className="episode-pagination" aria-label="Episode pages">
+            <button
+              className="ghost episode-page-arrow is-previous"
+              type="button"
+              aria-label="Previous episodes"
+              disabled={activePage <= 1}
+              onClick={() => changeEpisodePage(Math.max(1, activePage - 1))}
+            >
+              <Icon name="arrowRight" size={18} />
+            </button>
+            <span className="episode-pagination-info" aria-live="polite">
+              <span
+                className="episode-range"
+                aria-label={`Episodes ${firstVisible} to ${lastVisible} of ${filteredEpisodes.length}`}
+              >
+                {firstVisible}–{lastVisible} / {filteredEpisodes.length}
+              </span>
+              <span className="episode-page-number" aria-label={`Page ${activePage} of ${pageCount}`}>
+                {activePage} / {pageCount}
+              </span>
+            </span>
+            <button
+              className="ghost episode-page-arrow"
+              type="button"
+              aria-label="Next episodes"
+              disabled={activePage >= pageCount}
+              onClick={() => changeEpisodePage(Math.min(pageCount, activePage + 1))}
+            >
+              <Icon name="arrowRight" size={18} />
+            </button>
+          </nav>
+        )}
+      </section>
+    </div>
+  );
+}

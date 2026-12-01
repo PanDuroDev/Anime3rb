@@ -1,0 +1,259 @@
+const SITE_HOSTS = new Set(["anime3rb.com", "www.anime3rb.com"]);
+const LOCAL_APP_HOSTS = new Set(["localhost", "127.0.0.1", "tauri.localhost"]);
+const DEV_APP_HOSTS = new Set(["localhost", "127.0.0.1"]);
+const APP_BASE_URL = "http://localhost";
+const MAX_SLUG_LENGTH = 128;
+const MAX_SEARCH_LENGTH = 200;
+const MAX_BROWSE_PAGE = 10_000;
+const MAX_EPISODE_NUMBER = 0xffff_ffff;
+
+const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?$/i;
+const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
+const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/;
+
+export type AppRoute =
+  | { kind: "home" }
+  | { kind: "search"; query: string }
+  | { kind: "browse"; page: number }
+  | { kind: "anime"; url: string }
+  | { kind: "watch"; url: string; number: number }
+  | { kind: "not-found"; path: string };
+
+function notFound(path: string): AppRoute {
+  return { kind: "not-found", path: path.slice(0, 256) || "/" };
+}
+
+function isValidSlug(value: string): boolean {
+  return value.length <= MAX_SLUG_LENGTH && SLUG_PATTERN.test(value);
+}
+
+function parsePositiveInteger(value: string, maximum: number): number | null {
+  if (!POSITIVE_INTEGER_PATTERN.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed <= maximum ? parsed : null;
+}
+
+function decodePathSegments(pathname: string): string[] | null {
+  if (pathname === "/") return [];
+  if (!pathname.startsWith("/")) return null;
+
+  const encoded = pathname.slice(1).split("/");
+  if (encoded.some((segment) => !segment)) return null;
+
+  try {
+    return encoded.map((segment) => decodeURIComponent(segment));
+  } catch {
+    return null;
+  }
+}
+
+function hasOnlyQueryKeys(url: URL, allowed: readonly string[]): boolean {
+  return [...url.searchParams.keys()].every((key) => allowed.includes(key));
+}
+
+function animeUrlFromSlug(slug: string): string {
+  return "https://anime3rb.com/titles/" + slug.toLowerCase();
+}
+
+function parseAppUrl(url: URL): AppRoute {
+  if (url.hash) return notFound(url.pathname);
+
+  const segments = decodePathSegments(url.pathname);
+  if (!segments) return notFound(url.pathname);
+
+  if (segments.length === 0 || (segments.length === 1 && segments[0] === "home")) {
+    return url.search ? notFound(url.pathname) : { kind: "home" };
+  }
+
+  if (segments.length === 1 && segments[0] === "search") {
+    if (!hasOnlyQueryKeys(url, ["q"])) return notFound(url.pathname);
+    const values = url.searchParams.getAll("q");
+    if (values.length !== 1) return notFound(url.pathname);
+
+    const query = values[0].trim();
+    if (
+      !query ||
+      query.length > MAX_SEARCH_LENGTH ||
+      CONTROL_CHARACTER_PATTERN.test(query)
+    ) {
+      return notFound(url.pathname);
+    }
+
+    return { kind: "search", query };
+  }
+
+  if (segments.length === 1 && segments[0] === "browse") {
+    if (!hasOnlyQueryKeys(url, ["page"])) return notFound(url.pathname);
+    const values = url.searchParams.getAll("page");
+    if (values.length > 1) return notFound(url.pathname);
+
+    const page = values.length === 0 ? 1 : parsePositiveInteger(values[0], MAX_BROWSE_PAGE);
+    return page === null ? notFound(url.pathname) : { kind: "browse", page };
+  }
+
+  if (url.search) return notFound(url.pathname);
+
+  if (segments.length === 2 && segments[0] === "anime" && isValidSlug(segments[1])) {
+    return { kind: "anime", url: animeUrlFromSlug(segments[1]) };
+  }
+
+  if (segments.length === 3 && segments[0] === "watch" && isValidSlug(segments[1])) {
+    const number = parsePositiveInteger(segments[2], MAX_EPISODE_NUMBER);
+    return number === null
+      ? notFound(url.pathname)
+      : { kind: "watch", url: animeUrlFromSlug(segments[1]), number };
+  }
+
+  return notFound(url.pathname);
+}
+
+function parseAnimeSiteUrl(url: URL): AppRoute {
+  if (url.search || url.hash || url.username || url.password || url.port) {
+    return notFound(url.pathname);
+  }
+
+  const segments = decodePathSegments(url.pathname);
+  if (!segments) return notFound(url.pathname);
+
+  if (segments.length === 2 && segments[0] === "titles" && isValidSlug(segments[1])) {
+    return { kind: "anime", url: animeUrlFromSlug(segments[1]) };
+  }
+
+  if (segments.length === 3 && segments[0] === "episode" && isValidSlug(segments[1])) {
+    const number = parsePositiveInteger(segments[2], MAX_EPISODE_NUMBER);
+    return number === null
+      ? notFound(url.pathname)
+      : { kind: "watch", url: animeUrlFromSlug(segments[1]), number };
+  }
+
+  return notFound(url.pathname);
+}
+
+function isLocalAppUrl(url: URL): boolean {
+  if (url.protocol === "tauri:" || url.protocol === "app:") {
+    return !url.port && ["localhost", "tauri.localhost"].includes(url.hostname);
+  }
+
+  return (
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    LOCAL_APP_HOSTS.has(url.hostname) &&
+    (!url.port || DEV_APP_HOSTS.has(url.hostname))
+  );
+}
+
+/**
+ * Parse in-app routes, canonical Anime3rb page URLs, and the registered
+ * anime3rb:// custom scheme. Custom URIs use anime3rb://anime/<slug>,
+ * anime3rb://watch/<slug>/<episode>, anime3rb://search?q=..., or
+ * anime3rb://browse?page=....
+ */
+export function parseRoute(input: string | URL): AppRoute {
+  let url: URL;
+  try {
+    url = input instanceof URL ? input : new URL(input, APP_BASE_URL);
+  } catch {
+    return notFound("/");
+  }
+
+  if (url.username || url.password || url.hash) {
+    return notFound(url.pathname);
+  }
+
+  if (url.protocol === "anime3rb:") {
+    if (url.port) return notFound(url.pathname);
+    const customPath = url.hostname
+      ? "/" + url.hostname + (url.pathname === "/" ? "" : url.pathname)
+      : url.pathname;
+    try {
+      return parseAppUrl(new URL(customPath + url.search, APP_BASE_URL));
+    } catch {
+      return notFound(url.pathname);
+    }
+  }
+
+  if (url.protocol === "https:" && SITE_HOSTS.has(url.hostname)) {
+    return parseAnimeSiteUrl(url);
+  }
+
+  if (!isLocalAppUrl(url)) return notFound(url.pathname);
+  return parseAppUrl(url);
+}
+
+/** Convert a valid route to its stable, refresh-safe in-app URL. */
+export function serializeRoute(route: AppRoute): string | null {
+  switch (route.kind) {
+    case "home":
+      return "/";
+    case "search": {
+      const query = route.query.trim();
+      if (
+        !query ||
+        query.length > MAX_SEARCH_LENGTH ||
+        CONTROL_CHARACTER_PATTERN.test(query)
+      ) {
+        return null;
+      }
+      const params = new URLSearchParams({ q: query });
+      return "/search?" + params.toString();
+    }
+    case "browse":
+      if (
+        !Number.isSafeInteger(route.page) ||
+        route.page < 1 ||
+        route.page > MAX_BROWSE_PAGE
+      ) {
+        return null;
+      }
+      return route.page === 1 ? "/browse" : "/browse?page=" + route.page;
+    case "anime": {
+      const slug = animeSlugFromUrl(route.url);
+      return slug ? "/anime/" + slug : null;
+    }
+    case "watch": {
+      const slug = animeSlugFromUrl(route.url);
+      if (
+        !slug ||
+        !Number.isSafeInteger(route.number) ||
+        route.number < 1 ||
+        route.number > MAX_EPISODE_NUMBER
+      ) {
+        return null;
+      }
+      return "/watch/" + slug + "/" + route.number;
+    }
+    case "not-found":
+      return null;
+  }
+}
+
+/** Extract an anime slug only from the canonical, trusted Anime3rb title URL shape. */
+export function animeSlugFromUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      !SITE_HOSTS.has(url.hostname) ||
+      url.username ||
+      url.password ||
+      url.port ||
+      url.search ||
+      url.hash
+    ) {
+      return null;
+    }
+
+    const segments = decodePathSegments(url.pathname);
+    if (
+      !segments ||
+      segments.length !== 2 ||
+      segments[0] !== "titles" ||
+      !isValidSlug(segments[1])
+    ) {
+      return null;
+    }
+
+    return segments[1].toLowerCase();
+  } catch {
+    return null;
+  }
+}

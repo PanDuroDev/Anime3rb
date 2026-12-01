@@ -1,0 +1,173 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Player from "../components/Player";
+import EpisodeCard, { episodeTitle } from "../components/EpisodeCard";
+import { Icon } from "../components/Icon";
+import { readProgress } from "../lib/api";
+import { ErrorState } from "../components/Catalog";
+import { WatchSkeleton } from "./ScreenStates";
+import { useAnimeRequest } from "./useAnimeRequest";
+
+const WATCH_SIDEBAR_PAGE_SIZE = 24;
+
+const normalizeEpisodeNumberQuery = (query: string) =>
+  query
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .trim();
+
+export type WatchScreenProps = {
+  url: string;
+  episodeNumber: number;
+  onSelectEpisode: (number: number) => void;
+  onBack: () => void;
+};
+
+export default function WatchScreen({
+  url,
+  episodeNumber,
+  onSelectEpisode,
+  onBack,
+}: WatchScreenProps) {
+  const { state, retry } = useAnimeRequest(url);
+  const data = state.status === "success" ? state.data : null;
+  const [side, setSide] = useState<HTMLDivElement | null>(null);
+  const [episodeQuery, setEpisodeQuery] = useState("");
+  const [sidebarPage, setSidebarPage] = useState(1);
+  const [progressRevision, setProgressRevision] = useState(0);
+  const onProgressSaved = useCallback(() => {
+    setProgressRevision((revision) => revision + 1);
+  }, []);
+
+  const filteredEpisodes = useMemo(() => {
+    const query = normalizeEpisodeNumberQuery(episodeQuery);
+    if (!query) return data?.episodes ?? [];
+    if (!/^\d+$/.test(query)) return [];
+    return (data?.episodes ?? []).filter((item) => String(item.number).includes(query));
+  }, [data, episodeQuery]);
+
+  const sidebarPageCount = Math.max(1, Math.ceil(filteredEpisodes.length / WATCH_SIDEBAR_PAGE_SIZE));
+  const activeSidebarPage = Math.min(sidebarPage, sidebarPageCount);
+  const visibleSidebarEpisodes = filteredEpisodes.slice(
+    (activeSidebarPage - 1) * WATCH_SIDEBAR_PAGE_SIZE,
+    activeSidebarPage * WATCH_SIDEBAR_PAGE_SIZE
+  );
+
+  useEffect(() => {
+    setEpisodeQuery("");
+    setSidebarPage(1);
+  }, [url]);
+
+  useEffect(() => {
+    if (!data || episodeQuery) return;
+    const episodeIndex = data.episodes.findIndex((item) => item.number === episodeNumber);
+    if (episodeIndex >= 0) setSidebarPage(Math.floor(episodeIndex / WATCH_SIDEBAR_PAGE_SIZE) + 1);
+  }, [data, episodeNumber, episodeQuery]);
+
+  // Keep the active episode visible in the sidebar without scrolling the page.
+  useEffect(() => {
+    if (!side) return;
+    const card = side.querySelector<HTMLElement>(".is-current");
+    side.scrollTop = card
+      ? card.offsetTop - side.clientHeight / 2 + card.clientHeight / 2
+      : 0;
+  }, [episodeNumber, data, side, visibleSidebarEpisodes]);
+
+  const seen = useMemo(
+    () => new Map(readProgress().map((item) => [item.url, item])),
+    [data, episodeNumber, progressRevision]
+  );
+
+  if (state.status === "error") {
+    return <ErrorState message={state.message} onRetry={retry} />;
+  }
+  if (!data) return <WatchSkeleton />;
+
+  const index = data.episodes.findIndex((item) => item.number === episodeNumber);
+  const current = data.episodes[index];
+  if (!current) return <p className="notice" role="status">Episode not found.</p>;
+
+  const previous = data.episodes[index - 1];
+  const next = data.episodes[index + 1];
+
+  return (
+    <div className="watch-page">
+      <div className="watch-bar">
+        <button className="ghost back" type="button" onClick={onBack} aria-label="Back to anime" title="Back to anime">
+          <Icon name="arrowRight" size={16} />
+        </button>
+        <div className="watch-title">
+          <h1>Episode {current.number}</h1>
+          <span>{episodeTitle(current.name, current.number)}</span>
+        </div>
+        <nav className="watch-nav" aria-label="Episode navigation">
+          <button className="ghost" type="button" disabled={!previous} onClick={() => previous && onSelectEpisode(previous.number)}>
+            Previous
+          </button>
+          <button className="ghost" type="button" disabled={!next} onClick={() => next && onSelectEpisode(next.number)}>
+            Next
+          </button>
+        </nav>
+      </div>
+
+      <div className="watch-layout">
+        <div className="watch-main">
+          <Player
+            url={current.url}
+            animeName={data.name}
+            animeImage={data.image}
+            episode={current}
+            next={next}
+            onNext={(item) => onSelectEpisode(item.number)}
+            onProgressSaved={onProgressSaved}
+          />
+        </div>
+        <aside className="watch-side" aria-labelledby="watch-episodes-heading">
+          <div className="section-head">
+            <h2 id="watch-episodes-heading">Episodes</h2>
+            <span className="count">{data.episodes.length}</span>
+            <label className="side-episode-search">
+              <input
+                type="search"
+                inputMode="numeric"
+                value={episodeQuery}
+                onChange={(event) => {
+                  setEpisodeQuery(event.currentTarget.value);
+                  setSidebarPage(1);
+                }}
+                placeholder="Episode #"
+                aria-label="Search episodes by number"
+              />
+            </label>
+          </div>
+          <div className="side-list" ref={setSide} role="group" aria-label={`Episodes for ${data.name}`}>
+            {visibleSidebarEpisodes.length ? visibleSidebarEpisodes.map((item) => (
+              <EpisodeCard
+                key={item.number}
+                animeUrl={url}
+                animeName={data.name}
+                fallbackImage={data.image}
+                item={item}
+                current={item.number === current.number}
+                progress={seen.get(item.url)}
+                onPlay={onSelectEpisode}
+                layout="sidebar"
+                thumbnailRoot={side}
+              />
+            )) : (
+              <div className="side-episode-empty" role="status">
+                No episodes found
+              </div>
+            )}
+          </div>
+          {filteredEpisodes.length > WATCH_SIDEBAR_PAGE_SIZE && (
+            <nav className="side-pagination" aria-label="Episode list pages">
+              <button type="button" className="ghost" disabled={activeSidebarPage <= 1} onClick={() => setSidebarPage((page) => Math.max(1, page - 1))}>Previous</button>
+              <span>{activeSidebarPage} / {sidebarPageCount}</span>
+              <button type="button" className="ghost" disabled={activeSidebarPage >= sidebarPageCount} onClick={() => setSidebarPage((page) => Math.min(sidebarPageCount, page + 1))}>Next</button>
+            </nav>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

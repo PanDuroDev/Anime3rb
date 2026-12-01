@@ -1,0 +1,53 @@
+import { invoke } from "@tauri-apps/api/core";
+import { expect, it, vi } from "vitest";
+import type { Episode, Progress } from "../lib/api";
+import { render, screen, userEvent } from "../test/test-utils";
+import EpisodeCard from "./EpisodeCard";
+
+vi.mock("./Img", () => ({
+  Img: ({ src }: { src?: string }) => (
+    <span data-testid="fallback-art">{src}</span>
+  ),
+}));
+
+const mockInvoke = vi.mocked(invoke);
+
+it("shows watched progress and calls the episode navigation callback", async () => {
+  const episode: Episode = {
+    number: 12,
+    name: "الحلقة 12 - بداية جديدة",
+    url: "https://anime3rb.com/episode/example/12",
+  };
+  const progress: Progress = {
+    url: episode.url,
+    name: episode.name,
+    anime: "Example Anime",
+    image: "https://images.example.test/poster.webp",
+    time: 1200,
+    duration: 1200,
+    at: 1,
+  };
+  const onPlay = vi.fn();
+
+  mockInvoke.mockResolvedValue("");
+
+  render(
+    <EpisodeCard
+      animeUrl="https://anime3rb.com/titles/example"
+      animeName="Example Anime"
+      fallbackImage="https://images.example.test/poster.webp"
+      item={episode}
+      current
+      progress={progress}
+      onPlay={onPlay}
+    />,
+  );
+
+  const card = screen.getByRole("button", { name: /Episode 12/ });
+  expect(card.className).toContain("is-current");
+  expect(screen.getByText("Watched")).toBeTruthy();
+  expect(screen.getByText("بداية جديدة")).toBeTruthy();
+
+  await userEvent.setup().click(card);
+  expect(onPlay).toHaveBeenCalledWith(12);
+});

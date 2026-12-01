@@ -1,89 +1,393 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Player from "./components/Player";
-import EpisodeCard, { episodeTitle } from "./components/EpisodeCard";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { exit, onBackButtonPress } from "@tauri-apps/api/app";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import UpdateBanner from "./components/UpdateBanner";
 import { Icon } from "./components/Icon";
-import { Img } from "./components/Img";
+import { animeUrlForEpisode as animeUrlFor, episodeNumber } from "./lib/episode-url";
 import {
-  Anime,
-  Card,
-  fillerClassifications as fetchFillerClassifications,
-  Home,
-  Progress,
-  anime as fetchAnime,
-  browse,
-  home as fetchHome,
-  readProgress,
-  removeProgress,
-  search as searchTitles,
-} from "./lib/api";
-import {
-  canonicalAnimeUrlFromEpisode,
-  latestContinueWatchingProgress,
-  progressEntriesForAnime,
-} from "./lib/continue-watching";
+  backNavigation,
+  canGoBack,
+  createNavigationHistory,
+  currentNavigation,
+  pushNavigation,
+  replaceNavigation,
+  type NavigationHistory,
+} from "./lib/navigation-history";
+import { parseRoute, serializeRoute, type AppRoute } from "./lib/routes";
+import HomeScreen from "./screens/HomeScreen";
+import SearchScreen from "./screens/SearchScreen";
+import BrowseScreen from "./screens/BrowseScreen";
+import AnimeScreen from "./screens/AnimeScreen";
+import WatchScreen from "./screens/WatchScreen";
 
 type View =
   | { kind: "home" }
-  | { kind: "search"; query: string }
+  | { kind: "search"; query: string; draft: string }
   | { kind: "browse"; page: number }
-  | { kind: "anime"; url: string }
-  | { kind: "watch"; url: string; number: number };
+  | { kind: "anime"; url: string; episodeQuery: string; episodePage: number }
+  | { kind: "watch"; url: string; number: number }
+  | { kind: "not-found"; path: string };
 
-const animeUrlFor = (episodeUrl: string) =>
-  canonicalAnimeUrlFromEpisode(episodeUrl) ??
-  episodeUrl.replace("/episode/", "/titles/").replace(/\/[^/]+$/, "");
-const episodeNumber = (url: string) => Number(url.split("/").pop() || 0);
-const normalizeEpisodeNumberQuery = (query: string) =>
-  query
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
-    .trim();
+const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
 
-const EPISODES_PER_PAGE = 25;
-const WATCH_SIDEBAR_PAGE_SIZE = 24;
+function viewFromRoute(route: AppRoute): View {
+  switch (route.kind) {
+    case "home":
+      return { kind: "home" };
+    case "search":
+      return { kind: "search", query: route.query, draft: route.query };
+    case "browse":
+      return { kind: "browse", page: route.page };
+    case "anime":
+      return { kind: "anime", url: route.url, episodeQuery: "", episodePage: 1 };
+    case "watch":
+      return { kind: "watch", url: route.url, number: route.number };
+    case "not-found":
+      return route;
+  }
+}
+
+function routeFromView(view: View): AppRoute {
+  switch (view.kind) {
+    case "home":
+      return { kind: "home" };
+    case "search":
+      return { kind: "search", query: view.query };
+    case "browse":
+      return { kind: "browse", page: view.page };
+    case "anime":
+      return { kind: "anime", url: view.url };
+    case "watch":
+      return { kind: "watch", url: view.url, number: view.number };
+    case "not-found":
+      return view;
+  }
+}
+
+function routePath(view: View): string | null {
+  return serializeRoute(routeFromView(view));
+}
+
+function readNavigationId(state: unknown): number | null {
+  if (typeof state !== "object" || state === null || Array.isArray(state)) return null;
+  const id = (state as Record<string, unknown>)[ROUTE_HISTORY_STATE_KEY];
+  return typeof id === "number" && Number.isSafeInteger(id) && id >= 0 ? id : null;
+}
+
+function stateWithNavigationId(state: unknown, id: number): Record<string, unknown> {
+  const existing =
+    typeof state === "object" && state !== null && !Array.isArray(state)
+      ? (state as Record<string, unknown>)
+      : {};
+  return { ...existing, [ROUTE_HISTORY_STATE_KEY]: id };
+}
 
 export default function App() {
-  const [view, setView] = useState<View>({ kind: "home" });
+  const initialNavigationId = readNavigationId(window.history.state) ?? 0;
+  const [navigation, setNavigation] = useState<NavigationHistory<View>>(() =>
+    createNavigationHistory<View>(viewFromRoute(parseRoute(window.location.href))),
+  );
+  const navigationRef = useRef(navigation);
+  const entryIdsRef = useRef<number[]>([initialNavigationId]);
+  const nextEntryIdRef = useRef(initialNavigationId + 1);
+  const exitRequested = useRef(false);
   const [query, setQuery] = useState("");
+  const view = currentNavigation(navigation);
+  const mainRef = useRef<HTMLElement>(null);
+  const activeViewKey = view.kind === "watch"
+    ? `watch:${view.url}:${view.number}`
+    : view.kind === "anime"
+      ? `anime:${view.url}`
+      : view.kind === "search"
+        ? `search:${view.query}`
+        : view.kind === "browse"
+          ? `browse:${view.page}`
+          : view.kind === "not-found"
+            ? `not-found:${view.path}`
+            : "home";
+  const previousViewKey = useRef(activeViewKey);
 
-  const go = (next: View) => {
-    setView(next);
+  useEffect(() => {
+    if (previousViewKey.current === activeViewKey) return;
+    previousViewKey.current = activeViewKey;
+    mainRef.current?.focus({ preventScroll: true });
+  }, [activeViewKey]);
+
+  const commitNavigation = useCallback((next: NavigationHistory<View>) => {
+    if (next === navigationRef.current) return;
+    navigationRef.current = next;
+    setNavigation(next);
+  }, []);
+
+  const go = useCallback((
+    next: View,
+    operation: "push" | "replace" = "push",
+  ) => {
+    const current = navigationRef.current;
+    const updated = operation === "replace"
+      ? replaceNavigation(current, next)
+      : pushNavigation(current, next);
+    if (updated === current) return;
+
+    let entryId: number;
+    if (operation === "push") {
+      entryId = nextEntryIdRef.current++;
+      entryIdsRef.current = [
+        ...entryIdsRef.current.slice(0, current.index + 1),
+        entryId,
+      ];
+    } else {
+      entryId = entryIdsRef.current[current.index] ?? nextEntryIdRef.current++;
+      const ids = entryIdsRef.current.slice();
+      ids[current.index] = entryId;
+      entryIdsRef.current = ids;
+    }
+
+    const path = routePath(next);
+    const state = stateWithNavigationId(window.history.state, entryId);
+    if (operation === "push") {
+      window.history.pushState(state, "", path ?? window.location.href);
+    } else {
+      window.history.replaceState(state, "", path ?? window.location.href);
+    }
+
+    commitNavigation(updated);
+    if (operation === "push") window.scrollTo({ top: 0 });
+  }, [commitNavigation]);
+
+  const back = useCallback((): boolean => {
+    const current = navigationRef.current;
+
+    if (!canGoBack(current)) {
+      const active = currentNavigation(current);
+      // A direct Watch deep link has no previous in-app entry. Its explicit
+      // Back-to-anime action (and Android Back) should still have a safe parent.
+      if (active.kind !== "watch") return false;
+
+      const animeView: View = {
+        kind: "anime",
+        url: active.url,
+        episodeQuery: "",
+        episodePage: 1,
+      };
+      const updated = replaceNavigation(current, animeView);
+      const targetId = entryIdsRef.current[current.index] ?? nextEntryIdRef.current++;
+      const ids = entryIdsRef.current.slice();
+      ids[current.index] = targetId;
+      entryIdsRef.current = ids;
+
+      window.history.replaceState(
+        stateWithNavigationId(window.history.state, targetId),
+        "",
+        routePath(animeView) ?? window.location.href,
+      );
+      commitNavigation(updated);
+      exitRequested.current = false;
+      window.scrollTo({ top: 0 });
+      return true;
+    }
+
+    const updated = backNavigation(current);
+    const targetId = entryIdsRef.current[updated.index] ?? 0;
+    const target = currentNavigation(updated);
+    const path = routePath(target);
+
+    // Android owns its Back stack. Replace the current WebView URL without
+    // delegating the system button to WebView history.
+    window.history.replaceState(
+      stateWithNavigationId(window.history.state, targetId),
+      "",
+      path ?? window.location.href,
+    );
+
+    commitNavigation(updated);
+    exitRequested.current = false;
     window.scrollTo({ top: 0 });
+    return true;
+  }, [commitNavigation]);
+
+  useEffect(() => {
+    const current = currentNavigation(navigationRef.current);
+    const currentId = entryIdsRef.current[0] ?? 0;
+    const path = routePath(current);
+    window.history.replaceState(
+      stateWithNavigationId(window.history.state, currentId),
+      "",
+      path ?? window.location.href,
+    );
+  }, []);
+
+  // Browser/WebView Back and Forward reuse the same app-owned navigation entries.
+  useEffect(() => {
+    const restoreFromBrowserHistory = (event: PopStateEvent) => {
+      const current = navigationRef.current;
+      const stateId = readNavigationId(event.state);
+      const targetIndex = stateId === null
+        ? -1
+        : entryIdsRef.current.lastIndexOf(stateId);
+
+      if (targetIndex >= 0 && targetIndex < current.entries.length) {
+        commitNavigation({ entries: current.entries, index: targetIndex });
+        window.scrollTo({ top: 0 });
+        return;
+      }
+
+      // A browser entry created outside this app has no app-owned history ID.
+      // Adopt its validated URL without issuing a content request for bad input.
+      const next = viewFromRoute(parseRoute(window.location.href));
+      const updated = replaceNavigation(current, next);
+      const entryId = entryIdsRef.current[current.index] ?? nextEntryIdRef.current++;
+      const ids = entryIdsRef.current.slice();
+      ids[current.index] = entryId;
+      entryIdsRef.current = ids;
+      window.history.replaceState(
+        stateWithNavigationId(event.state, entryId),
+        "",
+        routePath(next) ?? window.location.href,
+      );
+      commitNavigation(updated);
+      window.scrollTo({ top: 0 });
+    };
+
+    window.addEventListener("popstate", restoreFromBrowserHistory);
+    return () => window.removeEventListener("popstate", restoreFromBrowserHistory);
+  }, [commitNavigation]);
+
+  // Accept custom-scheme links at startup and while the application is open.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+
+    const applyIncomingUrl = (value: string, operation: "push" | "replace") => {
+      if (!value) return;
+      go(viewFromRoute(parseRoute(value)), operation);
+    };
+
+    void (async () => {
+      try {
+        const stopListening = await onOpenUrl((urls) => {
+          const incoming = urls[urls.length - 1];
+          if (!disposed && incoming) applyIncomingUrl(incoming, "push");
+        });
+        if (disposed) stopListening();
+        else unlisten = stopListening;
+      } catch {
+        // Browser previews do not provide the native deep-link event source.
+      }
+
+      try {
+        const startupUrls = await getCurrent();
+        const incoming = startupUrls && startupUrls[startupUrls.length - 1];
+        if (!disposed && incoming) applyIncomingUrl(incoming, "replace");
+      } catch {
+        // The app may be running outside a native Tauri shell.
+      }
+    })();
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [go]);
+
+  // Android system Back always uses app-owned history, not WebView history.
+  useEffect(() => {
+    if (!isTauri() || !/Android/i.test(navigator.userAgent)) return;
+
+    let disposed = false;
+    let listener: Awaited<ReturnType<typeof onBackButtonPress>> | null = null;
+
+    const register = async () => {
+      try {
+        const registered = await onBackButtonPress(() => {
+          if (back()) return;
+          if (exitRequested.current) return;
+
+          exitRequested.current = true;
+          void exit(0).catch((error: unknown) => {
+            exitRequested.current = false;
+            console.error("Unable to exit after root Android Back.", error);
+          });
+        });
+
+        if (disposed) {
+          void registered.unregister().catch((error: unknown) => {
+            console.error("Unable to unregister the Android Back listener.", error);
+          });
+          return;
+        }
+        listener = registered;
+      } catch (error) {
+        console.error("Unable to register the Android Back listener.", error);
+      }
+    };
+
+    void register();
+
+    return () => {
+      disposed = true;
+      if (listener) {
+        void listener.unregister().catch((error: unknown) => {
+          console.error("Unable to unregister the Android Back listener.", error);
+        });
+      }
+    };
+  }, [back]);
+
+  const updateSearchInput = (value: string) => {
+    setQuery(value);
+    const current = currentNavigation(navigationRef.current);
+    if (current.kind === "search") {
+      go({ ...current, draft: value }, "replace");
+    }
   };
 
-  // Home rails mix episodes and titles: an episode card goes straight to the watch page.
+  // Home rails mix episodes and titles: episode cards can open Watch directly.
   const openCard = (url: string) => {
-    if (url.includes("/episode/")) go({ kind: "watch", url: animeUrlFor(url), number: episodeNumber(url) });
-    else go({ kind: "anime", url });
+    if (url.includes("/episode/")) {
+      go({ kind: "watch", url: animeUrlFor(url), number: episodeNumber(url) });
+    } else {
+      go({ kind: "anime", url, episodeQuery: "", episodePage: 1 });
+    }
   };
 
-  const submit = (event: React.FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    const text = query.trim();
-    if (text) go({ kind: "search", query: text });
+    const current = currentNavigation(navigationRef.current);
+    const text = (current.kind === "search" ? current.draft : query).trim();
+    if (!text) return;
+
+    setQuery(text);
+    go(
+      { kind: "search", query: text, draft: text },
+      current.kind === "search" ? "replace" : "push",
+    );
   };
+
+  const searchInputValue = view.kind === "search" ? view.draft : query;
 
   return (
     <div className="app">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className={`topbar${view.kind === "watch" ? " is-watch" : ""}`}>
         <button className="brand" type="button" onClick={() => go({ kind: "home" })}>
           <span className="brand-dot"><Icon name="play" size={15} /></span> Anime<b>3rb</b>
         </button>
         {view.kind !== "watch" && (
-          <form className="searchbox" onSubmit={submit}>
+          <form className="searchbox" role="search" aria-label="Anime search" onSubmit={submit}>
             <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              value={searchInputValue}
+              onChange={(event) => updateSearchInput(event.target.value)}
               placeholder="Search anime…"
               aria-label="Search"
             />
-            <button type="submit" aria-label="Search">
+            <button type="submit" aria-label="Submit search">
               <Icon name="arrowRight" size={18} />
             </button>
           </form>
         )}
-        <nav className="topnav">
+        <nav className="topnav" aria-label="Main navigation">
           <button
             className={`nav-link${view.kind === "home" ? " is-active" : ""}`}
             aria-current={view.kind === "home" ? "page" : undefined}
@@ -96,750 +400,66 @@ export default function App() {
             className={`nav-link${view.kind === "browse" ? " is-active" : ""}`}
             aria-current={view.kind === "browse" ? "page" : undefined}
             type="button"
-            onClick={() => go({ kind: "browse", page: 1 })}
+            onClick={() => go(
+              { kind: "browse", page: 1 },
+              view.kind === "browse" ? "replace" : "push",
+            )}
           >
             Browse
           </button>
         </nav>
       </header>
 
-      <main>
-        {view.kind === "home" && (
-          <HomeView open={openCard} resume={(url, play) => go({ kind: "watch", url, number: play })} />
+      <main id="main-content" ref={mainRef} tabIndex={-1}>
+        {view.kind === "not-found" && (
+          <section className="empty-state state-error" role="alert">
+            <h1>Page not found</h1>
+            <p>This URL is invalid or is not supported by Anime3rb.</p>
+            <button className="primary" type="button" onClick={() => go({ kind: "home" })}>
+              Go home
+            </button>
+          </section>
         )}
-        {view.kind === "search" && <SearchView query={view.query} open={openCard} />}
+        {view.kind === "home" && (
+          <HomeScreen
+            open={openCard}
+            resume={(url, play) => go({ kind: "watch", url, number: play })}
+          />
+        )}
+        {view.kind === "search" && <SearchScreen query={view.query} open={openCard} />}
         {view.kind === "browse" && (
-          <BrowseView page={view.page} open={openCard} onPage={(page) => go({ kind: "browse", page })} />
+          <BrowseScreen
+            page={view.page}
+            open={openCard}
+            onPage={(page) => go({ kind: "browse", page }, "replace")}
+          />
         )}
         {view.kind === "anime" && (
-          <AnimeView url={view.url} play={(number) => go({ kind: "watch", url: view.url, number })} />
+          <AnimeScreen
+            url={view.url}
+            episodeQuery={view.episodeQuery}
+            episodePage={view.episodePage}
+            onEpisodeQueryChange={(episodeQuery) => go(
+              { ...view, episodeQuery, episodePage: 1 },
+              "replace",
+            )}
+            onEpisodePageChange={(episodePage) => go(
+              { ...view, episodePage },
+              "replace",
+            )}
+            onSelectEpisode={(number) => go({ kind: "watch", url: view.url, number })}
+          />
         )}
         {view.kind === "watch" && (
-          <WatchView
+          <WatchScreen
             url={view.url}
-            number={view.number}
-            open={(number) => go({ kind: "watch", url: view.url, number })}
-            back={() => go({ kind: "anime", url: view.url })}
+            episodeNumber={view.number}
+            onSelectEpisode={(number) => go({ kind: "watch", url: view.url, number }, "replace")}
+            onBack={back}
           />
         )}
       </main>
       <UpdateBanner />
-    </div>
-  );
-}
-
-function ErrorState({ message }: { message: string }) {
-  return (
-    <div className="empty-state state-error" role="alert">
-      <h2>Unable to load this content</h2>
-      <p>{message}</p>
-    </div>
-  );
-}
-
-function AnimeSkeleton() {
-  return (
-    <div className="anime-page" role="status" aria-label="Loading anime details">
-      <section className="anime-head">
-        <span className="skeleton-detail-poster" />
-        <div className="anime-info">
-          <span className="skeleton-heading wide" />
-          <span className="skeleton-meta" />
-          <span className="skeleton-copy" />
-          <span className="skeleton-action" />
-        </div>
-      </section>
-      <section className="episodes">
-        <div className="section-head"><span className="skeleton-heading" /></div>
-        <div className="ep-grid">
-          {Array.from({ length: 8 }, (_, index) => <div className="episode-grid-skeleton" key={index} />)}
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function WatchSkeleton() {
-  return (
-    <div className="watch-page" role="status" aria-label="Loading episode">
-      <div className="watch-bar"><span className="skeleton-line watch-back-skeleton" /><span className="skeleton-heading" /></div>
-      <div className="watch-layout">
-        <div className="watch-player-skeleton" />
-        <aside className="watch-side">
-          <div className="section-head"><span className="skeleton-heading" /></div>
-          <div className="side-list">
-            {Array.from({ length: 7 }, (_, index) => <div className="episode-skeleton" key={index}><i /><span /></div>)}
-          </div>
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-function SkeletonCard() {
-  return (
-    <div className="card-skeleton" aria-hidden="true">
-      <span className="skeleton-poster" />
-      <span className="skeleton-line" />
-    </div>
-  );
-}
-
-function CardSkeletonGrid({ count }: { count: number }) {
-  return (
-    <div className="grid skeleton-grid" aria-hidden="true">
-      {Array.from({ length: count }, (_, index) => <SkeletonCard key={index} />)}
-    </div>
-  );
-}
-
-function HomeSkeleton() {
-  return (
-    <div className="home-skeleton" role="status" aria-label="Loading home page">
-      {[0, 1, 2].map((row) => (
-        <section className="rail" key={row} aria-hidden="true">
-          <div className="section-head"><span className="skeleton-heading" /></div>
-          <div className="skeleton-row">{Array.from({ length: 7 }, (_, index) => <SkeletonCard key={index} />)}</div>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function CardGrid({ items, open }: { items: Card[]; open: (url: string) => void }) {
-  return (
-    <div className="grid">
-      {items.map((item) => (
-        <button className="card" key={item.url} type="button" onClick={() => open(item.url)}>
-          <span className="poster">
-            <Img src={item.image} />
-            <span className="poster-caption">
-              {item.episode ? <span className="badge">EP {item.episode}</span> : null}
-              <span className="card-name" title={item.name}>
-                {item.name}
-              </span>
-            </span>
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Horizontal shelf with arrow buttons and a hidden scrollbar. */
-function Rail({
-  title,
-  items,
-  open,
-  progress,
-  onRemove,
-}: {
-  title: string;
-  items: Card[];
-  open: (item: Card) => void;
-  progress?: Map<string, Progress>;
-  onRemove?: (item: Card) => void;
-}) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ start: true, end: false });
-
-  const measure = () => {
-    const box = scroller.current;
-    if (!box) return;
-    setEdges({
-      start: box.scrollLeft <= 4,
-      end: box.scrollLeft + box.clientWidth >= box.scrollWidth - 4,
-    });
-  };
-
-  useEffect(() => {
-    const box = scroller.current;
-    if (!box) return;
-
-    measure();
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
-    observer?.observe(box);
-    window.addEventListener("resize", measure);
-
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [items]);
-
-  const page = (direction: number) => {
-    const box = scroller.current;
-    if (!box) return;
-    box.scrollBy({ left: direction * box.clientWidth * 0.9, behavior: "smooth" });
-  };
-
-  return (
-    <section className="rail">
-      <div className="section-head rail-head">
-        <h2>{title}</h2>
-        <div className="rail-controls" aria-label={`Scroll ${title} anime`}>
-          <button
-            className="rail-arrow start"
-            type="button"
-            aria-label="Scroll left"
-            title="Scroll left"
-            disabled={edges.start}
-            onClick={() => page(-1)}
-          >
-            <Icon name="arrowRight" size={18} />
-          </button>
-          <button
-            className="rail-arrow end"
-            type="button"
-            aria-label="Scroll right"
-            title="Scroll right"
-            disabled={edges.end}
-            onClick={() => page(1)}
-          >
-            <Icon name="arrowRight" size={18} />
-          </button>
-        </div>
-      </div>
-      <div className="rail-wrap">
-        <div className="rail-scroll" ref={scroller} onScroll={measure}>
-          {items.map((item) => {
-            const seen = progress?.get(item.url);
-            const percent = seen && seen.duration ? Math.min(100, (seen.time / seen.duration) * 100) : 0;
-            return (
-              <div className="rail-item" key={item.url}>
-                <button className="rail-card" type="button" onClick={() => open(item)}>
-                  <span className="poster">
-                    <Img src={item.image} />
-                    <span className="poster-caption">
-                      {item.episode ? <span className="badge">EP {item.episode}</span> : null}
-                      <span className="card-name" title={item.name}>
-                        {item.name}
-                      </span>
-                    </span>
-                    {percent > 0 && (
-                      <span className="pbar">
-                        <i style={{ width: `${percent}%` }} />
-                      </span>
-                    )}
-                  </span>
-                </button>
-                {onRemove && (
-                  <button
-                    className="rail-remove"
-                    type="button"
-                    aria-label={`Remove ${item.name} from Continue watching`}
-                    title="Remove from Continue watching"
-                    onClick={() => onRemove(item)}
-                  >
-                    <Icon name="delete" size={18} />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function HomeView({ open, resume }: { open: (url: string) => void; resume: (url: string, play: number) => void }) {
-  const [data, setData] = useState<Home | null>(null);
-  const [error, setError] = useState("");
-  const [history, setHistory] = useState<Progress[]>(() => readProgress());
-  const seen = useMemo(() => new Map(history.map((item) => [item.url, item])), [history]);
-  const removeFromHistory = (item: Card) => {
-    // A grouped anime card represents every saved episode for that anime.
-    // Remove all of them together so an older episode cannot reappear as a fallback.
-    const removed = progressEntriesForAnime(history, item.url);
-    const urlsToRemove = new Set(removed.map((entry) => entry.url));
-    if (!urlsToRemove.size) urlsToRemove.add(item.url);
-    urlsToRemove.forEach(removeProgress);
-    setHistory((current) => current.filter((entry) => !urlsToRemove.has(entry.url)));
-  };
-  const watching = useMemo<Card[]>(
-    () =>
-      latestContinueWatchingProgress(history).map((item) => ({
-        name: item.anime,
-        url: item.url,
-        image: item.image,
-        episode: episodeNumber(item.url),
-      })),
-    [history]
-  );
-
-  useEffect(() => {
-    fetchHome()
-      .then(setData)
-      .catch((reason) => setError(String(reason)));
-  }, []);
-
-  return (
-    <>
-      {/* Local playback history must remain available while the remote catalog loads or fails. */}
-      {watching.length > 0 && (
-        <Rail
-          title="Continue watching"
-          items={watching}
-          progress={seen}
-          open={(item) => resume(animeUrlFor(item.url), episodeNumber(item.url))}
-          onRemove={removeFromHistory}
-        />
-      )}
-      {error ? (
-        <ErrorState message={error} />
-      ) : !data ? (
-        <HomeSkeleton />
-      ) : (
-        <>
-          {data.warnings?.length ? (
-            <div className="home-warning" role="status">
-              <strong>Some catalog pages could not be loaded.</strong>
-              <span>Showing available results. {data.warnings.join(" ")}</span>
-            </div>
-          ) : null}
-          {data.rails.map((rail) => (
-            <Rail key={rail.title} title={rail.title} items={rail.items} open={(item) => open(item.url)} />
-          ))}
-        </>
-      )}
-    </>
-  );
-}
-
-function SearchView({ query, open }: { query: string; open: (url: string) => void }) {
-  const [items, setItems] = useState<Card[] | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    setItems(null);
-    searchTitles(query)
-      .then(setItems)
-      .catch((reason) => setError(String(reason)));
-  }, [query]);
-
-  if (error) return <ErrorState message={error} />;
-  if (!items) return <section className="results"><div className="section-head"><h2>Results for “{query}”</h2></div><CardSkeletonGrid count={10} /></section>;
-  if (!items.length) return <div className="empty-state"><h2>No results found</h2><p>Try another title or check the spelling.</p></div>;
-
-  return (
-    <section className="results">
-      <div className="section-head">
-        <h2>Results for “{query}”</h2>
-        <span className="count">{items.length}</span>
-      </div>
-      <CardGrid items={items} open={open} />
-    </section>
-  );
-}
-
-function BrowseView({
-  page,
-  open,
-  onPage,
-}: {
-  page: number;
-  open: (url: string) => void;
-  onPage: (page: number) => void;
-}) {
-  const [items, setItems] = useState<Card[] | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    setItems(null);
-    browse(page)
-      .then(setItems)
-      .catch((reason) => setError(String(reason)));
-  }, [page]);
-
-  if (error) return <ErrorState message={error} />;
-
-  return (
-    <section className="results">
-      <div className="section-head browse-head">
-        <h2>All anime</h2>
-        <div className="rail-controls" aria-label="Browse pages">
-          <button
-            className="rail-arrow start"
-            type="button"
-            aria-label="Previous page"
-            title="Previous page"
-            disabled={page <= 1}
-            onClick={() => onPage(page - 1)}
-          >
-            <Icon name="arrowRight" size={18} />
-          </button>
-          <button
-            className="rail-arrow end"
-            type="button"
-            aria-label="Next page"
-            title="Next page"
-            disabled={!items?.length}
-            onClick={() => onPage(page + 1)}
-          >
-            <Icon name="arrowRight" size={18} />
-          </button>
-        </div>
-        <span className="count">Page {page}</span>
-      </div>
-      {!items ? (
-        <CardSkeletonGrid count={12} />
-      ) : items.length ? (
-        <CardGrid items={items} open={open} />
-      ) : (
-        <div className="empty-state compact"><h2>No more titles</h2><p>There are no additional results on this page.</p></div>
-      )}
-    </section>
-  );
-}
-
-function AnimeView({ url, play }: { url: string; play: (number: number) => void }) {
-  const [data, setData] = useState<Anime | null>(null);
-  const [error, setError] = useState("");
-  const [episodeQuery, setEpisodeQuery] = useState("");
-  const [episodePage, setEpisodePage] = useState(1);
-
-  useEffect(() => {
-    let live = true;
-    setData(null);
-    setError("");
-    setEpisodeQuery("");
-    setEpisodePage(1);
-    fetchAnime(url)
-      .then((result) => {
-        if (!live) return;
-        setData(result);
-        // Classification is fetched separately so provider latency never blocks the page.
-        fetchFillerClassifications(url, result.name)
-          .then((classifications) => {
-            if (!live) return;
-            setData((current) => current && current.url === url
-              ? {
-                  ...current,
-                  episodes: current.episodes.map((item) => ({
-                    ...item,
-                    filler: classifications[item.number],
-                  })),
-                }
-              : current);
-          })
-          .catch(() => {});
-      })
-      .catch((reason) => live && setError(String(reason)));
-    return () => {
-      live = false;
-    };
-  }, [url]);
-
-  const seen = useMemo(() => new Map(readProgress().map((item) => [item.url, item])), [data]);
-  const normalizedQuery = episodeQuery.trim().toLocaleLowerCase();
-  const filteredEpisodes = useMemo(() => {
-    const episodes = data?.episodes ?? [];
-    return normalizedQuery
-      ? episodes.filter((item) =>
-          `${item.number} episode ${item.number} الحلقة ${item.number} ${item.name}`
-            .toLocaleLowerCase()
-            .includes(normalizedQuery)
-        )
-      : episodes;
-  }, [data, normalizedQuery]);
-  const pageCount = Math.max(1, Math.ceil(filteredEpisodes.length / EPISODES_PER_PAGE));
-  const activePage = Math.min(episodePage, pageCount);
-  const startIndex = (activePage - 1) * EPISODES_PER_PAGE;
-  const visibleEpisodes = useMemo(
-    () => filteredEpisodes.slice(startIndex, startIndex + EPISODES_PER_PAGE),
-    [filteredEpisodes, startIndex]
-  );
-  const firstVisible = filteredEpisodes.length ? startIndex + 1 : 0;
-  const lastVisible = Math.min(startIndex + EPISODES_PER_PAGE, filteredEpisodes.length);
-
-  if (!data || data.url !== url) {
-    return error ? <ErrorState message={error} /> : <AnimeSkeleton />;
-  }
-
-  const first = data.episodes[0]?.number ?? 1;
-
-  return (
-    <div className="anime-page">
-      <section className="anime-head">
-        <Img className="poster-lg" src={data.image} />
-        <div className="anime-info">
-          <h1>{data.name}</h1>
-          <div className="meta">
-            <span>{data.episodes.length} episodes</span>
-            {data.genres.map((genre) => (
-              <span className="genre" key={genre}>
-                {genre}
-              </span>
-            ))}
-          </div>
-          <p className="desc">{data.description}</p>
-          <div className="anime-actions">
-            <button className="primary" type="button" onClick={() => play(first)} disabled={!data.episodes.length}>
-              <Icon name="play" size={18} />
-              Play episode {first}
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <section className="episodes">
-        <div className="episodes-toolbar">
-          <div className="section-head">
-            <h2>Episodes</h2>
-            <span className="count">{data.episodes.length}</span>
-          </div>
-          <label className="episode-search">
-            <input
-              type="search"
-              value={episodeQuery}
-              onChange={(event) => {
-                setEpisodeQuery(event.currentTarget.value);
-                setEpisodePage(1);
-              }}
-              placeholder="Search by episode number or title…"
-              aria-label="Search episodes by number or title"
-            />
-          </label>
-        </div>
-
-        {visibleEpisodes.length ? (
-          <div className="ep-grid">
-            {visibleEpisodes.map((item) => (
-              <EpisodeCard
-                key={item.number}
-                animeUrl={url}
-                animeName={data.name}
-                fallbackImage={data.image}
-                item={item}
-                current={false}
-                progress={seen.get(item.url)}
-                onPlay={play}
-                layout="grid"
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="empty-state compact">
-            <h2>No episodes found</h2>
-            <p>Try another episode number or title.</p>
-          </div>
-        )}
-
-        {filteredEpisodes.length > EPISODES_PER_PAGE && (
-          <nav className="episode-pagination" aria-label="Episode pages">
-            <button
-              className="ghost episode-page-arrow is-previous"
-              type="button"
-              aria-label="Previous episodes"
-              disabled={activePage <= 1}
-              onClick={() => setEpisodePage((page) => Math.max(1, page - 1))}
-            >
-              <Icon name="arrowRight" size={18} />
-            </button>
-            <span className="episode-pagination-info" aria-live="polite">
-              <span
-                className="episode-range"
-                aria-label={`Episodes ${firstVisible} to ${lastVisible} of ${filteredEpisodes.length}`}
-              >
-                {firstVisible}–{lastVisible} / {filteredEpisodes.length}
-              </span>
-              <span className="episode-page-number" aria-label={`Page ${activePage} of ${pageCount}`}>
-                {activePage} / {pageCount}
-              </span>
-            </span>
-            <button
-              className="ghost episode-page-arrow"
-              type="button"
-              aria-label="Next episodes"
-              disabled={activePage >= pageCount}
-              onClick={() => setEpisodePage((page) => Math.min(pageCount, page + 1))}
-            >
-              <Icon name="arrowRight" size={18} />
-            </button>
-          </nav>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function WatchView({
-  url,
-  number,
-  open,
-  back,
-}: {
-  url: string;
-  number: number;
-  open: (number: number) => void;
-  back: () => void;
-}) {
-  const [data, setData] = useState<Anime | null>(null);
-  const [error, setError] = useState("");
-  const [side, setSide] = useState<HTMLDivElement | null>(null);
-  const [episodeQuery, setEpisodeQuery] = useState("");
-  const [sidebarPage, setSidebarPage] = useState(1);
-  const [progressRevision, setProgressRevision] = useState(0);
-  const onProgressSaved = useCallback(() => {
-    setProgressRevision((revision) => revision + 1);
-  }, []);
-
-  const filteredEpisodes = useMemo(() => {
-    const query = normalizeEpisodeNumberQuery(episodeQuery);
-    if (!query) return data?.episodes ?? [];
-    if (!/^\d+$/.test(query)) return [];
-    return (data?.episodes ?? []).filter((item) => String(item.number).includes(query));
-  }, [data, episodeQuery]);
-
-  const sidebarPageCount = Math.max(1, Math.ceil(filteredEpisodes.length / WATCH_SIDEBAR_PAGE_SIZE));
-  const activeSidebarPage = Math.min(sidebarPage, sidebarPageCount);
-  const visibleSidebarEpisodes = filteredEpisodes.slice(
-    (activeSidebarPage - 1) * WATCH_SIDEBAR_PAGE_SIZE,
-    activeSidebarPage * WATCH_SIDEBAR_PAGE_SIZE
-  );
-
-  useEffect(() => {
-    let live = true;
-    setData(null);
-    setError("");
-    setEpisodeQuery("");
-    setSidebarPage(1);
-    fetchAnime(url)
-      .then((result) => {
-        if (!live) return;
-        setData(result);
-        // Classification is fetched separately so provider latency never blocks the page.
-        fetchFillerClassifications(url, result.name)
-          .then((classifications) => {
-            if (!live) return;
-            setData((current) => current && current.url === url
-              ? {
-                  ...current,
-                  episodes: current.episodes.map((item) => ({
-                    ...item,
-                    filler: classifications[item.number],
-                  })),
-                }
-              : current);
-          })
-          .catch(() => {});
-      })
-      .catch((reason) => live && setError(String(reason)));
-    return () => {
-      live = false;
-    };
-  }, [url]);
-
-  useEffect(() => {
-    if (!data || episodeQuery) return;
-    const episodeIndex = data.episodes.findIndex((item) => item.number === number);
-    if (episodeIndex >= 0) setSidebarPage(Math.floor(episodeIndex / WATCH_SIDEBAR_PAGE_SIZE) + 1);
-  }, [data, number, episodeQuery]);
-
-  // Keep the active episode visible in the sidebar without scrolling the page.
-  useEffect(() => {
-    if (!side) return;
-    const card = side.querySelector<HTMLElement>(".is-current");
-    side.scrollTop = card
-      ? card.offsetTop - side.clientHeight / 2 + card.clientHeight / 2
-      : 0;
-  }, [number, data, side, visibleSidebarEpisodes]);
-
-  const seen = useMemo(
-    () => new Map(readProgress().map((item) => [item.url, item])),
-    [data, number, progressRevision]
-  );
-
-  if (error) return <ErrorState message={error} />;
-  if (!data) return <WatchSkeleton />;
-
-  const index = data.episodes.findIndex((item) => item.number === number);
-  const current = data.episodes[index];
-  if (!current) return <p className="notice">Episode not found.</p>;
-
-  const previous = data.episodes[index - 1];
-  const next = data.episodes[index + 1];
-
-  return (
-    <div className="watch-page">
-      <div className="watch-bar">
-        <button className="ghost back" type="button" onClick={back} aria-label="Back to anime" title="Back to anime">
-          <Icon name="arrowRight" size={16} />
-        </button>
-        <div className="watch-title">
-          <h1>Episode {current.number}</h1>
-          <span>{episodeTitle(current.name, current.number)}</span>
-        </div>
-        <div className="watch-nav">
-          <button className="ghost" type="button" disabled={!previous} onClick={() => previous && open(previous.number)}>
-            Previous
-          </button>
-          <button className="ghost" type="button" disabled={!next} onClick={() => next && open(next.number)}>
-            Next
-          </button>
-        </div>
-      </div>
-
-      <div className="watch-layout">
-        <div className="watch-main">
-          <Player
-            url={current.url}
-            animeName={data.name}
-            animeImage={data.image}
-            episode={current}
-            next={next}
-            onNext={(item) => open(item.number)}
-            onProgressSaved={onProgressSaved}
-          />
-        </div>
-        <aside className="watch-side">
-          <div className="section-head">
-            <h2>Episodes</h2>
-            <span className="count">{data.episodes.length}</span>
-            <label className="side-episode-search">
-              <input
-                type="search"
-                inputMode="numeric"
-                value={episodeQuery}
-                onChange={(event) => {
-                  setEpisodeQuery(event.currentTarget.value);
-                  setSidebarPage(1);
-                }}
-                placeholder="Episode #"
-                aria-label="Search episodes by number"
-              />
-            </label>
-          </div>
-          <div className="side-list" ref={setSide}>
-            {visibleSidebarEpisodes.length ? visibleSidebarEpisodes.map((item) => (
-              <EpisodeCard
-                key={item.number}
-                animeUrl={url}
-                animeName={data.name}
-                fallbackImage={data.image}
-                item={item}
-                current={item.number === current.number}
-                progress={seen.get(item.url)}
-                onPlay={open}
-                layout="sidebar"
-                thumbnailRoot={side}
-              />
-            )) : (
-              <div className="side-episode-empty" role="status">
-                No episodes found
-              </div>
-            )}
-          </div>
-          {filteredEpisodes.length > WATCH_SIDEBAR_PAGE_SIZE && (
-            <div className="side-pagination" aria-label="Episode list pages">
-              <button type="button" className="ghost" disabled={activeSidebarPage <= 1} onClick={() => setSidebarPage((page) => Math.max(1, page - 1))}>Previous</button>
-              <span>{activeSidebarPage} / {sidebarPageCount}</span>
-              <button type="button" className="ghost" disabled={activeSidebarPage >= sidebarPageCount} onClick={() => setSidebarPage((page) => Math.min(sidebarPageCount, page + 1))}>Next</button>
-            </div>
-          )}
-        </aside>
-      </div>
     </div>
   );
 }
