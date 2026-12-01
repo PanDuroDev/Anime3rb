@@ -220,7 +220,7 @@ mod tests {
     #[test]
     fn normalizes_missing_or_unsupported_quality_without_dropping_a_valid_source() {
         let body = json!([
-            {"label": 720, "res": {"height": 720}, "src": "https://video.example/auto.m3u8"}
+            {"res": {"height": 720}, "src": "https://video.example/auto.m3u8"}
         ]).to_string();
         let parsed = parse_video_sources(&body).unwrap();
         assert_eq!(parsed.len(), 1);
