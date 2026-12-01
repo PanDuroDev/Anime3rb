@@ -1,6 +1,6 @@
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -135,6 +135,7 @@ pub struct Anime {
     pub description: String,
     pub genres: Vec<String>,
     pub episodes: Vec<Episode>,
+    pub related: Vec<Card>,
 }
 
 #[derive(Serialize)]
@@ -1491,6 +1492,70 @@ pub async fn search(query: String) -> Result<Vec<Card>, String> {
         .collect())
 }
 
+/// Read only the provider's explicit similar-anime shelf from the current detail page.
+/// Missing or changed markup intentionally produces no suggestions instead of guessing.
+fn parse_related_anime(html: &str, current_url: &str) -> Vec<Card> {
+    let Some((_, after_heading)) = html.split_once("أنميات مشابهة مقترحة") else {
+        return Vec::new();
+    };
+    let Some((section, _)) = after_heading.split_once("جارٍ تحميل التعليقات") else {
+        return Vec::new();
+    };
+    let Ok(link_pattern) = regex::Regex::new(
+        r#"(?is)<a\b[^>]*\bhref="https://anime3rb\.com/titles/([^"/?#]+)"[^>]*>(.*?)</a>"#,
+    ) else {
+        return Vec::new();
+    };
+    let Ok(image_pattern) = regex::Regex::new(r#"(?is)<img\b[^>]*\bsrc="([^"]*)""#) else {
+        return Vec::new();
+    };
+    let Ok(title_pattern) = regex::Regex::new(r#"(?is)<h4\b[^>]*>(.*?)</h4>"#) else {
+        return Vec::new();
+    };
+    let Ok(tag_pattern) = regex::Regex::new(r"(?is)<[^>]+>") else {
+        return Vec::new();
+    };
+
+    // Compare normalized paths so query strings, trailing slashes, and host aliases
+    // cannot make the current title appear as its own recommendation.
+    let current_path = reqwest::Url::parse(current_url)
+        .ok()
+        .map(|parsed| parsed.path().trim_end_matches('/').to_ascii_lowercase())
+        .unwrap_or_else(|| current_url.trim_end_matches('/').to_ascii_lowercase());
+    let mut seen = HashSet::new();
+
+    link_pattern
+        .captures_iter(section)
+        .filter_map(|capture| {
+            let slug = capture.get(1)?.as_str();
+            let card_html = capture.get(2)?.as_str();
+            let image = unescape(image_pattern.captures(card_html)?.get(1)?.as_str())
+                .trim()
+                .to_string();
+            let title_html = title_pattern.captures(card_html)?.get(1)?.as_str();
+            let title_text = tag_pattern.replace_all(title_html, " ");
+            let name = unescape(&title_text).trim().to_string();
+            if name.is_empty() || image.is_empty() {
+                return None;
+            }
+
+            let url = format!("{BASE}/titles/{slug}");
+            let key = format!("/titles/{slug}").to_ascii_lowercase();
+            if key == current_path || !seen.insert(key) {
+                return None;
+            }
+
+            Some(Card {
+                name,
+                url,
+                image,
+                episode: None,
+            })
+        })
+        .take(8)
+        .collect()
+}
+
 #[tauri::command]
 pub async fn anime(url: String) -> Result<Anime, String> {
     let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
@@ -1518,6 +1583,7 @@ pub async fn anime(url: String) -> Result<Anime, String> {
         })
         .unwrap_or_default();
     episodes.sort_by_key(|episode| episode.number);
+    let related = parse_related_anime(&html, &url);
 
     Ok(Anime {
         name: s(series.get("name")),
@@ -1530,6 +1596,7 @@ pub async fn anime(url: String) -> Result<Anime, String> {
             .map(|items| items.iter().map(|g| s(Some(g))).collect())
             .unwrap_or_default(),
         episodes,
+        related,
     })
 }
 
@@ -2390,5 +2457,53 @@ mod catalog_sorting_tests {
             cards.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
             vec!["Second", "First"]
         );
+    }
+}
+
+
+#[cfg(test)]
+mod related_anime_tests {
+    use super::parse_related_anime;
+
+    #[test]
+    fn extracts_provider_suggestions_and_excludes_current_and_duplicate_titles() {
+        let html = r#"
+            <h2>أنميات مشابهة مقترحة</h2>
+            <a href="https://anime3rb.com/titles/current"><img src="current.webp"><div><h4>Current Anime</h4></div></a>
+            <a href="https://anime3rb.com/titles/related-one"><img src="one.webp"><div><h4>Related One</h4></div></a>
+            <a href="https://anime3rb.com/titles/related-one"><img src="duplicate.webp"><div><h4>Related One Duplicate</h4></div></a>
+            <a href="https://anime3rb.com/titles/related-two"><img src="two.webp"><div><h4>Related Two</h4></div></a>
+            <p>جارٍ تحميل التعليقات</p>
+            <a href="https://anime3rb.com/titles/outside"><img src="outside.webp"><div><h4>Outside Section</h4></div></a>
+        "#;
+
+        let related = parse_related_anime(html, "https://anime3rb.com/titles/current/");
+
+        assert_eq!(related.len(), 2);
+        assert_eq!(related[0].name, "Related One");
+        assert_eq!(related[0].url, "https://anime3rb.com/titles/related-one");
+        assert_eq!(related[1].name, "Related Two");
+        assert!(related.iter().all(|item| item.episode.is_none()));
+    }
+
+    #[test]
+    fn returns_no_suggestions_when_the_provider_section_is_missing_or_unbounded() {
+        assert!(parse_related_anime("<h1>Anime</h1>", "https://anime3rb.com/titles/current").is_empty());
+        assert!(parse_related_anime(
+            "<h2>أنميات مشابهة مقترحة</h2><p>No provider cards</p>",
+            "https://anime3rb.com/titles/current",
+        ).is_empty());
+    }
+
+    #[test]
+    fn skips_cards_with_missing_names_or_images() {
+        let html = r#"
+            أنميات مشابهة مقترحة
+            <a href="https://anime3rb.com/titles/no-name"><img src="poster.webp"><div><h4></h4></div></a>
+            <a href="https://anime3rb.com/titles/no-image"><img src=""><div><h4>No Image</h4></div></a>
+            جارٍ تحميل التعليقات
+        "#;
+
+        assert!(parse_related_anime(html, "https://anime3rb.com/titles/current").is_empty());
     }
 }

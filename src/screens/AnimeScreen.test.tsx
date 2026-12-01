@@ -187,3 +187,41 @@ it("preserves the empty result state and offers retry after a loading error", as
   expect(await screen.findByText("No episodes found")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Play episode 1" }).hasAttribute("disabled")).toBe(true);
 });
+
+it("renders provider-related anime and opens the selected title", async () => {
+  const related = {
+    name: "Related Anime",
+    url: "https://anime3rb.com/titles/related",
+    image: "https://images.example.test/related.webp",
+  };
+  mockAnime.mockResolvedValue({ ...createAnime(), related: [related] });
+  const onSelectRelatedAnime = vi.fn();
+
+  render(
+    <AnimeScreen
+      url={animeUrl}
+      onSelectEpisode={vi.fn()}
+      onSelectRelatedAnime={onSelectRelatedAnime}
+    />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Related anime" })).toBeTruthy();
+  expect(screen.getByText(/Suggestions from Anime3rb/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Related Anime" }));
+  expect(onSelectRelatedAnime).toHaveBeenCalledWith(related.url);
+});
+
+it("shows a useful empty state when no verified related titles are available", async () => {
+  mockAnime.mockResolvedValue({ ...createAnime(), related: [] });
+
+  render(
+    <AnimeScreen
+      url={animeUrl}
+      onSelectEpisode={vi.fn()}
+      onSelectRelatedAnime={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "No related anime available" })).toBeTruthy();
+  expect(screen.getByText(/did not provide verified suggestions/)).toBeTruthy();
+});
