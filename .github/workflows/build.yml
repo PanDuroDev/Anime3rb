@@ -23,6 +23,8 @@ on:
       - "src-tauri/**"
       # Build and release helper scripts
       - "scripts/**"
+      - "e2e/**"
+      - "wdio.e2e.conf.mjs"
   pull_request:
     branches:
       - main
@@ -110,6 +112,21 @@ jobs:
           workspaces: src-tauri
 
       - run: npm ci
+
+      - name: Install browser-mode E2E runner
+        run: npm run test:e2e:setup
+
+      - name: Run deterministic Tauri browser-mode journeys
+        run: npm run test:e2e
+
+      - name: Upload browser-mode E2E failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Anime3rb-browser-e2e-diagnostics
+          path: artifacts/e2e/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Resolve compatible Tauri Rust packages
         run: |
