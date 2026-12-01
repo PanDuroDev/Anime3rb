@@ -157,6 +157,9 @@ jobs:
 
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
+ 
+      - name: Test player design token isolation
+        run: npm run test:player-design-isolation
 
       - name: Test source quality normalization
         run: npm run test:source-quality
