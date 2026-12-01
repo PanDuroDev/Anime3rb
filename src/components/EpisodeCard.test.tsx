@@ -48,6 +48,7 @@ it("allows a manual unwatched override and does not trigger playback when toggle
   expect(screen.queryByText("Watched")).toBeNull();
   const toggle = screen.getByRole("button", { name: "Mark episode 12 as watched" });
   expect(toggle.getAttribute("aria-pressed")).toBe("false");
+  expect(toggle.querySelector("svg")).not.toBeNull();
   await userEvent.setup().click(toggle);
 
   expect(onToggleWatched).toHaveBeenCalledWith(true);
@@ -90,6 +91,7 @@ it("allows a manual watched status with no playback progress and can reverse it"
   expect(screen.getByText("Watched")).toBeTruthy();
   const toggle = screen.getByRole("button", { name: "Mark episode 13 as unwatched" });
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  expect(toggle.querySelector("svg")).not.toBeNull();
   await userEvent.setup().click(toggle);
 
   expect(onToggleWatched).toHaveBeenCalledWith(false);
