@@ -94,8 +94,7 @@ jobs:
       - name: Use stable debug keystore when available
         if: env.ANDROID_RELEASE_BUILD != 'true'
         env:
-          ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
-        run: |
+            run: |
           if [ -n "$ANDROID_DEBUG_KEYSTORE" ]; then
             mkdir -p ~/.android
             printf '%s' "$ANDROID_DEBUG_KEYSTORE" | base64 -d > ~/.android/debug.keystore
