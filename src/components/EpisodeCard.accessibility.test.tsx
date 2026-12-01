@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type { Episode } from "../lib/api";
 import { render, screen, userEvent } from "../test/test-utils";
 import EpisodeCard from "./EpisodeCard";
@@ -9,6 +9,10 @@ vi.mock("../lib/api", async (importOriginal) => {
   return { ...actual, episodeCatalogThumbnail: artwork.load };
 });
 vi.mock("./Img", () => ({ Img: () => <span aria-hidden="true" /> }));
+
+beforeEach(() => {
+  artwork.load.mockResolvedValue(null);
+});
 
 it("exposes current episode state and keeps the card keyboard-operable", async () => {
   const episode: Episode = { number: 7, name: "Episode 7 - A New Journey", url: "https://anime3rb.com/titles/keyboard-fixture/episode/7" };
