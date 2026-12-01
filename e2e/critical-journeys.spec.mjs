@@ -148,12 +148,62 @@ describe("critical Anime3rb renderer journeys", () => {
         assert.ok(Math.abs(bounds.width - bounds.viewportWidth) <= 1, "The player should cover the viewport width.");
         assert.ok(Math.abs(bounds.height - bounds.viewportHeight) <= 1, "The player should cover the viewport height.");
 
+        const scrollState = await browser.execute(() => {
+          const probe = document.createElement("div");
+          probe.dataset.fullscreenScrollProbe = "true";
+          probe.style.cssText = "height:300vh;width:1px;visibility:hidden;pointer-events:none";
+          document.body.append(probe);
+          window.scrollTo(0, 0);
+          return {
+            htmlOverflowY: getComputedStyle(document.documentElement).overflowY,
+            bodyOverflowY: getComputedStyle(document.body).overflowY,
+            htmlScrollbarWidth: getComputedStyle(document.documentElement).scrollbarWidth,
+            scrollRange: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+            scrollY: window.scrollY,
+          };
+        });
+
+        assert.equal(scrollState.htmlOverflowY, "hidden", "The document root must not remain scrollable in fullscreen.");
+        assert.equal(scrollState.bodyOverflowY, "hidden", "The body must not remain scrollable in fullscreen.");
+        assert.equal(scrollState.htmlScrollbarWidth, "none", "The root scrollbar must be hidden in fullscreen.");
+        assert.ok(scrollState.scrollRange > 0, "The fixture must have enough content to expose accidental scrolling.");
+
+        await browser.performActions([{
+          type: "wheel",
+          id: "fullscreen-scroll-check",
+          actions: [{ type: "scroll", x: 20, y: 20, deltaX: 0, deltaY: 600, duration: 150 }],
+        }]);
+        await browser.releaseActions();
+        await browser.pause(100);
+        assert.equal(
+          await browser.execute(() => window.scrollY),
+          scrollState.scrollY,
+          "Mouse-wheel input must not scroll the document while the player is fullscreen.",
+        );
+
         // Leave fullscreen before testing the rest of the Watch-page navigation.
         await $('button[aria-label="Fullscreen"]').click();
         await browser.waitUntil(
           async () => browser.execute(() => document.fullscreenElement === null),
           { timeout: 5_000, interval: 100, timeoutMsg: "Expected the player to exit fullscreen." },
         );
+
+        await browser.waitUntil(
+          async () => browser.execute(() =>
+            !document.documentElement.hasAttribute("data-anime3rb-player-fullscreen") &&
+            !document.body.hasAttribute("data-anime3rb-player-fullscreen")
+          ),
+          { timeout: 5_000, interval: 100, timeoutMsg: "Expected document scroll locking to be released." },
+        );
+        await browser.execute(() => window.scrollTo(0, 300));
+        await browser.waitUntil(
+          async () => browser.execute(() => window.scrollY > 0),
+          { timeout: 5_000, interval: 100, timeoutMsg: "Expected document scrolling to work again after fullscreen." },
+        );
+        await browser.execute(() => {
+          window.scrollTo(0, 0);
+          document.querySelector("[data-fullscreen-scroll-probe]")?.remove();
+        });
       });
     });
 
