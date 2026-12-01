@@ -537,22 +537,23 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       }
     }
 
-    // A previous fallback may have entered native fullscreen without a DOM
-    // fullscreen element. Toggle that state off rather than nesting modes.
-    if (appWindow) {
+    // A previous native fallback may be active without a DOM fullscreen
+    // element. Use the last confirmed UI state to leave it before entering again.
+    if (fullscreen && !document.fullscreenElement && appWindow) {
       try {
         if (await appWindow.isFullscreen()) {
           await setNativeFullscreen(false);
           return;
         }
+        setFullscreen(false);
       } catch (error) {
         console.error("Unable to read the native fullscreen state.", error);
       }
     }
 
-    // Primary path: fullscreen the player element itself. In Tauri's Wry
-    // runtime this is forwarded to the native host window on Windows, while
-    // the element enters the browser top layer and replaces the rest of the UI.
+    // Primary path: call requestFullscreen before awaiting anything else so
+    // the click's transient user activation is still available to the browser.
+    // Wry forwards this DOM transition to the native Tauri host window on Windows.
     let domFullscreenError: unknown = null;
     if (typeof player.requestFullscreen === "function") {
       try {
@@ -593,7 +594,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
     console.error("The browser rejected the player fullscreen request.", domFullscreenError);
     setFullscreenError("Fullscreen is unavailable in this window.");
-  }, []);
+  }, [fullscreen]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
