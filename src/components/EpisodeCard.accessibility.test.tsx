@@ -20,7 +20,7 @@ it("exposes current episode state and keeps the card keyboard-operable", async (
   const user = userEvent.setup();
   render(<EpisodeCard animeUrl="https://anime3rb.com/titles/keyboard-fixture" animeName="Keyboard Fixture" fallbackImage="" item={episode} current onPlay={onPlay} layout="sidebar" />);
 
-  const card = screen.getByRole("button", { name: /Episode 7\\s*رحلة جديدة/ });
+  const card = screen.getByRole("button", { name: /Episode 7.*رحلة جديدة/ });
   expect(card.getAttribute("aria-current")).toBe("true");
   await user.tab();
   expect(document.activeElement).toBe(card);
