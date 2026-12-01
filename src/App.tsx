@@ -139,7 +139,35 @@ export default function App() {
 
   const back = useCallback((): boolean => {
     const current = navigationRef.current;
-    if (!canGoBack(current)) return false;
+
+    if (!canGoBack(current)) {
+      const active = currentNavigation(current);
+      // A direct Watch deep link has no previous in-app entry. Its explicit
+      // Back-to-anime action (and Android Back) should still have a safe parent.
+      if (active.kind !== "watch") return false;
+
+      const animeView: View = {
+        kind: "anime",
+        url: active.url,
+        episodeQuery: "",
+        episodePage: 1,
+      };
+      const updated = replaceNavigation(current, animeView);
+      const targetId = entryIdsRef.current[current.index] ?? nextEntryIdRef.current++;
+      const ids = entryIdsRef.current.slice();
+      ids[current.index] = targetId;
+      entryIdsRef.current = ids;
+
+      window.history.replaceState(
+        stateWithNavigationId(window.history.state, targetId),
+        "",
+        routePath(animeView) ?? window.location.href,
+      );
+      commitNavigation(updated);
+      exitRequested.current = false;
+      window.scrollTo({ top: 0 });
+      return true;
+    }
 
     const updated = backNavigation(current);
     const targetId = entryIdsRef.current[updated.index] ?? 0;

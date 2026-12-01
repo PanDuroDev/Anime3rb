@@ -281,3 +281,18 @@ it("handles incoming custom-scheme deep links while the app is running", async (
   expect(await screen.findByRole("heading", { name: "Episode 7" })).toBeTruthy();
   expect(window.location.pathname).toBe("/watch/navigation-fixture/7");
 });
+
+
+it("returns to anime when a Watch deep link has no previous in-app entry", async () => {
+  configureRequests();
+
+  window.history.replaceState(null, "", "/watch/navigation-fixture/4");
+  render(<App />);
+
+  expect(await screen.findByRole("heading", { name: "Episode 4" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Back to anime" }));
+
+  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/anime/navigation-fixture");
+  expect(screen.queryByTestId("player")).toBeNull();
+});
