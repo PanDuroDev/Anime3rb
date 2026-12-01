@@ -66,7 +66,7 @@ beforeEach(() => {
   nativeWindow.onResized.mockResolvedValue(vi.fn());
   vi.mocked(getCurrentWindow).mockReturnValue(nativeWindow as never);
 
-  delete (Element.prototype as Partial<Element>).requestFullscreen;
+  Reflect.deleteProperty(Element.prototype, "requestFullscreen");
   Object.defineProperty(document, "fullscreenElement", {
     configurable: true,
     get: () => domFullscreenElement,
@@ -85,14 +85,14 @@ afterEach(() => {
   if (requestFullscreenDescriptor) {
     Object.defineProperty(Element.prototype, "requestFullscreen", requestFullscreenDescriptor);
   } else {
-    delete (Element.prototype as Partial<Element>).requestFullscreen;
+    Reflect.deleteProperty(Element.prototype, "requestFullscreen");
   }
 
   if (exitFullscreenDescriptor) Object.defineProperty(document, "exitFullscreen", exitFullscreenDescriptor);
-  else delete (document as Partial<Document>).exitFullscreen;
+  else Reflect.deleteProperty(document, "exitFullscreen");
 
   if (fullscreenElementDescriptor) Object.defineProperty(document, "fullscreenElement", fullscreenElementDescriptor);
-  else delete (document as Partial<Document>).fullscreenElement;
+  else Reflect.deleteProperty(document, "fullscreenElement");
 
   document.documentElement.removeAttribute(fullscreenAttribute);
   document.body.removeAttribute(fullscreenAttribute);
