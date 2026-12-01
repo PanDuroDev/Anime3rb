@@ -12,6 +12,8 @@ const tauriMocks = vi.hoisted(() => ({
   openUrl: vi.fn(),
   relaunch: vi.fn(),
   check: vi.fn(),
+  getCurrent: vi.fn(),
+  onOpenUrl: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -30,6 +32,10 @@ vi.mock("@tauri-apps/api/app", () => ({
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: tauriMocks.openUrl }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: tauriMocks.relaunch }));
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: tauriMocks.check }));
+vi.mock("@tauri-apps/plugin-deep-link", () => ({
+  getCurrent: tauriMocks.getCurrent,
+  onOpenUrl: tauriMocks.onOpenUrl,
+}));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -50,6 +56,8 @@ beforeEach(() => {
   tauriMocks.openUrl.mockResolvedValue(undefined);
   tauriMocks.relaunch.mockResolvedValue(undefined);
   tauriMocks.check.mockResolvedValue(null);
+  tauriMocks.getCurrent.mockResolvedValue(null);
+  tauriMocks.onOpenUrl.mockResolvedValue(vi.fn());
 });
 
 afterEach(cleanup);

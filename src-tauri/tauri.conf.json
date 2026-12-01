@@ -60,6 +60,21 @@
       "windows": {
         "installMode": "passive"
       }
+    },
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "anime3rb"
+        ]
+      },
+      "mobile": [
+        {
+          "scheme": [
+            "anime3rb"
+          ],
+          "appLink": false
+        }
+      ]
     }
   },
   "bundle": {
