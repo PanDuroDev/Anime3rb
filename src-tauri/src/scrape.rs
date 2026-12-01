@@ -41,6 +41,21 @@ pub struct Card {
     pub episode: Option<u32>,
 }
 
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct BrowseFilterOption {
+    pub value: String,
+    pub label: String,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct BrowseFilterOptions {
+    pub genres: Vec<BrowseFilterOption>,
+    pub types: Vec<BrowseFilterOption>,
+}
+
+static BROWSE_FILTER_OPTIONS_CACHE: OnceLock<tokio::sync::OnceCell<BrowseFilterOptions>> =
+    OnceLock::new();
+
 #[derive(Serialize)]
 pub struct Rail {
     pub title: String,
@@ -939,13 +954,130 @@ mod image_response_limit_tests {
 }
 
 #[tauri::command]
-pub async fn browse(page: u32) -> Result<Vec<Card>, String> {
-    browse_page(page).await
+pub async fn browse_filters() -> Result<BrowseFilterOptions, String> {
+    Ok(load_browse_filter_options().await?.clone())
 }
 
-/// The catalog is paginated server-side at 20 titles per page; an empty page means the end.
+#[tauri::command]
+pub async fn browse(
+    page: u32,
+    genre: Option<String>,
+    catalog_type: Option<String>,
+) -> Result<Vec<Card>, String> {
+    if page == 0 || page > 10_000 {
+        return Err("Invalid catalog page".to_string());
+    }
+
+    let path = match (genre.as_deref(), catalog_type.as_deref()) {
+        (None, None) => "/titles/list".to_string(),
+        (genre, catalog_type) => {
+            let options = load_browse_filter_options().await?;
+            catalog_path_for_filters(options, genre, catalog_type)?
+        }
+    };
+    browse_catalog_path(page, &path).await
+}
+
+async fn load_browse_filter_options() -> Result<&'static BrowseFilterOptions, String> {
+    let cache = BROWSE_FILTER_OPTIONS_CACHE.get_or_init(|| tokio::sync::OnceCell::new());
+    cache
+        .get_or_try_init(|| async {
+            let html = get(&format!("{BASE}/titles/list")).await?;
+            let options = parse_catalog_filter_options(&html);
+            if options.genres.is_empty() || options.types.is_empty() {
+                return Err("The provider did not expose catalog filter options".to_string());
+            }
+            Ok(options)
+        })
+        .await
+}
+
+fn catalog_path_for_filters(
+    options: &BrowseFilterOptions,
+    genre: Option<&str>,
+    catalog_type: Option<&str>,
+) -> Result<String, String> {
+    match (genre, catalog_type) {
+        (Some(_), Some(_)) => {
+            Err("The provider does not expose a combined genre and type route".to_string())
+        }
+        (Some(value), None) => {
+            let value = value.trim().to_ascii_lowercase();
+            if !options.genres.iter().any(|option| option.value == value) {
+                return Err("Unsupported catalog genre".to_string());
+            }
+            Ok(format!("/genre/{value}"))
+        }
+        (None, Some(value)) => {
+            let value = value.trim().to_ascii_lowercase();
+            if !options.types.iter().any(|option| option.value == value) {
+                return Err("Unsupported catalog type".to_string());
+            }
+            Ok(format!("/titles/list/{value}"))
+        }
+        (None, None) => Ok("/titles/list".to_string()),
+    }
+}
+
+fn parse_catalog_filter_options(html: &str) -> BrowseFilterOptions {
+    const SAFE_GENRE_SLUGS: &[&str] = &[
+        "action", "comedy", "fantasy", "adventure", "drama", "romance",
+        "school", "sci-fi", "mystery", "historical", "slice-of-life",
+    ];
+    let genres = parse_catalog_filter_links(
+        html,
+        r#"(?is)<a\b[^>]*href=["'](?:https?://(?:www\.)?anime3rb\.com)?/genre/([a-z0-9-]+)/?["'][^>]*>(.*?)</a>"#,
+    )
+    .into_iter()
+    .filter(|option| SAFE_GENRE_SLUGS.contains(&option.value.as_str()))
+    .collect();
+    let types = parse_catalog_filter_links(
+        html,
+        r#"(?is)<a\b[^>]*href=["'](?:https?://(?:www\.)?anime3rb\.com)?/titles/list/([a-z0-9-]+)/?["'][^>]*>(.*?)</a>"#,
+    )
+    .into_iter()
+    .filter(|option| matches!(
+        option.value.as_str(),
+        "tv" | "movie" | "ova" | "ona" | "special" | "tv-special" | "music" | "cm" | "pv" | "other"
+    ))
+    .collect();
+    BrowseFilterOptions { genres, types }
+}
+
+fn parse_catalog_filter_links(html: &str, pattern: &str) -> Vec<BrowseFilterOption> {
+    let links = regex::Regex::new(pattern).unwrap();
+    let tags = regex::Regex::new(r"(?is)<[^>]*>").unwrap();
+    let count = regex::Regex::new(r"\s+\d+\s*$").unwrap();
+    let mut seen = std::collections::HashSet::new();
+
+    links
+        .captures_iter(html)
+        .filter_map(|capture| {
+            let value = capture.get(1)?.as_str().to_ascii_lowercase();
+            if !seen.insert(value.clone()) {
+                return None;
+            }
+            let flattened = tags.replace_all(capture.get(2)?.as_str(), " ");
+            let decoded = unescape(&flattened)
+                .replace("&nbsp;", " ")
+                .replace('\u{00a0}', " ");
+            let without_count = count.replace(&decoded, " ");
+            let label = without_count.split_whitespace().collect::<Vec<_>>().join(" ");
+            if value.is_empty() || label.is_empty() {
+                return None;
+            }
+            Some(BrowseFilterOption { value, label })
+        })
+        .collect()
+}
+
+/// Both catalog genres and catalog types have provider-backed paginated pages.
 async fn browse_page(page: u32) -> Result<Vec<Card>, String> {
-    let html = get(&format!("{BASE}/titles/list?page={page}")).await?;
+    browse_catalog_path(page, "/titles/list").await
+}
+
+async fn browse_catalog_path(page: u32, path: &str) -> Result<Vec<Card>, String> {
+    let html = get(&format!("{BASE}{path}?page={page}")).await?;
     for node in ld_nodes(&html) {
         if node.get("@type").and_then(Value::as_str) == Some("CollectionPage") {
             if let Some(list) = node.get("mainEntity") {
