@@ -134,7 +134,7 @@ it("retries Anime details loading from the same screen", async () => {
 
   await screen.findByRole("heading", { name: "Latest Episodes" });
   await userEvent.setup().click(
-    screen.getByRole("button", { name: /Anime Retry Fixture/ }),
+    screen.getByRole("button", { name: "Anime Retry Fixture" }),
   );
 
   expect(await screen.findByRole("alert")).toBeTruthy();

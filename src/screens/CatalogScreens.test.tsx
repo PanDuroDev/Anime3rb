@@ -83,7 +83,7 @@ it("Home keeps its loading state, Continue watching rail, and navigation callbac
   await userEvent.setup().click(screen.getByRole("button", { name: /EP 3.*Continue Series/ }));
   expect(resume).toHaveBeenCalledWith("https://anime3rb.com/titles/continue-series", 3);
 
-  await userEvent.setup().click(screen.getByRole("button", { name: /Latest Anime/ }));
+  await userEvent.setup().click(screen.getByRole("button", { name: "Latest Anime" }));
   expect(open).toHaveBeenCalledWith(homeCard.url);
 });
 
@@ -118,7 +118,7 @@ it("Search renders results and forwards title selection to its navigation callba
   expect(await screen.findByText("1 result found for fixture.")).toBeTruthy();
   expect(api.search).toHaveBeenCalledWith("fixture");
 
-  await userEvent.setup().click(screen.getByRole("button", { name: /Search Fixture/ }));
+  await userEvent.setup().click(screen.getByRole("button", { name: "Search Fixture" }));
   expect(open).toHaveBeenCalledWith(searchCard.url);
 });
 
@@ -158,7 +158,7 @@ it("Browse forwards card selection and page navigation while preserving the acti
   await userEvent.setup().click(screen.getByRole("button", { name: "Next page" }));
   expect(onPage).toHaveBeenCalledWith(3);
 
-  await userEvent.setup().click(screen.getByRole("button", { name: /Browse Fixture/ }));
+  await userEvent.setup().click(screen.getByRole("button", { name: "Browse Fixture" }));
   expect(open).toHaveBeenCalledWith(browseCard.url);
   expect(api.browse).toHaveBeenCalledWith(2);
 });
