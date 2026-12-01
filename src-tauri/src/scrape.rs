@@ -694,12 +694,16 @@ fn json_value_string(value: &Value) -> Option<String> {
 }
 
 fn find_livewire_snapshot(html: &str, model: &str) -> Option<(String, Value)> {
+    // Snapshot JSON can be enclosed in single quotes with raw double quotes, or in
+    // double quotes with its inner quotes HTML-escaped as &quot;. Keep both forms valid.
     let snapshots = regex::Regex::new(
-        r#"(?is)wire:snapshot\s*=\s*["']([^"']+)["']"#
+        r#"(?is)wire:snapshot\s*=\s*(?:"([^"]+)"|'([^']+)')"#
     ).ok()?;
 
     for capture in snapshots.captures_iter(html) {
-        let raw = unescape(capture.get(1)?.as_str());
+        let raw = unescape(
+            capture.get(1).or_else(|| capture.get(2))?.as_str()
+        );
         let Ok(snapshot) = serde_json::from_str::<Value>(&raw) else {
             continue;
         };
@@ -2205,6 +2209,24 @@ mod catalog_sorting_tests {
         );
         assert!(supports_catalog_sort_value(&controls, "score"));
         assert!(!supports_catalog_sort_value(&controls, "popularity"));
+    }
+
+    #[test]
+    fn reads_html_escaped_snapshot_in_a_double_quoted_attribute() {
+        let html = r#"
+            <div wire:snapshot="{&quot;data&quot;:{&quot;sortBy&quot;:&quot;score&quot;},&quot;memo&quot;:{&quot;name&quot;:&quot;catalog&quot;}}">
+                <label>Sort by
+                    <select wire:model="sortBy">
+                        <option value="score">Score</option>
+                    </select>
+                </label>
+            </div>
+        "#;
+        let controls = parse_catalog_sort_controls(html)
+            .expect("HTML-escaped Livewire snapshot should be parsed");
+
+        assert_eq!(controls.selected_sort.as_deref(), Some("score"));
+        assert_eq!(controls.options[0].value, "score");
     }
 
     #[test]
