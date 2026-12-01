@@ -44,6 +44,11 @@
   letter-spacing: -0.015em;
 }
 
+.catalog-page .grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+  gap: 18px 14px;
+}
+
 .catalog-page .section-head .count {
   flex: 0 0 auto;
   padding: 3px 8px;
@@ -75,10 +80,10 @@
   background: var(--surface);
   color: var(--text);
   transition:
-    color var(--transition-fast),
-    border-color var(--transition-fast),
-    background-color var(--transition-fast),
-    opacity var(--transition-fast);
+    color var(--transition-fast, 180ms ease),
+    border-color var(--transition-fast, 180ms ease),
+    background-color var(--transition-fast, 180ms ease),
+    opacity var(--transition-fast, 180ms ease);
 }
 
 .home-page .rail-arrow:hover:not(:disabled),
@@ -109,8 +114,8 @@
   border-radius: 0;
   background: var(--surface);
   transition:
-    border-color var(--transition-fast),
-    background-color var(--transition-fast);
+    border-color var(--transition-fast, 180ms ease),
+    background-color var(--transition-fast, 180ms ease);
 }
 
 .home-page .rail-card:hover .poster,
@@ -183,10 +188,10 @@
   color: #fff;
   box-shadow: none;
   transition:
-    color var(--transition-fast),
-    border-color var(--transition-fast),
-    background-color var(--transition-fast),
-    opacity var(--transition-fast);
+    color var(--transition-fast, 180ms ease),
+    border-color var(--transition-fast, 180ms ease),
+    background-color var(--transition-fast, 180ms ease),
+    opacity var(--transition-fast, 180ms ease);
 }
 
 .home-page .rail-remove:hover,
@@ -214,10 +219,10 @@
   color: #fff;
   box-shadow: none;
   transition:
-    color var(--transition-fast),
-    border-color var(--transition-fast),
-    background-color var(--transition-fast),
-    opacity var(--transition-fast);
+    color var(--transition-fast, 180ms ease),
+    border-color var(--transition-fast, 180ms ease),
+    background-color var(--transition-fast, 180ms ease),
+    opacity var(--transition-fast, 180ms ease);
 }
 
 .home-page .favorite-toggle:hover,
