@@ -12,7 +12,7 @@ Requirements: Node.js 18.20 or newer and Google Chrome.
     npm run test:e2e:setup
     npm run test:e2e
 
-The test-runner packages are installed separately from the application's locked runtime/build dependencies. The setup script pins the WebdriverIO CLI, Mocha adapter, reporter, and Tauri service versions and does not modify package.json or package-lock.json.
+The test-runner packages are pinned to WebdriverIO 9.33.1 and Tauri service 1.4.0, and are installed separately from the application's locked runtime/build dependencies. The setup script pins the WebdriverIO CLI, Mocha adapter, reporter, and Tauri service versions and does not modify package.json or package-lock.json.
 
 ## Covered journey
 
