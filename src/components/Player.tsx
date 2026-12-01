@@ -13,7 +13,7 @@ import { Icon } from "./Icon";
 import { sourceQualityLabel } from "../lib/source-quality";
 import { usePlayerMediaLifecycle } from "../lib/use-player-media-lifecycle";
 import { IS_DESKTOP, readAmbientPreference, shouldGlow, writeAmbientPreference } from "../lib/ambient";
-import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
+import { readAutoNextPreference } from "../lib/auto-next";
 import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../lib/halo";
 
 declare global {
@@ -71,9 +71,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [hover, setHover] = useState<{ x: number; time: number } | null>(null);
   const [ranges, setRanges] = useState<{ start: number; end: number }[]>([]);
   const [ambient, setAmbient] = useState(readAmbientPreference);
-  const [autoNext, setAutoNext] = useState(readAutoNextPreference);
-  const autoNextRef = useRef(autoNext);
-  autoNextRef.current = autoNext;
+  const autoNextRef = useRef(readAutoNextPreference());
   const nextEpisodeRef = useRef(next);
   nextEpisodeRef.current = next;
   const onNextRef = useRef(onNext);
@@ -903,23 +901,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                   >
                     <span>Cinematic light</span>
                     <span className={`toggle-switch${ambient ? " is-on" : ""}`} aria-hidden="true">
-                      <span className="toggle-switch-thumb" />
-                    </span>
-                  </button>
-                  <button
-                    className="option cinematic-option"
-                    type="button"
-                    role="switch"
-                    aria-label="Auto Next"
-                    aria-checked={autoNext}
-                    onClick={() => {
-                      const enabled = !autoNext;
-                      setAutoNext(enabled);
-                      writeAutoNextPreference(enabled);
-                    }}
-                  >
-                    <span>Auto Next</span>
-                    <span className={`toggle-switch${autoNext ? " is-on" : ""}`} aria-hidden="true">
                       <span className="toggle-switch-thumb" />
                     </span>
                   </button>
