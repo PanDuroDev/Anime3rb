@@ -54,6 +54,48 @@ it("allows a manual unwatched override and does not trigger playback when toggle
   expect(onPlay).not.toHaveBeenCalled();
 });
 
+it("allows a manual watched status with no playback progress and can reverse it", async () => {
+  const episode: Episode = {
+    number: 13,
+    name: "Episode 13",
+    url: "https://anime3rb.com/episode/example/13",
+  };
+  const onPlay = vi.fn();
+  const onToggleWatched = vi.fn();
+
+  mockInvoke.mockResolvedValue("");
+
+  render(
+    <EpisodeCard
+      animeUrl="https://anime3rb.com/titles/example"
+      animeName="Example Anime"
+      fallbackImage=""
+      item={episode}
+      current={false}
+      progress={{
+        url: episode.url,
+        name: "Episode 13",
+        anime: "Example Anime",
+        image: "",
+        time: 0,
+        duration: 0,
+        at: 1,
+        manualWatched: true,
+      }}
+      onPlay={onPlay}
+      onToggleWatched={onToggleWatched}
+    />,
+  );
+
+  expect(screen.getByText("Watched")).toBeTruthy();
+  const toggle = screen.getByRole("button", { name: "Mark episode 13 as unwatched" });
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  await userEvent.setup().click(toggle);
+
+  expect(onToggleWatched).toHaveBeenCalledWith(false);
+  expect(onPlay).not.toHaveBeenCalled();
+});
+
 it("shows watched progress and calls the episode navigation callback", async () => {
   const episode: Episode = {
     number: 12,
