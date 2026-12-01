@@ -91,15 +91,6 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.tag || github.ref }}
 
-      - name: Use stable debug keystore when available
-        if: env.ANDROID_RELEASE_BUILD != 'true'
-        env:
-            run: |
-          if [ -n "$ANDROID_DEBUG_KEYSTORE" ]; then
-            mkdir -p ~/.android
-            printf '%s' "$ANDROID_DEBUG_KEYSTORE" | base64 -d > ~/.android/debug.keystore
-          fi
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -217,12 +208,21 @@ jobs:
     if: "!cancelled() && needs.prepare.result != 'failure'"
     runs-on: ubuntu-latest
     env:
-      ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
       ANDROID_RELEASE_BUILD: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version != '') }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.tag || github.ref }}
+
+      - name: Use stable debug keystore when available
+        if: env.ANDROID_RELEASE_BUILD != 'true'
+        env:
+          ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          if [ -n "$ANDROID_DEBUG_KEYSTORE" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE" | base64 -d > ~/.android/debug.keystore
+          fi
 
       - uses: actions/setup-node@v4
         with:
