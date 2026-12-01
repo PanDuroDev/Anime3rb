@@ -46,6 +46,11 @@
   .unlock { top: 8px; inset-inline-end: 8px; min-height: 48px; }
 }
 
+@media (max-width: 420px) {
+  .topnav { gap: 0; }
+  .nav-link { padding: 7px 8px; font-size: 12px; }
+}
+
 .ghost:disabled { opacity: 0.45; cursor: default; border-color: var(--line); color: var(--muted); }
 
 
