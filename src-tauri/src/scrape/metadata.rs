@@ -119,8 +119,7 @@ fn select_unique_best_match<'a>(
     }
 }
 
-#[tauri::command]
-pub async fn anime_metadata(anime_url: String, anime_name: String) -> Option<AnimeMetadata> {
+pub(super) async fn anime_metadata(anime_url: String, anime_name: String) -> Option<AnimeMetadata> {
     let slug = anime3rb_title_slug(&anime_url).ok()?;
     let fallback_name = slug.replace('-', " ");
     let query_name = if anime_name.trim().is_empty() {
