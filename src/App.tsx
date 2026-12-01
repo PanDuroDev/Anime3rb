@@ -94,6 +94,25 @@ export default function App() {
   const exitRequested = useRef(false);
   const [query, setQuery] = useState("");
   const view = currentNavigation(navigation);
+  const mainRef = useRef<HTMLElement>(null);
+  const activeViewKey = view.kind === "watch"
+    ? `watch:${view.url}:${view.number}`
+    : view.kind === "anime"
+      ? `anime:${view.url}`
+      : view.kind === "search"
+        ? `search:${view.query}`
+        : view.kind === "browse"
+          ? `browse:${view.page}`
+          : view.kind === "not-found"
+            ? `not-found:${view.path}`
+            : "home";
+  const previousViewKey = useRef(activeViewKey);
+
+  useEffect(() => {
+    if (previousViewKey.current === activeViewKey) return;
+    previousViewKey.current = activeViewKey;
+    mainRef.current?.focus({ preventScroll: true });
+  }, [activeViewKey]);
 
   const commitNavigation = useCallback((next: NavigationHistory<View>) => {
     if (next === navigationRef.current) return;
@@ -350,24 +369,25 @@ export default function App() {
 
   return (
     <div className="app">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className={`topbar${view.kind === "watch" ? " is-watch" : ""}`}>
         <button className="brand" type="button" onClick={() => go({ kind: "home" })}>
           <span className="brand-dot"><Icon name="play" size={15} /></span> Anime<b>3rb</b>
         </button>
         {view.kind !== "watch" && (
-          <form className="searchbox" onSubmit={submit}>
+          <form className="searchbox" role="search" aria-label="Anime search" onSubmit={submit}>
             <input
               value={searchInputValue}
               onChange={(event) => updateSearchInput(event.target.value)}
               placeholder="Search anime…"
               aria-label="Search"
             />
-            <button type="submit" aria-label="Search">
+            <button type="submit" aria-label="Submit search">
               <Icon name="arrowRight" size={18} />
             </button>
           </form>
         )}
-        <nav className="topnav">
+        <nav className="topnav" aria-label="Main navigation">
           <button
             className={`nav-link${view.kind === "home" ? " is-active" : ""}`}
             aria-current={view.kind === "home" ? "page" : undefined}
@@ -390,10 +410,10 @@ export default function App() {
         </nav>
       </header>
 
-      <main>
+      <main id="main-content" ref={mainRef} tabIndex={-1}>
         {view.kind === "not-found" && (
           <section className="empty-state state-error" role="alert">
-            <h2>Page not found</h2>
+            <h1>Page not found</h1>
             <p>This URL is invalid or is not supported by Anime3rb.</p>
             <button className="primary" type="button" onClick={() => go({ kind: "home" })}>
               Go home

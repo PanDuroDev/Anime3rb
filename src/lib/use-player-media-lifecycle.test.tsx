@@ -13,6 +13,7 @@ vi.mock("./api", () => ({
 
 const sourceA = "https://cdn.example.test/episode-720.mp4";
 const sourceB = "https://cdn.example.test/episode-360.mp4";
+const noopProgressSaved = () => {};
 
 function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: string }) {
   const video = useRef<HTMLVideoElement | null>(null);
@@ -22,7 +23,7 @@ function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: str
     animeName: "Example",
     animeImage: "https://images.example.test/poster.webp",
     episodeNumber: 1,
-    onProgressSaved: () => {},
+    onProgressSaved: noopProgressSaved,
   });
 
   return (

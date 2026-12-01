@@ -163,6 +163,7 @@ export default function EpisodeCard({
     <button
       className={`ep-card${current ? " is-current" : ""}${layout === "grid" ? " is-grid" : ""}${layout === "sidebar" ? " is-sidebar" : ""}`}
       type="button"
+      aria-current={current ? "true" : undefined}
       onClick={() => onPlay(item.number)}
     >
       <span className="ep-thumb">

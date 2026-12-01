@@ -117,19 +117,24 @@ export function Rail({
   const page = (direction: number) => {
     const box = scroller.current;
     if (!box) return;
-    box.scrollBy({ left: direction * box.clientWidth * 0.9, behavior: "smooth" });
+    const reducedMotion = typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.scrollBy({
+      left: direction * box.clientWidth * 0.9,
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
   };
 
   return (
     <section className="rail">
       <div className="section-head rail-head">
         <h2>{title}</h2>
-        <div className="rail-controls" aria-label={`Scroll ${title} anime`}>
+        <div className="rail-controls" role="group" aria-label={`Scroll ${title} shelf`}>
           <button
             className="rail-arrow start"
             type="button"
-            aria-label="Scroll left"
-            title="Scroll left"
+            aria-label={`Scroll ${title} left`}
+            title={`Scroll ${title} left`}
             disabled={edges.start}
             onClick={() => page(-1)}
           >
@@ -138,8 +143,8 @@ export function Rail({
           <button
             className="rail-arrow end"
             type="button"
-            aria-label="Scroll right"
-            title="Scroll right"
+            aria-label={`Scroll ${title} right`}
+            title={`Scroll ${title} right`}
             disabled={edges.end}
             onClick={() => page(1)}
           >

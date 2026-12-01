@@ -46,6 +46,7 @@ export default function HomeScreen({ open, resume }: { open: (url: string) => vo
 
   return (
     <>
+      <h1 className="sr-only">Home</h1>
       {/* Local Continue watching stays independent from remote catalog request state. */}
       {watching.length > 0 && (
         <Rail

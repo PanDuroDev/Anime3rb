@@ -41,6 +41,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const video = useRef<HTMLVideoElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const settingsRoot = useRef<HTMLDivElement>(null);
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const settingsPanel = useRef<HTMLDivElement>(null);
   const idle = useRef<number | null>(null);
   const cursorIdle = useRef<number | null>(null);
   const latestMenu = useRef(false);
@@ -416,8 +418,11 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
         setMenu(false);
         setSettingsPage("main");
+        settingsButton.current?.focus();
       }
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -427,6 +432,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [menu]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const firstAction = settingsPanel.current?.querySelector<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    firstAction?.focus();
+  }, [menu, settingsPage]);
 
   const hoverCue = useMemo(() => {
     if (!hover || !cues.length) return null;
@@ -587,6 +600,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     <div
       ref={wrap}
       className={`player${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
+      role="region"
+      aria-label={`Video player: ${animeName}, episode ${episode.number}`}
       tabIndex={-1}
       onFocusCapture={() => wake()}
       onPointerDown={handlePointerDown}
@@ -602,15 +617,16 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         ref={video}
         playsInline
         poster={data?.poster}
+        aria-label={`${animeName}, episode ${episode.number}`}
         onClick={() => {
           if (!latestLocked.current && pointerType.current !== "touch") toggle();
         }}
       />
 
-      {error && <div className="player-error">{error}</div>}
+      {error && <div className="player-error" role="alert">{error}</div>}
       {playbackMessage && <div className="player-error player-message" role="status">{playbackMessage}</div>}
-      {!data && !error && <div className="spinner is-visible" />}
-      {data && buffering && <div className="spinner" />}
+      {!data && !error && <div className="spinner is-visible" role="status" aria-label="Loading video" />}
+      {data && buffering && <div className="spinner" role="status" aria-label="Buffering video" />}
       {seekFeedback && (
         <div
           className={`seek-feedback is-${seekFeedback}`}
@@ -807,6 +823,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           </button>
           <div className="settings" ref={settingsRoot}>
             <button
+              ref={settingsButton}
               className="btn"
               type="button"
               onClick={() => {
@@ -816,10 +833,13 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
               aria-label="Settings"
               aria-haspopup="dialog"
               aria-expanded={menu}
+              aria-controls="player-settings-panel"
             >
               <Icon name="settings" />
             </button>
             <div
+              ref={settingsPanel}
+              id="player-settings-panel"
               className="panel"
               role="dialog"
               aria-label={settingsPage === "quality" ? "Quality settings" : "Player settings"}
@@ -872,10 +892,12 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                   key={item.src}
                   className={`option${index === source ? " is-selected" : ""}${item.premium ? " is-premium" : ""}${failedSources.includes(index) ? " is-failed" : ""}`}
                   type="button"
+                  aria-pressed={index === source}
                   onClick={() => {
                     selectSource(index);
                     setMenu(false);
                     setSettingsPage("main");
+                    settingsButton.current?.focus();
                   }}
                 >
                   <span>{item.premium && !/premium/i.test(sourceQualityLabel(item)) ? `${sourceQualityLabel(item)} Premium` : sourceQualityLabel(item)}</span>

@@ -83,10 +83,10 @@ export default function AnimeScreen({
 
   return (
     <div className="anime-page">
-      <section className="anime-head">
-        <Img className="poster-lg" src={data.image} />
+      <section className="anime-head" aria-labelledby="anime-heading">
+        <Img className="poster-lg" src={data.image} alt={`Poster for ${data.name}`} />
         <div className="anime-info">
-          <h1>{data.name}</h1>
+          <h1 id="anime-heading">{data.name}</h1>
           <div className="meta">
             <span>{data.episodes.length} episodes</span>
             {data.genres.map((genre) => (
@@ -105,10 +105,10 @@ export default function AnimeScreen({
         </div>
       </section>
 
-      <section className="episodes">
+      <section className="episodes" aria-labelledby="episodes-heading">
         <div className="episodes-toolbar">
           <div className="section-head">
-            <h2>Episodes</h2>
+            <h2 id="episodes-heading">Episodes</h2>
             <span className="count">{data.episodes.length}</span>
           </div>
           <label className="episode-search">
@@ -120,12 +120,13 @@ export default function AnimeScreen({
               }}
               placeholder="Search by episode number or title…"
               aria-label="Search episodes by number or title"
+              aria-controls="anime-episode-results"
             />
           </label>
         </div>
 
         {visibleEpisodes.length ? (
-          <div className="ep-grid">
+          <div className="ep-grid" id="anime-episode-results">
             {visibleEpisodes.map((item) => (
               <EpisodeCard
                 key={item.number}
@@ -141,7 +142,7 @@ export default function AnimeScreen({
             ))}
           </div>
         ) : (
-          <div className="empty-state compact">
+          <div className="empty-state compact" role="status">
             <h2>No episodes found</h2>
             <p>Try another episode number or title.</p>
           </div>

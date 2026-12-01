@@ -38,10 +38,18 @@ export default function BrowseScreen({
   const canAdvance = state.status === "success" && state.data.length > 0;
 
   return (
-    <section className="results">
+    <>
+      {state.status === "loading" ? (
+        <p className="sr-only" role="status">Loading anime page {page}.</p>
+      ) : state.status === "success" ? (
+        <p className="sr-only" role="status" aria-live="polite">
+          {state.data.length} {state.data.length === 1 ? "title" : "titles"} loaded on page {page}.
+        </p>
+      ) : null}
+      <section className="results" aria-labelledby="browse-heading" aria-busy={state.status === "loading"}>
       <div className="section-head browse-head">
-        <h2>All anime</h2>
-        <div className="rail-controls" aria-label="Browse pages">
+        <h1 id="browse-heading">All anime</h1>
+        <div className="rail-controls" role="group" aria-label="Browse page navigation">
           <button
             className="rail-arrow start"
             type="button"
@@ -74,7 +82,8 @@ export default function BrowseScreen({
       ) : (
         <div className="empty-state compact"><h2>No more titles</h2><p>There are no additional results on this page.</p></div>
       )}
-    </section>
+      </section>
+    </>
   );
 }
 
