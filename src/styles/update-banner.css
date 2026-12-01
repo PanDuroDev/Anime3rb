@@ -110,7 +110,7 @@
   }
 }
 
- 
+
 @media (prefers-reduced-motion: reduce) {
   .update-progress-track i { transition: none; }
   .update-progress-track.is-indeterminate i {

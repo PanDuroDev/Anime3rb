@@ -353,7 +353,7 @@
   .rail-watchlist { opacity: 1; pointer-events: auto; }
 }
 
- 
+
 @media (prefers-reduced-motion: reduce) {
   .rail-card:hover,
   .card:hover { transform: none; }

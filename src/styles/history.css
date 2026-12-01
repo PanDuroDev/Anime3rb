@@ -166,7 +166,7 @@
   .history-progress-caption { font-size: 10px; }
 }
 
- 
+
 @media (prefers-reduced-motion: reduce) {
   .history-item-open:hover:not(:disabled) { transform: none; }
 }

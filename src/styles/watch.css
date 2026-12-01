@@ -241,7 +241,7 @@
 .ep-card.is-sidebar .ep-bar i { display: block; height: 100%; background: var(--accent); }
 
 
- 
+
 @media (prefers-reduced-motion: reduce) {
   .ep-card.is-sidebar:hover .ep-thumb img { transform: none; }
 }
