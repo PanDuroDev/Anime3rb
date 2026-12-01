@@ -1393,7 +1393,9 @@ async fn browse_page(
 
 /// Preserve Home's Vec<Card> loader contract while Browse also returns sorting controls.
 async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
-    Ok(browse_page(page, "/titles/list", None, None).await?.items)
+    // Keep Home on the established catalog GET/retry path; Livewire is only needed
+    // when Browse requests provider sorting.
+    browse_catalog_path(page, "/titles/list").await
 }
 
 /// The site's `?q=` is ignored server-side: search is a Livewire component, so the query is
