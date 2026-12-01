@@ -18,6 +18,7 @@ export type AppRoute =
   | { kind: "anime"; url: string }
   | { kind: "watch"; url: string; number: number }
   | { kind: "history" }
+  | { kind: "watchlist" }
   | { kind: "settings" }
   | { kind: "not-found"; path: string };
 
@@ -86,6 +87,10 @@ function parseAppUrl(url: URL): AppRoute {
 
   if (segments.length === 1 && segments[0] === "history") {
     return url.search ? notFound(url.pathname) : { kind: "history" };
+  }
+
+  if (segments.length === 1 && segments[0] === "watchlist") {
+    return url.search ? notFound(url.pathname) : { kind: "watchlist" };
   }
 
   if (segments.length === 1 && segments[0] === "settings") {
@@ -208,6 +213,8 @@ export function serializeRoute(route: AppRoute): string | null {
     }
     case "history":
       return "/history";
+    case "watchlist":
+      return "/watchlist";
     case "settings":
       return "/settings";
     case "browse":
