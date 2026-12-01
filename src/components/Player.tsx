@@ -20,6 +20,7 @@ import {
 } from "../lib/playback-speed";
 import { usePlayerMediaLifecycle } from "../lib/use-player-media-lifecycle";
 import { IS_DESKTOP, readAmbientPreference, shouldGlow, writeAmbientPreference } from "../lib/ambient";
+import { readAutoNextPreference } from "../lib/auto-next";
 import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../lib/halo";
 
 declare global {
@@ -79,6 +80,15 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [hover, setHover] = useState<{ x: number; time: number } | null>(null);
   const [ranges, setRanges] = useState<{ start: number; end: number }[]>([]);
   const [ambient, setAmbient] = useState(readAmbientPreference);
+  const autoNextRef = useRef<boolean | null>(null);
+  if (autoNextRef.current === null) {
+    autoNextRef.current = readAutoNextPreference();
+  }
+  const nextEpisodeRef = useRef(next);
+  nextEpisodeRef.current = next;
+  const onNextRef = useRef(onNext);
+  onNextRef.current = onNext;
+  const handledEndedEpisodeRef = useRef<string | null>(null);
   const glow = useRef<HTMLCanvasElement | null>(null);
 
   const media = usePlayerMediaLifecycle({
@@ -113,6 +123,39 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     isLoadedEpisode,
     updateArtworkForEpisode,
   } = media;
+
+  // Advance only for a genuine ended event from this episode's active media element.
+  useEffect(() => {
+    const node = video.current;
+    if (!node) return;
+
+    const onPlay = (event: Event) => {
+      if (event.currentTarget !== node || video.current !== node || !isCurrentEpisode(url)) return;
+      handledEndedEpisodeRef.current = null;
+    };
+    const onEnded = (event: Event) => {
+      if (
+        event.currentTarget !== node ||
+        video.current !== node ||
+        !node.ended ||
+        !isCurrentEpisode(url) ||
+        !isLoadedEpisode(url)
+      ) return;
+
+      if (handledEndedEpisodeRef.current === url) return;
+      handledEndedEpisodeRef.current = url;
+
+      const nextEpisode = nextEpisodeRef.current;
+      if (autoNextRef.current && nextEpisode) onNextRef.current(nextEpisode);
+    };
+
+    node.addEventListener("play", onPlay);
+    node.addEventListener("ended", onEnded);
+    return () => {
+      node.removeEventListener("play", onPlay);
+      node.removeEventListener("ended", onEnded);
+    };
+  }, [url, source, sourceRetryKey, isCurrentEpisode, isLoadedEpisode]);
 
   // Playback speed is scoped to this Player session. Keep it when the keyed
   // video element changes for a quality/source switch, but reset for a new episode.

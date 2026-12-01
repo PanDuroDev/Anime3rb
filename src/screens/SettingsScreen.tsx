@@ -1,13 +1,21 @@
 import { useState } from "react";
 import { readAmbientPreference, writeAmbientPreference } from "../lib/ambient";
+import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
 
 export default function SettingsScreen() {
   const [cinematicLight, setCinematicLight] = useState(readAmbientPreference);
+  const [autoNext, setAutoNext] = useState(readAutoNextPreference);
 
   const toggleCinematicLight = () => {
     const next = !cinematicLight;
     setCinematicLight(next);
     writeAmbientPreference(next);
+  };
+
+  const toggleAutoNext = () => {
+    const enabled = !autoNext;
+    setAutoNext(enabled);
+    writeAutoNextPreference(enabled);
   };
 
   return (
@@ -41,6 +49,24 @@ export default function SettingsScreen() {
               onClick={toggleCinematicLight}
             >
               <span className={`toggle-switch${cinematicLight ? " is-on" : ""}`} aria-hidden="true">
+                <span className="toggle-switch-thumb" />
+              </span>
+            </button>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Auto Next</h3>
+              <p>Start the next episode automatically when the current episode ends.</p>
+            </div>
+            <button
+              className="settings-switch"
+              type="button"
+              role="switch"
+              aria-label="Auto Next"
+              aria-checked={autoNext}
+              onClick={toggleAutoNext}
+            >
+              <span className={`toggle-switch${autoNext ? " is-on" : ""}`} aria-hidden="true">
                 <span className="toggle-switch-thumb" />
               </span>
             </button>

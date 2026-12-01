@@ -1,12 +1,20 @@
 export interface AppPreferences {
   /** Desktop video ambience rendered around the player window. */
   cinematicLight: boolean;
+  /** Advance to the next verified catalogue episode when playback ends. */
+  autoNext: boolean;
 }
+
 export type PreferenceKey = keyof AppPreferences;
+
 export const PREFERENCES_STORAGE_KEY = "a3:preferences";
 export const LEGACY_CINEMATIC_LIGHT_STORAGE_KEY = "a3:cinematic-light";
 export const PREFERENCES_SCHEMA_VERSION = 1;
-export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({ cinematicLight: true });
+
+export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
+  cinematicLight: true,
+  autoNext: false,
+});
 
 interface StoredPreferencesV1 {
   schemaVersion: 1;
@@ -34,6 +42,9 @@ function decodePreferences(serialized: string): AppPreferences | null {
       cinematicLight: typeof parsed.preferences.cinematicLight === "boolean"
         ? parsed.preferences.cinematicLight
         : DEFAULT_PREFERENCES.cinematicLight,
+      autoNext: typeof parsed.preferences.autoNext === "boolean"
+        ? parsed.preferences.autoNext
+        : DEFAULT_PREFERENCES.autoNext,
     };
   } catch {
     return null;
