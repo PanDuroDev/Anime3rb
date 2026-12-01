@@ -354,3 +354,17 @@ it("opens a saved History episode at its exact playback route", async () => {
     removeProgress(savedUrl);
   }
 });
+
+
+it("opens the dedicated Settings destination from the main navigation", async () => {
+  configureRequests();
+  const user = userEvent.setup();
+  render(<App />);
+
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+
+  expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/settings");
+  expect(screen.getByRole("button", { name: "Settings" }).getAttribute("aria-current")).toBe("page");
+  expect(screen.getByRole("switch", { name: "Cinematic light" }).getAttribute("aria-checked")).toBe("true");
+});
