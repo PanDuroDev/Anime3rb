@@ -176,36 +176,36 @@ export default function EpisodeCard({
         aria-current={current ? "true" : undefined}
         onClick={() => onPlay(item.number)}
       >
-      <span className="ep-thumb">
-        <EpisodeArtwork
-          animeUrl={animeUrl}
-          animeName={animeName}
-          episodeNumber={item.number}
-          fallbackImage={fallbackImage}
-          root={thumbnailRoot}
-        />
-        {percent > 0 && (
-          <span className="ep-bar">
-            <i style={{ width: `${percent}%` }} />
-          </span>
-        )}
-      </span>
-      <span className="ep-text">
-        <span className="ep-num">
-          Episode {item.number}
-          {watched && <span className="ep-done">Watched</span>}
-          {item.filler && (
-            <span
-              className={`filler-tag is-${item.filler.status}`}
-              title={`Source: ${item.filler.sources.join(", ")}${item.filler.sourceCount ? ` · ${item.filler.sourceCount} references` : ""}${item.filler.note ? `\n${item.filler.note}` : ""}`}
-              aria-label={`Filler classification: ${FILLER_LABELS[item.filler.status]}`}
-            >
-              {FILLER_LABELS[item.filler.status]}
+        <span className="ep-thumb">
+          <EpisodeArtwork
+            animeUrl={animeUrl}
+            animeName={animeName}
+            episodeNumber={item.number}
+            fallbackImage={fallbackImage}
+            root={thumbnailRoot}
+          />
+          {percent > 0 && (
+            <span className="ep-bar">
+              <i style={{ width: `${percent}%` }} />
             </span>
           )}
         </span>
-        {title && <span className="ep-name">{title}</span>}
-      </span>
+        <span className="ep-text">
+          <span className="ep-num">
+            Episode {item.number}
+            {watched && <span className="ep-done">Watched</span>}
+            {item.filler && (
+              <span
+                className={`filler-tag is-${item.filler.status}`}
+                title={`Source: ${item.filler.sources.join(", ")}${item.filler.sourceCount ? ` · ${item.filler.sourceCount} references` : ""}${item.filler.note ? `\n${item.filler.note}` : ""}`}
+                aria-label={`Filler classification: ${FILLER_LABELS[item.filler.status]}`}
+              >
+                {FILLER_LABELS[item.filler.status]}
+              </span>
+            )}
+          </span>
+          {title && <span className="ep-name">{title}</span>}
+        </span>
       </button>
       <button
         className={`ep-status-toggle${watched ? " is-watched" : ""}`}
