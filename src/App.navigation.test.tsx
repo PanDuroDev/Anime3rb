@@ -2,6 +2,7 @@ import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, it, vi } from "vitest";
+import { removeProgress, saveProgress } from "./lib/api";
 import type { Anime, Card, Home } from "./lib/api";
 import App from "./App";
 import { act, render, screen, userEvent, waitFor, within } from "./test/test-utils";
@@ -321,4 +322,35 @@ it("returns to anime when a Watch deep link has no previous in-app entry", async
   expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
   expect(window.location.pathname).toBe("/anime/navigation-fixture");
   expect(screen.queryByTestId("player")).toBeNull();
+});
+
+it("opens a saved History episode at its exact playback route", async () => {
+  configureRequests();
+  const savedUrl = episodeUrl(12);
+  removeProgress(savedUrl);
+  saveProgress({
+    url: savedUrl,
+    name: "Episode 12",
+    anime: "Navigation Fixture",
+    image: "navigation-poster.webp",
+    time: 120,
+    duration: 1200,
+    at: Date.now(),
+  });
+  const user = userEvent.setup();
+
+  try {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await user.click(screen.getByRole("button", { name: "History" }));
+    expect(await screen.findByRole("heading", { name: "Watch history" })).toBeTruthy();
+
+    await user.click(await screen.findByRole("button", {
+      name: "Open Episode 12 from Navigation Fixture",
+    }));
+    expect(await screen.findByRole("heading", { name: "Episode 12" })).toBeTruthy();
+    expect(window.location.pathname).toBe("/watch/navigation-fixture/12");
+  } finally {
+    removeProgress(savedUrl);
+  }
 });
