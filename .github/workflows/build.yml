@@ -208,17 +208,11 @@ jobs:
     if: "!cancelled() && needs.prepare.result != 'failure'"
     runs-on: ubuntu-latest
     env:
-      ANDROID_DEBUG_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+      ANDROID_RELEASE_BUILD: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.version != '') }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.prepare.outputs.tag || github.ref }}
-
-      - name: Use stable debug keystore
-        if: env.ANDROID_DEBUG_KEYSTORE != ''
-        run: |
-          mkdir -p ~/.android
-          printf '%s' "$ANDROID_DEBUG_KEYSTORE" | base64 -d > ~/.android/debug.keystore
 
       - uses: actions/setup-node@v4
         with:
@@ -227,6 +221,9 @@ jobs:
 
       - name: Test Android updater ABI selection
         run: npm run test:android-updater-abi
+
+      - name: Test Android production signing configuration
+        run: npm run test:android-signing
 
       - uses: actions/setup-java@v4
         with:
@@ -287,6 +284,16 @@ jobs:
       - name: Initialize Android project with system bar handling
         run: npm run android:init
 
+      - name: Configure Android production signing
+        if: env.ANDROID_RELEASE_BUILD == 'true'
+        env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/anime3rb-production.jks
+        run: node scripts/configure-android-signing.mjs
+
       - name: Setup Gradle dependency cache
         uses: gradle/actions/setup-gradle@v6
 
@@ -299,7 +306,12 @@ jobs:
           for attempt in $(seq 1 "$max_attempts"); do
             log_file="$(mktemp)"
             set +e
-            npm run tauri android build -- --apk --debug --split-per-abi 2>&1 | tee "$log_file"
+            if [[ "$ANDROID_RELEASE_BUILD" == "true" ]]; then
+              build_args=(--apk --split-per-abi)
+            else
+              build_args=(--apk --debug --split-per-abi)
+            fi
+            npm run tauri android build -- "${build_args[@]}" 2>&1 | tee "$log_file"
             build_status=${PIPESTATUS[0]}
             set -e
 
@@ -324,10 +336,23 @@ jobs:
             sleep "$delay"
           done
 
+      - name: Verify production Android APKs
+        if: env.ANDROID_RELEASE_BUILD == 'true'
+        env:
+          VERSION: ${{ steps.app-version.outputs.version }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+        run: node scripts/verify-android-apks.mjs src-tauri/gen/android/app/build/outputs/apk
+
+      - name: Remove Android signing material
+        if: always() && env.ANDROID_RELEASE_BUILD == 'true'
+        run: |
+          rm -f src-tauri/gen/android/keystore.properties
+          rm -f "$RUNNER_TEMP/anime3rb-production.jks"
+
       - name: Upload Android APKs
         uses: actions/upload-artifact@v4
         with:
-          name: Anime3rb-v${{ steps.app-version.outputs.version }}-Android
+          name: Anime3rb-v${{ steps.app-version.outputs.version }}-Android-${{ env.ANDROID_RELEASE_BUILD == 'true' && 'Release' || 'Debug' }}
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 30
