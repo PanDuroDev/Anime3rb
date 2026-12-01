@@ -245,7 +245,16 @@ const toSeconds = (stamp: string) => {
   return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
 };
 
-export type Progress = { url: string; name: string; anime: string; image: string; time: number; duration: number; at: number };
+export type Progress = {
+  url: string;
+  name: string;
+  anime: string;
+  image: string;
+  time: number;
+  duration: number;
+  at: number;
+  manualWatched?: boolean;
+};
 
 const KEY = "a3:progress";
 
@@ -265,7 +274,8 @@ const isProgressEntry = (value: unknown): value is Progress => {
     typeof entry.duration === "number" &&
     Number.isFinite(entry.duration) &&
     typeof entry.at === "number" &&
-    Number.isFinite(entry.at)
+    Number.isFinite(entry.at) &&
+    (entry.manualWatched === undefined || typeof entry.manualWatched === "boolean")
   );
 };
 
@@ -292,6 +302,25 @@ export const saveProgress = (entry: Progress) => {
   } catch {
     // Storage may be unavailable or full; keep the in-memory history for this session.
   }
+};
+
+/**
+ * Set an explicit watched/unwatched override without discarding the episode's
+ * saved position or any other progress metadata.
+ */
+export const setEpisodeManualWatched = (
+  details: Pick<Progress, "url" | "name" | "anime" | "image">,
+  watched: boolean
+) => {
+  const existing = readProgress().find((entry) => entry.url === details.url);
+  saveProgress({
+    ...(existing ?? {}),
+    ...details,
+    time: existing?.time ?? 0,
+    duration: existing?.duration ?? 0,
+    at: Date.now(),
+    manualWatched: watched,
+  });
 };
 
 export const removeProgress = (url: string) => {

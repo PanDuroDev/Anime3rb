@@ -15,6 +15,7 @@ import {
   home as fetchHome,
   readProgress,
   removeProgress,
+  setEpisodeManualWatched,
   search as searchTitles,
 } from "./lib/api";
 import {
@@ -498,6 +499,7 @@ function AnimeView({ url, play }: { url: string; play: (number: number) => void 
   const [error, setError] = useState("");
   const [episodeQuery, setEpisodeQuery] = useState("");
   const [episodePage, setEpisodePage] = useState(1);
+  const [progressRevision, setProgressRevision] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -531,7 +533,10 @@ function AnimeView({ url, play }: { url: string; play: (number: number) => void 
     };
   }, [url]);
 
-  const seen = useMemo(() => new Map(readProgress().map((item) => [item.url, item])), [data]);
+  const seen = useMemo(
+    () => new Map(readProgress().map((item) => [item.url, item])),
+    [data, progressRevision]
+  );
   const normalizedQuery = episodeQuery.trim().toLocaleLowerCase();
   const filteredEpisodes = useMemo(() => {
     const episodes = data?.episodes ?? [];
@@ -615,6 +620,15 @@ function AnimeView({ url, play }: { url: string; play: (number: number) => void 
                 current={false}
                 progress={seen.get(item.url)}
                 onPlay={play}
+                onToggleWatched={(watched) => {
+                  setEpisodeManualWatched({
+                    url: item.url,
+                    name: `Episode ${item.number}`,
+                    anime: data.name,
+                    image: data.image,
+                  }, watched);
+                  setProgressRevision((revision) => revision + 1);
+                }}
                 layout="grid"
               />
             ))}
@@ -822,6 +836,15 @@ function WatchView({
                 current={item.number === current.number}
                 progress={seen.get(item.url)}
                 onPlay={open}
+                onToggleWatched={(watched) => {
+                  setEpisodeManualWatched({
+                    url: item.url,
+                    name: `Episode ${item.number}`,
+                    anime: data.name,
+                    image: data.image,
+                  }, watched);
+                  setProgressRevision((revision) => revision + 1);
+                }}
                 layout="sidebar"
                 thumbnailRoot={side}
               />

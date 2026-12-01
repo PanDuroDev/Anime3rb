@@ -143,6 +143,7 @@ export default function EpisodeCard({
   current,
   progress,
   onPlay,
+  onToggleWatched,
   layout = "grid",
   thumbnailRoot,
 }: {
@@ -153,18 +154,27 @@ export default function EpisodeCard({
   current: boolean;
   progress?: Progress;
   onPlay: (number: number) => void;
+  onToggleWatched: (watched: boolean) => void;
   layout?: "grid" | "sidebar";
   thumbnailRoot?: Element | null;
 }) {
   const title = episodeTitle(item.name, item.number);
   const percent = progress?.duration ? Math.min(100, (progress.time / progress.duration) * 100) : 0;
-  const watched = isEpisodeCompleted(progress?.time ?? 0, progress?.duration ?? 0);
+  const watched = isEpisodeCompleted(
+    progress?.time ?? 0,
+    progress?.duration ?? 0,
+    progress?.manualWatched
+  );
   return (
-    <button
+    <div
       className={`ep-card${current ? " is-current" : ""}${layout === "grid" ? " is-grid" : ""}${layout === "sidebar" ? " is-sidebar" : ""}`}
-      type="button"
-      onClick={() => onPlay(item.number)}
     >
+      <button
+        className="ep-card-play"
+        type="button"
+        onClick={() => onPlay(item.number)}
+        aria-label={`Play episode ${item.number}`}
+      >
       <span className="ep-thumb">
         <EpisodeArtwork
           animeUrl={animeUrl}
@@ -195,7 +205,18 @@ export default function EpisodeCard({
         </span>
         {title && <span className="ep-name">{title}</span>}
       </span>
-    </button>
+      </button>
+      <button
+        className={`ep-status-toggle${watched ? " is-watched" : ""}`}
+        type="button"
+        aria-label={watched ? `Mark episode ${item.number} as unwatched` : `Mark episode ${item.number} as watched`}
+        aria-pressed={watched}
+        title={watched ? "Mark as unwatched" : "Mark as watched"}
+        onClick={() => onToggleWatched(!watched)}
+      >
+        <Icon name={watched ? "refresh" : "check"} size={16} />
+      </button>
+    </div>
   );
 }
 

@@ -132,7 +132,7 @@
   width: 100%;
   min-width: 0;
   min-height: 88px;
-  padding: 12px;
+  padding: 0;
   overflow: hidden;
   border: 0;
   border-radius: 0;
@@ -141,6 +141,15 @@
   isolation: isolate;
   content-visibility: auto;
   contain-intrinsic-size: auto 88px;
+}
+
+.ep-card.is-sidebar .ep-card-play {
+  position: relative;
+  z-index: 2;
+  align-items: flex-end;
+  min-height: 88px;
+  padding: 12px;
+  text-align: start;
 }
 
 .ep-card.is-sidebar:not(:last-child) { border-bottom: 1px solid var(--line); }

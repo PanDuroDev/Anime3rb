@@ -6,7 +6,7 @@ import {
   progressEntriesForAnime,
 } from "../src/lib/continue-watching.ts";
 
-function progress(url, at, time = 120, duration = 1200, anime = "Shared display name") {
+function progress(url, at, time = 120, duration = 1200, anime = "Shared display name", manualWatched) {
   return {
     url,
     name: "Episode",
@@ -15,6 +15,7 @@ function progress(url, at, time = 120, duration = 1200, anime = "Shared display 
     time,
     duration,
     at,
+    ...(manualWatched === undefined ? {} : { manualWatched }),
   };
 }
 
@@ -63,6 +64,16 @@ test("does not reveal an older episode when the newest episode is completed", ()
   assert.deepEqual(latestContinueWatchingProgress([older, completed]), []);
 });
 
+
+test("manual watched status hides an episode even without meaningful playback progress", () => {
+  const manuallyWatched = progress("https://anime3rb.com/episode/one-piece/101", 300, 0, 0, "One Piece", true);
+  assert.deepEqual(latestContinueWatchingProgress([manuallyWatched]), []);
+});
+
+test("manual unwatched status overrides automatic completion and retains the episode in Continue Watching", () => {
+  const manuallyUnwatched = progress("https://anime3rb.com/episode/one-piece/101", 300, 1104, 1200, "One Piece", false);
+  assert.deepEqual(latestContinueWatchingProgress([manuallyUnwatched]), [manuallyUnwatched]);
+});
 
 test("hides a short anime episode within the final 15 seconds even below 92%", () => {
   const older = progress("https://anime3rb.com/episode/one-piece/100", 100);
