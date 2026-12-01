@@ -1211,16 +1211,19 @@ async fn browse_page(
         if let (Some(value), Some(property)) = (ascending, controls.direction_property.as_ref()) {
             updates.insert(property.clone(), Value::Bool(value));
         }
-        // A filter/sort update can reset Livewire pagination. Apply the requested page last
-        // so moving between pages keeps the exact same upstream ordering.
-        updates.insert("paginators.page".to_string(), Value::from(page));
-
+        // Livewire processes property updates before component actions. Calling its
+        // pagination method after the sort updates restores the requested page even when
+        // the sort property's update hook resets pagination to page one.
         let payload = serde_json::json!({
             "_token": csrf,
             "components": [{
                 "snapshot": snapshot,
                 "updates": updates,
-                "calls": [{ "path": "", "method": "$refresh", "params": [] }]
+                "calls": [{
+                    "path": "",
+                    "method": "gotoPage",
+                    "params": [page]
+                }]
             }]
         });
         let response = network::livewire_update(
