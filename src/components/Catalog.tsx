@@ -126,9 +126,14 @@ export function Rail({
   const measure = () => {
     const box = scroller.current;
     if (!box) return;
+    const isRtl = getComputedStyle(box).direction === "rtl";
+    const maxScroll = Math.max(0, box.scrollWidth - box.clientWidth);
+    // Chromium/WebView reports RTL scrollLeft from 0 down to -maxScroll.
+    const logicalScrollLeft = isRtl ? -box.scrollLeft : box.scrollLeft;
+    const position = Math.min(maxScroll, Math.max(0, logicalScrollLeft));
     setEdges({
-      start: box.scrollLeft <= 4,
-      end: box.scrollLeft + box.clientWidth >= box.scrollWidth - 4,
+      start: position <= 4,
+      end: position >= maxScroll - 4,
     });
   };
 
@@ -152,8 +157,9 @@ export function Rail({
     if (!box) return;
     const reducedMotion = typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isRtl = getComputedStyle(box).direction === "rtl";
     box.scrollBy({
-      left: direction * box.clientWidth * 0.9,
+      left: direction * (isRtl ? -1 : 1) * box.clientWidth * 0.9,
       behavior: reducedMotion ? "auto" : "smooth",
     });
   };
@@ -166,8 +172,8 @@ export function Rail({
           <button
             className="rail-arrow start"
             type="button"
-            aria-label={`Scroll ${title} left`}
-            title={`Scroll ${title} left`}
+            aria-label={`Scroll ${title} shelf to start`}
+            title={`Scroll ${title} shelf to start`}
             disabled={edges.start}
             onClick={() => page(-1)}
           >
@@ -176,8 +182,8 @@ export function Rail({
           <button
             className="rail-arrow end"
             type="button"
-            aria-label={`Scroll ${title} right`}
-            title={`Scroll ${title} right`}
+            aria-label={`Scroll ${title} shelf to end`}
+            title={`Scroll ${title} shelf to end`}
             disabled={edges.end}
             onClick={() => page(1)}
           >

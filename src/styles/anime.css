@@ -498,3 +498,8 @@
   font-size: 13px;
   line-height: 1.6;
 }
+
+ 
+@media (prefers-reduced-motion: reduce) {
+  .ep-card.is-grid:hover .ep-thumb img { transform: none; }
+}

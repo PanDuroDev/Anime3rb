@@ -121,6 +121,10 @@ body {
   direction: ltr;
 }
 
+/* The app follows the active locale; keep the video player in its existing LTR layout. */
+html[dir="rtl"] .app { direction: rtl; }
+html[dir="rtl"] .app .player { direction: ltr; }
+
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible,
 a:focus-visible,

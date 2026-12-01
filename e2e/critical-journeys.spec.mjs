@@ -241,4 +241,42 @@ describe("critical Anime3rb renderer journeys", () => {
     assert.equal(animeMock.mock.calls[0][0].url, animeFixture.url);
     assert.equal(episodeMock.mock.calls[0][0].url, animeFixture.episodes[0].url);
   });
+
+  it("applies RTL to app surfaces while preserving the player's LTR direction", async () => {
+    const directions = await browser.execute(() => {
+      const app = document.querySelector(".app");
+      if (!app) return null;
+
+      document.documentElement.dir = "rtl";
+      const appDirection = getComputedStyle(app).direction;
+
+      const playerProbe = document.createElement("div");
+      playerProbe.className = "player";
+      app.append(playerProbe);
+      const playerDirection = getComputedStyle(playerProbe).direction;
+      playerProbe.remove();
+
+      const bannerProbe = document.createElement("div");
+      bannerProbe.className = "update-banner";
+      app.append(bannerProbe);
+      const rtlBannerLeft = getComputedStyle(bannerProbe).left;
+      bannerProbe.remove();
+
+      const themeProbe = document.createElement("div");
+      themeProbe.className = "theme-option";
+      app.append(themeProbe);
+      const themeTextAlignment = getComputedStyle(themeProbe).textAlign;
+      themeProbe.remove();
+
+      document.documentElement.dir = "ltr";
+      return { appDirection, playerDirection, rtlBannerLeft, themeTextAlignment };
+    });
+
+    assert.deepEqual(directions, {
+      appDirection: "rtl",
+      playerDirection: "ltr",
+      rtlBannerLeft: "18px",
+      themeTextAlignment: "start",
+    });
+  });
 });
