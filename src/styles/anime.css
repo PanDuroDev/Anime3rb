@@ -712,9 +712,9 @@
 }
 
 .ep-status-toggle:hover {
-  border-color: #ffffff;
-  background: #ffffff;
-  color: #090909;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .ep-status-toggle.is-watched {
@@ -798,7 +798,8 @@
   gap: 6px;
   width: auto;
   min-height: 76px;
-  padding: 12px 48px 13px 13px;
+  padding: 12px;
+  padding-inline-end: 48px;
   color: var(--text);
   opacity: 1;
   transform: none;
