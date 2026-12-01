@@ -134,6 +134,7 @@ it("falls back from a fatal active-source error without accepting a stale old-so
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
 
   const oldVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  await waitFor(() => expect(oldVideo.src).toBe(sourceA));
   setMediaValue(oldVideo, "error", { code: 4, message: "decode failure" } as MediaError);
   fireEvent.error(oldVideo);
 
@@ -186,8 +187,10 @@ it("does not attach the previous episode source while the next episode is loadin
     thumbnail_page: "",
   });
 
-  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(nextEpisodeSource));
-  expect(nextVideo.src).toBe(nextEpisodeSource);
+  await waitFor(() => {
+    expect(screen.getByTestId("selected-source").textContent).toBe(nextEpisodeSource);
+    expect(nextVideo.src).toBe(nextEpisodeSource);
+  });
 
   view.unmount();
 });
