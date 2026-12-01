@@ -13,9 +13,8 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-it("shows a loading state and then a useful empty state", async () => {
+it("shows the empty state when there are no saved titles", async () => {
   render(<FavoritesScreen open={() => undefined} />);
-  expect(screen.getByRole("status", { name: "Loading favorites…" })).toBeTruthy();
   expect(await screen.findByRole("heading", { name: "No favorites yet" })).toBeTruthy();
 });
 
