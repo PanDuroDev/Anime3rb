@@ -7,7 +7,7 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 24px;
+  gap: var(--space-5);
   margin-inline: -24px;
   padding: 14px 24px;
   border-bottom: 1px solid var(--line);
@@ -48,7 +48,7 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  min-height: 44px;
+  min-height: var(--control-height-lg);
   max-width: 560px;
   margin: 0 auto;
   padding: 0 6px 0 16px;
@@ -75,8 +75,8 @@
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
+  width: var(--control-height-xs);
+  height: var(--control-height-xs);
   border: 0;
   border-radius: 0;
   background: var(--soft);
@@ -90,8 +90,8 @@
   grid-column: 3;
   grid-row: 1;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: var(--control-height-lg);
+  height: var(--control-height-lg);
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -144,8 +144,8 @@
 .navigation-menu-close {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: var(--control-height-md);
+  height: var(--control-height-md);
   padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -153,15 +153,15 @@
 }
 .navigation-menu-links {
   display: grid;
-  gap: 6px;
+  gap: var(--space-2);
 }
 .navigation-menu-link {
   display: flex;
   align-items: center;
   gap: 14px;
   width: 100%;
-  min-height: 48px;
-  padding: 0 14px;
+  min-height: var(--control-height-touch);
+  padding: 0 var(--space-4);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
@@ -184,18 +184,18 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px;
-  margin: 0 0 16px;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
 }
-.browse-filter { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+.browse-filter { display: grid; gap: var(--space-2); color: var(--muted); font-size: var(--font-size-xs); }
 .browse-filter select {
   min-width: 180px;
-  min-height: 40px;
-  padding: 8px 12px;
+  min-height: var(--control-height-md);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--panel);
@@ -231,14 +231,15 @@
   color: var(--muted);
   text-align: center;
 }
-.empty-state h2 { margin: 0; color: var(--text); font-size: 17px; }
-.empty-state p { margin: 0; max-width: 80ch; font-size: 13px; overflow-wrap: anywhere; }
+.empty-state h2 { margin: 0; color: var(--text); font-size: var(--font-size-lg); }
+.empty-state p { margin: 0; max-width: 80ch; font-size: var(--font-size-sm); overflow-wrap: anywhere; }
 .empty-state.compact { min-height: 120px; margin-top: 16px; }
 .empty-state-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 0; background: var(--panel); color: var(--accent-soft-text); }
 
 .empty-state .retry-button {
   margin-top: 8px;
-  padding: 8px 14px;
+  min-height: var(--control-height-sm);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--panel);
@@ -277,12 +278,13 @@
 .count { color: var(--muted); font-size: 13px; }
 
 .ghost {
-  padding: 8px 16px;
+  min-height: var(--control-height-sm);
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: none;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--font-size-md);
 }
 
 .ghost:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
@@ -292,12 +294,14 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 11px 22px;
+  min-height: var(--control-height-lg);
+  padding: var(--space-3) var(--space-5);
   border: 0;
   border-radius: var(--radius-md);
   background: var(--accent);
   color: var(--accent-contrast);
-  font-weight: 600;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
 }
 
 .primary:hover { background: var(--accent-hover); }
@@ -322,9 +326,9 @@
   font-size: 13px;
 }
 .browse-sort-select select {
-  min-height: 36px;
+  min-height: var(--control-height-sm);
   max-width: min(240px, 42vw);
-  padding: 6px 30px 6px 10px;
+  padding: 6px 30px 6px var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--panel);
