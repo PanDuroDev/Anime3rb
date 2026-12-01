@@ -18,6 +18,7 @@ export type AppRoute =
   | { kind: "favorites" }
   | { kind: "anime"; url: string }
   | { kind: "watch"; url: string; number: number }
+  | { kind: "history" }
   | { kind: "not-found"; path: string };
 
 function notFound(path: string): AppRoute {
@@ -66,10 +67,6 @@ function parseAppUrl(url: URL): AppRoute {
     return url.search ? notFound(url.pathname) : { kind: "home" };
   }
 
-  if (segments.length === 1 && segments[0] === "favorites") {
-    return url.search ? notFound(url.pathname) : { kind: "favorites" };
-  }
-
   if (segments.length === 1 && segments[0] === "search") {
     if (!hasOnlyQueryKeys(url, ["q"])) return notFound(url.pathname);
     const values = url.searchParams.getAll("q");
@@ -85,6 +82,14 @@ function parseAppUrl(url: URL): AppRoute {
     }
 
     return { kind: "search", query };
+  }
+
+  if (segments.length === 1 && segments[0] === "favorites") {
+    return url.search ? notFound(url.pathname) : { kind: "favorites" };
+  }
+
+  if (segments.length === 1 && segments[0] === "history") {
+    return url.search ? notFound(url.pathname) : { kind: "history" };
   }
 
   if (segments.length === 1 && segments[0] === "browse") {
@@ -189,8 +194,6 @@ export function serializeRoute(route: AppRoute): string | null {
   switch (route.kind) {
     case "home":
       return "/";
-    case "favorites":
-      return "/favorites";
     case "search": {
       const query = route.query.trim();
       if (
@@ -203,6 +206,10 @@ export function serializeRoute(route: AppRoute): string | null {
       const params = new URLSearchParams({ q: query });
       return "/search?" + params.toString();
     }
+    case "history":
+      return "/history";
+    case "favorites":
+      return "/favorites";
     case "browse":
       if (
         !Number.isSafeInteger(route.page) ||

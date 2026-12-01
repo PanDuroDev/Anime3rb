@@ -61,13 +61,13 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
         <div className="card-item" key={item.url}>
           <button className="card" type="button" onClick={() => open(item.url)}>
             <span className="poster">
-              <Img src={item.image} />
-              <span className="poster-caption">
-                {item.episode ? <span className="badge">EP {item.episode}</span> : null}
-                <span className="card-name" title={item.name}>
-                  {item.name}
-                </span>
+            <Img src={item.image} />
+            <span className="poster-caption">
+              {item.episode ? <span className="badge">EP {item.episode}</span> : null}
+              <span className="card-name" title={item.name}>
+                {item.name}
               </span>
+            </span>
             </span>
           </button>
           {!item.episode && <FavoriteButton anime={item} className="card-favorite" />}
