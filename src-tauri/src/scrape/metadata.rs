@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 
 use super::{
     anime3rb_title_slug, artwork_cache_get, artwork_cache_put, kitsu_match_score, network,
@@ -17,6 +18,27 @@ pub struct AnimeMetadata {
     pub score: Option<f32>,
     pub provider: String,
     pub provider_id: String,
+    #[serde(default)]
+    pub age_rating: Option<String>,
+    #[serde(default)]
+    pub nsfw: bool,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduledEpisode {
+    pub id: String,
+    pub number: Option<u32>,
+    pub title: Option<String>,
+    pub air_date: String,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AnimeSchedule {
+    pub matched: bool,
+    pub provider_url: Option<String>,
+    pub episodes: Vec<ScheduledEpisode>,
 }
 
 fn non_empty(value: Option<&Value>) -> Option<String> {
@@ -77,6 +99,8 @@ fn parse_record(record: &Value) -> Option<AnimeMetadata> {
         score: parse_score(attributes.get("averageRating")),
         provider: "kitsu".to_owned(),
         provider_id,
+        age_rating: non_empty(attributes.get("ageRating")),
+        nsfw: attributes.get("nsfw").and_then(Value::as_bool).unwrap_or(false),
     })
 }
 
@@ -117,6 +141,154 @@ fn select_unique_best_match<'a>(
     } else {
         best_record
     }
+}
+
+fn valid_air_date(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes[0..4].iter().all(u8::is_ascii_digit)
+        || !bytes[5..7].iter().all(u8::is_ascii_digit)
+        || !bytes[8..10].iter().all(u8::is_ascii_digit)
+    {
+        return false;
+    }
+
+    let (Ok(year), Ok(month), Ok(day)) = (
+        value[0..4].parse::<u32>(),
+        value[5..7].parse::<u32>(),
+        value[8..10].parse::<u32>(),
+    ) else {
+        return false;
+    };
+
+    if year == 0 || !(1..=12).contains(&month) {
+        return false;
+    }
+
+    let leap_year = year % 400 == 0 || (year % 4 == 0 && year % 100 != 0);
+    let days_in_month = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap_year => 29,
+        2 => 28,
+        _ => return false,
+    };
+
+    (1..=days_in_month).contains(&day)
+}
+
+fn schedule_is_age_appropriate(metadata: &AnimeMetadata) -> bool {
+    if metadata.nsfw {
+        return false;
+    }
+    let Some(rating) = metadata.age_rating.as_deref() else {
+        return false;
+    };
+    matches!(
+        rating.trim().to_ascii_uppercase().as_str(),
+        "G" | "PG" | "PG13" | "PG-13"
+    )
+}
+
+fn json_u32(value: Option<&Value>) -> Option<u32> {
+    let value = value?;
+    value
+        .as_u64()
+        .and_then(|number| u32::try_from(number).ok())
+        .or_else(|| value.as_str().and_then(|text| text.parse::<u32>().ok()))
+}
+
+fn parse_schedule_episode(record: &Value) -> Option<ScheduledEpisode> {
+    let id = non_empty(record.get("id"))?;
+    let attributes = record.get("attributes")?;
+    let air_date = non_empty(
+        attributes.get("airdate").or_else(|| attributes.get("airDate"))
+    )?;
+    if !valid_air_date(&air_date) {
+        return None;
+    }
+
+    Some(ScheduledEpisode {
+        id,
+        number: json_u32(attributes.get("number"))
+            .or_else(|| json_u32(attributes.get("relativeNumber"))),
+        title: non_empty(attributes.get("canonicalTitle")),
+        air_date,
+    })
+}
+
+fn parse_schedule_episodes(records: &[Value], today: &str) -> Vec<ScheduledEpisode> {
+    let mut seen = HashSet::new();
+    let mut episodes: Vec<ScheduledEpisode> = records
+        .iter()
+        .filter_map(parse_schedule_episode)
+        .filter(|episode| episode.air_date.as_str() >= today)
+        .filter(|episode| seen.insert(episode.id.clone()))
+        .collect();
+
+    episodes.sort_by(|left, right| {
+        left.air_date
+            .cmp(&right.air_date)
+            .then_with(|| left.number.cmp(&right.number))
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    episodes
+}
+
+pub(super) async fn anime_schedule(
+    anime_url: String,
+    anime_name: String,
+    today: String,
+) -> Result<AnimeSchedule, String> {
+    if !valid_air_date(&today) {
+        return Err("Invalid local calendar date".to_owned());
+    }
+
+    let Some(metadata) = anime_metadata(anime_url, anime_name).await else {
+        return Ok(AnimeSchedule {
+            matched: false,
+            provider_url: None,
+            episodes: Vec::new(),
+        });
+    };
+
+    // Restricted or unclassified titles are not included in this teen-facing schedule.
+    if !schedule_is_age_appropriate(&metadata) {
+        return Ok(AnimeSchedule {
+            matched: false,
+            provider_url: None,
+            episodes: Vec::new(),
+        });
+    }
+
+    if metadata.provider_id.is_empty()
+        || !metadata.provider_id.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Ok(AnimeSchedule {
+            matched: false,
+            provider_url: None,
+            episodes: Vec::new(),
+        });
+    }
+
+    let endpoint = format!(
+        "{KITSU_API}/anime/{}/episodes?sort=-airdate&page%5Blimit%5D=20",
+        metadata.provider_id
+    );
+    let payload = network::kitsu_json(&endpoint).await?;
+    let records = payload
+        .get("data")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "Invalid Kitsu episode schedule response".to_owned())?;
+    let episodes = parse_schedule_episodes(records, &today);
+
+    Ok(AnimeSchedule {
+        matched: true,
+        provider_url: Some(format!("https://kitsu.io/anime/{}", metadata.provider_id)),
+        episodes,
+    })
 }
 
 pub(super) async fn anime_metadata(anime_url: String, anime_name: String) -> Option<AnimeMetadata> {
@@ -175,6 +347,62 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn accepts_only_real_iso_calendar_dates() {
+        assert!(valid_air_date("2024-02-29"));
+        assert!(valid_air_date("2026-12-01"));
+        assert!(!valid_air_date("2026-02-29"));
+        assert!(!valid_air_date("2026-13-01"));
+        assert!(!valid_air_date("2026-04-31"));
+        assert!(!valid_air_date("2026-4-01"));
+        assert!(!valid_air_date("not-a-date"));
+        assert!(!valid_air_date("٢٠٢٦-12-01"));
+    }
+
+    #[test]
+    fn schedule_contains_only_today_and_future_episodes_and_sorts_them() {
+        let response = json!([
+            {"id":"3","attributes":{"number":3,"canonicalTitle":"Later","airdate":"2026-12-05"}},
+            {"id":"1","attributes":{"number":1,"canonicalTitle":"Past","airdate":"2026-11-30"}},
+            {"id":"2","attributes":{"number":2,"canonicalTitle":"Today","airdate":"2026-12-01"}},
+            {"id":"4","attributes":{"number":4,"canonicalTitle":"Invalid","airdate":"2026-02-31"}},
+            {"id":"2","attributes":{"number":2,"canonicalTitle":"Duplicate","airdate":"2026-12-01"}}
+        ]);
+        let episodes = parse_schedule_episodes(response.as_array().unwrap(), "2026-12-01");
+
+        assert_eq!(episodes.len(), 2);
+        assert_eq!(episodes[0].id, "2");
+        assert_eq!(episodes[0].title.as_deref(), Some("Today"));
+        assert_eq!(episodes[1].id, "3");
+        assert_eq!(episodes[1].air_date, "2026-12-05");
+    }
+
+    #[test]
+    fn release_schedule_excludes_unknown_restricted_and_nsfw_ratings() {
+        let allowed = AnimeMetadata {
+            year: None,
+            season: None,
+            studio: None,
+            status: None,
+            score: None,
+            provider: "kitsu".to_owned(),
+            provider_id: "1".to_owned(),
+            age_rating: Some("PG".to_owned()),
+            nsfw: false,
+        };
+        let mut restricted = allowed.clone();
+        restricted.age_rating = Some("R".to_owned());
+        let mut unclassified = allowed.clone();
+        unclassified.age_rating = None;
+        let mut flagged = allowed.clone();
+        flagged.nsfw = true;
+
+        assert!(schedule_is_age_appropriate(&allowed));
+        assert!(!schedule_is_age_appropriate(&restricted));
+        assert!(!schedule_is_age_appropriate(&unclassified));
+        assert!(!schedule_is_age_appropriate(&flagged));
+    }
+
+    #[test]
     fn derives_year_and_season_from_start_date() {
         assert_eq!(
             parse_start_date(Some(&json!("2024-01-10"))),
@@ -213,7 +441,9 @@ mod tests {
             "attributes": {
                 "startDate": "2023-10-01",
                 "status": "finished",
-                "averageRating": "84.2"
+                "averageRating": "84.2",
+                "ageRating": "PG",
+                "nsfw": false
             }
         });
         let metadata = parse_record(&record).unwrap();
@@ -225,6 +455,8 @@ mod tests {
         assert_eq!(metadata.studio, None);
         assert_eq!(metadata.provider, "kitsu");
         assert_eq!(metadata.provider_id, "123");
+        assert_eq!(metadata.age_rating.as_deref(), Some("PG"));
+        assert!(!metadata.nsfw);
     }
 
     #[test]

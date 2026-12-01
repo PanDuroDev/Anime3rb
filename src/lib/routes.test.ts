@@ -7,6 +7,7 @@ describe("parseRoute", () => {
     ["/home", { kind: "home" }],
     ["/history", { kind: "history" }],
     ["/watchlist", { kind: "watchlist" }],
+    ["/schedule", { kind: "schedule" }],
     ["/favorites", { kind: "favorites" }],
     ["/settings", { kind: "settings" }],
     ["/search?q=one+piece", { kind: "search", query: "one piece" }],
@@ -49,6 +50,7 @@ describe("parseRoute", () => {
     ["anime3rb://search?q=one+piece", { kind: "search", query: "one piece" }],
     ["anime3rb://browse?page=12", { kind: "browse", page: 12 }],
     ["anime3rb://watchlist", { kind: "watchlist" }],
+    ["anime3rb://schedule", { kind: "schedule" }],
     ["anime3rb://favorites", { kind: "favorites" }],
   ] as const)("parses %s", (input, expected) => {
     expect(parseRoute(input)).toEqual(expected);
@@ -75,6 +77,7 @@ describe("parseRoute", () => {
     "/search?q=first&q=second",
     "/search?q=hello&unexpected=value",
     "/settings?unexpected=value",
+    "/schedule?unexpected=value",
     "/favorites?unexpected=value",
     "https://example.com/anime/one-piece",
     "https://notanime3rb.com/titles/one-piece",
@@ -102,6 +105,7 @@ describe("serializeRoute", () => {
     [{ kind: "settings" }, "/settings"],
     [{ kind: "history" }, "/history"],
     [{ kind: "watchlist" }, "/watchlist"],
+    [{ kind: "schedule" }, "/schedule"],
     [{ kind: "favorites" }, "/favorites"],
     [{ kind: "search", query: "one piece" }, "/search?q=one+piece"],
     [{ kind: "browse", page: 1 }, "/browse"],

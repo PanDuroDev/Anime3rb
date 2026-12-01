@@ -14,6 +14,15 @@ pub use metadata::AnimeMetadata;
 pub async fn anime_metadata(anime_url: String, anime_name: String) -> Option<AnimeMetadata> {
     metadata::anime_metadata(anime_url, anime_name).await
 }
+
+#[tauri::command]
+pub async fn anime_schedule(
+    anime_url: String,
+    anime_name: String,
+    today: String,
+) -> Result<metadata::AnimeSchedule, String> {
+    metadata::anime_schedule(anime_url, anime_name, today).await
+}
 mod capture;
 mod network;
 

@@ -22,6 +22,7 @@ import AnimeScreen from "./screens/AnimeScreen";
 import WatchScreen from "./screens/WatchScreen";
 import HistoryScreen from "./screens/HistoryScreen";
 import WatchlistScreen from "./screens/WatchlistScreen";
+import ScheduleScreen from "./screens/ScheduleScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import FavoritesScreen from "./screens/FavoritesScreen";
 import { useThemePreference } from "./lib/use-theme-preference";
@@ -34,6 +35,7 @@ type View =
   | { kind: "watch"; url: string; number: number }
   | { kind: "history" }
   | { kind: "watchlist" }
+  | { kind: "schedule" }
   | { kind: "favorites" }
   | { kind: "settings" }
   | { kind: "not-found"; path: string };
@@ -57,6 +59,8 @@ function viewFromRoute(route: AppRoute): View {
       return { kind: "history" };
     case "watchlist":
       return { kind: "watchlist" };
+    case "schedule":
+      return { kind: "schedule" };
     case "favorites":
       return { kind: "favorites" };
     case "settings":
@@ -87,6 +91,8 @@ function routeFromView(view: View): AppRoute {
       return { kind: "history" };
     case "watchlist":
       return { kind: "watchlist" };
+    case "schedule":
+      return { kind: "schedule" };
     case "favorites":
       return { kind: "favorites" };
     case "settings":
@@ -138,7 +144,9 @@ export default function App() {
   const mainRef = useRef<HTMLElement>(null);
   const activeViewKey = view.kind === "watchlist"
     ? "watchlist"
-    : view.kind === "favorites"
+    : view.kind === "schedule"
+      ? "schedule"
+      : view.kind === "favorites"
       ? "favorites"
       : view.kind === "watch"
     ? `watch:${view.url}:${view.number}`
@@ -599,6 +607,14 @@ export default function App() {
                 <Icon name="bookmark" size={20} /><span>Watchlist</span>
               </button>
               <button
+                className={`navigation-menu-link${view.kind === "schedule" ? " is-active" : ""}`}
+                aria-current={view.kind === "schedule" ? "page" : undefined}
+                type="button"
+                onClick={() => { closeNavigationMenu(false); go({ kind: "schedule" }, view.kind === "schedule" ? "replace" : "push"); }}
+              >
+                <Icon name="calendar" size={20} /><span>Schedule</span>
+              </button>
+              <button
                 className={`navigation-menu-link${view.kind === "settings" ? " is-active" : ""}`}
                 aria-current={view.kind === "settings" ? "page" : undefined}
                 type="button"
@@ -638,6 +654,9 @@ export default function App() {
             open={openCard}
             onBrowse={() => go({ kind: "browse", page: 1, genre: null, catalogType: null })}
           />
+        )}
+        {view.kind === "schedule" && (
+          <ScheduleScreen onBrowse={() => go({ kind: "browse", page: 1, genre: null, catalogType: null })} />
         )}
         {view.kind === "settings" && (
           <SettingsScreen

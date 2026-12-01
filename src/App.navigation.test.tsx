@@ -397,6 +397,23 @@ it("opens the dedicated Settings destination from the main navigation", async ()
   expect(screen.getByRole("switch", { name: "Cinematic light" }).getAttribute("aria-checked")).toBe("true");
 });
 
+it("opens the release schedule from the shared page menu", async () => {
+  configureRequests();
+  const user = userEvent.setup();
+  render(<App />);
+
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  await selectMenuDestination(user, "Schedule");
+
+  expect(await screen.findByRole("heading", { name: "Upcoming releases" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/schedule");
+
+  await user.click(screen.getByRole("button", { name: "Open navigation" }));
+  const navigationDialog = screen.getByRole("dialog", { name: "App navigation" });
+  expect(within(navigationDialog).getByRole("button", { name: "Schedule" }).getAttribute("aria-current"))
+    .toBe("page");
+});
+
 it("opens Favorites from the main navigation", async () => {
   configureRequests();
   const user = userEvent.setup();

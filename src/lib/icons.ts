@@ -101,4 +101,8 @@ export const iconPaths: Record<string, { viewBox: string; body: string }> = {
     "viewBox": "0 0 24 24",
     "body": "<path fill=\"currentColor\" d=\"M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1Z\"/>"
   },
+  "calendar": {
+    "viewBox": "0 0 24 24",
+    "body": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M16 3v4M8 3v4M3 11h18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M8 15h2m4 0h2m-8 3h2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/>"
+  },
 };
