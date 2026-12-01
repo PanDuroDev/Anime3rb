@@ -13,6 +13,7 @@ import { Icon } from "./Icon";
 import { sourceQualityLabel } from "../lib/source-quality";
 import { usePlayerMediaLifecycle } from "../lib/use-player-media-lifecycle";
 import { IS_DESKTOP, readAmbientPreference, shouldGlow, writeAmbientPreference } from "../lib/ambient";
+import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
 import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../lib/halo";
 
 declare global {
@@ -70,6 +71,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [hover, setHover] = useState<{ x: number; time: number } | null>(null);
   const [ranges, setRanges] = useState<{ start: number; end: number }[]>([]);
   const [ambient, setAmbient] = useState(readAmbientPreference);
+  const [autoNext, setAutoNext] = useState(readAutoNextPreference);
+  const autoNextRef = useRef(autoNext);
+  autoNextRef.current = autoNext;
+  const nextEpisodeRef = useRef(next);
+  nextEpisodeRef.current = next;
+  const onNextRef = useRef(onNext);
+  onNextRef.current = onNext;
+  const handledEndedEpisodeRef = useRef<string | null>(null);
   const glow = useRef<HTMLCanvasElement | null>(null);
 
   const media = usePlayerMediaLifecycle({
@@ -108,6 +117,39 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   latestLocked.current = locked;
   latestMenu.current = menu;
   const glowOn = IS_DESKTOP && shouldGlow(ambient, Boolean(current), fullscreen, theater);
+
+  // Advance only for a genuine ended event from this episode's active media element.
+  useEffect(() => {
+    const node = video.current;
+    if (!node) return;
+
+    const onPlay = (event: Event) => {
+      if (event.currentTarget !== node || video.current !== node || !isCurrentEpisode(url)) return;
+      handledEndedEpisodeRef.current = null;
+    };
+    const onEnded = (event: Event) => {
+      if (
+        event.currentTarget !== node ||
+        video.current !== node ||
+        !node.ended ||
+        !isCurrentEpisode(url) ||
+        !isLoadedEpisode(url)
+      ) return;
+
+      if (handledEndedEpisodeRef.current === url) return;
+      handledEndedEpisodeRef.current = url;
+
+      const nextEpisode = nextEpisodeRef.current;
+      if (autoNextRef.current && nextEpisode) onNextRef.current(nextEpisode);
+    };
+
+    node.addEventListener("play", onPlay);
+    node.addEventListener("ended", onEnded);
+    return () => {
+      node.removeEventListener("play", onPlay);
+      node.removeEventListener("ended", onEnded);
+    };
+  }, [url, source, sourceRetryKey, isCurrentEpisode, isLoadedEpisode]);
 
   // Paint the current frame into a tiny canvas; CSS blurs and stretches it.
   useEffect(() => {
@@ -861,6 +903,23 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                   >
                     <span>Cinematic light</span>
                     <span className={`toggle-switch${ambient ? " is-on" : ""}`} aria-hidden="true">
+                      <span className="toggle-switch-thumb" />
+                    </span>
+                  </button>
+                  <button
+                    className="option cinematic-option"
+                    type="button"
+                    role="switch"
+                    aria-label="Auto Next"
+                    aria-checked={autoNext}
+                    onClick={() => {
+                      const enabled = !autoNext;
+                      setAutoNext(enabled);
+                      writeAutoNextPreference(enabled);
+                    }}
+                  >
+                    <span>Auto Next</span>
+                    <span className={`toggle-switch${autoNext ? " is-on" : ""}`} aria-hidden="true">
                       <span className="toggle-switch-thumb" />
                     </span>
                   </button>
