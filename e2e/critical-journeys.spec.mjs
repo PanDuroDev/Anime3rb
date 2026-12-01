@@ -104,7 +104,10 @@ describe("critical Anime3rb renderer journeys", () => {
     await runStep("open Browse and select an anime result", async () => {
       await $(".brand").click();
       await waitForText(".rail h2", "Trending");
-      await $('nav.topnav button.nav-link:nth-of-type(2)').click();
+      await $('button[aria-label="Open navigation"]').click();
+      const navigationMenu = $('[role="dialog"][aria-label="App navigation"]');
+      await navigationMenu.waitForDisplayed();
+      await navigationMenu.$('.navigation-menu-links button:nth-of-type(2)').click();
       await waitForText(".results .section-head h1", "All anime");
       await $(".results button.card").waitForDisplayed();
       await $(".results button.card").click();
