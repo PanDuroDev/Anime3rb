@@ -8,6 +8,8 @@ describe("parseRoute", () => {
     ["/search?q=one+piece", { kind: "search", query: "one piece" }],
     ["/browse", { kind: "browse", page: 1 }],
     ["/browse?page=12", { kind: "browse", page: 12 }],
+    ["/favorites", { kind: "favorites" }],
+    ["anime3rb://favorites", { kind: "favorites" }],
     ["/anime/one-piece", {
       kind: "anime",
       url: "https://anime3rb.com/titles/one-piece",
@@ -87,6 +89,7 @@ describe("serializeRoute", () => {
     [{ kind: "search", query: "one piece" }, "/search?q=one+piece"],
     [{ kind: "browse", page: 1 }, "/browse"],
     [{ kind: "browse", page: 12 }, "/browse?page=12"],
+    [{ kind: "favorites" }, "/favorites"],
     [{ kind: "anime", url: "https://anime3rb.com/titles/one-piece" }, "/anime/one-piece"],
     [{
       kind: "watch",

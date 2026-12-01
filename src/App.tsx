@@ -20,11 +20,13 @@ import SearchScreen from "./screens/SearchScreen";
 import BrowseScreen from "./screens/BrowseScreen";
 import AnimeScreen from "./screens/AnimeScreen";
 import WatchScreen from "./screens/WatchScreen";
+import FavoritesScreen from "./screens/FavoritesScreen";
 
 type View =
   | { kind: "home" }
   | { kind: "search"; query: string; draft: string }
   | { kind: "browse"; page: number }
+  | { kind: "favorites" }
   | { kind: "anime"; url: string; episodeQuery: string; episodePage: number }
   | { kind: "watch"; url: string; number: number }
   | { kind: "not-found"; path: string };
@@ -39,6 +41,8 @@ function viewFromRoute(route: AppRoute): View {
       return { kind: "search", query: route.query, draft: route.query };
     case "browse":
       return { kind: "browse", page: route.page };
+    case "favorites":
+      return { kind: "favorites" };
     case "anime":
       return { kind: "anime", url: route.url, episodeQuery: "", episodePage: 1 };
     case "watch":
@@ -56,6 +60,8 @@ function routeFromView(view: View): AppRoute {
       return { kind: "search", query: view.query };
     case "browse":
       return { kind: "browse", page: view.page };
+    case "favorites":
+      return { kind: "favorites" };
     case "anime":
       return { kind: "anime", url: view.url };
     case "watch":
@@ -103,9 +109,11 @@ export default function App() {
         ? `search:${view.query}`
         : view.kind === "browse"
           ? `browse:${view.page}`
-          : view.kind === "not-found"
-            ? `not-found:${view.path}`
-            : "home";
+          : view.kind === "favorites"
+            ? "favorites"
+            : view.kind === "not-found"
+              ? `not-found:${view.path}`
+              : "home";
   const previousViewKey = useRef(activeViewKey);
 
   useEffect(() => {
@@ -407,6 +415,14 @@ export default function App() {
           >
             Browse
           </button>
+          <button
+            className={`nav-link${view.kind === "favorites" ? " is-active" : ""}`}
+            aria-current={view.kind === "favorites" ? "page" : undefined}
+            type="button"
+            onClick={() => go({ kind: "favorites" }, view.kind === "favorites" ? "replace" : "push")}
+          >
+            Favorites
+          </button>
         </nav>
       </header>
 
@@ -432,6 +448,11 @@ export default function App() {
             page={view.page}
             open={openCard}
             onPage={(page) => go({ kind: "browse", page }, "replace")}
+          />
+        )}
+        {view.kind === "favorites" && (
+          <FavoritesScreen
+            open={(url) => go({ kind: "anime", url, episodeQuery: "", episodePage: 1 })}
           />
         )}
         {view.kind === "anime" && (

@@ -6,6 +6,7 @@ import { readProgress } from "../lib/api";
 import { ErrorState } from "../components/Catalog";
 import { AnimeSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
+import FavoriteButton from "../components/FavoriteButton";
 
 const EPISODES_PER_PAGE = 25;
 
@@ -101,6 +102,11 @@ export default function AnimeScreen({
               <Icon name="play" size={18} />
               Play episode {first}
             </button>
+            <FavoriteButton
+              anime={{ name: data.name, url: data.url, image: data.image }}
+              className="anime-favorite"
+              labelled
+            />
           </div>
         </div>
       </section>

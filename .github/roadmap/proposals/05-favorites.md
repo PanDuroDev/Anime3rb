@@ -11,9 +11,9 @@ Provides a short list of titles the user especially likes, separate from episode
 - Keep the Favorite state consistent wherever the same anime appears.
 
 ## Out of scope
-No Watchlist, watched history, accounts, cloud sync, or component-specific storage.
+No Watchlist UI, watched history, accounts, cloud sync, or component-specific storage.
 
 ## Acceptance
 Add/remove works from supported screens; the list updates immediately and after restart; duplicates are prevented using stable identity; missing poster/metadata is handled; tests cover persistence and cross-screen consistency.
 
-**Dependency:** requires the local personal-library data layer. Planning only.
+**Implemented in PR #81:** the shared versioned local personal-library store and Favorites UI are delivered together in this change.

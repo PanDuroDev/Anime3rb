@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { Img } from "./Img";
 import type { Card, Progress } from "../lib/api";
+import FavoriteButton from "./FavoriteButton";
 
 export function ErrorState({
   message,
@@ -57,17 +58,20 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
   return (
     <div className="grid">
       {items.map((item) => (
-        <button className="card" key={item.url} type="button" onClick={() => open(item.url)}>
-          <span className="poster">
-            <Img src={item.image} />
-            <span className="poster-caption">
-              {item.episode ? <span className="badge">EP {item.episode}</span> : null}
-              <span className="card-name" title={item.name}>
-                {item.name}
+        <div className="card-item" key={item.url}>
+          <button className="card" type="button" onClick={() => open(item.url)}>
+            <span className="poster">
+              <Img src={item.image} />
+              <span className="poster-caption">
+                {item.episode ? <span className="badge">EP {item.episode}</span> : null}
+                <span className="card-name" title={item.name}>
+                  {item.name}
+                </span>
               </span>
             </span>
-          </span>
-        </button>
+          </button>
+          {!item.episode && <FavoriteButton anime={item} className="card-favorite" />}
+        </div>
       ))}
     </div>
   );
@@ -175,6 +179,7 @@ export function Rail({
                     )}
                   </span>
                 </button>
+                {!item.episode && <FavoriteButton anime={item} className="rail-favorite" />}
                 {onRemove && (
                   <button
                     className="rail-remove"
