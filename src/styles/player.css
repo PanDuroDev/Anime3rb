@@ -29,6 +29,20 @@
   border-radius: 0;
 }
 
+/* Android WebView uses a native immersive-mode bridge instead of the
+   inconsistently supported DOM Fullscreen API. */
+.player.is-native-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 100vh;
+  aspect-ratio: auto;
+  border-radius: 0;
+  overflow: hidden;
+}
+
 .player.theater {
   position: fixed;
   inset: 0;
