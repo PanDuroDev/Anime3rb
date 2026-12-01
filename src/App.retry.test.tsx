@@ -5,7 +5,7 @@ import App from "./App";
 import { render, screen, userEvent } from "./test/test-utils";
 
 vi.mock("./components/Img", () => ({
-  Img: ({ src }: { src?: string }) => <span data-testid="poster">{src}</span>,
+  Img: ({ src }: { src?: string }) => <span data-testid="poster" aria-hidden="true">{src}</span>,
 }));
 
 vi.mock("./components/Player", () => ({

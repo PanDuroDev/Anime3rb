@@ -7,7 +7,7 @@ import App from "./App";
 import { act, render, screen, userEvent, waitFor, within } from "./test/test-utils";
 
 vi.mock("./components/Img", () => ({
-  Img: ({ src }: { src?: string }) => <span data-testid="poster">{src}</span>,
+  Img: ({ src }: { src?: string }) => <span data-testid="poster" aria-hidden="true">{src}</span>,
 }));
 
 vi.mock("./components/Player", () => ({
@@ -141,9 +141,9 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
     expect(await screen.findByRole("heading", {
       name: "Results for “Navigation Fixture”",
     })).toBeTruthy();
-    await screen.findByRole("button", { name: /Navigation Fixture/ });
+    await screen.findByRole("button", { name: "Navigation Fixture" });
 
-    await screen.findByRole("button", { name: /Navigation Fixture/ });
+    await screen.findByRole("button", { name: "Navigation Fixture" });
     await user.click(screen.getByRole("button", { name: "Navigation Fixture" }));
     expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
 

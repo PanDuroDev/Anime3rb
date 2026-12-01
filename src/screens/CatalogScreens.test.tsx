@@ -26,7 +26,7 @@ vi.mock("../lib/api", async (importOriginal) => {
 });
 
 vi.mock("../components/Img", () => ({
-  Img: ({ src }: { src?: string }) => <span data-testid="catalog-poster">{src}</span>,
+  Img: ({ src }: { src?: string }) => <span data-testid="catalog-poster" aria-hidden="true">{src}</span>,
 }));
 
 const homeCard: Card = {
