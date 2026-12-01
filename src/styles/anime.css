@@ -480,6 +480,8 @@
 
 .episode-page-arrow svg { fill: currentColor; }
 .episode-page-arrow.is-previous svg { transform: rotate(180deg); }
+:dir(rtl) .episode-page-arrow.is-previous svg { transform: none; }
+:dir(rtl) .episode-page-arrow:not(.is-previous) svg { transform: rotate(180deg); }
 .episode-page-number {
   padding: 3px 9px;
   border: 1px solid var(--line);

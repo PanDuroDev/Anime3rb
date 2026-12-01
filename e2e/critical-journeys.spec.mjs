@@ -268,8 +268,30 @@ describe("critical Anime3rb renderer journeys", () => {
       const themeTextAlignment = getComputedStyle(themeProbe).textAlign;
       themeProbe.remove();
 
+      const paginationProbe = document.createElement("button");
+      paginationProbe.className = "episode-page-arrow is-previous";
+      const paginationIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      paginationProbe.append(paginationIcon);
+      app.append(paginationProbe);
+      const rtlPreviousArrowTransform = getComputedStyle(paginationIcon).transform;
+      paginationProbe.remove();
+
+      const watchBarProbe = document.createElement("div");
+      watchBarProbe.className = "watch-bar";
+      const backProbe = document.createElement("button");
+      backProbe.className = "back";
+      const backIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      backProbe.append(backIcon);
+      watchBarProbe.append(backProbe);
+      app.append(watchBarProbe);
+      const rtlBackArrowTransform = getComputedStyle(backIcon).transform;
+      watchBarProbe.remove();
+
       document.documentElement.dir = "ltr";
-      return { appDirection, playerDirection, rtlBannerLeft, themeTextAlignment };
+      return {
+        appDirection, playerDirection, rtlBannerLeft, themeTextAlignment,
+        rtlPreviousArrowTransform, rtlBackArrowTransform,
+      };
     });
 
     assert.deepEqual(directions, {
@@ -277,6 +299,8 @@ describe("critical Anime3rb renderer journeys", () => {
       playerDirection: "ltr",
       rtlBannerLeft: "18px",
       themeTextAlignment: "start",
+      rtlPreviousArrowTransform: "none",
+      rtlBackArrowTransform: "none",
     });
   });
 });
