@@ -21,6 +21,7 @@ import BrowseScreen from "./screens/BrowseScreen";
 import AnimeScreen from "./screens/AnimeScreen";
 import WatchScreen from "./screens/WatchScreen";
 import HistoryScreen from "./screens/HistoryScreen";
+import WatchlistScreen from "./screens/WatchlistScreen";
 
 type View =
   | { kind: "home" }
@@ -29,6 +30,7 @@ type View =
   | { kind: "anime"; url: string; episodeQuery: string; episodePage: number }
   | { kind: "watch"; url: string; number: number }
   | { kind: "history" }
+  | { kind: "watchlist" }
   | { kind: "not-found"; path: string };
 
 const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
@@ -43,6 +45,8 @@ function viewFromRoute(route: AppRoute): View {
       return { kind: "browse", page: route.page };
     case "history":
       return { kind: "history" };
+    case "watchlist":
+      return { kind: "watchlist" };
     case "anime":
       return { kind: "anime", url: route.url, episodeQuery: "", episodePage: 1 };
     case "watch":
@@ -62,6 +66,8 @@ function routeFromView(view: View): AppRoute {
       return { kind: "browse", page: view.page };
     case "history":
       return { kind: "history" };
+    case "watchlist":
+      return { kind: "watchlist" };
     case "anime":
       return { kind: "anime", url: view.url };
     case "watch":
@@ -101,7 +107,9 @@ export default function App() {
   const [query, setQuery] = useState("");
   const view = currentNavigation(navigation);
   const mainRef = useRef<HTMLElement>(null);
-  const activeViewKey = view.kind === "watch"
+  const activeViewKey = view.kind === "watchlist"
+    ? "watchlist"
+    : view.kind === "watch"
     ? `watch:${view.url}:${view.number}`
     : view.kind === "anime"
       ? `anime:${view.url}`
@@ -421,6 +429,14 @@ export default function App() {
           >
             History
           </button>
+          <button
+            className={`nav-link${view.kind === "watchlist" ? " is-active" : ""}`}
+            aria-current={view.kind === "watchlist" ? "page" : undefined}
+            type="button"
+            onClick={() => go({ kind: "watchlist" })}
+          >
+            Watchlist
+          </button>
         </nav>
       </header>
 
@@ -443,6 +459,12 @@ export default function App() {
         {view.kind === "history" && (
           <HistoryScreen
             onOpenEpisode={(url, number) => go({ kind: "watch", url, number })}
+          />
+        )}
+        {view.kind === "watchlist" && (
+          <WatchlistScreen
+            open={openCard}
+            onBrowse={() => go({ kind: "browse", page: 1 })}
           />
         )}
         {view.kind === "search" && <SearchScreen query={view.query} open={openCard} />}
