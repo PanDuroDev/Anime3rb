@@ -6,23 +6,16 @@ import { Icon } from "./components/Icon";
 import { Img } from "./components/Img";
 import {
   Anime,
-  Card,
   fillerClassifications as fetchFillerClassifications,
-  Home,
-  Progress,
   anime as fetchAnime,
-  browse,
-  home as fetchHome,
   readProgress,
-  removeProgress,
-  search as searchTitles,
 } from "./lib/api";
 import { createLatestRequest, type RequestState } from "./lib/request-lifecycle";
-import {
-  canonicalAnimeUrlFromEpisode,
-  latestContinueWatchingProgress,
-  progressEntriesForAnime,
-} from "./lib/continue-watching";
+import { animeUrlForEpisode as animeUrlFor, episodeNumber } from "./lib/episode-url";
+import HomeScreen from "./screens/HomeScreen";
+import SearchScreen from "./screens/SearchScreen";
+import BrowseScreen from "./screens/BrowseScreen";
+import { ErrorState } from "./components/Catalog";
 
 type View =
   | { kind: "home" }
@@ -31,10 +24,6 @@ type View =
   | { kind: "anime"; url: string }
   | { kind: "watch"; url: string; number: number };
 
-const animeUrlFor = (episodeUrl: string) =>
-  canonicalAnimeUrlFromEpisode(episodeUrl) ??
-  episodeUrl.replace("/episode/", "/titles/").replace(/\/[^/]+$/, "");
-const episodeNumber = (url: string) => Number(url.split("/").pop() || 0);
 const normalizeEpisodeNumberQuery = (query: string) =>
   query
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
@@ -106,11 +95,11 @@ export default function App() {
 
       <main>
         {view.kind === "home" && (
-          <HomeView open={openCard} resume={(url, play) => go({ kind: "watch", url, number: play })} />
+          <HomeScreen open={openCard} resume={(url, play) => go({ kind: "watch", url, number: play })} />
         )}
-        {view.kind === "search" && <SearchView query={view.query} open={openCard} />}
+        {view.kind === "search" && <SearchScreen query={view.query} open={openCard} />}
         {view.kind === "browse" && (
-          <BrowseView page={view.page} open={openCard} onPage={(page) => go({ kind: "browse", page })} />
+          <BrowseScreen page={view.page} open={openCard} onPage={(page) => go({ kind: "browse", page })} />
         )}
         {view.kind === "anime" && (
           <AnimeView url={view.url} play={(number) => go({ kind: "watch", url: view.url, number })} />
@@ -129,25 +118,6 @@ export default function App() {
   );
 }
 
-function ErrorState({
-  message,
-  onRetry,
-}: {
-  message: string;
-  onRetry?: () => void;
-}) {
-  return (
-    <div className="empty-state state-error" role="alert">
-      <h2>Unable to load this content</h2>
-      <p>{message}</p>
-      {onRetry && (
-        <button className="retry-button" type="button" onClick={onRetry}>
-          Retry
-        </button>
-      )}
-    </div>
-  );
-}
 
 function AnimeSkeleton() {
   return (
@@ -185,357 +155,6 @@ function WatchSkeleton() {
         </aside>
       </div>
     </div>
-  );
-}
-
-function SkeletonCard() {
-  return (
-    <div className="card-skeleton" aria-hidden="true">
-      <span className="skeleton-poster" />
-      <span className="skeleton-line" />
-    </div>
-  );
-}
-
-function CardSkeletonGrid({ count }: { count: number }) {
-  return (
-    <div className="grid skeleton-grid" aria-hidden="true">
-      {Array.from({ length: count }, (_, index) => <SkeletonCard key={index} />)}
-    </div>
-  );
-}
-
-function HomeSkeleton() {
-  return (
-    <div className="home-skeleton" role="status" aria-label="Loading home page">
-      {[0, 1, 2].map((row) => (
-        <section className="rail" key={row} aria-hidden="true">
-          <div className="section-head"><span className="skeleton-heading" /></div>
-          <div className="skeleton-row">{Array.from({ length: 7 }, (_, index) => <SkeletonCard key={index} />)}</div>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function CardGrid({ items, open }: { items: Card[]; open: (url: string) => void }) {
-  return (
-    <div className="grid">
-      {items.map((item) => (
-        <button className="card" key={item.url} type="button" onClick={() => open(item.url)}>
-          <span className="poster">
-            <Img src={item.image} />
-            <span className="poster-caption">
-              {item.episode ? <span className="badge">EP {item.episode}</span> : null}
-              <span className="card-name" title={item.name}>
-                {item.name}
-              </span>
-            </span>
-          </span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Horizontal shelf with arrow buttons and a hidden scrollbar. */
-function Rail({
-  title,
-  items,
-  open,
-  progress,
-  onRemove,
-}: {
-  title: string;
-  items: Card[];
-  open: (item: Card) => void;
-  progress?: Map<string, Progress>;
-  onRemove?: (item: Card) => void;
-}) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ start: true, end: false });
-
-  const measure = () => {
-    const box = scroller.current;
-    if (!box) return;
-    setEdges({
-      start: box.scrollLeft <= 4,
-      end: box.scrollLeft + box.clientWidth >= box.scrollWidth - 4,
-    });
-  };
-
-  useEffect(() => {
-    const box = scroller.current;
-    if (!box) return;
-
-    measure();
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
-    observer?.observe(box);
-    window.addEventListener("resize", measure);
-
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, [items]);
-
-  const page = (direction: number) => {
-    const box = scroller.current;
-    if (!box) return;
-    box.scrollBy({ left: direction * box.clientWidth * 0.9, behavior: "smooth" });
-  };
-
-  return (
-    <section className="rail">
-      <div className="section-head rail-head">
-        <h2>{title}</h2>
-        <div className="rail-controls" aria-label={`Scroll ${title} anime`}>
-          <button
-            className="rail-arrow start"
-            type="button"
-            aria-label="Scroll left"
-            title="Scroll left"
-            disabled={edges.start}
-            onClick={() => page(-1)}
-          >
-            <Icon name="arrowRight" size={18} />
-          </button>
-          <button
-            className="rail-arrow end"
-            type="button"
-            aria-label="Scroll right"
-            title="Scroll right"
-            disabled={edges.end}
-            onClick={() => page(1)}
-          >
-            <Icon name="arrowRight" size={18} />
-          </button>
-        </div>
-      </div>
-      <div className="rail-wrap">
-        <div className="rail-scroll" ref={scroller} onScroll={measure}>
-          {items.map((item) => {
-            const seen = progress?.get(item.url);
-            const percent = seen && seen.duration ? Math.min(100, (seen.time / seen.duration) * 100) : 0;
-            return (
-              <div className="rail-item" key={item.url}>
-                <button className="rail-card" type="button" onClick={() => open(item)}>
-                  <span className="poster">
-                    <Img src={item.image} />
-                    <span className="poster-caption">
-                      {item.episode ? <span className="badge">EP {item.episode}</span> : null}
-                      <span className="card-name" title={item.name}>
-                        {item.name}
-                      </span>
-                    </span>
-                    {percent > 0 && (
-                      <span className="pbar">
-                        <i style={{ width: `${percent}%` }} />
-                      </span>
-                    )}
-                  </span>
-                </button>
-                {onRemove && (
-                  <button
-                    className="rail-remove"
-                    type="button"
-                    aria-label={`Remove ${item.name} from Continue watching`}
-                    title="Remove from Continue watching"
-                    onClick={() => onRemove(item)}
-                  >
-                    <Icon name="delete" size={18} />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function HomeView({ open, resume }: { open: (url: string) => void; resume: (url: string, play: number) => void }) {
-  const requests = useRef(createLatestRequest<Home>());
-  const [state, setState] = useState<RequestState<Home>>({ status: "loading" });
-  const [history, setHistory] = useState<Progress[]>(() => readProgress());
-  const seen = useMemo(() => new Map(history.map((item) => [item.url, item])), [history]);
-  const removeFromHistory = (item: Card) => {
-    // A grouped anime card represents every saved episode for that anime.
-    // Remove all of them together so an older episode cannot reappear as a fallback.
-    const removed = progressEntriesForAnime(history, item.url);
-    const urlsToRemove = new Set(removed.map((entry) => entry.url));
-    if (!urlsToRemove.size) urlsToRemove.add(item.url);
-    urlsToRemove.forEach(removeProgress);
-    setHistory((current) => current.filter((entry) => !urlsToRemove.has(entry.url)));
-  };
-  const watching = useMemo<Card[]>(
-    () =>
-      latestContinueWatchingProgress(history).map((item) => ({
-        name: item.anime,
-        url: item.url,
-        image: item.image,
-        episode: episodeNumber(item.url),
-      })),
-    [history]
-  );
-  const load = useCallback(() => fetchHome(), []);
-  const publish = useCallback((next: RequestState<Home>) => setState(next), []);
-  const retry = useCallback(() => {
-    void requests.current.run(load, publish);
-  }, [load, publish]);
-
-  useEffect(() => {
-    void requests.current.run(load, publish);
-    return () => requests.current.cancel();
-  }, [load, publish]);
-
-  return (
-    <>
-      {/* Local Continue watching stays independent from remote catalog request state. */}
-      {watching.length > 0 && (
-        <Rail
-          title="Continue watching"
-          items={watching}
-          progress={seen}
-          open={(item) => resume(animeUrlFor(item.url), episodeNumber(item.url))}
-          onRemove={removeFromHistory}
-        />
-      )}
-      {state.status === "error" ? (
-        <ErrorState message={state.message} onRetry={retry} />
-      ) : state.status === "loading" ? (
-        <HomeSkeleton />
-      ) : (
-        <>
-          {state.data.warnings?.length ? (
-            <div className="home-warning" role="status">
-              <strong>Some catalog pages could not be loaded.</strong>
-              <span>Showing available results. {state.data.warnings.join(" ")}</span>
-            </div>
-          ) : null}
-          {state.data.rails.map((rail) => (
-            <Rail key={rail.title} title={rail.title} items={rail.items} open={(item) => open(item.url)} />
-          ))}
-        </>
-      )}
-    </>
-  );
-}
-
-function SearchView({ query, open }: { query: string; open: (url: string) => void }) {
-  const requests = useRef(createLatestRequest<Card[]>());
-  const [result, setResult] = useState<{ key: string; state: RequestState<Card[]> }>({
-    key: query,
-    state: { status: "loading" },
-  });
-  const load = useCallback(() => searchTitles(query), [query]);
-  const publish = useCallback((state: RequestState<Card[]>) => {
-    setResult({ key: query, state });
-  }, [query]);
-  const retry = useCallback(() => {
-    void requests.current.run(load, publish);
-  }, [load, publish]);
-
-  useEffect(() => {
-    void requests.current.run(load, publish);
-    return () => requests.current.cancel();
-  }, [load, publish]);
-
-  // A changed query renders as loading immediately, before its effect starts.
-  const state: RequestState<Card[]> = result.key === query
-    ? result.state
-    : { status: "loading" };
-
-  return (
-    <section className="results">
-      <div className="section-head">
-        <h2>Results for “{query}”</h2>
-        {state.status === "success" && <span className="count">{state.data.length}</span>}
-      </div>
-      {state.status === "loading" ? (
-        <CardSkeletonGrid count={10} />
-      ) : state.status === "error" ? (
-        <ErrorState message={state.message} onRetry={retry} />
-      ) : state.data.length === 0 ? (
-        <div className="empty-state"><h2>No results found</h2><p>Try another title or check the spelling.</p></div>
-      ) : (
-        <CardGrid items={state.data} open={open} />
-      )}
-    </section>
-  );
-}
-
-function BrowseView({
-  page,
-  open,
-  onPage,
-}: {
-  page: number;
-  open: (url: string) => void;
-  onPage: (page: number) => void;
-}) {
-  const requests = useRef(createLatestRequest<Card[]>());
-  const [result, setResult] = useState<{ key: number; state: RequestState<Card[]> }>({
-    key: page,
-    state: { status: "loading" },
-  });
-  const load = useCallback(() => browse(page), [page]);
-  const publish = useCallback((state: RequestState<Card[]>) => {
-    setResult({ key: page, state });
-  }, [page]);
-  const retry = useCallback(() => {
-    void requests.current.run(load, publish);
-  }, [load, publish]);
-
-  useEffect(() => {
-    void requests.current.run(load, publish);
-    return () => requests.current.cancel();
-  }, [load, publish]);
-
-  const state: RequestState<Card[]> = result.key === page
-    ? result.state
-    : { status: "loading" };
-  const canAdvance = state.status === "success" && state.data.length > 0;
-
-  return (
-    <section className="results">
-      <div className="section-head browse-head">
-        <h2>All anime</h2>
-        <div className="rail-controls" aria-label="Browse pages">
-          <button
-            className="rail-arrow start"
-            type="button"
-            aria-label="Previous page"
-            title="Previous page"
-            disabled={page <= 1}
-            onClick={() => onPage(page - 1)}
-          >
-            <Icon name="arrowRight" size={18} />
-          </button>
-          <button
-            className="rail-arrow end"
-            type="button"
-            aria-label="Next page"
-            title="Next page"
-            disabled={!canAdvance}
-            onClick={() => onPage(page + 1)}
-          >
-            <Icon name="arrowRight" size={18} />
-          </button>
-        </div>
-        <span className="count">Page {page}</span>
-      </div>
-      {state.status === "loading" ? (
-        <CardSkeletonGrid count={12} />
-      ) : state.status === "error" ? (
-        <ErrorState message={state.message} onRetry={retry} />
-      ) : state.data.length > 0 ? (
-        <CardGrid items={state.data} open={open} />
-      ) : (
-        <div className="empty-state compact"><h2>No more titles</h2><p>There are no additional results on this page.</p></div>
-      )}
-    </section>
   );
 }
 
