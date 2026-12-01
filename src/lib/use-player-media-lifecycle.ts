@@ -388,7 +388,7 @@ export function usePlayerMediaLifecycle({
   }, [data, clearStalledTimer]);
 
   useEffect(() => {
-    if (!current) return;
+    if (!current || dataEpisodeUrl.current !== url) return;
     const node = video.current;
     if (!node) return;
 
