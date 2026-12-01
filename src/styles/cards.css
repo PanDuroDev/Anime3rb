@@ -51,7 +51,7 @@
 .rail-arrow svg { fill: currentColor; }
 .rail-arrow.start { transform: rotate(180deg); }
 .rail-arrow.end { transform: none; }
-.rail-arrow:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--white); }
+.rail-arrow:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
 
 .rail-card, .card {
   min-width: 0;
@@ -104,6 +104,7 @@
 .rail-remove:hover {
   border-color: var(--accent);
   background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .poster {
@@ -342,9 +343,11 @@
   pointer-events: auto;
 }
 .catalog-watchlist:hover,
+.catalog-watchlist:hover,
 .rail-watchlist:hover {
   border-color: var(--accent);
   background: var(--accent);
+  color: var(--accent-contrast);
 }
 @media (hover: none), (pointer: coarse) {
   .catalog-watchlist,
