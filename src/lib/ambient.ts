@@ -2,7 +2,7 @@ import {
   getPreference,
   LEGACY_CINEMATIC_LIGHT_STORAGE_KEY,
   setPreference,
-} from "./preferences";
+} from "./preferences.ts";
 
 export type AmbientState = {
   src: string;
