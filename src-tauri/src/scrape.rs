@@ -8,7 +8,12 @@ use tauri::AppHandle;
 
 mod parsing;
 mod metadata;
-pub use metadata::{anime_metadata, AnimeMetadata};
+pub use metadata::AnimeMetadata;
+
+#[tauri::command]
+pub async fn anime_metadata(anime_url: String, anime_name: String) -> Option<AnimeMetadata> {
+    metadata::anime_metadata(anime_url, anime_name).await
+}
 mod capture;
 mod network;
 
