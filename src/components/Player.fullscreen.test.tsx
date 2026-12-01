@@ -52,7 +52,7 @@ const episode: Episode = {
   url: "https://anime3rb.com/episode/fullscreen-fixture/1",
 };
 
-const requestFullscreenDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "requestFullscreen");
+const requestFullscreenDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, "requestFullscreen");
 const exitFullscreenDescriptor = Object.getOwnPropertyDescriptor(document, "exitFullscreen");
 const fullscreenElementDescriptor = Object.getOwnPropertyDescriptor(document, "fullscreenElement");
 
@@ -66,7 +66,7 @@ beforeEach(() => {
   nativeWindow.onResized.mockResolvedValue(vi.fn());
   vi.mocked(getCurrentWindow).mockReturnValue(nativeWindow as never);
 
-  delete (HTMLElement.prototype as Partial<HTMLElement>).requestFullscreen;
+  delete (Element.prototype as Partial<Element>).requestFullscreen;
   Object.defineProperty(document, "fullscreenElement", {
     configurable: true,
     get: () => domFullscreenElement,
@@ -83,9 +83,9 @@ beforeEach(() => {
 
 afterEach(() => {
   if (requestFullscreenDescriptor) {
-    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", requestFullscreenDescriptor);
+    Object.defineProperty(Element.prototype, "requestFullscreen", requestFullscreenDescriptor);
   } else {
-    delete (HTMLElement.prototype as Partial<HTMLElement>).requestFullscreen;
+    delete (Element.prototype as Partial<Element>).requestFullscreen;
   }
 
   if (exitFullscreenDescriptor) Object.defineProperty(document, "exitFullscreen", exitFullscreenDescriptor);
@@ -148,7 +148,7 @@ it("uses the player element's real DOM fullscreen mode before the native fallbac
     nativeFullscreen = true; // Mirrors Wry's native-window fullscreen handling.
     document.dispatchEvent(new Event("fullscreenchange"));
   });
-  Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+  Object.defineProperty(Element.prototype, "requestFullscreen", {
     configurable: true,
     value: requestFullscreen,
   });
