@@ -106,7 +106,7 @@ export default function BrowseScreen({
           {state.data.items.length} {state.data.items.length === 1 ? "title" : "titles"} loaded on page {page}.
         </p>
       ) : null}
-      <section className="results" aria-labelledby="browse-heading" aria-busy={state.status === "loading"}>
+      <section className="results catalog-page browse-page" aria-labelledby="browse-heading" aria-busy={state.status === "loading"}>
         <div className="browse-filters" role="group" aria-label="Catalog filters">
           <label className="browse-filter">
             <span>Genre</span>

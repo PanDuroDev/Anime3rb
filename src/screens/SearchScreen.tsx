@@ -37,7 +37,7 @@ export default function SearchScreen({ query, open }: { query: string; open: (ur
           {state.data.length} {state.data.length === 1 ? "result" : "results"} found for {query}.
         </p>
       ) : null}
-      <section className="results" aria-labelledby="search-results-heading" aria-busy={state.status === "loading"}>
+      <section className="results catalog-page search-page" aria-labelledby="search-results-heading" aria-busy={state.status === "loading"}>
       <div className="section-head">
         <h1 id="search-results-heading">Results for “{query}”</h1>
         {state.status === "success" && <span className="count">{state.data.length}</span>}
