@@ -40,6 +40,7 @@ export type Anime = {
   description: string;
   genres: string[];
   episodes: Episode[];
+  metadata?: AnimeMetadata | null;
 };
 export type Source = { label: string; res: number | null; premium: boolean; src: string };
 export type EpisodeData = { sources: Source[]; poster: string; thumbs: string; thumbnail_page: string };

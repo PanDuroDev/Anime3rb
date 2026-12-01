@@ -36,6 +36,56 @@
 
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 
+.anime-extra-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  margin: -2px 0 0;
+  padding: 0;
+}
+
+.anime-extra-meta-item {
+  display: grid;
+  gap: 3px;
+  min-width: 76px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.anime-extra-meta-item dt {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.anime-extra-meta-item dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.anime-extra-meta-source {
+  display: flex;
+  align-items: center;
+  padding-inline: 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.anime-extra-meta-source a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.anime-extra-meta-source a:hover { color: var(--text); }
+
 .genre {
   padding: 3px 10px;
   border-radius: var(--radius-pill);

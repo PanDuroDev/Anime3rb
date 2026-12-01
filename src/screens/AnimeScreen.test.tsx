@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Anime } from "../lib/api";
-import { anime, fillerClassifications, readProgress } from "../lib/api";
+import { anime, animeMetadata, fillerClassifications, readProgress } from "../lib/api";
 import { act, render, screen, userEvent, waitFor } from "../test/test-utils";
 import AnimeScreen from "./AnimeScreen";
 
@@ -9,6 +9,7 @@ vi.mock("../lib/api", async (importOriginal) => {
   return {
     ...actual,
     anime: vi.fn(),
+    animeMetadata: vi.fn(),
     fillerClassifications: vi.fn(),
     readProgress: vi.fn(),
   };
@@ -25,6 +26,7 @@ vi.mock("../components/EpisodeCard", () => ({
 }));
 
 const mockAnime = vi.mocked(anime);
+const mockAnimeMetadata = vi.mocked(animeMetadata);
 const mockFillerClassifications = vi.mocked(fillerClassifications);
 const mockReadProgress = vi.mocked(readProgress);
 const animeUrl = "https://anime3rb.com/titles/example";
@@ -46,6 +48,7 @@ function createAnime(count = 3, url = animeUrl, name = "Example Anime"): Anime {
 
 beforeEach(() => {
   mockAnime.mockResolvedValue(createAnime());
+  mockAnimeMetadata.mockResolvedValue(null);
   mockFillerClassifications.mockResolvedValue({});
   mockReadProgress.mockReturnValue([]);
 });
@@ -66,6 +69,61 @@ it("keeps the loading state, then renders anime details and selects an episode",
   expect(await screen.findByRole("img", { name: "Poster for Example Anime" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Episode 2" }));
   expect(onSelectEpisode).toHaveBeenCalledWith(2);
+});
+
+it("renders verified metadata while keeping the existing anime details and episodes", async () => {
+  mockAnimeMetadata.mockResolvedValue({
+    year: 2024,
+    season: "fall",
+    studio: null,
+    status: "finished",
+    score: 83.26,
+    provider: "kitsu",
+    providerId: "123",
+  });
+
+  render(<AnimeScreen url={animeUrl} onSelectEpisode={vi.fn()} />);
+
+  expect(await screen.findByRole("heading", { name: "Example Anime" })).toBeTruthy();
+  expect(await screen.findByLabelText("Additional anime metadata")).toBeTruthy();
+  expect(screen.getByText("2024")).toBeTruthy();
+  expect(screen.getByText("Fall")).toBeTruthy();
+  expect(screen.getByText("Finished")).toBeTruthy();
+  expect(screen.getByText("8.3 / 10")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Source: Kitsu" }).getAttribute("href")).toBe("https://kitsu.io/anime/123");
+  expect(screen.getByText("A test description.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Episode 1" })).toBeTruthy();
+});
+
+it("omits absent metadata fields instead of rendering empty labels", async () => {
+  mockAnimeMetadata.mockResolvedValue({
+    year: null,
+    season: null,
+    studio: null,
+    status: "current",
+    score: null,
+    provider: "kitsu",
+    providerId: "123",
+  });
+
+  render(<AnimeScreen url={animeUrl} onSelectEpisode={vi.fn()} />);
+
+  expect(await screen.findByText("Currently Airing")).toBeTruthy();
+  expect(screen.queryByText("Year")).toBeNull();
+  expect(screen.queryByText("Season")).toBeNull();
+  expect(screen.queryByText("Studio")).toBeNull();
+  expect(screen.queryByText("Score")).toBeNull();
+});
+
+it("keeps anime details available when metadata enrichment fails", async () => {
+  mockAnimeMetadata.mockRejectedValueOnce(new Error("Metadata provider unavailable"));
+
+  render(<AnimeScreen url={animeUrl} onSelectEpisode={vi.fn()} />);
+
+  expect(await screen.findByRole("heading", { name: "Example Anime" })).toBeTruthy();
+  expect(screen.getByText("A test description.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Episode 1" })).toBeTruthy();
+  expect(screen.queryByLabelText("Additional anime metadata")).toBeNull();
 });
 
 it("ignores a stale anime response after switching to another title", async () => {
