@@ -287,7 +287,7 @@ export function createPersonalLibraryStore(
       }
 
       if (stored.version === 0) {
-        const legacy = stored as LegacyLibraryV0;
+        const legacy = stored as unknown as LegacyLibraryV0;
         const items = Array.isArray(legacy.items)
           ? legacy.items
           : Array.isArray(legacy.records)
