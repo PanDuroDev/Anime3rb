@@ -222,6 +222,7 @@ input { font: inherit; }
   --black: #000000;
   --line: #2c2c2c;
   --line-strong: #3b3b3b;
+  --focus-ring: #93c5fd;
   --muted: #a3a3a3;
   --radius-md: 12px;
   --radius-pill: 999px;
@@ -248,6 +249,7 @@ input { font: inherit; }
   --black: #000000;
   --line: #d8e0ea;
   --line-strong: #b8c4d3;
+  --focus-ring: #2563eb;
   --muted: #5d687b;
   --radius-md: 12px;
   --radius-pill: 999px;
