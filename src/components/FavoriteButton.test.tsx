@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "vitest";
 import FavoriteButton from "./FavoriteButton";
 import { render, screen, userEvent } from "../test/test-utils";
-import { hasAnimeInCollection, readPersonalLibrary } from "../lib/personal-library";
+import { readPersonalLibrary } from "../lib/personal-library";
 
 const anime = {
   name: "Favorite Fixture",
@@ -27,9 +27,11 @@ it("updates every visible favorite action when the same anime is saved or remove
 
   const removeButtons = screen.getAllByRole("button", { name: "Remove Favorite Fixture from Favorites" });
   expect(removeButtons).toHaveLength(2);
-  expect(hasAnimeInCollection(readPersonalLibrary(), "favorites", anime.url)).toBe(true);
+  expect(readPersonalLibrary().some(
+    (record) => record.url === anime.url && record.lists.includes("favorites"),
+  )).toBe(true);
 
   await userEvent.click(removeButtons[0]);
   expect(screen.getAllByRole("button", { name: "Add Favorite Fixture to Favorites" })).toHaveLength(2);
-  expect(readPersonalLibrary().records).toHaveLength(0);
+  expect(readPersonalLibrary().some((record) => record.url === anime.url)).toBe(false);
 });

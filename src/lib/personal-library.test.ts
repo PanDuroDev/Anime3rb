@@ -1,90 +1,185 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  addAnimeToCollection,
-  decodePersonalLibrary,
-  hasAnimeInCollection,
-  listAnimeInCollection,
   PERSONAL_LIBRARY_STORAGE_KEY,
-  readPersonalLibrary,
-  removeAnimeFromCollection,
-  updateAnimeInLibrary,
+  PERSONAL_LIBRARY_VERSION,
+  canonicalAnimeLibraryUrl,
+  createPersonalLibraryStore,
+  type PersonalLibraryStorage,
 } from "./personal-library";
 
-const onePiece = {
-  name: "One Piece",
+function createMemoryStorage(initialValue: string | null = null) {
+  let value = initialValue;
+  const storage: PersonalLibraryStorage = {
+    getItem: vi.fn(() => value),
+    setItem: vi.fn((_key: string, nextValue: string) => {
+      value = nextValue;
+    }),
+  };
+
+  return {
+    storage,
+    readRaw: () => value,
+  };
+}
+
+const anime = {
   url: "https://anime3rb.com/titles/one-piece",
-  image: "https://cdn.example.test/one-piece.webp",
+  name: "One Piece",
+  image: "https://cdn.example/one-piece.jpg",
 };
 
-beforeEach(() => {
-  localStorage.clear();
-});
+describe("personal library storage", () => {
+  it("normalizes title URLs into one stable identity", () => {
+    expect(
+      canonicalAnimeLibraryUrl(
+        "https://www.anime3rb.com/titles/One-Piece/?ref=home#details",
+      ),
+    ).toBe("https://anime3rb.com/titles/one-piece");
 
-describe("personal library", () => {
-  it("persists favorites and deduplicates canonical anime identities", () => {
-    expect(addAnimeToCollection("favorites", onePiece, 10)).toBe(true);
-    expect(addAnimeToCollection("favorites", {
-      ...onePiece,
-      url: "https://www.anime3rb.com/titles/One-Piece",
-      image: "",
-    }, 20)).toBe(true);
-    const favorites = listAnimeInCollection(readPersonalLibrary(), "favorites");
-    expect(favorites).toHaveLength(1);
-    expect(favorites[0].id).toBe("one-piece");
-    expect(favorites[0].url).toBe(onePiece.url);
-    expect(favorites[0].updatedAt).toBe(20);
-    expect(favorites[0].image).toBe(onePiece.image);
+    expect(canonicalAnimeLibraryUrl("http://anime3rb.com/titles/one-piece")).toBeNull();
+    expect(canonicalAnimeLibraryUrl("https://anime3rb.com/episode/one-piece/1")).toBeNull();
+    expect(canonicalAnimeLibraryUrl("https://example.com/titles/one-piece")).toBeNull();
   });
 
-  it("updates metadata without changing collection membership", () => {
-    addAnimeToCollection("favorites", onePiece, 10);
-    expect(updateAnimeInLibrary(onePiece.url, { name: "One Piece (Updated)" }, 30)).toBe(true);
-    const saved = listAnimeInCollection(readPersonalLibrary(), "favorites");
-    expect(saved[0].name).toBe("One Piece (Updated)");
-    expect(saved[0].collections).toEqual(["favorites"]);
+  it("merges duplicate identities and list memberships instead of duplicating records", () => {
+    const { storage } = createMemoryStorage();
+    let timestamp = 100;
+    const store = createPersonalLibraryStore(storage, { now: () => timestamp++ });
+
+    const favorite = store.add({ ...anime, lists: ["favorites"] });
+    const duplicate = store.add({
+      ...anime,
+      url: "https://www.anime3rb.com/titles/ONE-PIECE?from=search",
+      lists: ["watchlist"],
+    });
+
+    expect(duplicate.url).toBe(anime.url);
+    expect(duplicate.lists).toEqual(["favorites", "watchlist"]);
+    expect(duplicate.addedAt).toBe(favorite.addedAt);
+    expect(store.read()).toHaveLength(1);
   });
 
-  it("keeps a shared record until its final collection is removed", () => {
-    addAnimeToCollection("favorites", onePiece, 10);
-    addAnimeToCollection("watchlist", onePiece, 20);
-    expect(removeAnimeFromCollection("favorites", onePiece.url, 30)).toBe(true);
-    const library = readPersonalLibrary();
-    expect(library.records).toHaveLength(1);
-    expect(hasAnimeInCollection(library, "favorites", onePiece.url)).toBe(false);
-    expect(hasAnimeInCollection(library, "watchlist", "one-piece")).toBe(true);
-    expect(removeAnimeFromCollection("watchlist", onePiece.url, 40)).toBe(true);
-    expect(readPersonalLibrary().records).toHaveLength(0);
+  it("persists records so a fresh store can read them after restart", () => {
+    const { storage } = createMemoryStorage();
+    const firstRun = createPersonalLibraryStore(storage, { now: () => 123 });
+    firstRun.add({ ...anime, lists: ["watchlist"] });
+
+    const afterRestart = createPersonalLibraryStore(storage);
+    expect(afterRestart.read()).toEqual([
+      {
+        ...anime,
+        lists: ["watchlist"],
+        addedAt: 123,
+        updatedAt: 123,
+      },
+    ]);
+    expect(storage.setItem).toHaveBeenCalledWith(
+      PERSONAL_LIBRARY_STORAGE_KEY,
+      expect.stringContaining('"version":1'),
+    );
   });
 
-  it("rejects non-canonical anime URLs and unknown identities", () => {
-    expect(addAnimeToCollection("favorites", {
-      name: "External",
-      url: "https://example.com/titles/external",
-    })).toBe(false);
-    expect(removeAnimeFromCollection("favorites", "not a slug")).toBe(false);
-    expect(readPersonalLibrary().records).toHaveLength(0);
+  it("updates metadata and memberships and removes by canonical identity", () => {
+    const { storage } = createMemoryStorage();
+    const store = createPersonalLibraryStore(storage, { now: () => 200 });
+    store.add({ ...anime, lists: ["favorites", "watchlist"] });
+
+    const updated = store.update(
+      "https://www.anime3rb.com/titles/ONE-PIECE/",
+      { name: "One Piece (Updated)", lists: ["favorites"] },
+    );
+
+    expect(updated?.name).toBe("One Piece (Updated)");
+    expect(updated?.lists).toEqual(["favorites"]);
+    expect(store.remove(anime.url)).toBe(true);
+    expect(store.remove(anime.url)).toBe(false);
+    expect(store.read()).toEqual([]);
   });
 
-  it("safely falls back for malformed, unsupported, and duplicate stored records", () => {
-    expect(decodePersonalLibrary("{not-json").records).toEqual([]);
-    expect(decodePersonalLibrary(JSON.stringify({ version: 99, records: [] })).records).toEqual([]);
-    localStorage.setItem(PERSONAL_LIBRARY_STORAGE_KEY, JSON.stringify({
+  it("migrates version zero records and writes the current version", () => {
+    const legacy = JSON.stringify({
+      version: 0,
+      items: [
+        {
+          animeUrl: "https://www.anime3rb.com/titles/one-piece?source=legacy",
+          title: "One Piece",
+          posterUrl: anime.image,
+          favorite: true,
+          watchlist: true,
+          createdAt: 10,
+          updatedAt: 15,
+        },
+      ],
+    });
+    const { storage, readRaw } = createMemoryStorage(legacy);
+    const store = createPersonalLibraryStore(storage, { now: () => 50 });
+
+    expect(store.read()).toEqual([
+      {
+        ...anime,
+        lists: ["favorites", "watchlist"],
+        addedAt: 10,
+        updatedAt: 15,
+      },
+    ]);
+    expect(JSON.parse(readRaw() ?? "null")).toEqual({
+      version: PERSONAL_LIBRARY_VERSION,
+      records: store.read(),
+    });
+  });
+
+  it("ignores malformed stored JSON without throwing during startup", () => {
+    const { storage } = createMemoryStorage("{not valid json");
+    const store = createPersonalLibraryStore(storage);
+
+    expect(() => store.read()).not.toThrow();
+    expect(store.read()).toEqual([]);
+    expect(() => store.add({ ...anime, lists: ["favorites"] })).not.toThrow();
+    expect(store.read()).toHaveLength(1);
+  });
+
+  it("filters invalid stored rows and merges stored duplicates", () => {
+    const { storage } = createMemoryStorage(JSON.stringify({
       version: 1,
       records: [
-        { ...onePiece, id: "wrong", collections: ["favorites"], createdAt: 1, updatedAt: 2 },
-        { ...onePiece, id: "wrong", name: "Duplicate", collections: ["favorites"], createdAt: 1, updatedAt: 3 },
-        { url: "https://example.com/titles/invalid", collections: ["favorites"] },
+        {
+          ...anime,
+          lists: ["favorites"],
+          addedAt: 10,
+          updatedAt: 10,
+        },
+        {
+          ...anime,
+          url: "https://www.anime3rb.com/titles/ONE-PIECE",
+          name: "One Piece updated",
+          lists: ["watchlist"],
+          addedAt: 9,
+          updatedAt: 20,
+        },
+        { url: "not-a-url", name: "Invalid", lists: ["favorites"] },
       ],
     }));
-    expect(readPersonalLibrary().records).toHaveLength(1);
-    expect(readPersonalLibrary().records[0].id).toBe("one-piece");
-    expect(readPersonalLibrary().records[0].name).toBe("Duplicate");
+    const store = createPersonalLibraryStore(storage);
+
+    expect(store.read()).toEqual([
+      {
+        ...anime,
+        name: "One Piece updated",
+        lists: ["favorites", "watchlist"],
+        addedAt: 9,
+        updatedAt: 20,
+      },
+    ]);
   });
 
-  it("does not throw when stored JSON is invalid and a later save replaces it", () => {
-    localStorage.setItem(PERSONAL_LIBRARY_STORAGE_KEY, "broken");
-    expect(readPersonalLibrary().records).toEqual([]);
-    expect(addAnimeToCollection("favorites", onePiece, 50)).toBe(true);
-    expect(readPersonalLibrary().records).toHaveLength(1);
+  it("does not overwrite data created by a newer schema version", () => {
+    const future = JSON.stringify({ version: 2, records: [{ preserved: true }] });
+    const { storage, readRaw } = createMemoryStorage(future);
+    const store = createPersonalLibraryStore(storage);
+
+    expect(store.read()).toEqual([]);
+    expect(() => store.add({ ...anime, lists: ["favorites"] })).toThrow(/newer app version/);
+    expect(readRaw()).toBe(future);
+    expect(storage.setItem).not.toHaveBeenCalled();
   });
 });

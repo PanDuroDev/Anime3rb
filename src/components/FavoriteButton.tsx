@@ -1,14 +1,14 @@
 import { useState } from "react";
 import {
-  addAnimeToCollection,
-  hasAnimeInCollection,
-  removeAnimeFromCollection,
-  type LibraryAnimeInput,
-} from "../lib/personal-library";
-import { usePersonalLibrary } from "../lib/use-personal-library";
+  addFavorite,
+  hasFavorite,
+  removeFavorite,
+  usePersonalLibrary,
+  type FavoriteAnime,
+} from "../lib/use-personal-library";
 
 type FavoriteButtonProps = {
-  anime: LibraryAnimeInput;
+  anime: FavoriteAnime;
   className?: string;
   labelled?: boolean;
 };
@@ -18,18 +18,17 @@ export default function FavoriteButton({
   className = "",
   labelled = false,
 }: FavoriteButtonProps) {
-  const library = usePersonalLibrary();
+  const records = usePersonalLibrary();
   const [saveFailed, setSaveFailed] = useState(false);
-  const isFavorite = hasAnimeInCollection(library, "favorites", anime.url);
+  const isFavorite = hasFavorite(records, anime.url);
+  const title = anime.name.trim() || "this anime";
   const label = isFavorite
-    ? "Remove " + anime.name + " from Favorites"
-    : "Add " + anime.name + " to Favorites";
+    ? "Remove " + title + " from Favorites"
+    : "Add " + title + " to Favorites";
 
   const toggle = () => {
     setSaveFailed(false);
-    const saved = isFavorite
-      ? removeAnimeFromCollection("favorites", anime.url)
-      : addAnimeToCollection("favorites", anime);
+    const saved = isFavorite ? removeFavorite(anime.url) : addFavorite(anime);
     if (!saved) setSaveFailed(true);
   };
 

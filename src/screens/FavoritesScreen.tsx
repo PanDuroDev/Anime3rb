@@ -1,14 +1,10 @@
 import { useEffect, useState } from "react";
 import { CardGrid } from "../components/Catalog";
-import {
-  listAnimeInCollection,
-  type PersonalLibraryState,
-} from "../lib/personal-library";
 import { usePersonalLibrary } from "../lib/use-personal-library";
 import type { Card } from "../lib/api";
 
 export default function FavoritesScreen({ open }: { open: (url: string) => void }) {
-  const library: PersonalLibraryState = usePersonalLibrary();
+  const records = usePersonalLibrary();
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -26,11 +22,13 @@ export default function FavoritesScreen({ open }: { open: (url: string) => void 
     );
   }
 
-  const items: Card[] = listAnimeInCollection(library, "favorites").map((record) => ({
-    name: record.name,
-    url: record.url,
-    image: record.image,
-  }));
+  const items: Card[] = records
+    .filter((record) => record.lists.includes("favorites"))
+    .map((record) => ({
+      name: record.name,
+      url: record.url,
+      image: record.image,
+    }));
 
   return (
     <section className="results favorites-page" aria-labelledby="favorites-heading" aria-busy="false">
