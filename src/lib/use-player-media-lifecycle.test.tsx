@@ -100,8 +100,12 @@ it("resumes an automatically completed episode when it is manually marked unwatc
   const video = screen.getByTestId("player-video") as HTMLVideoElement;
   setMediaValue(video, "duration", 1000);
   setMediaValue(video, "currentTime", 0);
+  expect(video.duration).toBe(1000);
+  expect(video.currentTime).toBe(0);
+
   fireEvent.loadedMetadata(video);
 
+  expect(progressEntryFor).toHaveBeenCalledWith("https://anime3rb.com/episode/example/1");
   await waitFor(() => expect(video.currentTime).toBe(920));
 });
 
