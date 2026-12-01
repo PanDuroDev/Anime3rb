@@ -1,3 +1,6 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
 pub(crate) struct FillerSourceRecord {
     pub(crate) status: String,
     #[serde(default)]

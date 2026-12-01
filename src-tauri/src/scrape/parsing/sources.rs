@@ -1,8 +1,10 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use super::urls::valid_video_source_url;
+use super::super::s;
+use super::urls::{valid_video_source_url, valid_vid3rb_player_url};
 
+#[derive(Serialize)]
 pub struct Source {
     pub label: String,
     pub res: Option<u32>,
@@ -139,7 +141,7 @@ pub(crate) fn parse_video_sources(body: &str) -> Result<Vec<Source>, String> {
 pub(crate) fn extract_video_sources_from_page(page: &str) -> Option<Vec<Source>> {
     let assignment = regex::Regex::new(r"\bvideo_sources\s*=\s*\[").ok()?;
     let bytes = page.as_bytes();
-    let mut best: Option<Vec<Value>> = None;
+    let mut best: Option<Vec<Source>> = None;
 
     for matched in assignment.find_iter(page) {
         let start = matched.end().checked_sub(1)?;

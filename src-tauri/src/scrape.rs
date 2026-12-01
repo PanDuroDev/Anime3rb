@@ -23,7 +23,7 @@ use parsing::sources::{
     normalize_source, parse_video_sources, source_label, source_resolution, Source,
 };
 use parsing::urls::{
-    anime3rb_title_slug, valid_anime3rb_episode_url, valid_anime3rb_image_url,
+    anime3rb_title_slug, kitsu_episode_page_offset, valid_anime3rb_episode_url, valid_anime3rb_image_url,
     valid_anime3rb_url, valid_episode_artwork_url, valid_kitsu_image_url,
     valid_vid3rb_player_url, valid_vid3rb_thumbnail_url, valid_video_source_url,
 };

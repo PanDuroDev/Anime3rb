@@ -1,3 +1,9 @@
+use serde_json::Value;
+use std::collections::HashMap;
+
+use super::super::s;
+use super::urls::{valid_episode_artwork_url, valid_kitsu_image_url};
+
 pub(crate) fn normalize_kitsu_title(value: &str) -> String {
     value
         .chars()

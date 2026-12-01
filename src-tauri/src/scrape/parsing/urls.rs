@@ -1,3 +1,5 @@
+use super::super::KITSU_PAGE_SIZE;
+
 pub(crate) fn valid_kitsu_image_url(value: &str) -> bool {
     let Ok(url) = reqwest::Url::parse(value) else {
         return false;
