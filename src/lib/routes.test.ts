@@ -7,6 +7,7 @@ describe("parseRoute", () => {
     ["/home", { kind: "home" }],
     ["/history", { kind: "history" }],
     ["/watchlist", { kind: "watchlist" }],
+    ["/settings", { kind: "settings" }],
     ["/search?q=one+piece", { kind: "search", query: "one piece" }],
     ["/browse", { kind: "browse", page: 1 }],
     ["/browse?page=12", { kind: "browse", page: 12 }],
@@ -45,12 +46,14 @@ describe("parseRoute", () => {
     ["anime3rb://search?q=one+piece", { kind: "search", query: "one piece" }],
     ["anime3rb://browse?page=12", { kind: "browse", page: 12 }],
     ["anime3rb://watchlist", { kind: "watchlist" }],
+    ["anime3rb://settings", { kind: "settings" }],
   ] as const)("parses %s", (input, expected) => {
     expect(parseRoute(input)).toEqual(expected);
   });
 
   it.each([
     "/not-a-route",
+    "/settings?unexpected=value",
     "/anime/",
     "/anime/has%2Fslash",
     "/watch/one-piece/0",
@@ -89,6 +92,7 @@ describe("serializeRoute", () => {
     [{ kind: "home" }, "/"],
     [{ kind: "history" }, "/history"],
     [{ kind: "watchlist" }, "/watchlist"],
+    [{ kind: "settings" }, "/settings"],
     [{ kind: "search", query: "one piece" }, "/search?q=one+piece"],
     [{ kind: "browse", page: 1 }, "/browse"],
     [{ kind: "browse", page: 12 }, "/browse?page=12"],

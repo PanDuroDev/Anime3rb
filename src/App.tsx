@@ -22,6 +22,7 @@ import AnimeScreen from "./screens/AnimeScreen";
 import WatchScreen from "./screens/WatchScreen";
 import HistoryScreen from "./screens/HistoryScreen";
 import WatchlistScreen from "./screens/WatchlistScreen";
+import SettingsScreen from "./screens/SettingsScreen";
 
 type View =
   | { kind: "home" }
@@ -31,6 +32,7 @@ type View =
   | { kind: "watch"; url: string; number: number }
   | { kind: "history" }
   | { kind: "watchlist" }
+  | { kind: "settings" }
   | { kind: "not-found"; path: string };
 
 const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
@@ -47,6 +49,8 @@ function viewFromRoute(route: AppRoute): View {
       return { kind: "history" };
     case "watchlist":
       return { kind: "watchlist" };
+    case "settings":
+      return { kind: "settings" };
     case "anime":
       return { kind: "anime", url: route.url, episodeQuery: "", episodePage: 1 };
     case "watch":
@@ -68,6 +72,8 @@ function routeFromView(view: View): AppRoute {
       return { kind: "history" };
     case "watchlist":
       return { kind: "watchlist" };
+    case "settings":
+      return { kind: "settings" };
     case "anime":
       return { kind: "anime", url: view.url };
     case "watch":
@@ -109,17 +115,19 @@ export default function App() {
   const mainRef = useRef<HTMLElement>(null);
   const activeViewKey = view.kind === "watchlist"
     ? "watchlist"
-    : view.kind === "watch"
-    ? `watch:${view.url}:${view.number}`
-    : view.kind === "anime"
-      ? `anime:${view.url}`
-      : view.kind === "search"
-        ? `search:${view.query}`
-        : view.kind === "browse"
-          ? `browse:${view.page}`
-          : view.kind === "not-found"
-            ? `not-found:${view.path}`
-            : "home";
+    : view.kind === "settings"
+      ? "settings"
+      : view.kind === "watch"
+        ? `watch:${view.url}:${view.number}`
+        : view.kind === "anime"
+          ? `anime:${view.url}`
+          : view.kind === "search"
+            ? `search:${view.query}`
+            : view.kind === "browse"
+              ? `browse:${view.page}`
+              : view.kind === "not-found"
+                ? `not-found:${view.path}`
+                : "home";
   const previousViewKey = useRef(activeViewKey);
 
   useEffect(() => {
@@ -437,6 +445,14 @@ export default function App() {
           >
             Watchlist
           </button>
+          <button
+            className={`nav-link${view.kind === "settings" ? " is-active" : ""}`}
+            aria-current={view.kind === "settings" ? "page" : undefined}
+            type="button"
+            onClick={() => go({ kind: "settings" }, view.kind === "settings" ? "replace" : "push")}
+          >
+            Settings
+          </button>
         </nav>
       </header>
 
@@ -467,6 +483,7 @@ export default function App() {
             onBrowse={() => go({ kind: "browse", page: 1 })}
           />
         )}
+        {view.kind === "settings" && <SettingsScreen />}
         {view.kind === "search" && <SearchScreen query={view.query} open={openCard} />}
         {view.kind === "browse" && (
           <BrowseScreen
