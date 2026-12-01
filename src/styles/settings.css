@@ -80,3 +80,29 @@
   .theme-options { grid-template-columns: 1fr; gap: 8px; }
   .theme-option { min-height: 0; padding: 12px; }
 }
+
+/* ---------- Data backup ---------- */
+.settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.settings-action {
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.settings-action:hover:enabled { background: var(--soft); }
+.settings-action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.settings-action:disabled { opacity: .55; cursor: default; }
+.settings-action[aria-pressed="true"] { border-color: var(--focus-ring); font-weight: 600; }
+
+.settings-import { display: grid; gap: 10px; padding: 18px 20px; border-top: 1px solid var(--line); }
+.settings-import p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+
+.settings-note { margin: 0; padding: 0 20px 18px; color: var(--muted); font-size: 12px; }
+.settings-note.is-error { color: var(--danger, #ff7b72); }

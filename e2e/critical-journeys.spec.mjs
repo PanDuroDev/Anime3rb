@@ -35,6 +35,7 @@ describe("critical Anime3rb renderer journeys", () => {
   let homeMock;
   let searchMock;
   let browseMock;
+  let browseFiltersMock;
   let animeMock;
   let fillerMock;
   let episodeMock;
@@ -45,6 +46,7 @@ describe("critical Anime3rb renderer journeys", () => {
     homeMock = await browser.tauri.mock("home");
     searchMock = await browser.tauri.mock("search");
     browseMock = await browser.tauri.mock("browse");
+    browseFiltersMock = await browser.tauri.mock("browse_filters");
     animeMock = await browser.tauri.mock("anime");
     fillerMock = await browser.tauri.mock("filler_classifications");
     episodeMock = await browser.tauri.mock("episode");
@@ -54,6 +56,7 @@ describe("critical Anime3rb renderer journeys", () => {
     await searchMock.mockResolvedValue(searchFixture);
     await searchMock.mockRejectedValueOnce(new Error("Fixture search failure"));
     await browseMock.mockResolvedValue(browseFixture);
+    await browseFiltersMock.mockResolvedValue({ genres: [], types: [] });
     await animeMock.mockResolvedValue(animeFixture);
     await fillerMock.mockResolvedValue({});
     await episodeMock.mockResolvedValue(episodeFixture);
@@ -111,13 +114,14 @@ describe("critical Anime3rb renderer journeys", () => {
     await homeMock.update();
     await searchMock.update();
     await browseMock.update();
+    await browseFiltersMock.update();
     await animeMock.update();
     await episodeMock.update();
 
     assert.equal(homeMock.mock.calls.length, 1, "The Home screen should load once on launch.");
     assert.equal(searchMock.mock.calls.length, 2, "Search should fail once and succeed on retry.");
     assert.deepEqual(searchMock.mock.calls[0][0], { query: "Fixture" });
-    assert.deepEqual(browseMock.mock.calls[0][0], { page: 1, sortValue: null, ascending: null });
+    assert.deepEqual(browseMock.mock.calls[0][0], { page: 1, genre: null, catalogType: null, sortValue: null, ascending: null });
     assert.equal(animeMock.mock.calls[0][0].url, animeFixture.url);
     assert.equal(episodeMock.mock.calls[0][0].url, animeFixture.episodes[0].url);
   });

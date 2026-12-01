@@ -67,6 +67,7 @@ it("shows all settings and preserves theme and playback choices across remounts"
       theme: "dark",
       autoSkipOpening: true,
       autoSkipEnding: true,
+      locale: "en",
     },
   });
 

@@ -6,6 +6,9 @@ const MAX_SLUG_LENGTH = 128;
 const MAX_SEARCH_LENGTH = 200;
 const MAX_BROWSE_PAGE = 10_000;
 const MAX_EPISODE_NUMBER = 0xffff_ffff;
+const SUPPORTED_CATALOG_TYPES = new Set([
+  "tv", "movie", "ova", "ona", "special", "tv-special", "music", "cm", "pv", "other",
+]);
 
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?$/i;
 const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
@@ -14,7 +17,7 @@ const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/;
 export type AppRoute =
   | { kind: "home" }
   | { kind: "search"; query: string }
-  | { kind: "browse"; page: number }
+  | { kind: "browse"; page: number; genre?: string; catalogType?: string }
   | { kind: "anime"; url: string }
   | { kind: "watch"; url: string; number: number }
   | { kind: "history" }
@@ -103,12 +106,31 @@ function parseAppUrl(url: URL): AppRoute {
   }
 
   if (segments.length === 1 && segments[0] === "browse") {
-    if (!hasOnlyQueryKeys(url, ["page"])) return notFound(url.pathname);
-    const values = url.searchParams.getAll("page");
-    if (values.length > 1) return notFound(url.pathname);
+    if (!hasOnlyQueryKeys(url, ["page", "genre", "type"])) return notFound(url.pathname);
+    const pageValues = url.searchParams.getAll("page");
+    const genreValues = url.searchParams.getAll("genre");
+    const typeValues = url.searchParams.getAll("type");
+    if (pageValues.length > 1 || genreValues.length > 1 || typeValues.length > 1) {
+      return notFound(url.pathname);
+    }
 
-    const page = values.length === 0 ? 1 : parsePositiveInteger(values[0], MAX_BROWSE_PAGE);
-    return page === null ? notFound(url.pathname) : { kind: "browse", page };
+    const page = pageValues.length === 0 ? 1 : parsePositiveInteger(pageValues[0], MAX_BROWSE_PAGE);
+    const genre = genreValues[0]?.toLowerCase();
+    const catalogType = typeValues[0];
+    if (
+      page === null ||
+      (genre !== undefined && !isValidSlug(genre)) ||
+      (catalogType !== undefined && !SUPPORTED_CATALOG_TYPES.has(catalogType)) ||
+      (genre !== undefined && catalogType !== undefined)
+    ) {
+      return notFound(url.pathname);
+    }
+    return {
+      kind: "browse",
+      page,
+      ...(genre ? { genre } : {}),
+      ...(catalogType ? { catalogType } : {}),
+    };
   }
 
   if (url.search) return notFound(url.pathname);
@@ -224,15 +246,24 @@ export function serializeRoute(route: AppRoute): string | null {
       return "/favorites";
     case "settings":
       return "/settings";
-    case "browse":
+    case "browse": {
       if (
         !Number.isSafeInteger(route.page) ||
         route.page < 1 ||
-        route.page > MAX_BROWSE_PAGE
+        route.page > MAX_BROWSE_PAGE ||
+        (route.genre !== undefined && !isValidSlug(route.genre)) ||
+        (route.catalogType !== undefined && !SUPPORTED_CATALOG_TYPES.has(route.catalogType)) ||
+        (route.genre !== undefined && route.catalogType !== undefined)
       ) {
         return null;
       }
-      return route.page === 1 ? "/browse" : "/browse?page=" + route.page;
+      const params = new URLSearchParams();
+      if (route.page > 1) params.set("page", String(route.page));
+      if (route.genre) params.set("genre", route.genre);
+      if (route.catalogType) params.set("type", route.catalogType);
+      const query = params.toString();
+      return query ? "/browse?" + query : "/browse";
+    }
     case "anime": {
       const slug = animeSlugFromUrl(route.url);
       return slug ? "/anime/" + slug : null;

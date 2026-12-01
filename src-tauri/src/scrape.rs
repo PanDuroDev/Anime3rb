@@ -41,6 +41,21 @@ pub struct Card {
     pub episode: Option<u32>,
 }
 
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct BrowseFilterOption {
+    pub value: String,
+    pub label: String,
+}
+
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct BrowseFilterOptions {
+    pub genres: Vec<BrowseFilterOption>,
+    pub types: Vec<BrowseFilterOption>,
+}
+
+static BROWSE_FILTER_OPTIONS_CACHE: OnceLock<tokio::sync::OnceCell<BrowseFilterOptions>> =
+    OnceLock::new();
+
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowseSortOption {
@@ -663,184 +678,6 @@ fn unescape(s: &str) -> String {
         .replace("&amp;", "&")
 }
 
-fn html_attribute(attributes: &str, name: &str) -> Option<String> {
-    let pattern = regex::Regex::new(&format!(
-        r#"(?is)(?:^|\s){}\s*=\s*["']([^"']*)["']"#,
-        regex::escape(name)
-    )).ok()?;
-    pattern.captures(attributes)?.get(1).map(|value| value.as_str().to_string())
-}
-
-fn wire_model(attributes: &str) -> Option<String> {
-    let pattern = regex::Regex::new(
-        r#"(?is)(?:^|\s)wire:model(?:\.[a-z0-9_-]+)*\s*=\s*["']([^"']+)["']"#
-    ).ok()?;
-    pattern.captures(attributes)?.get(1).map(|value| value.as_str().trim().to_string())
-}
-
-fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
-    path.split('.').filter(|part| !part.is_empty()).try_fold(value, |current, part| {
-        current.get(part)
-    })
-}
-
-fn json_value_string(value: &Value) -> Option<String> {
-    match value {
-        Value::String(value) => Some(value.clone()),
-        Value::Number(value) => Some(value.to_string()),
-        Value::Bool(value) => Some(value.to_string()),
-        _ => None,
-    }
-}
-
-fn find_livewire_snapshot(html: &str, model: &str) -> Option<(String, Value)> {
-    // Snapshot JSON can be enclosed in single quotes with raw double quotes, or in
-    // double quotes with its inner quotes HTML-escaped as &quot;. Keep both forms valid.
-    let snapshots = regex::Regex::new(
-        r#"(?is)wire:snapshot\s*=\s*(?:"([^"]+)"|'([^']+)')"#
-    ).ok()?;
-
-    for capture in snapshots.captures_iter(html) {
-        let raw = unescape(
-            capture.get(1).or_else(|| capture.get(2))?.as_str()
-        );
-        let Ok(snapshot) = serde_json::from_str::<Value>(&raw) else {
-            continue;
-        };
-        let Some(data) = snapshot.get("data") else {
-            continue;
-        };
-        if value_at_path(data, model).is_some() {
-            return Some((raw, snapshot));
-        }
-    }
-    None
-}
-
-fn supports_catalog_sort_value(controls: &CatalogSortControls, value: &str) -> bool {
-    controls.options.iter().any(|option| option.value == value)
-}
-
-/// Read only sort values and bindings rendered by Anime3rb itself. No client-side sort fields
-/// are invented, and the returned card order is always the provider's order.
-fn parse_catalog_sort_controls(html: &str) -> Option<CatalogSortControls> {
-    if !html.contains("ترتيب بـ") && !html.contains("Sort by") {
-        return None;
-    }
-
-    let selects = regex::Regex::new(r#"(?is)<select\b([^>]*)>(.*?)</select>"#).ok()?;
-    let options_pattern = regex::Regex::new(r#"(?is)<option\b([^>]*)>(.*?)</option>"#).ok()?;
-    let strip_tags = regex::Regex::new(r#"(?is)<[^>]+>"#).ok()?;
-
-    let mut selected_controls = None;
-    for select in selects.captures_iter(html) {
-        let attributes = select.get(1)?.as_str();
-        let Some(sort_property) = wire_model(attributes) else {
-            continue;
-        };
-
-        let mut options = Vec::new();
-        let mut selected_sort = None;
-        for option in options_pattern.captures_iter(select.get(2)?.as_str()) {
-            let option_attributes = option.get(1)?.as_str();
-            if regex::Regex::new(r#"(?i)(?:^|\s)disabled(?:\s|=|$)"#)
-                .ok()
-                .is_some_and(|disabled| disabled.is_match(option_attributes))
-            {
-                continue;
-            }
-            let Some(value) = html_attribute(option_attributes, "value") else {
-                continue;
-            };
-            let label = strip_tags
-                .replace_all(option.get(2)?.as_str(), "")
-                .to_string();
-            let label = unescape(label.trim());
-            if label.is_empty() {
-                continue;
-            }
-            let is_selected = regex::Regex::new(r#"(?i)(?:^|\s)selected(?:\s|=|$)"#)
-                .ok()
-                .is_some_and(|selected| selected.is_match(option_attributes));
-            if is_selected {
-                selected_sort = Some(value.clone());
-            }
-            options.push(BrowseSortOption { value, label });
-        }
-
-        if options.is_empty() {
-            continue;
-        }
-
-        let Some((snapshot_value, snapshot)) = find_livewire_snapshot(html, &sort_property) else {
-            continue;
-        };
-        let data = snapshot.get("data");
-        if selected_sort.is_none() {
-            selected_sort = data
-                .and_then(|data| value_at_path(data, &sort_property))
-                .and_then(json_value_string);
-        }
-
-        let input_pattern = regex::Regex::new(r#"(?is)<input\b([^>]*)>"#).ok()?;
-        let mut direction_property = None;
-        let mut ascending = None;
-        for input in input_pattern.captures_iter(html) {
-            let input_attributes = input.get(1)?.as_str();
-            if html_attribute(input_attributes, "type").as_deref() != Some("checkbox") {
-                continue;
-            }
-            let Some(model) = wire_model(input_attributes) else {
-                continue;
-            };
-            let start = input.get(0)?.start();
-            let end = input.get(0)?.end();
-            let before: String = html[..start].chars().rev().take(350).collect();
-            let after: String = html[end..].chars().take(350).collect();
-            let nearby = format!("{before}{after}");
-            if !nearby.contains("ترتيب تصاعدي") && !nearby.contains("Sort ascending") {
-                continue;
-            }
-            if let Some(value) = data.and_then(|data| value_at_path(data, &model)) {
-                direction_property = Some(model);
-                ascending = value.as_bool();
-            }
-            break;
-        }
-
-        selected_controls = Some(CatalogSortControls {
-            sort_property,
-            direction_property,
-            options,
-            selected_sort,
-            ascending,
-            snapshot: Some(snapshot_value),
-        });
-        break;
-    }
-
-    selected_controls
-}
-
-fn extract_catalog_cards(html: &str) -> Vec<Card> {
-    let Ok(card_pattern) = regex::Regex::new(
-        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#
-    ) else {
-        return Vec::new();
-    };
-
-    card_pattern
-        .captures_iter(html)
-        .map(|capture| Card {
-            name: unescape(&capture[3]).trim().to_string(),
-            url: format!("{BASE}/titles/{}", &capture[1]),
-            image: unescape(&capture[2]),
-            episode: None,
-        })
-        .filter(|item| !item.name.is_empty())
-        .collect()
-}
-
 /// Every page carries its content as schema.org JSON-LD, so no HTML parsing is needed.
 fn ld_nodes(html: &str) -> Vec<Value> {
     let re = regex::Regex::new(r#"(?s)<script type="application/ld\+json">(.*?)</script>"#).unwrap();
@@ -1143,22 +980,313 @@ mod image_response_limit_tests {
 }
 
 #[tauri::command]
-pub async fn browse(
-    page: u32,
-    sort_value: Option<String>,
-    ascending: Option<bool>,
-) -> Result<BrowseResult, String> {
-    browse_page(page.max(1), sort_value, ascending).await
+pub async fn browse_filters() -> Result<BrowseFilterOptions, String> {
+    Ok(load_browse_filter_options().await?.clone())
 }
 
-/// The catalog is paginated upstream. Sorting is delegated to the provider's own Livewire
-/// component so pagination and null-metadata behavior remain consistent with Anime3rb.
-async fn browse_page(
+#[tauri::command]
+pub async fn browse(
     page: u32,
+    genre: Option<String>,
+    catalog_type: Option<String>,
     sort_value: Option<String>,
     ascending: Option<bool>,
 ) -> Result<BrowseResult, String> {
-    let response = network::livewire_catalog_page(page).await?;
+    if page == 0 || page > 10_000 {
+        return Err("Invalid catalog page".to_string());
+    }
+
+    let path = match (genre.as_deref(), catalog_type.as_deref()) {
+        (None, None) => "/titles/list".to_string(),
+        (genre, catalog_type) => {
+            let options = load_browse_filter_options().await?;
+            catalog_path_for_filters(options, genre, catalog_type)?
+        }
+    };
+    browse_page(page, &path, sort_value, ascending).await
+}
+
+async fn load_browse_filter_options() -> Result<&'static BrowseFilterOptions, String> {
+    let cache = BROWSE_FILTER_OPTIONS_CACHE.get_or_init(|| tokio::sync::OnceCell::new());
+    cache
+        .get_or_try_init(|| async {
+            let html = get(&format!("{BASE}/titles/list")).await?;
+            let options = parse_catalog_filter_options(&html);
+            if options.genres.is_empty() || options.types.is_empty() {
+                return Err("The provider did not expose catalog filter options".to_string());
+            }
+            Ok(options)
+        })
+        .await
+}
+
+fn catalog_path_for_filters(
+    options: &BrowseFilterOptions,
+    genre: Option<&str>,
+    catalog_type: Option<&str>,
+) -> Result<String, String> {
+    match (genre, catalog_type) {
+        (Some(_), Some(_)) => {
+            Err("The provider does not expose a combined genre and type route".to_string())
+        }
+        (Some(value), None) => {
+            let value = value.trim().to_ascii_lowercase();
+            if !options.genres.iter().any(|option| option.value == value) {
+                return Err("Unsupported catalog genre".to_string());
+            }
+            Ok(format!("/genre/{value}"))
+        }
+        (None, Some(value)) => {
+            let value = value.trim().to_ascii_lowercase();
+            if !options.types.iter().any(|option| option.value == value) {
+                return Err("Unsupported catalog type".to_string());
+            }
+            Ok(format!("/titles/list/{value}"))
+        }
+        (None, None) => Ok("/titles/list".to_string()),
+    }
+}
+
+fn html_attribute(attributes: &str, name: &str) -> Option<String> {
+    let pattern = regex::Regex::new(&format!(
+        r#"(?is)(?:^|\s){}\s*=\s*["']([^"']*)["']"#,
+        regex::escape(name)
+    )).ok()?;
+    pattern.captures(attributes)?.get(1).map(|value| value.as_str().to_string())
+}
+
+fn wire_model(attributes: &str) -> Option<String> {
+    let pattern = regex::Regex::new(
+        r#"(?is)(?:^|\s)wire:model(?:\.[a-z0-9_-]+)*\s*=\s*["']([^"']+)["']"#
+    ).ok()?;
+    pattern.captures(attributes)?.get(1).map(|value| value.as_str().trim().to_string())
+}
+
+fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('.').filter(|part| !part.is_empty()).try_fold(value, |current, part| {
+        current.get(part)
+    })
+}
+
+fn json_value_string(value: &Value) -> Option<String> {
+    match value {
+        Value::String(value) => Some(value.clone()),
+        Value::Number(value) => Some(value.to_string()),
+        Value::Bool(value) => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+fn find_livewire_snapshot(html: &str, model: &str) -> Option<(String, Value)> {
+    // Snapshot JSON can be enclosed in single quotes with raw double quotes, or in
+    // double quotes with its inner quotes HTML-escaped as &quot;. Keep both forms valid.
+    let snapshots = regex::Regex::new(
+        r#"(?is)wire:snapshot\s*=\s*(?:"([^"]+)"|'([^']+)')"#
+    ).ok()?;
+
+    for capture in snapshots.captures_iter(html) {
+        let raw = unescape(
+            capture.get(1).or_else(|| capture.get(2))?.as_str()
+        );
+        let Ok(snapshot) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let Some(data) = snapshot.get("data") else {
+            continue;
+        };
+        if value_at_path(data, model).is_some() {
+            return Some((raw, snapshot));
+        }
+    }
+    None
+}
+
+fn supports_catalog_sort_value(controls: &CatalogSortControls, value: &str) -> bool {
+    controls.options.iter().any(|option| option.value == value)
+}
+
+/// Read only sort values and bindings rendered by Anime3rb itself. No client-side sort fields
+/// are invented, and the returned card order is always the provider's order.
+fn parse_catalog_sort_controls(html: &str) -> Option<CatalogSortControls> {
+    if !html.contains("ترتيب بـ") && !html.contains("Sort by") {
+        return None;
+    }
+
+    let selects = regex::Regex::new(r#"(?is)<select\b([^>]*)>(.*?)</select>"#).ok()?;
+    let options_pattern = regex::Regex::new(r#"(?is)<option\b([^>]*)>(.*?)</option>"#).ok()?;
+    let strip_tags = regex::Regex::new(r#"(?is)<[^>]+>"#).ok()?;
+
+    let mut selected_controls = None;
+    for select in selects.captures_iter(html) {
+        let attributes = select.get(1)?.as_str();
+        let Some(sort_property) = wire_model(attributes) else {
+            continue;
+        };
+
+        let mut options = Vec::new();
+        let mut selected_sort = None;
+        for option in options_pattern.captures_iter(select.get(2)?.as_str()) {
+            let option_attributes = option.get(1)?.as_str();
+            if regex::Regex::new(r#"(?i)(?:^|\s)disabled(?:\s|=|$)"#)
+                .ok()
+                .is_some_and(|disabled| disabled.is_match(option_attributes))
+            {
+                continue;
+            }
+            let Some(value) = html_attribute(option_attributes, "value") else {
+                continue;
+            };
+            let label = strip_tags
+                .replace_all(option.get(2)?.as_str(), "")
+                .to_string();
+            let label = unescape(label.trim());
+            if label.is_empty() {
+                continue;
+            }
+            let is_selected = regex::Regex::new(r#"(?i)(?:^|\s)selected(?:\s|=|$)"#)
+                .ok()
+                .is_some_and(|selected| selected.is_match(option_attributes));
+            if is_selected {
+                selected_sort = Some(value.clone());
+            }
+            options.push(BrowseSortOption { value, label });
+        }
+
+        if options.is_empty() {
+            continue;
+        }
+
+        let Some((snapshot_value, snapshot)) = find_livewire_snapshot(html, &sort_property) else {
+            continue;
+        };
+        let data = snapshot.get("data");
+        if selected_sort.is_none() {
+            selected_sort = data
+                .and_then(|data| value_at_path(data, &sort_property))
+                .and_then(json_value_string);
+        }
+
+        let input_pattern = regex::Regex::new(r#"(?is)<input\b([^>]*)>"#).ok()?;
+        let mut direction_property = None;
+        let mut ascending = None;
+        for input in input_pattern.captures_iter(html) {
+            let input_attributes = input.get(1)?.as_str();
+            if html_attribute(input_attributes, "type").as_deref() != Some("checkbox") {
+                continue;
+            }
+            let Some(model) = wire_model(input_attributes) else {
+                continue;
+            };
+            let start = input.get(0)?.start();
+            let end = input.get(0)?.end();
+            let before: String = html[..start].chars().rev().take(350).collect();
+            let after: String = html[end..].chars().take(350).collect();
+            let nearby = format!("{before}{after}");
+            if !nearby.contains("ترتيب تصاعدي") && !nearby.contains("Sort ascending") {
+                continue;
+            }
+            if let Some(value) = data.and_then(|data| value_at_path(data, &model)) {
+                direction_property = Some(model);
+                ascending = value.as_bool();
+            }
+            break;
+        }
+
+        selected_controls = Some(CatalogSortControls {
+            sort_property,
+            direction_property,
+            options,
+            selected_sort,
+            ascending,
+            snapshot: Some(snapshot_value),
+        });
+        break;
+    }
+
+    selected_controls
+}
+
+fn extract_catalog_cards(html: &str) -> Vec<Card> {
+    let Ok(card_pattern) = regex::Regex::new(
+        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#
+    ) else {
+        return Vec::new();
+    };
+
+    card_pattern
+        .captures_iter(html)
+        .map(|capture| Card {
+            name: unescape(&capture[3]).trim().to_string(),
+            url: format!("{BASE}/titles/{}", &capture[1]),
+            image: unescape(&capture[2]),
+            episode: None,
+        })
+        .filter(|item| !item.name.is_empty())
+        .collect()
+}
+
+
+fn parse_catalog_filter_options(html: &str) -> BrowseFilterOptions {
+    const SAFE_GENRE_SLUGS: &[&str] = &[
+        "action", "comedy", "fantasy", "adventure", "drama", "romance",
+        "school", "sci-fi", "mystery", "historical", "slice-of-life",
+    ];
+    let genres = parse_catalog_filter_links(
+        html,
+        r#"(?is)<a\b[^>]*href=["'](?:https?://(?:www\.)?anime3rb\.com)?/genre/([a-z0-9-]+)/?["'][^>]*>(.*?)</a>"#,
+    )
+    .into_iter()
+    .filter(|option| SAFE_GENRE_SLUGS.contains(&option.value.as_str()))
+    .collect();
+    let types = parse_catalog_filter_links(
+        html,
+        r#"(?is)<a\b[^>]*href=["'](?:https?://(?:www\.)?anime3rb\.com)?/titles/list/([a-z0-9-]+)/?["'][^>]*>(.*?)</a>"#,
+    )
+    .into_iter()
+    .filter(|option| matches!(
+        option.value.as_str(),
+        "tv" | "movie" | "ova" | "ona" | "special" | "tv-special" | "music" | "cm" | "pv" | "other"
+    ))
+    .collect();
+    BrowseFilterOptions { genres, types }
+}
+
+fn parse_catalog_filter_links(html: &str, pattern: &str) -> Vec<BrowseFilterOption> {
+    let links = regex::Regex::new(pattern).unwrap();
+    let tags = regex::Regex::new(r"(?is)<[^>]*>").unwrap();
+    let count = regex::Regex::new(r"\s+\d+\s*$").unwrap();
+    let mut seen = std::collections::HashSet::new();
+
+    links
+        .captures_iter(html)
+        .filter_map(|capture| {
+            let value = capture.get(1)?.as_str().to_ascii_lowercase();
+            if !seen.insert(value.clone()) {
+                return None;
+            }
+            let flattened = tags.replace_all(capture.get(2)?.as_str(), " ");
+            let decoded = unescape(&flattened)
+                .replace("&nbsp;", " ")
+                .replace('\u{00a0}', " ");
+            let without_count = count.replace(&decoded, " ");
+            let label = without_count.split_whitespace().collect::<Vec<_>>().join(" ");
+            if value.is_empty() || label.is_empty() {
+                return None;
+            }
+            Some(BrowseFilterOption { value, label })
+        })
+        .collect()
+}
+
+/// Browse uses the provider's paginated route and Livewire sort component.
+/// Filters are resolved from provider-backed paths; ordering is never reconstructed locally.
+async fn browse_page(
+    page: u32,
+    path: &str,
+    sort_value: Option<String>,
+    ascending: Option<bool>,
+) -> Result<BrowseResult, String> {
+    let response = network::livewire_catalog_page(page, path).await?;
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));
     }
@@ -1215,9 +1343,7 @@ async fn browse_page(
         if let (Some(value), Some(property)) = (ascending, controls.direction_property.as_ref()) {
             updates.insert(property.clone(), Value::Bool(value));
         }
-        // Livewire processes property updates before component actions. Calling its
-        // pagination method after the sort updates restores the requested page even when
-        // the sort property's update hook resets pagination to page one.
+        // Apply provider updates first, then restore the requested page after sort hooks run.
         let payload = serde_json::json!({
             "_token": csrf,
             "components": [{
@@ -1230,12 +1356,8 @@ async fn browse_page(
                 }]
             }]
         });
-        let response = network::livewire_update(
-            &endpoint,
-            &csrf,
-            &xsrf,
-            &cookies,
-            &payload,
+        let response = network::livewire_catalog_update(
+            path, page, &endpoint, &csrf, &xsrf, &cookies, &payload,
         ).await?;
         if !response.status().is_success() {
             return Err(format!("HTTP {}", response.status()));
@@ -1269,9 +1391,9 @@ async fn browse_page(
     })
 }
 
-/// Preserve the Home catalog loader's Vec<Card> contract while Browse returns sort controls too.
+/// Preserve Home's Vec<Card> loader contract while Browse also returns sorting controls.
 async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
-    Ok(browse_page(page, None, None).await?.items)
+    Ok(browse_page(page, "/titles/list", None, None).await?.items)
 }
 
 /// The site's `?q=` is ignored server-side: search is a Livewire component, so the query is
@@ -1560,12 +1682,9 @@ mod live_network_integration_tests {
             "search did not find One Piece: {found:?}"
         );
 
-        let first = super::browse(1, None, None).await.unwrap();
+        let first = super::browse(1, None, None, None, None).await.unwrap();
         assert_eq!(first.items.len(), 20, "catalog page 1 should have 20 titles");
-        assert!(
-            super::browse(5000, None, None).await.unwrap().items.is_empty(),
-            "catalog should end"
-        );
+        assert!(super::browse(5000, None, None, None, None).await.unwrap().items.is_empty(), "catalog should end");
 
         let show = super::anime("https://anime3rb.com/titles/one-piece".into()).await.unwrap();
         assert_eq!(show.name, "One Piece");

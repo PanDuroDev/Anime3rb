@@ -60,6 +60,7 @@ function configureRequests() {
   mockInvoke.mockImplementation(async (command, args) => {
     if (command === "home") return homeFixture as never;
     if (command === "search") return [card] as never;
+    if (command === "browse_filters") return { genres: [], types: [] } as never;
     if (command === "browse") return { items: [card], sortOptions: [], selectedSort: null, ascending: null } as never;
     if (command === "anime") return animeFixture() as never;
     if (command === "filler_classifications") return {} as never;

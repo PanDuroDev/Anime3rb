@@ -80,12 +80,12 @@ pub(super) async fn livewire_page() -> Result<reqwest::Response, String> {
         .map_err(|error| error.to_string())
 }
 
-pub(super) async fn livewire_catalog_page(page: u32) -> Result<reqwest::Response, String> {
+pub(super) async fn livewire_catalog_page(page: u32, path: &str) -> Result<reqwest::Response, String> {
     scraper_client()
-        .get(format!("{BASE}/titles/list?page={page}"))
+        .get(format!("{BASE}{path}?page={page}"))
         .timeout(Duration::from_secs(30))
         .header("accept-language", "ar,en;q=0.8")
-        .header("referer", BASE)
+        .header("referer", format!("{BASE}{path}"))
         .send()
         .await
         .map_err(|error| error.to_string())
@@ -106,6 +106,30 @@ pub(super) async fn livewire_update(
         .header("x-xsrf-token", xsrf)
         .header("cookie", cookies.join("; "))
         .header("referer", format!("{BASE}/titles/list"))
+        .header("origin", BASE)
+        .json(payload)
+        .send()
+        .await
+        .map_err(|error| error.to_string())
+}
+
+pub(super) async fn livewire_catalog_update(
+    path: &str,
+    page: u32,
+    endpoint: &str,
+    csrf: &str,
+    xsrf: &str,
+    cookies: &[String],
+    payload: &Value,
+) -> Result<reqwest::Response, String> {
+    scraper_client()
+        .post(format!("{BASE}/{endpoint}"))
+        .header("accept-language", "ar,en;q=0.8")
+        .header("x-livewire", "1")
+        .header("x-csrf-token", csrf)
+        .header("x-xsrf-token", xsrf)
+        .header("cookie", cookies.join("; "))
+        .header("referer", format!("{BASE}{path}?page={page}"))
         .header("origin", BASE)
         .json(payload)
         .send()

@@ -12,6 +12,9 @@ export type BrowseResult = {
 };
 export type Rail = { title: string; items: Card[] };
 export type Home = { rails: Rail[]; warnings?: string[] };
+export type BrowseFilterOption = { value: string; label: string };
+export type BrowseFilterOptions = { genres: BrowseFilterOption[]; types: BrowseFilterOption[] };
+export type BrowseSelection = { genre: string | null; catalogType: string | null };
 export type FillerStatus = "filler" | "mixed" | "anime-canon" | "canon" | "disputed";
 export type FillerInfo = {
   status: FillerStatus;
@@ -72,12 +75,20 @@ export const search = (query: string) =>
   cachedRequest(`search:${query.trim().toLocaleLowerCase()}`, 5 * 60 * 1000, () =>
     invoke<Card[]>("search", { query })
   );
-export const browse = (page: number, sortValue: string | null = null, ascending: boolean | null = null) =>
-  cachedRequest(
-    `browse:${page}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`,
-    15 * 60 * 1000,
-    () => invoke<BrowseResult>("browse", { page, sortValue, ascending }),
+export const browseFilters = () =>
+  cachedRequest("browse-filters", 60 * 60 * 1000, () => invoke<BrowseFilterOptions>("browse_filters"));
+export const browse = (
+  page: number,
+  filters: BrowseSelection,
+  sortValue: string | null = null,
+  ascending: boolean | null = null,
+) => {
+  const { genre, catalogType } = filters;
+  const key = `browse:${page}:${genre ?? ""}:${catalogType ?? ""}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`;
+  return cachedRequest(key, 15 * 60 * 1000, () =>
+    invoke<BrowseResult>("browse", { page, genre, catalogType, sortValue, ascending })
   );
+};
 const animeCache = new Map<string, { data: Anime; expiresAt: number }>();
 const animeRequests = new Map<string, Promise<Anime>>();
 const ANIME_CACHE_TTL = 15 * 60 * 1000;
@@ -273,7 +284,9 @@ export type Progress = {
   manualWatched?: boolean;
 };
 
-const KEY = "a3:progress";
+export const PROGRESS_STORAGE_KEY = "a3:progress";
+
+const KEY = PROGRESS_STORAGE_KEY;
 
 let progressCache: Progress[] = [];
 let progressCacheLoaded = false;
