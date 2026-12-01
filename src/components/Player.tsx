@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -30,6 +30,7 @@ import {
   readAutoSkipOpeningPreference,
 } from "../lib/auto-skip";
 import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../lib/halo";
+import { setPlayerFullscreenScrollLock } from "../lib/player-fullscreen-scroll-lock";
 
 declare global {
   interface Window {
@@ -610,6 +611,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       stopListening?.();
     };
   }, []);
+
+  // Lock the document viewport while native desktop fullscreen is active.
+  // useLayoutEffect prevents a scrollbar flash between the window resize and paint.
+  useLayoutEffect(() => {
+    if (!IS_DESKTOP) return;
+    setPlayerFullscreenScrollLock(fullscreen);
+    return () => setPlayerFullscreenScrollLock(false);
+  }, [fullscreen]);
 
   // Keep Android immersive mode active for the whole fullscreen session.
   // In-player controls can wake independently without showing native system bars.
