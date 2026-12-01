@@ -18,8 +18,8 @@ assert.equal(packageJson.dependencies["@tauri-apps/plugin-deep-link"], "^2.6.3")
 assert.equal(packageJson.dependencies["@tauri-apps/api"], "^2.13.0");
 assert.match(cargo, /tauri\s*=\s*\{\s*version\s*=\s*"2\.13\.0"/);
 assert.match(cargo, /tauri-build\s*=\s*\{\s*version\s*=\s*"2\.8\.0"/);
-assert.match(cargo, /tauri-plugin-deep-link\s*=\s*"2\.6\.3"/);
-assert.match(cargo, /tauri-plugin-single-instance\s*=\s*\{\s*version\s*=\s*"2\.5\.5",\s*features\s*=\s*\["deep-link"\]\s*\}/);
+assert.match(cargo, /^tauri-plugin-deep-link\s*=\s*"2\.6\.3"$/m);
+assert.match(cargo, /^tauri-plugin-single-instance\s*=\s*\{\s*version\s*=\s*"2\.5\.5",\s*features\s*=\s*\["deep-link"\]\s*\}$/m);
 assert.deepEqual(tauriConfig.plugins["deep-link"].desktop.schemes, ["anime3rb"]);
 assert.deepEqual(tauriConfig.plugins["deep-link"].mobile, [
   { scheme: ["anime3rb"], appLink: false },
