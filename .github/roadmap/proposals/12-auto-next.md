@@ -16,4 +16,4 @@ No Auto Skip, changes to source fallback, quality selection, or guessing episode
 ## Acceptance
 Enabled mode advances once to the correct next episode; disabled mode ends normally; the final episode stays put; stale events cannot advance a changed episode; preference persists; tests cover these cases.
 
-**Dependency:** requires the Settings preference foundation.
+**Implementation:** the persistent Auto Next setting and guarded end-of-media advancement are implemented in this PR.
