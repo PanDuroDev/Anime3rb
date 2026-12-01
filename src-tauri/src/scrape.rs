@@ -8,7 +8,7 @@ use tauri::AppHandle;
 
 mod parsing;
 mod metadata;
-pub use metadata::anime_metadata;
+pub use metadata::{anime_metadata, AnimeMetadata};
 mod capture;
 mod network;
 
