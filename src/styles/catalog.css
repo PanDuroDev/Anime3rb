@@ -1,0 +1,379 @@
+/* Catalogue-only presentation layer.
+   Keep this file scoped to Home, Search, Browse and their shared poster cards.
+   Player markup and player styles intentionally remain untouched. */
+
+.home-page,
+.catalog-page {
+  min-width: 0;
+}
+
+.catalog-page-heading {
+  display: flex;
+  align-items: center;
+  min-height: 58px;
+  margin-block: 22px 12px;
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--line);
+}
+
+.catalog-page-heading h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(1.25rem, 2vw, 1.55rem);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+}
+
+.home-page .section-head.rail-head,
+.catalog-page .section-head {
+  align-items: center;
+  gap: 12px;
+  margin-block: 28px 13px;
+  padding-block-end: 10px;
+  border-block-end: 1px solid var(--line);
+}
+
+.home-page .section-head.rail-head h2,
+.catalog-page .section-head h1 {
+  min-width: 0;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+}
+
+.catalog-page .section-head .count {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.home-page .rail {
+  min-width: 0;
+}
+
+.home-page .rail-scroll {
+  gap: 13px;
+  scroll-behavior: auto;
+}
+
+.home-page .rail-controls,
+.catalog-page .rail-controls {
+  gap: 6px;
+}
+
+.home-page .rail-arrow,
+.catalog-page .rail-arrow {
+  border-color: var(--line);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    opacity var(--transition-fast);
+}
+
+.home-page .rail-arrow:hover:not(:disabled),
+.catalog-page .rail-arrow:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--soft);
+  color: var(--text);
+}
+
+.home-page .rail-arrow:disabled,
+.catalog-page .rail-arrow:disabled {
+  opacity: 0.32;
+}
+
+.home-page .rail-arrow:focus-visible,
+.catalog-page .rail-arrow:focus-visible,
+.home-page .rail-card:focus-visible,
+.catalog-page .card:focus-visible,
+.catalog-page button:focus-visible,
+.home-page button:focus-visible {
+  outline-color: var(--line-strong);
+  outline-offset: 3px;
+}
+
+.home-page .poster,
+.catalog-page .poster {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+  transition:
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.home-page .rail-card:hover .poster,
+.catalog-page .card:hover .poster {
+  outline: none;
+  border-color: var(--line-strong);
+  background: var(--soft);
+}
+
+.home-page .rail-card:hover,
+.catalog-page .card:hover {
+  transform: none;
+}
+
+.home-page .rail-card:focus-visible .poster,
+.catalog-page .card:focus-visible .poster {
+  outline: 2px solid var(--line-strong);
+  outline-offset: 3px;
+  border-color: var(--line-strong);
+}
+
+.home-page .card-name,
+.catalog-page .card-name {
+  font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .92);
+}
+
+.home-page .badge,
+.catalog-page .badge {
+  border: 1px solid rgba(255, 255, 255, .24);
+  border-radius: 0;
+  background: rgba(0, 0, 0, .84);
+  color: #fff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.home-page .pbar i {
+  background: #f5f5f5;
+}
+
+.home-page .image-fallback,
+.catalog-page .image-fallback {
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(255, 255, 255, .08), transparent 58%),
+    linear-gradient(145deg, #292929, #111111 72%);
+}
+
+.home-page .image-fallback::before,
+.catalog-page .image-fallback::before {
+  border-color: rgba(255, 255, 255, .12);
+  border-radius: 0;
+  box-shadow: 0 0 0 12px rgba(255, 255, 255, .025), 0 0 0 25px rgba(255, 255, 255, .02);
+}
+
+.home-page .image-fallback-mark,
+.catalog-page .image-fallback-mark {
+  border-color: rgba(255, 255, 255, .3);
+  border-radius: 0;
+  background: rgba(255, 255, 255, .08);
+}
+
+/* Quick actions remain independent controls, visible on focus and touch. */
+.home-page .rail-remove,
+.home-page .rail-watchlist,
+.catalog-page .catalog-watchlist {
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 0;
+  background: rgba(0, 0, 0, .86);
+  color: #fff;
+  box-shadow: none;
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    opacity var(--transition-fast);
+}
+
+.home-page .rail-remove:hover,
+.home-page .rail-watchlist:hover,
+.catalog-page .catalog-watchlist:hover {
+  border-color: rgba(255, 255, 255, .64);
+  background: rgba(30, 30, 30, .96);
+  color: #fff;
+}
+
+.home-page .rail-watchlist[aria-pressed="true"],
+.catalog-page .catalog-watchlist[aria-pressed="true"] {
+  border-color: rgba(255, 255, 255, .56);
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
+}
+
+.home-page .favorite-toggle,
+.catalog-page .favorite-toggle {
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 0;
+  background: rgba(0, 0, 0, .86);
+  color: #fff;
+  box-shadow: none;
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    opacity var(--transition-fast);
+}
+
+.home-page .favorite-toggle:hover,
+.catalog-page .favorite-toggle:hover,
+.home-page .favorite-toggle[aria-pressed="true"],
+.catalog-page .favorite-toggle[aria-pressed="true"] {
+  transform: none;
+  border-color: rgba(255, 255, 255, .64);
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
+}
+
+.home-page .favorite-toggle:active,
+.catalog-page .favorite-toggle:active {
+  background: rgba(255, 255, 255, .24);
+}
+
+.catalog-page .empty-state {
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+}
+
+.catalog-page .empty-state .retry-button {
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.catalog-page .empty-state .retry-button:hover {
+  border-color: var(--line-strong);
+  background: var(--soft);
+}
+
+.browse-page .browse-filters {
+  align-items: flex-end;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+}
+
+.browse-page .browse-filter,
+.browse-page .browse-sort-select,
+.browse-page .browse-sort-direction {
+  color: var(--muted);
+}
+
+.browse-page .browse-filter select,
+.browse-page .browse-sort-select select {
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.browse-page .browse-filter select:hover:not(:disabled),
+.browse-page .browse-sort-select select:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+}
+
+.browse-page .browse-filter select:focus-visible,
+.browse-page .browse-sort-select select:focus-visible {
+  outline: 2px solid var(--line-strong);
+  outline-offset: 2px;
+}
+
+.browse-page .browse-sort-direction input {
+  accent-color: var(--text);
+}
+
+.browse-page .browse-head .count {
+  margin-inline-start: 0;
+  white-space: nowrap;
+}
+
+.browse-page .browse-filter-error {
+  color: var(--muted);
+}
+
+.browse-page .browse-filter-error .ghost,
+.browse-page .browse-filters > .ghost {
+  border-radius: 0;
+}
+
+.browse-page .browse-filters > .ghost:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--soft);
+  color: var(--text);
+}
+
+@media (max-width: 760px) {
+  .home-page .section-head.rail-head,
+  .catalog-page .section-head {
+    margin-block-start: 24px;
+  }
+
+  .browse-page .browse-head {
+    row-gap: 12px;
+  }
+
+  .browse-page .browse-sort-controls {
+    gap: 10px 14px;
+  }
+}
+
+@media (max-width: 600px) {
+  .catalog-page-heading {
+    min-height: 52px;
+    margin-block-start: 16px;
+  }
+
+  .home-page .rail-scroll {
+    gap: 11px;
+  }
+
+  .browse-page .browse-filters {
+    align-items: stretch;
+    padding: 12px;
+  }
+
+  .browse-page .browse-filter {
+    flex: 1 1 100%;
+  }
+
+  .browse-page .browse-filter select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .browse-page .browse-sort-select {
+    min-width: 0;
+  }
+
+  .browse-page .browse-sort-select select {
+    max-width: min(240px, 48vw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-page .rail-scroll {
+    scroll-behavior: auto !important;
+  }
+
+  .home-page .rail-arrow,
+  .catalog-page .rail-arrow,
+  .home-page .poster,
+  .catalog-page .poster,
+  .home-page .rail-remove,
+  .home-page .rail-watchlist,
+  .home-page .favorite-toggle,
+  .catalog-page .catalog-watchlist,
+  .catalog-page .favorite-toggle {
+    transition: none !important;
+  }
+}

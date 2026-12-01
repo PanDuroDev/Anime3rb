@@ -45,8 +45,10 @@ export default function HomeScreen({ open, resume }: { open: (url: string) => vo
   }, [load, publish]);
 
   return (
-    <>
-      <h1 className="sr-only">Home</h1>
+    <div className="home-page">
+      <header className="catalog-page-heading">
+        <h1>Home</h1>
+      </header>
       {/* Local Continue watching stays independent from remote catalog request state. */}
       {watching.length > 0 && (
         <Rail
@@ -74,7 +76,6 @@ export default function HomeScreen({ open, resume }: { open: (url: string) => vo
           ))}
         </>
       )}
-    </>
+    </div>
   );
 }
-
