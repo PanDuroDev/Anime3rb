@@ -1,0 +1,88 @@
+/* ---------- Personal favorites ---------- */
+
+.card-item {
+  position: relative;
+  min-width: 0;
+}
+
+.card-item > .card {
+  display: block;
+  width: 100%;
+}
+
+.favorite-toggle {
+  position: relative;
+  z-index: 5;
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .24);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .78);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+  transition: transform .15s ease, background .15s ease, border-color .15s ease;
+}
+
+.favorite-toggle > span {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.favorite-toggle:hover {
+  transform: scale(1.06);
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.favorite-toggle[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.card-favorite,
+.rail-favorite {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+}
+
+.anime-favorite {
+  min-height: 42px;
+  padding: 0 16px;
+  border-color: var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.anime-favorite[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+
+.favorites-loading {
+  min-height: 120px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.favorites-empty {
+  margin-top: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .favorite-toggle {
+    transition: none;
+  }
+
+  .favorite-toggle:hover {
+    transform: none;
+  }
+}
