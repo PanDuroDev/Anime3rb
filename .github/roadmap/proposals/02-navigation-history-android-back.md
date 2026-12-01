@@ -29,7 +29,7 @@ Watch remains conditionally mounted from the current destination. Leaving Watch 
 
 ## Coordination with URL navigation
 
-This PR establishes the route-independent navigation state. PR [#79](https://github.com/PanDuroDev/Anime3rb/pull/79) should consume this model when it adds URL serialization and browser-history synchronization; #78 no longer depends on #79. The screen-extraction work in #109 and #110 should preserve the navigation owner and callbacks when those screens move out of `App.tsx`.
+This PR establishes the route-independent navigation state. The extracted Home, Search, Browse, Anime, and Watch modules remain presentation/data boundaries; `App.tsx` owns the history and passes route-backed state and callbacks into them. Anime episode search and pagination are controlled by the navigation entry, so Watch can unmount Player and Back can restore the exact Anime state. The Player media lifecycle extracted in #111 remains unchanged. PR [#79](https://github.com/PanDuroDev/Anime3rb/pull/79) should consume this model when it adds URL serialization and browser-history synchronization; #78 does not depend on #79.
 
 ## Out of scope
 

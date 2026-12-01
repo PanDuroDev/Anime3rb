@@ -127,7 +127,7 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
     await user.click(within(watchBar as HTMLElement).getByRole("button", { name: "Next" }));
     expect(await screen.findByRole("heading", { name: "Episode 2" })).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Back to anime" }));
     expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
     expect(screen.queryByTestId("player")).toBeNull();
     expect(screen.getByRole("searchbox", {

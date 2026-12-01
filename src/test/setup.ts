@@ -4,9 +4,9 @@ import { afterEach, beforeEach, vi } from "vitest";
 const tauriMocks = vi.hoisted(() => ({
   invoke: vi.fn(),
   isTauri: vi.fn(),
-  listen: vi.fn(),
   onBackButtonPress: vi.fn(),
   exit: vi.fn(),
+  listen: vi.fn(),
   getCurrentWindow: vi.fn(),
   getVersion: vi.fn(),
   openUrl: vi.fn(),
