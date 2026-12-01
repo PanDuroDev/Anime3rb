@@ -17,6 +17,7 @@ export type AppRoute =
   | { kind: "browse"; page: number }
   | { kind: "anime"; url: string }
   | { kind: "watch"; url: string; number: number }
+  | { kind: "history" }
   | { kind: "not-found"; path: string };
 
 function notFound(path: string): AppRoute {
@@ -80,6 +81,10 @@ function parseAppUrl(url: URL): AppRoute {
     }
 
     return { kind: "search", query };
+  }
+
+  if (segments.length === 1 && segments[0] === "history") {
+    return url.search ? notFound(url.pathname) : { kind: "history" };
   }
 
   if (segments.length === 1 && segments[0] === "browse") {
@@ -196,6 +201,8 @@ export function serializeRoute(route: AppRoute): string | null {
       const params = new URLSearchParams({ q: query });
       return "/search?" + params.toString();
     }
+    case "history":
+      return "/history";
     case "browse":
       if (
         !Number.isSafeInteger(route.page) ||

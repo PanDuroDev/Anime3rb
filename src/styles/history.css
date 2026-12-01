@@ -1,0 +1,167 @@
+/* ---------- Watched episode history ---------- */
+
+.history-page {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.history-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 28px 0 18px;
+}
+
+.history-heading-copy { min-width: 0; }
+
+.history-heading-copy h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -.02em;
+}
+
+.history-heading-copy p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.history-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-item { min-width: 0; }
+
+.history-item-open {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  text-align: start;
+  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.history-item-open:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+}
+
+.history-item-open:disabled { cursor: default; opacity: .78; }
+
+.history-art {
+  display: block;
+  width: 132px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.history-art img,
+.history-art .image-fallback,
+.history-art .image-placeholder {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.history-copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.history-anime {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-episode {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-meta,
+.history-progress-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.history-status { color: var(--accent-soft-text); font-weight: 600; }
+.history-status.is-complete { color: #86d6a1; }
+
+.history-progress {
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+}
+
+.history-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.history-progress-caption { font-variant-numeric: tabular-nums; }
+
+.history-open-label {
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.history-item-open:hover:not(:disabled) .history-open-label {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.history-empty { margin-top: 8px; }
+
+@media (max-width: 600px) {
+  .history-header { align-items: flex-start; }
+  .history-heading-copy h1 { font-size: 20px; }
+  .history-item-open {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 11px;
+    padding: 9px;
+  }
+  .history-art { width: 96px; border-radius: var(--radius-sm); }
+  .history-open-label { display: none; }
+  .history-anime { font-size: 14px; }
+  .history-episode { font-size: 12px; }
+  .history-meta,
+  .history-progress-caption { font-size: 10px; }
+}

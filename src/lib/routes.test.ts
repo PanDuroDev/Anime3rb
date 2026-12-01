@@ -5,6 +5,7 @@ describe("parseRoute", () => {
   it.each([
     ["/", { kind: "home" }],
     ["/home", { kind: "home" }],
+    ["/history", { kind: "history" }],
     ["/search?q=one+piece", { kind: "search", query: "one piece" }],
     ["/browse", { kind: "browse", page: 1 }],
     ["/browse?page=12", { kind: "browse", page: 12 }],
@@ -84,6 +85,7 @@ describe("parseRoute", () => {
 describe("serializeRoute", () => {
   it.each([
     [{ kind: "home" }, "/"],
+    [{ kind: "history" }, "/history"],
     [{ kind: "search", query: "one piece" }, "/search?q=one+piece"],
     [{ kind: "browse", page: 1 }, "/browse"],
     [{ kind: "browse", page: 12 }, "/browse?page=12"],
