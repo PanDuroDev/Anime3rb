@@ -23,7 +23,7 @@ No parser/normalizer redesign, source ranking, Premium-policy changes, or new pr
 - Frontend calls remain compatible.
 
 ## Dependencies
-**Dependency:** this PR is stacked on #112. Merge the parsing extraction first; this branch starts from its head and reuses its typed parsing API without duplicating those changes.
+**Dependency satisfied:** PR #112 was merged into `main` in commit `77a7fcd6929804d62a46193e2c1db8ce0c0f0103`. This PR now builds directly on the merged typed parsing API without duplicating parser changes.
 
 ## PR type
 Implementation. This document is the implementation brief; the code changes and verification belong in this PR.
