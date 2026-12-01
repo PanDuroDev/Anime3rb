@@ -1,8 +1,8 @@
 import { fireEvent } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Episode } from "../lib/api";
-import { AUTO_NEXT_STORAGE_KEY } from "../lib/auto-next";
-import { render, screen, userEvent } from "../test/test-utils";
+import { writeAutoNextPreference } from "../lib/auto-next";
+import { render } from "../test/test-utils";
 import Player from "./Player";
 
 const media = vi.hoisted(() => ({
@@ -88,7 +88,7 @@ function renderPlayer(onNext: (item: Episode) => void, active = episode, next?: 
 }
 
 beforeEach(() => {
-  localStorage.removeItem(AUTO_NEXT_STORAGE_KEY);
+  localStorage.clear();
   media.isCurrentEpisode.mockReturnValue(true);
   media.isLoadedEpisode.mockReturnValue(true);
 });
@@ -100,36 +100,22 @@ it("keeps Auto Next disabled by default", () => {
   expect(video).toBeTruthy();
   endVideo(video!);
   expect(onNext).not.toHaveBeenCalled();
-  expect(localStorage.getItem(AUTO_NEXT_STORAGE_KEY)).toBeNull();
 });
 
-it("persists the setting and advances exactly once to the supplied next episode", async () => {
+it("advances exactly once to the supplied next episode when enabled in app settings", () => {
+  writeAutoNextPreference(true);
   const onNext = vi.fn();
-  const user = userEvent.setup();
-  const firstRender = renderPlayer(onNext, episode, nextEpisode);
-
-  await user.click(screen.getByRole("button", { name: "Settings" }));
-  const autoNext = screen.getByRole("switch", { name: "Auto Next" });
-  expect(autoNext.getAttribute("aria-checked")).toBe("false");
-  await user.click(autoNext);
-  expect(autoNext.getAttribute("aria-checked")).toBe("true");
-  expect(localStorage.getItem(AUTO_NEXT_STORAGE_KEY)).toBe("on");
-  firstRender.unmount();
-
-  const secondRender = renderPlayer(onNext, episode, nextEpisode);
-  await user.click(screen.getByRole("button", { name: "Settings" }));
-  expect(screen.getByRole("switch", { name: "Auto Next" }).getAttribute("aria-checked")).toBe("true");
-
-  const video = secondRender.container.querySelector("video");
+  const { container } = renderPlayer(onNext, episode, nextEpisode);
+  const video = container.querySelector("video");
   expect(video).toBeTruthy();
+
   endVideo(video!);
   fireEvent.ended(video!);
   expect(onNext).toHaveBeenCalledTimes(1);
   expect(onNext).toHaveBeenCalledWith(nextEpisode);
 });
-
 it("leaves the final episode in place when there is no next episode", () => {
-  localStorage.setItem(AUTO_NEXT_STORAGE_KEY, "on");
+  writeAutoNextPreference(true);
   const onNext = vi.fn();
   const { container } = renderPlayer(onNext, episode);
   const video = container.querySelector("video");
@@ -139,7 +125,7 @@ it("leaves the final episode in place when there is no next episode", () => {
 });
 
 it("ignores ended events when the active or loaded episode no longer matches", () => {
-  localStorage.setItem(AUTO_NEXT_STORAGE_KEY, "on");
+  writeAutoNextPreference(true);
   const onNext = vi.fn();
   const { container } = renderPlayer(onNext, episode, nextEpisode);
   const video = container.querySelector("video");
@@ -155,7 +141,7 @@ it("ignores ended events when the active or loaded episode no longer matches", (
 });
 
 it("detaches the ended listener from an old episode and when playback is unmounted", () => {
-  localStorage.setItem(AUTO_NEXT_STORAGE_KEY, "on");
+  writeAutoNextPreference(true);
   const onNext = vi.fn();
   const { container, rerender, unmount } = renderPlayer(onNext, episode, nextEpisode);
   const oldVideo = container.querySelector("video");
