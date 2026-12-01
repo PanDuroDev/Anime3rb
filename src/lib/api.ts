@@ -262,7 +262,9 @@ export type Progress = {
   manualWatched?: boolean;
 };
 
-const KEY = "a3:progress";
+export const PROGRESS_STORAGE_KEY = "a3:progress";
+
+const KEY = PROGRESS_STORAGE_KEY;
 
 let progressCache: Progress[] = [];
 let progressCacheLoaded = false;
