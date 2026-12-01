@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import {
+  addAndroidReleaseSigningConfiguration,
+  escapePropertiesValue,
+  normalizeSha256Fingerprint,
+} from "./configure-android-signing.mjs";
+import {
+  expectedAndroidApkNames,
+  parseAndroidPackageMetadata,
+  parseSignerFingerprint,
+} from "./verify-android-apks.mjs";
+
+const gradle = [
+  "import java.util.Properties",
+  "plugins {",
+  '    id("com.android.application")',
+  "}",
+  "android {",
+  "    buildTypes {",
+  '        getByName("debug") {}',
+  '        getByName("release") {}',
+  "    }",
+  "}",
+].join("\n");
+
+const configured = addAndroidReleaseSigningConfiguration(gradle);
+assert.match(configured, /create\("anime3rbRelease"\)/);
+assert.match(configured, /signingConfig = signingConfigs\.getByName\("anime3rbRelease"\)/);
+assert.equal(addAndroidReleaseSigningConfiguration(configured), configured);
+assert.throws(
+  () => addAndroidReleaseSigningConfiguration('android { buildTypes { getByName("debug") {} } }'),
+  /expected Tauri release build type/,
+);
+
+assert.equal(
+  escapePropertiesValue("a b:c=d#e!\\f"),
+  "a\\ b\\:c\\=d\\#e\\!\\\\f",
+);
+assert.equal(normalizeSha256Fingerprint("aa:bb:01:23"), "AABB0123");
+assert.deepEqual(expectedAndroidApkNames(), [
+  "app-arm64-v8a-release.apk",
+  "app-armeabi-v7a-release.apk",
+  "app-x86-release.apk",
+  "app-x86_64-release.apk",
+]);
+assert.deepEqual(
+  parseAndroidPackageMetadata(
+    "package: name='app.anime3rb.player' versionCode='37' versionName='0.3.7' platformBuildVersionName='15'",
+  ),
+  { packageName: "app.anime3rb.player", versionCode: "37", versionName: "0.3.7" },
+);
+assert.equal(
+  parseSignerFingerprint("Signer #1 certificate SHA-256 digest: " + "aa:".repeat(31) + "aa"),
+  "AA".repeat(32),
+);
+assert.throws(
+  () => parseSignerFingerprint("No signer information"),
+  /exactly one APK signing certificate/,
+);
+
+console.log("Android production signing tests passed.");
