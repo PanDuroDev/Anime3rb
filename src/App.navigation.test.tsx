@@ -119,14 +119,15 @@ it("provides the shared page menu and keeps it in the header", async () => {
   const skipLink = screen.getByRole("link", { name: "Skip to main content" });
   expect(skipLink.getAttribute("href")).toBe("#main-content");
   expect(screen.getByRole("main").getAttribute("tabindex")).toBe("-1");
+
+  await user.tab();
+  expect(document.activeElement).toBe(skipLink);
+
   await user.click(screen.getByRole("button", { name: "Open navigation" }));
   const navigationDialog = screen.getByRole("dialog", { name: "App navigation" });
   expect(within(navigationDialog).getByRole("navigation", { name: "App pages" })).toBeTruthy();
   await user.keyboard("{Escape}");
   expect(screen.getByRole("search", { name: "Anime search" })).toBeTruthy();
-
-  await user.tab();
-  expect(document.activeElement).toBe(skipLink);
 });
 
 it("keeps the app menu as the only page navigation in the shared header", async () => {
@@ -451,7 +452,7 @@ it("opens an accessible shared app navigation drawer and restores trigger focus 
   expect(document.body.style.overflow).toBe("");
 });
 
-it("closes the mobile drawer when a destination is selected", async () => {
+it("closes the app drawer when a destination is selected", async () => {
   configureRequests();
   const user = userEvent.setup();
   render(<App />);
@@ -487,7 +488,7 @@ it("hides global search on Settings, Anime details, and Watch while keeping it o
   expect(screen.queryByRole("search", { name: "Anime search" })).toBeNull();
 });
 
-it("uses Android Back to close the mobile drawer before navigating or exiting", async () => {
+it("uses Android Back to close the app drawer before navigating or exiting", async () => {
   configureRequests();
   const android = configureAndroidBack();
   const user = userEvent.setup();
