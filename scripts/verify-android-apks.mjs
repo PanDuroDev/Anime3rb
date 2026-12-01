@@ -20,14 +20,12 @@ export function parseAndroidPackageMetadata(output) {
   return { packageName: match[1], versionCode: match[2], versionName: match[3] };
 }
 
-export function parseSignerFingerprint(output) {
+export function parseSignerFingerprints(output) {
   const matches = [...output.matchAll(/Signer #\d+ certificate SHA-256 digest:\s*([0-9a-f:]+)/gi)];
-  if (matches.length !== 1) {
-    throw new Error("Expected exactly one APK signing certificate.");
+  if (!matches.length) {
+    throw new Error("No APK signing certificate was reported.\n" + output.trim());
   }
-  const fingerprint = normalizeSha256Fingerprint(matches[0][1]);
-  if (fingerprint.length !== 64) throw new Error("APK signer returned an invalid SHA-256 fingerprint.");
-  return fingerprint;
+  return matches.map((match) => normalizeSha256Fingerprint(match[1]));
 }
 
 async function collectApks(directory) {
@@ -106,7 +104,8 @@ async function main() {
       ["verify", "--verbose", "--print-certs", apkPath],
       "APK signature verification",
     );
-    if (parseSignerFingerprint(signatureOutput) !== expectedFingerprint) {
+    const fingerprints = parseSignerFingerprints(signatureOutput);
+    if (fingerprints.some((fingerprint) => fingerprint !== expectedFingerprint)) {
       throw new Error(name + " was signed with a certificate different from the pinned production identity.");
     }
     console.log("Verified " + name + " | " + metadata.packageName + " | " + metadata.versionName);

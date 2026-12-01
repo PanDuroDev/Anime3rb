@@ -7,7 +7,7 @@ import {
 import {
   expectedAndroidApkNames,
   parseAndroidPackageMetadata,
-  parseSignerFingerprint,
+  parseSignerFingerprints,
 } from "./verify-android-apks.mjs";
 
 const gradle = [
@@ -49,13 +49,20 @@ assert.deepEqual(
   ),
   { packageName: "app.anime3rb.player", versionCode: "37", versionName: "0.3.7" },
 );
-assert.equal(
-  parseSignerFingerprint("Signer #1 certificate SHA-256 digest: " + "aa:".repeat(31) + "aa"),
-  "AA".repeat(32),
+assert.deepEqual(
+  parseSignerFingerprints("Signer #1 certificate SHA-256 digest: " + "aa:".repeat(31) + "aa"),
+  ["AA".repeat(32)],
+);
+assert.deepEqual(
+  parseSignerFingerprints(
+    "Signer #1 certificate SHA-256 digest: " + "aa:".repeat(31) + "aa\n" +
+    "Signer #2 certificate SHA-256 digest: " + "bb:".repeat(31) + "bb",
+  ),
+  ["AA".repeat(32), "BB".repeat(32)],
 );
 assert.throws(
-  () => parseSignerFingerprint("No signer information"),
-  /exactly one APK signing certificate/,
+  () => parseSignerFingerprints("No signer information"),
+  /No APK signing certificate was reported/,
 );
 
 console.log("Android production signing tests passed.");
