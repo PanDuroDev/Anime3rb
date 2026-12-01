@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::Serialize
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
@@ -307,8 +307,6 @@ async fn resolve_kitsu_anilist_id(kitsu_id: &str) -> Result<String, String> {
     }
 }
 
-
-#[derive(Serialize, Deserialize, Clone, Debug)]
 
 const ANIFILLERPEDIA_API: &str = "https://anifillerpedia.wiki/api/v1";
 const FILLERLISTS_API: &str = "https://fillerlists.com/api/v1";
