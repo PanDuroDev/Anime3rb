@@ -1,4 +1,5 @@
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
+import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Anime, Card, Home } from "./lib/api";
@@ -21,6 +22,8 @@ const mockInvoke = vi.mocked(invoke);
 const mockIsTauri = vi.mocked(isTauri);
 const mockOnBackButtonPress = vi.mocked(onBackButtonPress);
 const mockExit = vi.mocked(exit);
+const mockGetCurrent = vi.mocked(getCurrent);
+const mockOnOpenUrl = vi.mocked(onOpenUrl);
 const animeUrl = "https://anime3rb.com/titles/navigation-fixture";
 const episodeUrl = (number: number) => `https://anime3rb.com/episode/navigation-fixture/${number}`;
 
@@ -91,6 +94,9 @@ function configureAndroidBack() {
 
 beforeEach(() => {
   localStorage.clear();
+  window.history.replaceState(null, "", "/");
+  mockGetCurrent.mockResolvedValue(null);
+  mockOnOpenUrl.mockResolvedValue(vi.fn());
 });
 
 it("restores Search and Anime state through Watch and Android Back", async () => {
@@ -230,4 +236,48 @@ it("does not issue duplicate exits for repeated root Back presses", async () => 
   } finally {
     android.restoreUserAgent();
   }
+});
+
+
+it("opens direct Anime URLs and synchronizes browser Back and Forward", async () => {
+  configureRequests();
+  const user = userEvent.setup();
+
+  window.history.replaceState(null, "", "/anime/navigation-fixture");
+  render(<App />);
+
+  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/anime/navigation-fixture");
+
+  await user.click(screen.getByRole("button", { name: "Play episode 1" }));
+  expect(await screen.findByRole("heading", { name: "Episode 1" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/watch/navigation-fixture/1");
+
+  window.history.back();
+  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+  expect(screen.queryByTestId("player")).toBeNull();
+
+  window.history.forward();
+  expect(await screen.findByRole("heading", { name: "Episode 1" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/watch/navigation-fixture/1");
+});
+
+it("handles incoming custom-scheme deep links while the app is running", async () => {
+  configureRequests();
+  let openUrlHandler: ((urls: string[]) => void) | undefined;
+  mockOnOpenUrl.mockImplementation(async (handler) => {
+    openUrlHandler = handler;
+    return vi.fn();
+  });
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  await waitFor(() => expect(openUrlHandler).toBeDefined());
+
+  await act(async () => {
+    openUrlHandler?.(["anime3rb://watch/navigation-fixture/7"]);
+  });
+
+  expect(await screen.findByRole("heading", { name: "Episode 7" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/watch/navigation-fixture/7");
 });

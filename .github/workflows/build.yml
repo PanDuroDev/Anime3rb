@@ -111,6 +111,14 @@ jobs:
 
       - run: npm ci
 
+      - name: Resolve compatible Tauri Rust packages
+        run: |
+          cargo update --manifest-path src-tauri/Cargo.toml -p tauri --precise 2.13.0
+          cargo update --manifest-path src-tauri/Cargo.toml -p tauri-build --precise 2.8.0
+
+      - name: Validate deep-link registration and permissions
+        run: npm run test:deep-links
+
       - name: Test React components
         run: npm run test:components
 
@@ -240,6 +248,14 @@ jobs:
           workspaces: src-tauri
 
       - run: npm ci
+
+      - name: Resolve compatible Tauri Rust packages
+        run: |
+          cargo update --manifest-path src-tauri/Cargo.toml -p tauri --precise 2.13.0
+          cargo update --manifest-path src-tauri/Cargo.toml -p tauri-build --precise 2.8.0
+
+      - name: Validate deep-link registration and permissions
+        run: npm run test:deep-links
 
       - name: Test Premium source exclusion
         run: npm run test:quality-sources

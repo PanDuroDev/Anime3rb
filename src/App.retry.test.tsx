@@ -147,13 +147,12 @@ it("retries Anime details loading from the same screen", async () => {
 });
 
 it("retries Watch episode data and renders the player after recovery", async () => {
-  const attempts = configureNativeRequests({ failAnimeFirst: "https://anime3rb.com/titles/watch-retry-fixture" });
-  render(<App />);
+  const attempts = configureNativeRequests({ failAnimeFirst: watchUrl });
 
-  await screen.findByText("Watch Retry Fixture");
-  await userEvent.setup().click(
-    screen.getByRole("button", { name: /EP 1.*Watch Retry Fixture/ }),
-  );
+  // Exercise the direct Watch route rather than relying on Home's local
+  // Continue watching shelf to discover the title before opening playback.
+  window.history.replaceState(null, "", "/watch/watch-retry-fixture/1");
+  render(<App />);
 
   expect(await screen.findByRole("alert")).toBeTruthy();
   await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
+import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import UpdateBanner from "./components/UpdateBanner";
 import { Icon } from "./components/Icon";
 import { animeUrlForEpisode as animeUrlFor, episodeNumber } from "./lib/episode-url";
@@ -13,6 +14,7 @@ import {
   replaceNavigation,
   type NavigationHistory,
 } from "./lib/navigation-history";
+import { parseRoute, serializeRoute, type AppRoute } from "./lib/routes";
 import HomeScreen from "./screens/HomeScreen";
 import SearchScreen from "./screens/SearchScreen";
 import BrowseScreen from "./screens/BrowseScreen";
@@ -24,13 +26,71 @@ type View =
   | { kind: "search"; query: string; draft: string }
   | { kind: "browse"; page: number }
   | { kind: "anime"; url: string; episodeQuery: string; episodePage: number }
-  | { kind: "watch"; url: string; number: number };
+  | { kind: "watch"; url: string; number: number }
+  | { kind: "not-found"; path: string };
+
+const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
+
+function viewFromRoute(route: AppRoute): View {
+  switch (route.kind) {
+    case "home":
+      return { kind: "home" };
+    case "search":
+      return { kind: "search", query: route.query, draft: route.query };
+    case "browse":
+      return { kind: "browse", page: route.page };
+    case "anime":
+      return { kind: "anime", url: route.url, episodeQuery: "", episodePage: 1 };
+    case "watch":
+      return { kind: "watch", url: route.url, number: route.number };
+    case "not-found":
+      return route;
+  }
+}
+
+function routeFromView(view: View): AppRoute {
+  switch (view.kind) {
+    case "home":
+      return { kind: "home" };
+    case "search":
+      return { kind: "search", query: view.query };
+    case "browse":
+      return { kind: "browse", page: view.page };
+    case "anime":
+      return { kind: "anime", url: view.url };
+    case "watch":
+      return { kind: "watch", url: view.url, number: view.number };
+    case "not-found":
+      return view;
+  }
+}
+
+function routePath(view: View): string | null {
+  return serializeRoute(routeFromView(view));
+}
+
+function readNavigationId(state: unknown): number | null {
+  if (typeof state !== "object" || state === null || Array.isArray(state)) return null;
+  const id = (state as Record<string, unknown>)[ROUTE_HISTORY_STATE_KEY];
+  return typeof id === "number" && Number.isSafeInteger(id) && id >= 0 ? id : null;
+}
+
+function stateWithNavigationId(state: unknown, id: number): Record<string, unknown> {
+  const existing =
+    typeof state === "object" && state !== null && !Array.isArray(state)
+      ? (state as Record<string, unknown>)
+      : {};
+  return { ...existing, [ROUTE_HISTORY_STATE_KEY]: id };
+}
 
 export default function App() {
+  const initialNavigationId = readNavigationId(window.history.state) ?? 0;
   const [navigation, setNavigation] = useState<NavigationHistory<View>>(() =>
-    createNavigationHistory<View>({ kind: "home" }),
+    createNavigationHistory<View>(viewFromRoute(parseRoute(window.location.href))),
   );
   const navigationRef = useRef(navigation);
+  const entryIdsRef = useRef<number[]>([initialNavigationId]);
+  const nextEntryIdRef = useRef(initialNavigationId + 1);
   const exitRequested = useRef(false);
   const [query, setQuery] = useState("");
   const view = currentNavigation(navigation);
@@ -51,6 +111,28 @@ export default function App() {
       : pushNavigation(current, next);
     if (updated === current) return;
 
+    let entryId: number;
+    if (operation === "push") {
+      entryId = nextEntryIdRef.current++;
+      entryIdsRef.current = [
+        ...entryIdsRef.current.slice(0, current.index + 1),
+        entryId,
+      ];
+    } else {
+      entryId = entryIdsRef.current[current.index] ?? nextEntryIdRef.current++;
+      const ids = entryIdsRef.current.slice();
+      ids[current.index] = entryId;
+      entryIdsRef.current = ids;
+    }
+
+    const path = routePath(next);
+    const state = stateWithNavigationId(window.history.state, entryId);
+    if (operation === "push") {
+      window.history.pushState(state, "", path ?? window.location.href);
+    } else {
+      window.history.replaceState(state, "", path ?? window.location.href);
+    }
+
     commitNavigation(updated);
     if (operation === "push") window.scrollTo({ top: 0 });
   }, [commitNavigation]);
@@ -59,11 +141,108 @@ export default function App() {
     const current = navigationRef.current;
     if (!canGoBack(current)) return false;
 
-    commitNavigation(backNavigation(current));
+    const updated = backNavigation(current);
+    const targetId = entryIdsRef.current[updated.index] ?? 0;
+    const target = currentNavigation(updated);
+    const path = routePath(target);
+
+    // Android owns its Back stack. Replace the current WebView URL without
+    // delegating the system button to WebView history.
+    window.history.replaceState(
+      stateWithNavigationId(window.history.state, targetId),
+      "",
+      path ?? window.location.href,
+    );
+
+    commitNavigation(updated);
     exitRequested.current = false;
     window.scrollTo({ top: 0 });
     return true;
   }, [commitNavigation]);
+
+  useEffect(() => {
+    const current = currentNavigation(navigationRef.current);
+    const currentId = entryIdsRef.current[0] ?? 0;
+    const path = routePath(current);
+    window.history.replaceState(
+      stateWithNavigationId(window.history.state, currentId),
+      "",
+      path ?? window.location.href,
+    );
+  }, []);
+
+  // Browser/WebView Back and Forward reuse the same app-owned navigation entries.
+  useEffect(() => {
+    const restoreFromBrowserHistory = (event: PopStateEvent) => {
+      const current = navigationRef.current;
+      const stateId = readNavigationId(event.state);
+      const targetIndex = stateId === null
+        ? -1
+        : entryIdsRef.current.lastIndexOf(stateId);
+
+      if (targetIndex >= 0 && targetIndex < current.entries.length) {
+        commitNavigation({ entries: current.entries, index: targetIndex });
+        window.scrollTo({ top: 0 });
+        return;
+      }
+
+      // A browser entry created outside this app has no app-owned history ID.
+      // Adopt its validated URL without issuing a content request for bad input.
+      const next = viewFromRoute(parseRoute(window.location.href));
+      const updated = replaceNavigation(current, next);
+      const entryId = entryIdsRef.current[current.index] ?? nextEntryIdRef.current++;
+      const ids = entryIdsRef.current.slice();
+      ids[current.index] = entryId;
+      entryIdsRef.current = ids;
+      window.history.replaceState(
+        stateWithNavigationId(event.state, entryId),
+        "",
+        routePath(next) ?? window.location.href,
+      );
+      commitNavigation(updated);
+      window.scrollTo({ top: 0 });
+    };
+
+    window.addEventListener("popstate", restoreFromBrowserHistory);
+    return () => window.removeEventListener("popstate", restoreFromBrowserHistory);
+  }, [commitNavigation]);
+
+  // Accept custom-scheme links at startup and while the application is open.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+
+    const applyIncomingUrl = (value: string, operation: "push" | "replace") => {
+      if (!value) return;
+      go(viewFromRoute(parseRoute(value)), operation);
+    };
+
+    void (async () => {
+      try {
+        const stopListening = await onOpenUrl((urls) => {
+          const incoming = urls[urls.length - 1];
+          if (!disposed && incoming) applyIncomingUrl(incoming, "push");
+        });
+        if (disposed) stopListening();
+        else unlisten = stopListening;
+      } catch {
+        // Browser previews do not provide the native deep-link event source.
+      }
+
+      try {
+        const startupUrls = await getCurrent();
+        const incoming = startupUrls && startupUrls[startupUrls.length - 1];
+        if (!disposed && incoming) applyIncomingUrl(incoming, "replace");
+      } catch {
+        // The app may be running outside a native Tauri shell.
+      }
+    })();
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [go]);
 
   // Android system Back always uses app-owned history, not WebView history.
   useEffect(() => {
@@ -184,6 +363,15 @@ export default function App() {
       </header>
 
       <main>
+        {view.kind === "not-found" && (
+          <section className="empty-state state-error" role="alert">
+            <h2>Page not found</h2>
+            <p>This URL is invalid or is not supported by Anime3rb.</p>
+            <button className="primary" type="button" onClick={() => go({ kind: "home" })}>
+              Go home
+            </button>
+          </section>
+        )}
         {view.kind === "home" && (
           <HomeScreen
             open={openCard}
