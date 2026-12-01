@@ -253,6 +253,7 @@ export type Progress = {
   time: number;
   duration: number;
   at: number;
+  /** Explicit user override; undefined keeps the automatic completion policy. */
   manualWatched?: boolean;
 };
 
