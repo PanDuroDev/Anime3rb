@@ -544,12 +544,37 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     const onFull = () => {
       const active = Boolean(document.fullscreenElement);
       setFullscreen(active);
-      // The webview reports its fullscreen element through Tauri; repeat it here
-      // so the native window always follows, not just the DOM element.
+      // Browser fullscreen requests inside the desktop WebView must keep the
+      // native host window in sync with the requested surface.
       if (IS_DESKTOP) void getCurrentWindow().setFullscreen(active).catch(() => {});
     };
     document.addEventListener("fullscreenchange", onFull);
     return () => document.removeEventListener("fullscreenchange", onFull);
+  }, []);
+
+  // Native fullscreen can also be exited with Escape or the window manager.
+  // Tauri reports that transition as a resize, so re-read the actual native state.
+  useEffect(() => {
+    if (!IS_DESKTOP) return;
+
+    const appWindow = getCurrentWindow();
+    let disposed = false;
+    const syncNativeFullscreen = async () => {
+      try {
+        const active = await appWindow.isFullscreen();
+        if (!disposed) setFullscreen(active);
+      } catch {
+        // The window can disappear while the app is closing.
+      }
+    };
+    const unlisten = appWindow.onResized(() => {
+      void syncNativeFullscreen();
+    });
+
+    return () => {
+      disposed = true;
+      void unlisten.then((stop) => stop()).catch(() => {});
+    };
   }, []);
 
   // Keep Android immersive mode active for the whole fullscreen session.
@@ -760,7 +785,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   return (
     <div
       ref={wrap}
-      className={`player${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${fullscreen && window.Anime3rbAndroid ? " is-native-fullscreen" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
+      className={`player${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${fullscreen && (IS_DESKTOP || window.Anime3rbAndroid) ? " is-native-fullscreen" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
       role="region"
       aria-label={`Video player: ${animeName}, episode ${episode.number}`}
       tabIndex={-1}
