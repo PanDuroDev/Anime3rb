@@ -28,7 +28,7 @@ function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: str
   return (
     <>
       <video
-        key={media.source + ":" + media.sourceRetryKey}
+        key={url + ":" + media.source + ":" + media.sourceRetryKey}
         ref={video}
         data-testid="player-video"
       />
