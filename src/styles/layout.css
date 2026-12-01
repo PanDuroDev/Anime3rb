@@ -35,9 +35,9 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: 0;
   background: var(--accent);
-  color: var(--white);
+  color: var(--accent-contrast);
   font-size: 12px;
 }
 
@@ -53,11 +53,11 @@
   margin: 0 auto;
   padding: 0 6px 0 16px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--panel);
 }
 
-.searchbox:focus-within { border-color: var(--line-strong); outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: 0 0 0 3px var(--accent-glow); }
+.searchbox:focus-within { border-color: var(--line-strong); outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 .searchbox input {
   flex: 1;
@@ -78,11 +78,12 @@
   width: 32px;
   height: 32px;
   border: 0;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--soft);
+  color: var(--text);
 }
 
-.searchbox button:hover { background: var(--accent); }
+.searchbox button:hover { background: var(--accent); color: var(--accent-contrast); }
 
 .navigation-menu-toggle {
   display: grid;
@@ -233,7 +234,7 @@
 .empty-state h2 { margin: 0; color: var(--text); font-size: 17px; }
 .empty-state p { margin: 0; max-width: 80ch; font-size: 13px; overflow-wrap: anywhere; }
 .empty-state.compact { min-height: 120px; margin-top: 16px; }
-.empty-state-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--panel); color: var(--accent-soft-text); }
+.empty-state-mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 0; background: var(--panel); color: var(--accent-soft-text); }
 
 .empty-state .retry-button {
   margin-top: 8px;
@@ -278,7 +279,7 @@
 .ghost {
   padding: 8px 16px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: none;
   color: var(--muted);
   font-size: 14px;
@@ -293,9 +294,9 @@
   gap: 8px;
   padding: 11px 22px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--accent);
-  color: var(--white);
+  color: var(--accent-contrast);
   font-weight: 600;
 }
 
@@ -335,4 +336,30 @@
 @media (max-width: 760px) {
   .browse-sort-controls { order: 3; width: 100%; margin-inline-start: 0; }
   .browse-head .rail-controls { margin-inline-start: auto; }
+}
+
+
+/* RustPath-inspired interaction feedback for shared controls. */
+.primary:not(:disabled):active,
+.ghost:not(:disabled):active,
+.navigation-menu-toggle:active,
+.navigation-menu-close:active,
+.navigation-menu-link:active,
+.searchbox button:active,
+.empty-state .retry-button:active {
+  transform: translateY(1px);
+}
+
+.navigation-menu-toggle,
+.navigation-menu-close,
+.navigation-menu-link,
+.searchbox button,
+.ghost,
+.primary,
+.empty-state .retry-button {
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    transform 120ms ease;
 }
