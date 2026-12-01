@@ -19,19 +19,25 @@ describe("local preferences", () => {
     expect(readPreferences()).toEqual(DEFAULT_PREFERENCES);
     expect(getPreference("cinematicLight")).toBe(true);
     expect(getPreference("autoNext")).toBe(false);
+    expect(getPreference("autoSkipOpening")).toBe(false);
+    expect(getPreference("autoSkipEnding")).toBe(false);
   });
 
-  it("persists both playback preferences together in the versioned store", () => {
+  it("persists playback preferences together in the versioned store", () => {
     setPreference("autoNext", true);
+    setPreference("autoSkipOpening", true);
+    setPreference("autoSkipEnding", false);
     setPreference("cinematicLight", false);
 
     expect(readPreferences()).toEqual({
       cinematicLight: false,
       autoNext: true,
+      autoSkipOpening: true,
+      autoSkipEnding: false,
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, autoNext: true },
+      preferences: { cinematicLight: false, autoNext: true, autoSkipOpening: true, autoSkipEnding: false },
     });
   });
 
@@ -41,10 +47,12 @@ describe("local preferences", () => {
     expect(readPreferences()).toEqual({
       cinematicLight: false,
       autoNext: false,
+      autoSkipOpening: false,
+      autoSkipEnding: false,
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, autoNext: false },
+      preferences: { cinematicLight: false, autoNext: false, autoSkipOpening: false, autoSkipEnding: false },
     });
     expect(localStorage.getItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY)).toBe("off");
   });
@@ -58,6 +66,8 @@ describe("local preferences", () => {
     expect(readPreferences()).toEqual({
       cinematicLight: false,
       autoNext: false,
+      autoSkipOpening: false,
+      autoSkipEnding: false,
     });
   });
 

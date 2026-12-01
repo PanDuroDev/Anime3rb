@@ -3,6 +3,10 @@ export interface AppPreferences {
   cinematicLight: boolean;
   /** Advance to the next verified catalogue episode when playback ends. */
   autoNext: boolean;
+  /** Automatically skip verified, pure opening markers during playback. */
+  autoSkipOpening: boolean;
+  /** Automatically skip verified, pure ending markers during playback. */
+  autoSkipEnding: boolean;
 }
 
 export type PreferenceKey = keyof AppPreferences;
@@ -14,6 +18,8 @@ export const PREFERENCES_SCHEMA_VERSION = 1;
 export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   cinematicLight: true,
   autoNext: false,
+  autoSkipOpening: false,
+  autoSkipEnding: false,
 });
 
 interface StoredPreferencesV1 {
@@ -45,6 +51,12 @@ function decodePreferences(serialized: string): AppPreferences | null {
       autoNext: typeof parsed.preferences.autoNext === "boolean"
         ? parsed.preferences.autoNext
         : DEFAULT_PREFERENCES.autoNext,
+      autoSkipOpening: typeof parsed.preferences.autoSkipOpening === "boolean"
+        ? parsed.preferences.autoSkipOpening
+        : DEFAULT_PREFERENCES.autoSkipOpening,
+      autoSkipEnding: typeof parsed.preferences.autoSkipEnding === "boolean"
+        ? parsed.preferences.autoSkipEnding
+        : DEFAULT_PREFERENCES.autoSkipEnding,
     };
   } catch {
     return null;
