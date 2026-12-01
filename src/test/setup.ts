@@ -3,6 +3,9 @@ import { afterEach, beforeEach, vi } from "vitest";
 
 const tauriMocks = vi.hoisted(() => ({
   invoke: vi.fn(),
+  isTauri: vi.fn(),
+  onBackButtonPress: vi.fn(),
+  exit: vi.fn(),
   listen: vi.fn(),
   getCurrentWindow: vi.fn(),
   getVersion: vi.fn(),
@@ -11,12 +14,19 @@ const tauriMocks = vi.hoisted(() => ({
   check: vi.fn(),
 }));
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: tauriMocks.invoke }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: tauriMocks.invoke,
+  isTauri: tauriMocks.isTauri,
+}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: tauriMocks.listen }));
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: tauriMocks.getCurrentWindow,
 }));
-vi.mock("@tauri-apps/api/app", () => ({ getVersion: tauriMocks.getVersion }));
+vi.mock("@tauri-apps/api/app", () => ({
+  getVersion: tauriMocks.getVersion,
+  onBackButtonPress: tauriMocks.onBackButtonPress,
+  exit: tauriMocks.exit,
+}));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: tauriMocks.openUrl }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: tauriMocks.relaunch }));
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: tauriMocks.check }));
@@ -27,6 +37,11 @@ beforeEach(() => {
   tauriMocks.invoke.mockRejectedValue(
     new Error("Unexpected Tauri invoke in a component test."),
   );
+  tauriMocks.isTauri.mockReturnValue(false);
+  tauriMocks.onBackButtonPress.mockResolvedValue({
+    unregister: vi.fn().mockResolvedValue(undefined),
+  });
+  tauriMocks.exit.mockResolvedValue(undefined);
   tauriMocks.listen.mockResolvedValue(vi.fn());
   tauriMocks.getCurrentWindow.mockReturnValue({
     setFullscreen: vi.fn().mockResolvedValue(undefined),

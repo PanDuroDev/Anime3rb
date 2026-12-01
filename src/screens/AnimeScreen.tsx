@@ -12,17 +12,43 @@ const EPISODES_PER_PAGE = 25;
 export type AnimeScreenProps = {
   url: string;
   onSelectEpisode: (number: number) => void;
+  episodeQuery?: string;
+  episodePage?: number;
+  onEpisodeQueryChange?: (query: string) => void;
+  onEpisodePageChange?: (page: number) => void;
 };
 
-export default function AnimeScreen({ url, onSelectEpisode }: AnimeScreenProps) {
+export default function AnimeScreen({
+  url,
+  onSelectEpisode,
+  episodeQuery: controlledEpisodeQuery,
+  episodePage: controlledEpisodePage,
+  onEpisodeQueryChange,
+  onEpisodePageChange,
+}: AnimeScreenProps) {
   const { state, retry } = useAnimeRequest(url);
   const data = state.status === "success" ? state.data : null;
-  const [episodeQuery, setEpisodeQuery] = useState("");
-  const [episodePage, setEpisodePage] = useState(1);
+  const [localEpisodeQuery, setLocalEpisodeQuery] = useState("");
+  const [localEpisodePage, setLocalEpisodePage] = useState(1);
+  const episodeQuery = controlledEpisodeQuery ?? localEpisodeQuery;
+  const episodePage = controlledEpisodePage ?? localEpisodePage;
+
+  const changeEpisodeQuery = (next: string) => {
+    if (onEpisodeQueryChange) {
+      onEpisodeQueryChange(next);
+    } else {
+      setLocalEpisodeQuery(next);
+      setLocalEpisodePage(1);
+    }
+  };
+  const changeEpisodePage = (next: number) => {
+    if (onEpisodePageChange) onEpisodePageChange(next);
+    else setLocalEpisodePage(next);
+  };
 
   useEffect(() => {
-    setEpisodeQuery("");
-    setEpisodePage(1);
+    setLocalEpisodeQuery("");
+    setLocalEpisodePage(1);
   }, [url]);
 
   const seen = useMemo(() => new Map(readProgress().map((item) => [item.url, item])), [data]);
@@ -90,8 +116,7 @@ export default function AnimeScreen({ url, onSelectEpisode }: AnimeScreenProps) 
               type="search"
               value={episodeQuery}
               onChange={(event) => {
-                setEpisodeQuery(event.currentTarget.value);
-                setEpisodePage(1);
+                changeEpisodeQuery(event.currentTarget.value);
               }}
               placeholder="Search by episode number or title…"
               aria-label="Search episodes by number or title"
@@ -129,7 +154,7 @@ export default function AnimeScreen({ url, onSelectEpisode }: AnimeScreenProps) 
               type="button"
               aria-label="Previous episodes"
               disabled={activePage <= 1}
-              onClick={() => setEpisodePage((page) => Math.max(1, page - 1))}
+              onClick={() => changeEpisodePage(Math.max(1, activePage - 1))}
             >
               <Icon name="arrowRight" size={18} />
             </button>
@@ -149,7 +174,7 @@ export default function AnimeScreen({ url, onSelectEpisode }: AnimeScreenProps) 
               type="button"
               aria-label="Next episodes"
               disabled={activePage >= pageCount}
-              onClick={() => setEpisodePage((page) => Math.min(pageCount, page + 1))}
+              onClick={() => changeEpisodePage(Math.min(pageCount, activePage + 1))}
             >
               <Icon name="arrowRight" size={18} />
             </button>

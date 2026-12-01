@@ -1,0 +1,233 @@
+import { exit, onBackButtonPress } from "@tauri-apps/api/app";
+import { isTauri, invoke } from "@tauri-apps/api/core";
+import { beforeEach, expect, it, vi } from "vitest";
+import type { Anime, Card, Home } from "./lib/api";
+import App from "./App";
+import { act, render, screen, userEvent, waitFor, within } from "./test/test-utils";
+
+vi.mock("./components/Img", () => ({
+  Img: ({ src }: { src?: string }) => <span data-testid="poster">{src}</span>,
+}));
+
+vi.mock("./components/Player", () => ({
+  default: () => <div data-testid="player">Mock player</div>,
+}));
+
+vi.mock("./components/UpdateBanner", () => ({
+  default: () => null,
+}));
+
+const mockInvoke = vi.mocked(invoke);
+const mockIsTauri = vi.mocked(isTauri);
+const mockOnBackButtonPress = vi.mocked(onBackButtonPress);
+const mockExit = vi.mocked(exit);
+const animeUrl = "https://anime3rb.com/titles/navigation-fixture";
+const episodeUrl = (number: number) => `https://anime3rb.com/episode/navigation-fixture/${number}`;
+
+const card: Card = {
+  name: "Navigation Fixture",
+  url: animeUrl,
+  image: "navigation-poster.webp",
+};
+
+const homeFixture: Home = {
+  rails: [
+    { title: "Latest Episodes", items: [card] },
+  ],
+};
+
+function animeFixture(): Anime {
+  return {
+    name: "Navigation Fixture",
+    url: animeUrl,
+    image: "navigation-poster.webp",
+    description: "Navigation history fixture",
+    genres: [],
+    episodes: Array.from({ length: 26 }, (_, index) => ({
+      number: index + 1,
+      name: `Episode ${index + 1}`,
+      url: episodeUrl(index + 1),
+    })),
+  };
+}
+
+function configureRequests() {
+  mockInvoke.mockImplementation(async (command, args) => {
+    if (command === "home") return homeFixture as never;
+    if (command === "search") return [card] as never;
+    if (command === "browse") return [card] as never;
+    if (command === "anime") return animeFixture() as never;
+    if (command === "filler_classifications") return {} as never;
+    throw new Error(`Unexpected Tauri command in navigation test: ${command} ${JSON.stringify(args)}`);
+  });
+}
+
+function configureAndroidBack() {
+  const originalUserAgent = navigator.userAgent;
+  Object.defineProperty(navigator, "userAgent", {
+    configurable: true,
+    value: "Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36",
+  });
+  mockIsTauri.mockReturnValue(true);
+
+  let handler: ((payload: { canGoBack: boolean }) => void) | undefined;
+  const unregister = vi.fn().mockResolvedValue(undefined);
+  mockOnBackButtonPress.mockImplementation(async (callback) => {
+    handler = callback;
+    return { unregister } as never;
+  });
+
+  return {
+    getHandler: () => handler,
+    unregister,
+    restoreUserAgent: () => {
+      Object.defineProperty(navigator, "userAgent", {
+        configurable: true,
+        value: originalUserAgent,
+      });
+    },
+  };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+it("restores Search and Anime state through Watch and Android Back", async () => {
+  configureRequests();
+  const android = configureAndroidBack();
+  const user = userEvent.setup();
+
+  try {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+
+    const search = screen.getByRole("textbox", { name: "Search" });
+    await user.type(search, "Navigation Fixture");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("heading", {
+      name: "Results for “Navigation Fixture”",
+    })).toBeTruthy();
+    await screen.findByRole("button", { name: /Navigation Fixture/ });
+
+    await screen.findByRole("button", { name: /Navigation Fixture/ });
+    await user.click(screen.getByRole("button", { name: /Navigation Fixture/ }));
+    expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+
+    const episodeSearch = screen.getByRole("searchbox", {
+      name: "Search episodes by number or title",
+    });
+    await user.type(episodeSearch, "2");
+    await user.click(screen.getByRole("button", { name: "Play episode 1" }));
+    expect(await screen.findByTestId("player")).toBeTruthy();
+
+    const watchBar = screen.getByRole("heading", { name: "Episode 1" }).closest(".watch-bar");
+    expect(watchBar).not.toBeNull();
+    await user.click(within(watchBar as HTMLElement).getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("heading", { name: "Episode 2" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Back to anime" }));
+    expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+    expect(screen.queryByTestId("player")).toBeNull();
+    expect(screen.getByRole("searchbox", {
+      name: "Search episodes by number or title",
+    })).toHaveProperty("value", "2");
+
+    const restoredEpisodeSearch = screen.getByRole("searchbox", {
+      name: "Search episodes by number or title",
+    });
+    await user.clear(restoredEpisodeSearch);
+    await user.click(await screen.findByRole("button", { name: "Next episodes" }));
+    expect(screen.getByLabelText("Episodes 26 to 26 of 26")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /Episode 26/ }));
+    expect(await screen.findByRole("heading", { name: "Episode 26" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Back to anime" }));
+    expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+    expect(screen.getByLabelText("Episodes 26 to 26 of 26")).toBeTruthy();
+
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
+    expect(await screen.findByRole("heading", {
+      name: "Results for “Navigation Fixture”",
+    })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Search" })).toHaveProperty(
+      "value",
+      "Navigation Fixture",
+    );
+
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
+    expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
+    expect(mockExit).toHaveBeenCalledTimes(1);
+  } finally {
+    android.restoreUserAgent();
+  }
+});
+
+it("restores the Browse page after opening an anime", async () => {
+  configureRequests();
+  const android = configureAndroidBack();
+  const user = userEvent.setup();
+
+  try {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+
+    await user.click(screen.getByRole("button", { name: "Browse" }));
+    expect(await screen.findByText("Page 1")).toBeTruthy();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled")).toBe(false);
+    });
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Page 2")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /Navigation Fixture/ }));
+    expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
+    expect(await screen.findByText("Page 2")).toBeTruthy();
+  } finally {
+    android.restoreUserAgent();
+  }
+});
+
+
+it("unregisters the Android Back listener when the app unmounts", async () => {
+  configureRequests();
+  const android = configureAndroidBack();
+
+  try {
+    const app = render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+
+    app.unmount();
+    await waitFor(() => expect(android.unregister).toHaveBeenCalledTimes(1));
+  } finally {
+    android.restoreUserAgent();
+  }
+});
+
+it("does not issue duplicate exits for repeated root Back presses", async () => {
+  configureRequests();
+  const android = configureAndroidBack();
+
+  try {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+
+    await act(async () => {
+      android.getHandler()?.({ canGoBack: false });
+      android.getHandler()?.({ canGoBack: false });
+    });
+
+    expect(mockExit).toHaveBeenCalledTimes(1);
+  } finally {
+    android.restoreUserAgent();
+  }
+});
