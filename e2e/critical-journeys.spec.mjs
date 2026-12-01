@@ -74,7 +74,7 @@ describe("critical Anime3rb renderer journeys", () => {
     await runStep("search, display the controlled failure, and recover with Retry", async () => {
       const searchInput = $('input[aria-label="Search"]');
       await searchInput.setValue("Fixture");
-      await searchInput.addValue("\\uE007");
+      await searchInput.addValue("\uE007");
 
       await waitForText(".state-error h2", "Unable to load this content");
       assert.equal(await $(".state-error p").getText(), "Fixture search failure");
