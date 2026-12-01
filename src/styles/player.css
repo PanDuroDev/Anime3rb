@@ -722,3 +722,14 @@
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
+
+
+.settings-navigation .settings-value {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-navigation .settings-value + svg {
+  margin-inline-start: 0;
+}
