@@ -106,6 +106,11 @@ it("resumes an automatically completed episode when it is manually marked unwatc
   fireEvent.loadedMetadata(video);
 
   expect(progressEntryFor).toHaveBeenCalledWith("https://anime3rb.com/episode/example/1");
+  expect(vi.mocked(progressEntryFor)).toHaveLastReturnedWith(expect.objectContaining({
+    time: 920,
+    duration: 1000,
+    manualWatched: false,
+  }));
   await waitFor(() => expect(video.currentTime).toBe(920));
 });
 
