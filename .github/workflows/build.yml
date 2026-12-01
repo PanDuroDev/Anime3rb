@@ -45,7 +45,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: anime3rb-build-${{ github.event.pull_request.number || github.ref }}
+  # A release dispatch pushes its own version commit to main, which starts a
+  # second run on the same ref. Keep release runs in their own group so that
+  # push cannot cancel the run that publishes the release.
+  group: anime3rb-build-${{ github.event.pull_request.number || github.ref }}${{ inputs.version != '' && '-release' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -362,6 +365,24 @@ jobs:
             echo "Maven Central returned HTTP 429; retrying Android build in ${delay}s (attempt $((attempt + 1))/$max_attempts)."
             sleep "$delay"
           done
+
+      - name: Name release APKs by ABI
+        if: env.ANDROID_RELEASE_BUILD == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Tauri emits app-arm64-release.apk / app-arm-release.apk. Release
+          # assets and the in-app updater use explicit Android ABI names.
+          root=src-tauri/gen/android/app/build/outputs/apk
+          while IFS= read -r apk; do
+            name="$(basename "$apk")"
+            case "$name" in
+              app-arm64-release.apk) target=app-arm64-v8a-release.apk ;;
+              app-arm-release.apk) target=app-armeabi-v7a-release.apk ;;
+              *) continue ;;
+            esac
+            mv "$apk" "$(dirname "$apk")/$target"
+          done < <(find "$root" -name '*-release.apk')
 
       - name: Verify production Android APKs
         if: env.ANDROID_RELEASE_BUILD == 'true'
