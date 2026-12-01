@@ -7,12 +7,15 @@ const [foundation, playerCss] = await Promise.all([
 ]);
 
 function readRule(css, selector) {
-  const escaped = selector.replace(/[.*+?^${}()|[]\\]/g, "\\$&");
-  const match = css.match(new RegExp("(?:^|\\n)\\s*" + escaped + "\\s*\\{([^{}]*)\\}", "m"));
-  assert.ok(match, "Missing CSS rule: " + selector);
+  const marker = selector + " {";
+  const start = css.indexOf(marker);
+  assert.notEqual(start, -1, "Missing CSS rule: " + selector);
+  const open = css.indexOf("{", start);
+  const close = css.indexOf("}", open);
+  assert.ok(close > open, "Unclosed CSS rule: " + selector);
 
   const declarations = {};
-  for (const declaration of match[1].replace(/\/\*[\s\S]*?\*\//g, "").split(";")) {
+  for (const declaration of css.slice(open + 1, close).replace(/\/\*[\s\S]*?\*\//g, "").split(";")) {
     const colon = declaration.indexOf(":");
     if (colon < 0) continue;
     const name = declaration.slice(0, colon).trim();
@@ -33,6 +36,7 @@ const darkTokens = {
   "--black": "#000000",
   "--line": "#2c2c2c",
   "--line-strong": "#3b3b3b",
+  "--focus-ring": "#93c5fd",
   "--muted": "#a3a3a3",
   "--radius-md": "12px",
   "--radius-pill": "999px",
@@ -54,6 +58,7 @@ const lightTokens = {
   "--black": "#000000",
   "--line": "#d8e0ea",
   "--line-strong": "#b8c4d3",
+  "--focus-ring": "#2563eb",
   "--muted": "#5d687b",
   "--radius-md": "12px",
   "--radius-pill": "999px",
@@ -105,10 +110,7 @@ for (const [variable, expected] of Object.entries(lightTokens)) {
 }
 
 // Generic foundation focus and scrollbar rules also affect player descendants.
-assert.equal(darkRule["--focus-ring"], undefined);
-assert.equal(lightRule["--focus-ring"], undefined);
-assert.match(foundation, /--focus-ring:\s*#93c5fd\s*;/);
-assert.match(foundation, /--focus-ring:\s*#2563eb\s*;/);
+// They are pinned in the same scoped token contract above.
 
 // The body font/color are computed before descendants inherit them. Pin both
 // directly on .player so changing root typography cannot leak into controls.
