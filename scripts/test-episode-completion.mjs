@@ -11,6 +11,13 @@ assert.equal(EPISODE_COMPLETION_RATIO, 0.92);
 assert.equal(isEpisodeCompleted(919.999, 1000), false);
 assert.equal(isEpisodeCompleted(920, 1000), true);
 
+// Explicit manual status overrides automatic completion in both directions.
+assert.equal(isEpisodeCompleted(10, 1000, true), true);
+assert.equal(isEpisodeCompleted(920, 1000, false), false);
+assert.equal(isEpisodeCompleted(0, 0, true), true);
+assert.equal(isEpisodeCompleted(0, 0, false), false);
+assert.equal(isEpisodeCompleted(920, 1000, undefined), true);
+
 // The final-15-second boundary is inclusive, even before the percentage rule.
 assert.equal(EPISODE_COMPLETION_END_SECONDS, 15);
 assert.equal(isEpisodeCompleted(84.999, 100), false);
@@ -27,6 +34,8 @@ assert.equal(shouldResumeEpisode(50, 100), true);
 assert.equal(shouldResumeEpisode(84.999, 100), true);
 assert.equal(shouldResumeEpisode(85, 100), false);
 assert.equal(shouldResumeEpisode(920, 1000), false);
+assert.equal(shouldResumeEpisode(920, 1000, false), true);
+assert.equal(shouldResumeEpisode(920, 1000, true), false);
 assert.equal(shouldResumeEpisode(5, 100), false);
 assert.equal(shouldResumeEpisode(5.001, 100), true);
 

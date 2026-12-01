@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import EpisodeCard from "../components/EpisodeCard";
 import { Icon } from "../components/Icon";
 import { Img } from "../components/Img";
-import { readProgress } from "../lib/api";
+import { readProgress, setEpisodeManualWatched } from "../lib/api";
 import { usePersonalLibrary } from "../lib/use-personal-library";
 import { ErrorState } from "../components/Catalog";
 import { AnimeSkeleton } from "./ScreenStates";
@@ -32,6 +32,7 @@ export default function AnimeScreen({
   const data = state.status === "success" ? state.data : null;
   const [localEpisodeQuery, setLocalEpisodeQuery] = useState("");
   const [localEpisodePage, setLocalEpisodePage] = useState(1);
+  const [progressRevision, setProgressRevision] = useState(0);
   const episodeQuery = controlledEpisodeQuery ?? localEpisodeQuery;
   const episodePage = controlledEpisodePage ?? localEpisodePage;
 
@@ -53,7 +54,10 @@ export default function AnimeScreen({
     setLocalEpisodePage(1);
   }, [url]);
 
-  const seen = useMemo(() => new Map(readProgress().map((item) => [item.url, item])), [data]);
+  const seen = useMemo(
+    () => new Map(readProgress().map((item) => [item.url, item])),
+    [data, progressRevision]
+  );
   const normalizedQuery = episodeQuery.trim().toLocaleLowerCase();
   const filteredEpisodes = useMemo(() => {
     const episodes = data?.episodes ?? [];
@@ -153,6 +157,15 @@ export default function AnimeScreen({
                 current={false}
                 progress={seen.get(item.url)}
                 onPlay={onSelectEpisode}
+                onToggleWatched={(watched) => {
+                  setEpisodeManualWatched({
+                    url: item.url,
+                    name: `Episode ${item.number}`,
+                    anime: data.name,
+                    image: data.image,
+                  }, watched);
+                  setProgressRevision((revision) => revision + 1);
+                }}
                 layout="grid"
               />
             ))}
