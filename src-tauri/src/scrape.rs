@@ -2,14 +2,13 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
+use tauri::AppHandle;
 
 mod parsing;
+mod capture;
+mod network;
 
 use parsing::artwork::{
     kitsu_match_score, nogitsu_match_score, normalize_artwork_title, normalize_kitsu_title,
@@ -31,7 +30,6 @@ use parsing::urls::{
 #[cfg(test)]
 use parsing::urls::{valid_episode_artwork_url, valid_kitsu_image_url, valid_video_source_url};
 
-const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const BASE: &str = "https://anime3rb.com";
 const IMAGE_MAX_BYTES: usize = 10 * 1024 * 1024;
 
@@ -112,21 +110,14 @@ struct ArtworkCacheEntry {
 }
 
 static ARTWORK_CACHE: OnceLock<Mutex<HashMap<String, ArtworkCacheEntry>>> = OnceLock::new();
-static SCRAPER_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 static EPISODE_ARTWORK_SEMAPHORE: OnceLock<Arc<tokio::sync::Semaphore>> = OnceLock::new();
-static KITSU_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static ANIZIP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static FILLER_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static NOGITSU_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static NOGITSU_RATE_LOCK: OnceLock<tokio::sync::Mutex<Option<Instant>>> = OnceLock::new();
 
-const KITSU_API: &str = "https://kitsu.io/api/edge";
+const KITSU_API: &str = network::KITSU_API;
 const ANIZIP_API: &str = "https://api.ani.zip";
-const NOGITSU_API: &str = "https://api.nogitsu.com/v1";
+const NOGITSU_API: &str = network::NOGITSU_API;
 const ARTWORK_CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const KITSU_PAGE_SIZE: u32 = 20;
 const NOGITSU_PAGE_SIZE: u32 = 24;
-const NOGITSU_MIN_REQUEST_INTERVAL: Duration = Duration::from_millis(650);
 
 fn artwork_cache_get(key: &str) -> Option<String> {
     let mut cache = ARTWORK_CACHE
@@ -164,70 +155,6 @@ fn artwork_cache_put(key: String, value: String) {
     }
 }
 
-fn kitsu_client() -> &'static reqwest::Client {
-    KITSU_CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .user_agent("Anime3rb/0.1.5")
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
-    })
-}
-
-async fn kitsu_json(url: &str) -> Result<Value, String> {
-    let mut last_error = String::from("Kitsu API request failed");
-    for attempt in 0..3 {
-        let response = match kitsu_client()
-            .get(url)
-            .header(reqwest::header::ACCEPT, "application/vnd.api+json")
-            .send()
-            .await
-        {
-            Ok(response) => response,
-            Err(error) => {
-                last_error = error.to_string();
-                if attempt < 2 {
-                    tokio::time::sleep(Duration::from_millis(300 * (1 << attempt))).await;
-                    continue;
-                }
-                break;
-            }
-        };
-
-        let status = response.status();
-        if status.as_u16() == 429 {
-            last_error = "Kitsu rate limit reached (HTTP 429)".to_string();
-            if attempt < 2 {
-                let retry_after = response
-                    .headers()
-                    .get(reqwest::header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .unwrap_or(1)
-                    .clamp(1, 30);
-                tokio::time::sleep(Duration::from_secs(retry_after)).await;
-                continue;
-            }
-            break;
-        }
-
-        if status.is_server_error() && attempt < 2 {
-            last_error = format!("Kitsu API returned HTTP {status}");
-            tokio::time::sleep(Duration::from_millis(300 * (1 << attempt))).await;
-            continue;
-        }
-
-        let response = response.error_for_status().map_err(|error| error.to_string())?;
-        return response
-            .json::<Value>()
-            .await
-            .map_err(|error| format!("Invalid Kitsu API response: {error}"));
-    }
-
-    Err(last_error)
-}
-
-
-
 async fn resolve_kitsu_anime_id(anime_url: &str, anime_name: &str) -> Result<String, String> {
     let slug = anime3rb_title_slug(anime_url)?;
     let wanted_name = normalize_kitsu_title(anime_name);
@@ -250,7 +177,7 @@ async fn resolve_kitsu_anime_id(anime_url: &str, anime_name: &str) -> Result<Str
     let endpoint = format!(
         "{KITSU_API}/anime?filter%5Btext%5D={search}&page%5Blimit%5D=10"
     );
-    let payload = kitsu_json(&endpoint).await?;
+    let payload = network::kitsu_json(&endpoint).await?;
     let records = payload
         .get("data")
         .and_then(Value::as_array)
@@ -288,7 +215,7 @@ async fn resolve_kitsu_anilist_id(kitsu_id: &str) -> Result<String, String> {
     }
 
     let endpoint = format!("{KITSU_API}/anime/{kitsu_id}/mappings?page%5Blimit%5D=20");
-    let payload = kitsu_json(&endpoint).await?;
+    let payload = network::kitsu_json(&endpoint).await?;
     let id = payload
         .get("data")
         .and_then(Value::as_array)
@@ -314,31 +241,6 @@ async fn resolve_kitsu_anilist_id(kitsu_id: &str) -> Result<String, String> {
 const ANIFILLERPEDIA_API: &str = "https://anifillerpedia.wiki/api/v1";
 const FILLERLISTS_API: &str = "https://fillerlists.com/api/v1";
 
-fn filler_client() -> &'static reqwest::Client {
-    FILLER_CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .user_agent("Anime3rb/0.1.8 (episode filler metadata)")
-            .timeout(Duration::from_secs(5))
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
-    })
-}
-
-async fn filler_json(url: &str) -> Result<Value, String> {
-    let response = filler_client()
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| error.to_string())?
-        .error_for_status()
-        .map_err(|error| error.to_string())?;
-    response
-        .json::<Value>()
-        .await
-        .map_err(|error| format!("Invalid filler metadata response: {error}"))
-}
-
-
 async fn anifillerpedia_episodes(
     anilist_id: &str,
 ) -> Result<HashMap<u32, FillerSourceRecord>, String> {
@@ -353,7 +255,7 @@ async fn anifillerpedia_episodes(
     }
 
     let search_url = format!("{ANIFILLERPEDIA_API}/series?anilist_id={anilist_id}&limit=10");
-    let payload = filler_json(&search_url).await?;
+    let payload = network::filler_json(&search_url).await?;
     let series_id = json_records(&payload)
         .and_then(|items| {
             items.iter().find(|item| {
@@ -368,7 +270,7 @@ async fn anifillerpedia_episodes(
     };
 
     let episodes_url = format!("{ANIFILLERPEDIA_API}/series/{series_id}/episodes");
-    let payload = filler_json(&episodes_url).await?;
+    let payload = network::filler_json(&episodes_url).await?;
     let mut records = HashMap::new();
     if let Some(episodes) = json_records(&payload) {
         for episode in episodes {
@@ -416,7 +318,7 @@ async fn anizip_tvdb_id(anilist_id: &str) -> Result<Option<u64>, String> {
     }
 
     let url = format!("{ANIZIP_API}/mappings?anilist_id={anilist_id}");
-    let payload = filler_json(&url).await?;
+    let payload = network::filler_json(&url).await?;
     let id = payload
         .pointer("/mappings/thetvdb_id")
         .and_then(Value::as_u64)
@@ -444,7 +346,7 @@ async fn fillerlists_episodes(
     }
 
     let lookup_url = format!("{FILLERLISTS_API}/shows?tvdb={tvdb_id}");
-    let payload = filler_json(&lookup_url).await?;
+    let payload = network::filler_json(&lookup_url).await?;
     let show = payload
         .get("shows")
         .and_then(Value::as_array)
@@ -471,7 +373,7 @@ async fn fillerlists_episodes(
     };
 
     let data_url = format!("https://fillerlists.com/data/{slug}.json");
-    let payload = filler_json(&data_url).await?;
+    let payload = network::filler_json(&data_url).await?;
     let mut records = HashMap::new();
     if let Some(episodes) = payload.get("episodes").and_then(Value::as_array) {
         for episode in episodes {
@@ -558,40 +460,10 @@ async fn anizip_episode_images(anilist_id: &str) -> Result<HashMap<u32, String>,
         }
     }
 
-    let endpoint = format!("{ANIZIP_API}/mappings?anilist_id={anilist_id}");
-    let response = ANIZIP_CLIENT
-        .get_or_init(|| {
-            reqwest::Client::builder()
-                .user_agent("Anime3rb/0.1.5")
-                .build()
-                .unwrap_or_else(|_| reqwest::Client::new())
-        })
-        .get(&endpoint)
-        .send()
-        .await
-        .map_err(|error| format!("AniZip request failed: {error}"))?;
-
-    if response.status().as_u16() == 404 {
+    let Some(payload) = network::anizip_json(anilist_id).await? else {
         artwork_cache_put(cache_key, "{}".to_string());
         return Ok(HashMap::new());
-    }
-    if response.status().as_u16() == 429 {
-        let delay = response
-            .headers()
-            .get(reqwest::header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.parse::<u64>().ok())
-            .unwrap_or(2)
-            .clamp(1, 30);
-        tokio::time::sleep(Duration::from_secs(delay)).await;
-        return Err("AniZip rate limit reached (HTTP 429)".to_string());
-    }
-
-    let response = response.error_for_status().map_err(|error| error.to_string())?;
-    let payload = response
-        .json::<Value>()
-        .await
-        .map_err(|error| format!("Invalid AniZip response: {error}"))?;
+    };
     let images = parse_anizip_episode_images(&payload);
     if let Ok(serialized) = serde_json::to_string(&images) {
         artwork_cache_put(cache_key, serialized);
@@ -599,80 +471,6 @@ async fn anizip_episode_images(anilist_id: &str) -> Result<HashMap<u32, String>,
     Ok(images)
 }
 
-
-async fn wait_for_nogitsu_slot() {
-    let limiter = NOGITSU_RATE_LOCK.get_or_init(|| tokio::sync::Mutex::new(None));
-    let mut last_request = limiter.lock().await;
-    if let Some(previous) = *last_request {
-        let elapsed = previous.elapsed();
-        if elapsed < NOGITSU_MIN_REQUEST_INTERVAL {
-            tokio::time::sleep(NOGITSU_MIN_REQUEST_INTERVAL - elapsed).await;
-        }
-    }
-    *last_request = Some(Instant::now());
-}
-
-async fn nogitsu_json(url: &str) -> Result<Value, String> {
-    let client = NOGITSU_CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .user_agent("Anime3rb/0.1.5 (episode artwork)")
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
-    });
-
-    let mut last_error = String::from("Nogitsu API request failed");
-    for attempt in 0..3 {
-        wait_for_nogitsu_slot().await;
-        let response = match client.get(url).send().await {
-            Ok(response) => response,
-            Err(error) => {
-                last_error = error.to_string();
-                if attempt < 2 {
-                    tokio::time::sleep(Duration::from_millis(400 * (attempt + 1))).await;
-                    continue;
-                }
-                break;
-            }
-        };
-
-        let status = response.status();
-        if status.as_u16() == 429 {
-            last_error = "Nogitsu rate limit reached (HTTP 429)".to_string();
-            if attempt < 2 {
-                let delay = response
-                    .headers()
-                    .get(reqwest::header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .or_else(|| {
-                        response
-                            .headers()
-                            .get("RateLimit-Reset")
-                            .and_then(|value| value.to_str().ok())
-                            .and_then(|value| value.parse::<u64>().ok())
-                    })
-                    .unwrap_or(2)
-                    .clamp(1, 60);
-                tokio::time::sleep(Duration::from_secs(delay)).await;
-                continue;
-            }
-            break;
-        }
-
-        if status.is_server_error() && attempt < 2 {
-            last_error = format!("Nogitsu API returned HTTP {status}");
-            tokio::time::sleep(Duration::from_millis(400 * (attempt + 1))).await;
-            continue;
-        }
-
-        let response = response.error_for_status().map_err(|error| error.to_string())?;
-        return response
-            .json::<Value>()
-            .await
-            .map_err(|error| format!("Invalid Nogitsu response: {error}"));
-    }
-    Err(last_error)
-}
 
 async fn resolve_nogitsu_work_id(
     anime_url: &str,
@@ -697,7 +495,7 @@ async fn resolve_nogitsu_work_id(
         anime_name
     });
     let endpoint = format!("{NOGITSU_API}/search/works?q={query}&medium=anime&limit=10");
-    let payload = nogitsu_json(&endpoint).await?;
+    let payload = network::nogitsu_json(&endpoint).await?;
     let best = payload
         .get("hits")
         .and_then(Value::as_array)
@@ -736,7 +534,7 @@ async fn nogitsu_episode_page(
     }
 
     let endpoint = format!("{NOGITSU_API}/works/{work_id}/unit-images?from={first}&to={last}");
-    let payload = nogitsu_json(&endpoint).await?;
+    let payload = network::nogitsu_json(&endpoint).await?;
     let images = parse_nogitsu_unit_images(&payload);
     if let Ok(serialized) = serde_json::to_string(&images) {
         artwork_cache_put(cache_key, serialized);
@@ -759,7 +557,7 @@ async fn kitsu_episode_page(
     let endpoint = format!(
         "{KITSU_API}/anime/{anime_id}/episodes?page%5Blimit%5D={KITSU_PAGE_SIZE}&page%5Boffset%5D={offset}"
     );
-    let payload = kitsu_json(&endpoint).await?;
+    let payload = network::kitsu_json(&endpoint).await?;
     let images = parse_kitsu_episode_images(&payload);
 
     if let Ok(serialized) = serde_json::to_string(&images) {
@@ -827,37 +625,8 @@ fn thumbnail_data(page: &str) -> ThumbnailData {
     }
 }
 
-fn scraper_client() -> &'static reqwest::Client {
-    SCRAPER_CLIENT.get_or_init(|| {
-        reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .user_agent(UA)
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(30))
-            .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
-    })
-}
-
 async fn get(url: &str) -> Result<String, String> {
-    let client = scraper_client();
-    // The CDN occasionally drops a connection; one retry is enough.
-    let mut last = String::new();
-    for _ in 0..2 {
-        match client
-            .get(url)
-            .timeout(Duration::from_secs(20))
-            .header("accept-language", "ar,en;q=0.8")
-            .header("referer", BASE)
-            .send()
-            .await
-        {
-            Ok(res) if res.status().is_success() => return res.text().await.map_err(|e| e.to_string()),
-            Ok(res) => last = format!("HTTP {}", res.status()),
-            Err(err) => last = err.to_string(),
-        }
-    }
-    Err(last)
+    network::get(url).await
 }
 
 fn unescape(s: &str) -> String {
@@ -1079,13 +848,7 @@ pub async fn image(url: String) -> Result<String, String> {
     if !valid_anime3rb_image_url(&url) {
         return Err("Unsupported image URL".to_string());
     }
-    let mut res = scraper_client()
-        .get(&url)
-        .timeout(Duration::from_secs(15))
-        .header("referer", BASE)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut res = network::image_response(&url).await?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
@@ -1197,14 +960,7 @@ async fn browse_page(page: u32) -> Result<Vec<Card>, String> {
 /// pushed through its update endpoint with the snapshot taken from the catalog page.
 #[tauri::command]
 pub async fn search(query: String) -> Result<Vec<Card>, String> {
-    let client = scraper_client();
-    let res = client
-        .get(format!("{BASE}/titles/list"))
-        .timeout(Duration::from_secs(30))
-        .header("accept-language", "ar,en;q=0.8")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let res = network::livewire_page().await?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
@@ -1247,19 +1003,7 @@ pub async fn search(query: String) -> Result<Vec<Card>, String> {
             "calls": [{ "path": "", "method": "$refresh", "params": [] }]
         }]
     });
-    let res = client
-        .post(format!("{BASE}/{endpoint}"))
-        .header("accept-language", "ar,en;q=0.8")
-        .header("x-livewire", "1")
-        .header("x-csrf-token", &csrf)
-        .header("x-xsrf-token", &xsrf)
-        .header("cookie", cookies.join("; "))
-        .header("referer", format!("{BASE}/titles/list"))
-        .header("origin", BASE)
-        .json(&payload)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let res = network::livewire_update(&endpoint, &csrf, &xsrf, &cookies, &payload).await?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
     }
@@ -1348,7 +1092,7 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
     let page = get(&player_url).await.unwrap_or_default();
     let parsed = match extract_video_sources_from_page(&page) {
         Some(sources) => sources,
-        None => browser_sources(&app, &player_url).await?,
+        None => capture::browser_sources(&app, &player_url, valid_vid3rb_player_url, parse_video_sources).await?,
     };
     let sources = parsed;
 
@@ -1362,558 +1106,7 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
     })
 }
 
-/// The player page asks Cloudflare for a Turnstile token before it requests the sources, so a
-/// plain HTTP client gets nothing. A hidden webview runs the real challenge and its XHR is
-/// forwarded to a loopback listener started here.
-static WINDOW_ID: AtomicU64 = AtomicU64::new(0);
-
-const SOURCE_HOOK: &str = r#"(function () {
-  // Initialization scripts can run in subframes on some WebView implementations.
-  // Restrict the capture hook to the approved HTTPS Vid3rb player route.
-  var frameHost = (location.hostname || "").toLowerCase();
-  var framePath = location.pathname || "";
-  var trustedFrameHost = frameHost === "vid3rb.com" || frameHost.endsWith(".vid3rb.com");
-  var trustedPlayerPath = ["/player", "/embed"].some(function (prefix) {
-    return framePath === prefix || framePath.indexOf(prefix + "/") === 0;
-  });
-  if (location.protocol !== "https:" ||
-      (location.port && location.port !== "443") ||
-      !trustedFrameHost || !trustedPlayerPath) return;
-
-  var captured = false;
-  var sending = false;
-  var activeBody = null;
-  var pendingBody = null;
-  var queuedBodies = [];
-  var rejectedBodies = [];
-  var visible = __VISIBLE__;
-
-  function wasRejectedBody(text) {
-    return rejectedBodies.indexOf(text) !== -1;
-  }
-
-  function markRejectedBody(text) {
-    if (wasRejectedBody(text)) return;
-    rejectedBodies.push(text);
-    if (rejectedBodies.length > 16) rejectedBodies.shift();
-  }
-  var androidRuntime = /Android/i.test(navigator.userAgent || "");
-
-  function loopbackPermission() {
-    if (!navigator.permissions || !navigator.permissions.query) {
-      return Promise.resolve("unsupported");
-    }
-    return navigator.permissions.query({ name: "loopback-network" })
-      .then(function (status) { return status.state; })
-      // Older WebViews do not know this permission name; there is no LNA gate to wait for.
-      .catch(function () { return "unsupported"; });
-  }
-
-  function send(text) {
-    if (captured || !text || wasRejectedBody(text)) return;
-
-    if (sending) {
-      if (text !== activeBody && queuedBodies.indexOf(text) === -1) {
-        queuedBodies.push(text);
-      }
-      return;
-    }
-
-    sending = true;
-    activeBody = text;
-    fetch("http://127.0.0.1:__PORT__/capture", {
-      method: "POST",
-      mode: "cors",
-      cache: "no-store",
-      targetAddressSpace: "loopback",
-      body: text
-    }).then(function (response) {
-      if (response.status === 422) {
-        // The native parser rejected this candidate. Keep the listener alive and try
-        // the next response instead of treating any non-empty POST as a capture.
-        sending = false;
-        activeBody = null;
-        markRejectedBody(text);
-        if (pendingBody === text) pendingBody = null;
-
-        var next = null;
-        while (queuedBodies.length && !next) {
-          var candidate = queuedBodies.shift();
-          if (candidate && !wasRejectedBody(candidate)) next = candidate;
-        }
-        if (next) {
-          send(next);
-        } else if (!pendingBody) {
-          showWaitingForValidResponse();
-        }
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error("The local source-capture listener rejected the request");
-      }
-
-      captured = true;
-      sending = false;
-      activeBody = null;
-      pendingBody = null;
-      queuedBodies = [];
-    }).catch(function () {
-      sending = false;
-      activeBody = null;
-      pendingBody = text;
-      if (visible) {
-        if (androidRuntime) {
-          loopbackPermission().then(function (permission) {
-            showStatus(permission);
-          });
-        } else {
-          showStatus("prompt");
-        }
-      }
-    });
-  }
-
-  function isSources(url, method) {
-    var requestMethod = String(method || "GET").toUpperCase();
-    if (requestMethod !== "GET" && requestMethod !== "POST") return false;
-
-    try {
-      var candidate = new URL(String(url || ""), location.href);
-      var host = (candidate.hostname || "").toLowerCase();
-      var trustedHost = host === "vid3rb.com" || host.endsWith(".vid3rb.com");
-      var path = (candidate.pathname || "").replace(/\/+$/, "");
-
-      return candidate.protocol === "https:" &&
-        (!candidate.port || candidate.port === "443") &&
-        !candidate.username &&
-        !candidate.password &&
-        trustedHost &&
-        /(?:^|\/)sources$/i.test(path);
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function sendResponse(status, body) {
-    if (captured || status < 200 || status >= 300 || !body ||
-        wasRejectedBody(body)) return;
-    pendingBody = body;
-
-    if (androidRuntime) {
-      // Local Network Access wants the first loopback request to come from a user gesture
-      // when the permission is still "prompt". The native listener validates the body
-      // before it completes capture; rejected candidates leave this WebView listening.
-      loopbackPermission().then(function (permission) {
-        if (captured) return;
-        if (permission === "granted" || permission === "unsupported") {
-          send(body);
-        } else if (visible) {
-          showStatus(permission);
-        }
-      });
-      return;
-    }
-
-    // Preserve the existing quiet capture path on desktop WebViews.
-    send(body);
-  }
-
-  function showStatus(permission) {
-    if (!visible || !document.body) return;
-    var banner = document.getElementById("a3-checking");
-    if (!banner) {
-      banner = document.createElement("div");
-      banner.id = "a3-checking";
-      banner.dir = "rtl";
-      banner.setAttribute("role", "status");
-      banner.setAttribute("aria-live", "polite");
-      banner.style.cssText =
-        "position:fixed;top:12px;left:12px;z-index:2147483647;" +
-        "display:flex;align-items:center;gap:10px;padding:9px 12px;" +
-        "border:1px solid rgba(255,255,255,.18);border-radius:10px;" +
-        "background:rgba(15,15,15,.94);color:#fff;" +
-        "font:14px Segoe UI,Tahoma,sans-serif;box-shadow:0 4px 18px #0008;" +
-        "pointer-events:auto";
-      var label = document.createElement("span");
-      label.id = "a3-checking-label";
-      label.textContent = "جارٍ التحقق من مصدر الفيديو...";
-      banner.appendChild(label);
-      var button = document.createElement("button");
-      button.id = "a3-checking-continue";
-      button.type = "button";
-      button.textContent = "متابعة";
-      button.disabled = true;
-      button.style.cssText =
-        "border:0;border-radius:7px;padding:6px 10px;" +
-        "background:#2563eb;color:#fff;font:inherit;cursor:pointer";
-      button.addEventListener("click", function () {
-        if (pendingBody) send(pendingBody);
-      });
-      banner.appendChild(button);
-      document.body.appendChild(banner);
-    }
-
-    if (pendingBody) {
-      var status = document.getElementById("a3-checking-label");
-      var button = document.getElementById("a3-checking-continue");
-      if (status) {
-        status.textContent = permission === "denied"
-          ? "الوصول المحلي محظور. فعّل إذن الشبكة المحلية من إعدادات الموقع."
-          : "تم العثور على استجابة من المشغّل. اضغط للسماح بالتحقق منها.";
-      }
-      if (button) {
-        button.disabled = false;
-        button.textContent = permission === "denied" ? "حاول مجدداً" : "السماح والمتابعة";
-      }
-    }
-  }
-
-  function showWaitingForValidResponse() {
-    if (!visible) return;
-    var status = document.getElementById("a3-checking-label");
-    var button = document.getElementById("a3-checking-continue");
-    if (status) {
-      status.textContent = "الاستجابة لم تتضمن مصدرًا صالحًا. جارٍ انتظار استجابة أخرى...";
-    }
-    if (button) {
-      button.disabled = true;
-      button.textContent = "بانتظار مصدر صالح";
-    }
-  }
-
-  if (visible) {
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", function () {
-        showStatus("prompt");
-      });
-    } else {
-      showStatus("prompt");
-    }
-  }
-
-  var xhrOpen = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function (method, url) {
-    this.__a3url = url;
-    this.__a3method = method;
-    return xhrOpen.apply(this, arguments);
-  };
-
-  var xhrSend = XMLHttpRequest.prototype.send;
-  XMLHttpRequest.prototype.send = function () {
-    var xhr = this;
-    if (isSources(xhr.__a3url, xhr.__a3method)) {
-      xhr.addEventListener("load", function () {
-        sendResponse(xhr.status, xhr.responseText);
-      });
-    }
-    return xhrSend.apply(this, arguments);
-  };
-
-  var nativeFetch = window.fetch;
-  if (nativeFetch) {
-    window.fetch = function (input) {
-      var options = arguments[1];
-      var url = typeof input === "string"
-        ? input
-        : input && input.url ? input.url : input;
-      var method = options && options.method
-        ? options.method
-        : input && input.method ? input.method : "GET";
-      var request = nativeFetch.apply(this, arguments);
-      if (!isSources(url, method)) return request;
-      return request.then(function (response) {
-        response.clone().text().then(function (body) {
-          sendResponse(response.status, body);
-        }).catch(function () {});
-        return response;
-      });
-    };
-  }
-
-  // The player writes its source array into a script inside player.ready(), so read it from
-  // the rendered HTML; that works even when the request never passes through XHR/fetch.
-  // Try the largest populated assignment first; the native parser decides whether it is playable.
-  var checkInlineSources = function () {
-    try {
-      var html = document.documentElement.innerHTML;
-      var pattern = /\bvideo_sources\s*=\s*\[/g;
-      var best = null;
-      var match;
-      while ((match = pattern.exec(html))) {
-        var start = match.index + match[0].length - 1;
-        var depth = 0;
-        var inString = false;
-        var escaped = false;
-        for (var i = start; i < html.length; i++) {
-          var ch = html.charAt(i);
-          if (inString) {
-            if (escaped) escaped = false;
-            else if (ch === "\\") escaped = true;
-            else if (ch === '"') inString = false;
-            continue;
-          }
-          if (ch === '"') inString = true;
-          else if (ch === "[") depth++;
-          else if (ch === "]") {
-            depth--;
-            if (depth === 0) {
-              try {
-                var parsed = JSON.parse(html.slice(start, i + 1));
-                if (parsed.length &&
-                    parsed.some(function (item) {
-                      return item && typeof item.src === "string" && item.src;
-                    }) &&
-                    (!best || parsed.length > best.length)) {
-                  best = parsed;
-                }
-              } catch (e) {}
-              break;
-            }
-          }
-        }
-      }
-      if (best) sendResponse(200, JSON.stringify(best));
-    } catch (e) {}
-  };
-  checkInlineSources();
-  setInterval(checkInlineSources, 400);
-
-  var checkExistingSources = function () {
-    try {
-      if (typeof video_sources !== "undefined" &&
-          Array.isArray(video_sources) &&
-          video_sources.length) {
-        sendResponse(200, JSON.stringify(video_sources));
-      }
-    } catch (e) {}
-  };
-  checkExistingSources();
-  // Android can inject initialization scripts after remote-page scripts have run.
-  // Keep checking the page's populated global array so a missed XHR/fetch is recoverable.
-  setInterval(checkExistingSources, 300);
-
-  // Prevent a player preview from producing audio in either capture window.
-  document.addEventListener("play", function (event) {
-    if (event.target && typeof event.target.muted === "boolean") {
-      event.target.muted = true;
-      event.target.pause();
-    }
-  }, true);
-})();"#;
-
-fn read_callback_request(stream: &mut std::net::TcpStream) -> Option<(String, String, String)> {
-    const MAX_BODY: usize = 2 * 1024 * 1024;
-    let mut buffer = Vec::new();
-    let mut method = String::new();
-    let mut path = String::new();
-    let mut expected = None;
-
-    loop {
-        if buffer.len() > MAX_BODY + 16 * 1024 {
-            return None;
-        }
-
-        let mut chunk = [0u8; 4096];
-        let read = match stream.read(&mut chunk) {
-            Ok(0) | Err(_) => return None,
-            Ok(read) => read,
-        };
-        buffer.extend_from_slice(&chunk[..read]);
-
-        if expected.is_none() {
-            let Some(end) = buffer.windows(4).position(|part| part == b"\r\n\r\n") else {
-                continue;
-            };
-            let headers = String::from_utf8_lossy(&buffer[..end]);
-            let mut request_line = headers.lines().next()?.split_whitespace();
-            method = request_line.next()?.to_ascii_uppercase();
-            path = request_line.next()?.to_string();
-            if path.is_empty() {
-                return None;
-            }
-            expected = Some(
-                headers
-                    .lines()
-                    .filter_map(|line| line.split_once(':'))
-                    .find(|(name, _)| name.trim().eq_ignore_ascii_case("content-length"))
-                    .and_then(|(_, value)| value.trim().parse::<usize>().ok())
-                    .unwrap_or(0),
-            );
-            buffer.drain(..end + 4);
-            if expected.is_some_and(|length| length > MAX_BODY) {
-                return None;
-            }
-        }
-
-        if let Some(length) = expected {
-            if buffer.len() >= length {
-                return Some((
-                    method,
-                    path,
-                    String::from_utf8_lossy(&buffer[..length]).to_string(),
-                ));
-            }
-        }
-    }
-}
-
-fn callback_response(stream: &mut std::net::TcpStream, status: u16) {
-    const CORS: &str =
-        "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: content-type\r\nCache-Control: no-store\r\n";
-    let (reason, body) = match status {
-        200 => ("OK", "OK"),
-        204 => ("No Content", ""),
-        404 => ("Not Found", ""),
-        405 => ("Method Not Allowed", ""),
-        422 => ("Unprocessable Content", ""),
-        _ => ("Internal Server Error", ""),
-    };
-    let content_type = if body.is_empty() {
-        ""
-    } else {
-        "Content-Type: text/plain; charset=utf-8\r\n"
-    };
-    let response = format!(
-        "HTTP/1.1 {status} {reason}\r\n{CORS}{content_type}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    let _ = stream.write_all(response.as_bytes());
-}
-
-fn callback_server(
-    timeout: Duration,
-) -> Result<(u16, std::sync::mpsc::Receiver<Vec<Source>>), String> {
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|error| error.to_string())?;
-    listener.set_nonblocking(true).map_err(|error| error.to_string())?;
-    let port = listener.local_addr().map_err(|error| error.to_string())?.port();
-    let (sender, receiver) = std::sync::mpsc::channel();
-
-    std::thread::spawn(move || {
-        let deadline = Instant::now() + timeout + Duration::from_secs(3);
-        while Instant::now() < deadline {
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    let _ = stream.set_read_timeout(Some(Duration::from_secs(8)));
-                    let Some((method, path, body)) = read_callback_request(&mut stream) else {
-                        continue;
-                    };
-                    let sources = match validate_callback_request(&method, &path, &body) {
-                        Ok(Some(sources)) => sources,
-                        Ok(None) => {
-                            callback_response(&mut stream, 204);
-                            continue;
-                        }
-                        Err(status) => {
-                            callback_response(&mut stream, status);
-                            continue;
-                        }
-                    };
-
-                    callback_response(&mut stream, 200);
-                    let _ = sender.send(sources);
-                    break;
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(25));
-                }
-                Err(_) => break,
-            }
-        }
-    });
-
-    Ok((port, receiver))
-}
-
-
-async fn browser_sources_once(
-    app: &AppHandle,
-    player_url: &str,
-    visible: bool,
-    timeout: Duration,
-) -> Result<Vec<Source>, String> {
-    if !valid_vid3rb_player_url(player_url) {
-        return Err("Unsupported player page URL".to_string());
-    }
-    let (port, receiver) = callback_server(timeout)?;
-    let label = format!("sources-{}", WINDOW_ID.fetch_add(1, Ordering::Relaxed));
-    let script = SOURCE_HOOK
-        .replace("__PORT__", &port.to_string())
-        .replace("__VISIBLE__", if visible { "true" } else { "false" });
-    let url = player_url.parse().map_err(|error| format!("{error}"))?;
-
-    let window = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
-        // Do not allow a validated player page to navigate the capture window
-        // to another origin while the source-capture initialization script is installed.
-        .on_navigation(|url| valid_vid3rb_player_url(url.as_str()))
-        .title(if visible {
-            "Anime3rb - جاري التحقق"
-        } else {
-            "Anime3rb - Source capture"
-        })
-        .inner_size(
-            if visible { 720.0 } else { 1280.0 },
-            if visible { 480.0 } else { 820.0 },
-        )
-        .visible(visible)
-        .initialization_script(&script)
-        .build()
-        .map_err(|error| error.to_string())?;
-
-    let received = tauri::async_runtime::spawn_blocking(move || {
-        receiver.recv_timeout(timeout)
-    })
-    .await;
-    // Always close the temporary WebView, including timeout and task-error paths.
-    let _ = window.close();
-
-    let sources = received
-        .map_err(|error| error.to_string())?
-        .map_err(|error| match error {
-            std::sync::mpsc::RecvTimeoutError::Timeout => {
-                "Timed out waiting for a valid player source response".to_string()
-            }
-            std::sync::mpsc::RecvTimeoutError::Disconnected => {
-                "The player capture listener stopped unexpectedly".to_string()
-            }
-        })?;
-
-    Ok(sources)
-}
-
-async fn browser_sources(app: &AppHandle, player_url: &str) -> Result<Vec<Source>, String> {
-    match browser_sources_once(app, player_url, false, Duration::from_secs(12)).await {
-        Ok(sources) => Ok(sources),
-        Err(hidden_error) => {
-            browser_sources_once(app, player_url, true, Duration::from_secs(60))
-                .await
-                .map_err(|visible_error| {
-                    format!("Hidden capture failed ({hidden_error}); visible verification failed: {visible_error}")
-                })
-        }
-    }
-}
-/// Validate a loopback capture request before acknowledging it or stopping the listener.
-/// The source parser is the single authority for JSON shape and playable HTTPS URLs.
-fn validate_callback_request(
-    method: &str,
-    path: &str,
-    body: &str,
-) -> Result<Option<Vec<Source>>, u16> {
-    if path != "/capture" {
-        return Err(404);
-    }
-
-    match method {
-        "OPTIONS" => Ok(None),
-        // parse_video_sources rejects malformed/empty upstream payloads. A policy
-        // filter may still return an empty list when every otherwise-valid source is Premium;
-        // preserve that valid "no free sources" result for the player UI.
-        "POST" => parse_video_sources(body).map(Some).map_err(|_| 422),
-        _ => Err(405),
-    }
-}
-
+// WebView and loopback source capture is isolated in capture.rs.
 
 #[cfg(test)]
 mod home_catalog_loading_tests {
@@ -2588,88 +1781,6 @@ mod player_page_source_tests {
         assert!(super::extract_video_sources_from_page(&page).is_none());
     }
 }
-
-#[cfg(test)]
-mod source_capture_validation_tests {
-    use super::{callback_server, validate_callback_request};
-    use std::io::{Read, Write};
-    use std::net::TcpStream;
-    use std::time::Duration;
-
-    const VALID_SOURCES: &str = r#"[{"label":"720p","res":"720","src":"https://cdn.provider.example/720.m3u8"}]"#;
-
-    fn post_capture(port: u16, path: &str, body: &str) -> String {
-        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        let request = format!(
-            "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.as_bytes().len()
-        );
-        stream.write_all(request.as_bytes()).unwrap();
-
-        let mut response = Vec::new();
-        stream.read_to_end(&mut response).unwrap();
-        String::from_utf8(response).unwrap()
-    }
-
-    #[test]
-    fn rejects_non_capture_paths_and_unsupported_methods() {
-        assert_eq!(validate_callback_request("POST", "/api/sources", VALID_SOURCES), Err(404));
-        assert_eq!(validate_callback_request("GET", "/capture", VALID_SOURCES), Err(405));
-        assert_eq!(validate_callback_request("OPTIONS", "/capture", ""), Ok(None));
-    }
-
-    #[test]
-    fn rejects_error_empty_and_unplayable_source_payloads() {
-        for body in [
-            "not json",
-            r#"{"error":"upstream unavailable"}"#,
-            "[]",
-            r#"[{"label":"720p","res":"720"}]"#,
-            r#"[{"src":"http://cdn.provider.example/720.m3u8"}]"#,
-        ] {
-            assert_eq!(validate_callback_request("POST", "/capture", body), Err(422));
-        }
-    }
-
-    #[test]
-    fn accepts_only_payloads_with_at_least_one_valid_playable_source() {
-        let sources = validate_callback_request("POST", "/capture", VALID_SOURCES)
-            .unwrap()
-            .unwrap();
-        assert_eq!(sources.len(), 1);
-        assert_eq!(sources[0].label, "720p");
-    }
-
-    #[test]
-    fn callback_listener_keeps_waiting_after_invalid_and_unrelated_posts() {
-        let (port, receiver) = callback_server(Duration::from_secs(3)).unwrap();
-
-        let invalid = post_capture(port, "/capture", r#"{"error":"not a source list"}"#);
-        assert!(invalid.starts_with("HTTP/1.1 422 "), "{invalid}");
-
-        let unrelated = post_capture(port, "/api/sources", VALID_SOURCES);
-        assert!(unrelated.starts_with("HTTP/1.1 404 "), "{unrelated}");
-
-        let valid = post_capture(port, "/capture", VALID_SOURCES);
-        assert!(valid.starts_with("HTTP/1.1 200 "), "{valid}");
-
-        let sources = receiver.recv_timeout(Duration::from_secs(1)).unwrap();
-        assert_eq!(sources.len(), 1);
-        assert_eq!(sources[0].src, "https://cdn.provider.example/720.m3u8");
-    }
-}
-
-#[cfg(test)]
-mod scraper_client_reuse_tests {
-    #[test]
-    fn reuses_one_process_wide_client() {
-        assert!(std::ptr::eq(
-            super::scraper_client(),
-            super::scraper_client()
-        ));
-    }
-}
-
 
 #[cfg(test)]
 mod premium_source_policy_tests {
