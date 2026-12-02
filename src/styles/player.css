@@ -642,39 +642,35 @@
 /* Scoped to the player: settings.css ships a larger global switch for the
    Settings page, and an unscoped rule here would inherit that geometry. */
 .player .toggle-switch {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 36px;
+  display: flex;
+  flex: 0 0 44px;
   align-items: center;
-  width: 36px;
-  height: 20px;
-  padding: 0;
+  width: 44px;
+  height: 24px;
+  padding: 3px;
   margin-inline-start: auto;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, .08);
-  transition: background .15s ease, border-color .15s ease;
+  border-radius: 0;
+  background: var(--soft);
+  transition: background-color .15s ease, border-color .15s ease;
 }
 
 .player .toggle-switch-thumb {
-  position: absolute;
-  inset-inline-start: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
+  display: block;
+  width: 16px;
+  height: 16px;
   background: var(--muted);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
-  transition: transform .15s ease, background .15s ease;
+  transition: background-color .15s ease;
 }
 
 .player .toggle-switch.is-on {
-  border-color: var(--text);
-  background: var(--text);
+  justify-content: flex-end;
+  border-color: var(--accent);
+  background: var(--accent);
 }
 
 .player .toggle-switch.is-on .toggle-switch-thumb {
-  transform: translateX(16px);
-  background: var(--bg);
+  background: var(--accent-contrast);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -738,7 +734,7 @@
   margin: -22px 0 0 -22px;
   border: 3px solid rgba(255, 255, 255, .2);
   border-top-color: var(--white);
-  border-radius: 50%;
+  border-radius: 0;
   opacity: 0;
   pointer-events: none;
   animation: spin .8s linear infinite;
