@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { DownloadProgress, findUpdate, PendingUpdate } from "../lib/update";
+import { Icon } from "./Icon";
 
 const RECHECK_MS = 6 * 60 * 60 * 1000;
 
@@ -50,7 +51,7 @@ export default function UpdateBanner() {
         aria-live="polite"
         aria-atomic="true"
       >
-        <span className="update-mark" aria-hidden="true">!</span>
+        <span className="update-mark" aria-hidden="true"><Icon name="warning" size={18} /></span>
         <div className="update-text">
           <strong>Update check failed</strong>
           <span className="update-error">{checkError}</span>
@@ -104,7 +105,9 @@ export default function UpdateBanner() {
       aria-live="polite"
       aria-atomic="true"
     >
-      <span className="update-mark" aria-hidden="true">{signatureVerificationFailed ? "!" : "↓"}</span>
+      <span className="update-mark" aria-hidden="true">
+        <Icon name={signatureVerificationFailed ? "warning" : "download"} size={18} />
+      </span>
       <div className="update-text">
         <strong>Update {update.version}</strong>
         <span>{update.external ? "Download the new APK to install it." : "A newer version is ready."}</span>
