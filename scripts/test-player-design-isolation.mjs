@@ -148,7 +148,16 @@ const switchOnThumbRule = readRule(playerCss, ".player .toggle-switch.is-on .tog
 assert.equal(switchRule.width, "36px");
 assert.equal(switchRule.height, "20px");
 assert.equal(switchThumbRule.width, "14px");
-assert.equal(switchOnThumbRule["inset-inline-start"], "18px");
+assert.equal(switchThumbRule.transition, "transform .15s ease, background .15s ease");
+assert.equal(switchOnThumbRule.transform, "translateX(16px)");
+assert.ok(
+  !/:dir\(\s*rtl\s*\)|\[\s*dir\s*=\s*["\']rtl["\']\s*\]/i.test(playerCss),
+  "Player styles must not reintroduce RTL-specific overrides.",
+);
+assert.ok(
+  !/\bdirection\s*:/i.test(playerCss),
+  "The player must inherit the existing document direction instead of forcing a new one.",
+);
 assert.ok(
   !/(^|\n)\s*\.toggle-switch\s*\{/m.test(playerCss),
   "Player switch rules must stay scoped to .player.",
