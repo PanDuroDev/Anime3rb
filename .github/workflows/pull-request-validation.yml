@@ -1,4 +1,4 @@
-name: Pull request validation
+﻿name: Pull request validation
 
 on:
   pull_request:
@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pull-request-validation-${{ github.event.pull_request.number }}
+  group: pull-request-validation-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -49,3 +49,4 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
