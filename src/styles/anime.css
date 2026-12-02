@@ -145,7 +145,8 @@
 
 .ep-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  align-items: stretch;
   gap: 12px;
 }
 
@@ -343,11 +344,6 @@
 .ep-card.is-current:not(.is-grid) .ep-name { color: var(--accent-text); }
 
 /* Structured episode tiles on the anime details page. */
-.ep-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  align-items: stretch;
-}
-
 .ep-card.is-grid {
   position: relative;
   display: flex;
