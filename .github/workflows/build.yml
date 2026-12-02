@@ -33,6 +33,7 @@ on:
       - opened
       - synchronize
       - reopened
+      - ready_for_review
   workflow_dispatch:
     inputs:
       version:
@@ -53,6 +54,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  player-design:
+    name: Player design isolation
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify player design isolation
+        run: npm run test:player-design-isolation
+
   prepare:
     name: Bump version and tag
     if: github.event_name == 'workflow_dispatch' && inputs.version != ''
