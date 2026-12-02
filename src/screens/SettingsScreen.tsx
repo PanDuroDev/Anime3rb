@@ -156,6 +156,9 @@ export default function SettingsScreen({
               aria-pressed={themePreference === option.value}
               onClick={() => onThemePreferenceChange(option.value)}
             >
+              <span className={`theme-option-preview is-${option.value}`} aria-hidden="true">
+                <i /><i /><i />
+              </span>
               <span className="theme-option-title">{option.title}</span>
               <span className="theme-option-description">{option.description}</span>
             </button>
@@ -260,69 +263,90 @@ export default function SettingsScreen({
             </div>
           </div>
 
-          <div className="settings-card">
-            <div className="settings-row">
-              <div className="settings-row-copy">
-                <h3>Backup file</h3>
-                <p>A single JSON file. It never includes video links, sessions or your downloads.</p>
+          <div className="settings-card settings-card-data">
+            <div className="settings-card-content" aria-busy={busy}>
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <h3>Backup file</h3>
+                  <p>A single JSON file. It never includes video links, sessions or your downloads.</p>
+                </div>
+                <div className="settings-actions">
+                  <button className="settings-action" type="button" disabled={busy} onClick={exportBackup}>
+                    Export
+                  </button>
+                  <button className="settings-action" type="button" disabled={busy} onClick={chooseBackup}>
+                    Import
+                  </button>
+                </div>
               </div>
-              <div className="settings-actions">
-                <button className="settings-action" type="button" disabled={busy} onClick={exportBackup}>
-                  Export
-                </button>
-                <button className="settings-action" type="button" disabled={busy} onClick={chooseBackup}>
-                  Import
-                </button>
-              </div>
+
+              {pendingBackup && pendingSummary && (
+                <div className="settings-import">
+                  <div className="settings-import-summary">
+                    <strong>Backup contents</strong>
+                    <p>
+                      This backup has {pendingSummary.favorites} favorites, {pendingSummary.watchlist} watchlist
+                      titles and {pendingSummary.progress} watch entries.
+                    </p>
+                  </div>
+                  <div className="settings-import-choices" role="group" aria-label="Import mode">
+                    <button
+                      className="settings-action"
+                      type="button"
+                      aria-pressed={policy === "merge"}
+                      onClick={() => setPolicy("merge")}
+                    >
+                      Merge
+                    </button>
+                    <button
+                      className="settings-action"
+                      type="button"
+                      aria-pressed={policy === "replace"}
+                      onClick={() => setPolicy("replace")}
+                    >
+                      Replace
+                    </button>
+                  </div>
+                  <p>
+                    {policy === "merge"
+                      ? "Merge keeps your current titles and the furthest position for each episode. Preferences come from the backup."
+                      : "Replace clears the titles and progress stored now and uses only this backup."}
+                  </p>
+                  <div className="settings-actions">
+                    <button className="settings-action" type="button" disabled={busy} onClick={confirmImport}>
+                      Import backup
+                    </button>
+                    <button
+                      className="settings-action"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setPendingBackup(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {pendingBackup && pendingSummary && (
-              <div className="settings-import">
-                <p>
-                  This backup has {pendingSummary.favorites} favorites, {pendingSummary.watchlist} watchlist
-                  titles and {pendingSummary.progress} watch entries.
-                </p>
-                <div className="settings-import-choices" role="group" aria-label="Import mode">
-                  <button
-                    className="settings-action"
-                    type="button"
-                    aria-pressed={policy === "merge"}
-                    onClick={() => setPolicy("merge")}
-                  >
-                    Merge
-                  </button>
-                  <button
-                    className="settings-action"
-                    type="button"
-                    aria-pressed={policy === "replace"}
-                    onClick={() => setPolicy("replace")}
-                  >
-                    Replace
-                  </button>
-                </div>
-                <p>
-                  {policy === "merge"
-                    ? "Merge keeps your current titles and the furthest position for each episode. Preferences come from the backup."
-                    : "Replace clears the titles and progress stored now and uses only this backup."}
-                </p>
-                <div className="settings-actions">
-                  <button className="settings-action" type="button" disabled={busy} onClick={confirmImport}>
-                    Import backup
-                  </button>
-                  <button
-                    className="settings-action"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setPendingBackup(null)}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
+            {busy && (
+              <p className="settings-working" role="status" aria-live="polite">
+                <span className="settings-working-mark" aria-hidden="true" />
+                Working…
+              </p>
             )}
-
-            {notice && <p className="settings-note" role="status">{notice}</p>}
-            {problem && <p className="settings-note is-error" role="alert">{problem}</p>}
+            {notice && (
+              <p className="settings-note" role="status">
+                <span className="settings-note-mark" aria-hidden="true">✓</span>
+                <span>{notice}</span>
+              </p>
+            )}
+            {problem && (
+              <p className="settings-note is-error" role="alert">
+                <span className="settings-note-mark" aria-hidden="true">!</span>
+                <span>{problem}</span>
+              </p>
+            )}
           </div>
         </section>
       )}

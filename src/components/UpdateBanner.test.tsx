@@ -25,3 +25,22 @@ it("shows an update-check error and recovers when Retry succeeds", async () => {
   });
   expect(mockFindUpdate).toHaveBeenCalledTimes(2);
 });
+
+
+it("blocks installation after update signature verification fails", async () => {
+  const install = vi.fn().mockRejectedValue(new Error("Signature verification failed"));
+  mockFindUpdate.mockResolvedValue({
+    version: "0.4.4",
+    install,
+  });
+
+  render(<UpdateBanner />);
+  const installButton = await screen.findByRole("button", { name: "Update now" });
+  expect(screen.getByRole("status").hasAttribute("aria-busy")).toBe(false);
+  await userEvent.setup().click(installButton);
+
+  const blockedButton = await screen.findByRole("button", { name: "Blocked" });
+  expect(blockedButton.hasAttribute("disabled")).toBe(true);
+  expect(await screen.findByText(/Installation was blocked for security/)).toBeTruthy();
+  expect(install).toHaveBeenCalledTimes(1);
+});

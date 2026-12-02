@@ -1,0 +1,116 @@
+/* ---------- Shared feedback, empty and loading states ---------- */
+.notice {
+  display: grid;
+  gap: 7px;
+  margin: 20px 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  text-align: start;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.notice[role="alert"],
+.state-error {
+  border-color: var(--line-strong);
+  border-inline-start: 3px solid var(--line-strong);
+  background: var(--surface);
+}
+.empty-state {
+  min-height: 220px;
+  align-content: center;
+  justify-items: center;
+  gap: 11px;
+  padding: 34px 26px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  text-align: center;
+}
+.empty-state h1,
+.empty-state h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+}
+.empty-state p {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.empty-state.compact { min-height: 128px; margin-top: 16px; padding: 22px; }
+.empty-state-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+}
+.empty-state.state-error { border-style: solid; border-color: var(--line-strong); }
+.empty-state .retry-button {
+  min-height: 36px;
+  margin-top: 5px;
+  padding: 7px 13px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text);
+}
+.empty-state .retry-button:hover { background: var(--soft); }
+.home-warning {
+  gap: 6px 9px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.home-warning strong { color: var(--text); }
+
+/* A shared neutral shimmer for placeholders; player loading visuals are excluded. */
+.image-placeholder,
+.skeleton-poster,
+.skeleton-line,
+.skeleton-heading,
+.skeleton-detail-poster,
+.skeleton-meta,
+.skeleton-copy,
+.skeleton-action,
+.episode-skeleton i,
+.episode-skeleton span {
+  background: linear-gradient(105deg, var(--soft) 8%, var(--skeleton-highlight) 18%, var(--soft) 33%);
+  background-size: 220% 100%;
+  animation: shared-skeleton-shimmer 1.45s linear infinite;
+}
+.skeleton-poster,
+.skeleton-detail-poster,
+.skeleton-copy,
+.skeleton-action,
+.episode-skeleton {
+  border: 1px solid var(--line);
+}
+.episode-skeleton { border-radius: 0; background: var(--surface); }
+@keyframes shared-skeleton-shimmer { to { background-position: -220% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .image-placeholder,
+  .skeleton-poster,
+  .skeleton-line,
+  .skeleton-heading,
+  .skeleton-detail-poster,
+  .skeleton-meta,
+  .skeleton-copy,
+  .skeleton-action,
+  .episode-skeleton i,
+  .episode-skeleton span {
+    animation: none;
+    background-position: 0 0;
+  }
+}
