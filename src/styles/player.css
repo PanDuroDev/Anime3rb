@@ -621,21 +621,23 @@ html[data-anime3rb-cinema="true"] .watch-bar {
 .player .panel {
   position: absolute;
   inset-inline-end: 0;
-  bottom: calc(100% + 20px);
+  bottom: calc(100% + 10px);
   z-index: 6;
   display: block;
   width: max-content;
   max-width: min(320px, calc(100vw - 32px));
+  max-height: calc(100dvh - 20px);
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 0;
   background: var(--bg);
   box-shadow: none;
   color: var(--text);
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
+  scrollbar-color: var(--muted) transparent;
 }
 
 .panel[hidden] { display: none; }

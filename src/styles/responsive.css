@@ -131,7 +131,7 @@
   .player .panel {
     bottom: calc(100% + 10px);
     max-width: min(260px, calc(100vw - 24px));
-    max-height: min(45vh, 320px);
+    max-height: calc(100dvh - 20px);
     padding: 6px;
   }
   .player .panel-label { padding: 6px 8px 4px; font-size: 10px; }
