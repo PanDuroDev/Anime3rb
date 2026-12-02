@@ -1011,3 +1011,70 @@ html[dir="rtl"] .ep-card.is-grid { direction: rtl; }
 @media (prefers-reduced-motion: reduce) {
   .ep-card.is-grid:hover .ep-thumb img { transform: none; }
 }
+
+/* Related-anime quick actions share one square, neutral button treatment. */
+.related-anime .catalog-card .catalog-watchlist,
+.related-anime .catalog-card .card-favorite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    opacity var(--transition-fast);
+}
+
+.related-anime .catalog-card .catalog-watchlist {
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.related-anime .catalog-card .card-favorite {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0;
+}
+
+.related-anime .catalog-card .catalog-watchlist:hover,
+.related-anime .catalog-card .catalog-watchlist[aria-pressed="true"],
+.related-anime .catalog-card .card-favorite:hover,
+.related-anime .catalog-card .card-favorite[aria-pressed="true"] {
+  transform: none;
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--soft));
+  color: var(--text);
+}
+
+.related-anime .catalog-card .catalog-watchlist:focus-visible,
+.related-anime .catalog-card .card-favorite:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.related-anime .catalog-card .catalog-watchlist:active,
+.related-anime .catalog-card .card-favorite:active {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .related-anime .catalog-card .catalog-watchlist,
+  .related-anime .catalog-card .card-favorite {
+    transition: none;
+  }
+
+  .related-anime .catalog-card .catalog-watchlist:active,
+  .related-anime .catalog-card .card-favorite:active {
+    transform: none;
+  }
+}
+
