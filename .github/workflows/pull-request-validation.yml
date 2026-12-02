@@ -9,6 +9,12 @@ on:
       - synchronize
       - reopened
       - ready_for_review
+  push:
+    branches:
+      - "**"
+      - "!main"
+      - "!release/**"
+  workflow_dispatch:
 
 permissions:
   contents: read
