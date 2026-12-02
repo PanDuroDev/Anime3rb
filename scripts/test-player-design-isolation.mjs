@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [foundation, playerCss, playerComponent] = await Promise.all([
+const [foundation, playerCss, playerComponent, settingsCss] = await Promise.all([
   readFile("src/styles/foundation.css", "utf8"),
   readFile("src/styles/player.css", "utf8"),
   readFile("src/components/Player.tsx", "utf8"),
+  readFile("src/styles/settings.css", "utf8"),
 ]);
 
 function readRule(css, selector) {
@@ -84,6 +85,8 @@ const playerVariables = new Set(
 const volumeRule = readRule(playerCss, ".volume");
 assert.equal(volumeRule["--volume-progress"], "100%");
 playerVariables.delete("--volume-progress");
+// Shared motion token used by both the Settings screen and player switch.
+playerVariables.delete("--transition-fast");
 
 const darkRule = readRule(foundation, ".player");
 const lightRule = readRule(foundation, ':root[data-theme="light"] .player');
@@ -140,16 +143,109 @@ assert.equal(settingsIconRule.color, "var(--text)");
 assert.equal(seekFeedbackRule["border-radius"], "0");
 assert.equal(centerButtonRule["border-radius"], "0");
 
-// settings.css ships a global 44px switch for the Settings page, so the player
-// switch must stay scoped or it inherits that geometry and its blue accent.
+// Control buttons and episode actions must keep square hit surfaces in every
+// pointer and keyboard state. Next, Skip and Unlock share the same monochrome
+// rectangle language rather than reverting to the old pill/circle geometry.
+const controlButtonRule = readRule(playerCss, ".player .btn");
+const pillRule = readRule(playerCss, ".player .pill");
+const nextHoverLabelRule = readRule(playerCss, ".pill.next:hover .thumb ~ .next-label .next-text");
+const unlockRule = readRule(playerCss, ".unlock");
+
+assert.equal(controlButtonRule["border-radius"], "0");
+assert.ok(playerCss.includes(".player .btn:hover:not(:disabled)"));
+assert.ok(playerCss.includes(".player .btn:focus-visible:not(:disabled)"));
+assert.ok(playerCss.includes(".player .btn:active:not(:disabled)"));
+assert.equal(pillRule["border-radius"], "0");
+assert.equal(nextHoverLabelRule["border-radius"], "0");
+assert.ok(playerCss.includes(".player .pill:focus-visible"));
+assert.equal(unlockRule["border-radius"], "0");
+assert.equal(unlockRule["min-height"], "36px");
+assert.equal(unlockRule.background, "#f1f1f1");
+assert.equal(unlockRule.color, "#0f0f0f");
+assert.ok(
+  playerComponent.includes('<Icon name="unlock" size={18} />'),
+  "Unlock icon should match the 18px Next and Skip action icons.",
+);
+
+// Pause and buffering blur the video surface, then remove the blur smoothly
+// as soon as playback resumes. Clip the filter to the video frame.
+const videoRule = readRule(playerCss, ".player video");
+assert.equal(videoRule["clip-path"], "inset(0)");
+assert.equal(videoRule.filter, "blur(0)");
+assert.equal(videoRule.transition, "filter .22s ease");
+assert.ok(
+  playerCss.includes(".player:not(.is-playing) video,\n.player.is-buffering video {"),
+  "Paused and buffering video states must both enable the blur.",
+);
+assert.ok(
+  playerCss.includes("filter: blur(6px);"),
+  "The paused/loading video blur must be visible.",
+);
+assert.ok(
+  /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.player video,\s*\.player \.toggle-switch/.test(playerCss),
+  "The video blur transition must respect reduced-motion preferences.",
+);
+
+// The buffering indicator uses the same square geometry as the player UI.
+const spinnerRule = readRule(playerCss, ".player .spinner");
+assert.equal(spinnerRule["border-radius"], "0");
+
+// Keep the in-player Cinematic light switch structurally identical to the
+// canonical switch used by SettingsScreen/settings.css.
+const appSwitchRule = readRule(settingsCss, ".toggle-switch");
+const appSwitchOnRule = readRule(settingsCss, ".toggle-switch.is-on");
+const appSwitchThumbRule = readRule(settingsCss, ".toggle-switch-thumb");
+const appSwitchOnThumbRule = readRule(settingsCss, ".toggle-switch.is-on .toggle-switch-thumb");
+const playerSwitchRule = readRule(playerCss, ".player .toggle-switch");
+const playerSwitchOnRule = readRule(playerCss, ".player .toggle-switch.is-on");
+const playerSwitchThumbRule = readRule(playerCss, ".player .toggle-switch-thumb");
+const playerSwitchOnThumbRule = readRule(playerCss, ".player .toggle-switch.is-on .toggle-switch-thumb");
+
+for (const property of ["display", "width", "height", "padding", "border", "background", "transition"]) {
+  assert.equal(
+    playerSwitchRule[property],
+    appSwitchRule[property],
+    "Player switch must match the app settings switch: " + property,
+  );
+}
+for (const property of ["justify-content", "border-color", "background"]) {
+  assert.equal(
+    playerSwitchOnRule[property],
+    appSwitchOnRule[property],
+    "Player switch ON state must match the app settings switch: " + property,
+  );
+}
+for (const property of ["display", "width", "height", "background", "transition"]) {
+  assert.equal(
+    playerSwitchThumbRule[property],
+    appSwitchThumbRule[property],
+    "Player switch thumb must match the app settings switch: " + property,
+  );
+}
+assert.equal(playerSwitchOnThumbRule.background, appSwitchOnThumbRule.background);
+assert.equal(playerSwitchRule["border-radius"], "0");
+assert.ok(
+  !Object.hasOwn(playerSwitchThumbRule, "border-radius"),
+  "Player switch thumb must remain square like the app settings thumb.",
+);
+assert.ok(
+  !Object.hasOwn(playerSwitchThumbRule, "box-shadow"),
+  "Player switch thumb must not add a shadow absent from the app settings switch.",
+);
+assert.ok(
+  !Object.hasOwn(playerSwitchOnThumbRule, "transform"),
+  "Player switch ON state must use the same flex alignment as app settings.",
+);
+
+// Keep the player toggle scoped while matching the canonical Settings switch.
 const switchRule = readRule(playerCss, ".player .toggle-switch");
 const switchThumbRule = readRule(playerCss, ".player .toggle-switch-thumb");
-const switchOnThumbRule = readRule(playerCss, ".player .toggle-switch.is-on .toggle-switch-thumb");
-assert.equal(switchRule.width, "36px");
-assert.equal(switchRule.height, "20px");
-assert.equal(switchThumbRule.width, "14px");
-assert.equal(switchThumbRule.transition, "transform .15s ease, background .15s ease");
-assert.equal(switchOnThumbRule.transform, "translateX(16px)");
+assert.equal(switchRule.width, "44px");
+assert.equal(switchRule.height, "24px");
+assert.equal(switchRule.padding, "3px");
+assert.equal(switchThumbRule.width, "16px");
+assert.equal(switchThumbRule.height, "16px");
+assert.equal(switchRule["border-radius"], "0");
 assert.ok(
   !/:dir\(\s*rtl\s*\)|\[\s*dir\s*=\s*["\']rtl["\']\s*\]/i.test(playerCss),
   "Player styles must not reintroduce RTL-specific overrides.",

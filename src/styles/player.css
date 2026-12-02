@@ -76,6 +76,14 @@
   border-radius: 0;
   background: var(--black);
   touch-action: none;
+  clip-path: inset(0);
+  filter: blur(0);
+  transition: filter .22s ease;
+}
+
+.player:not(.is-playing) video,
+.player.is-buffering video {
+  filter: blur(6px);
 }
 
 .player button {
@@ -210,19 +218,23 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: 40px;
-  padding: 0 13px;
-  border: 1px solid rgba(255,255,255,.2);
-  border-radius: var(--radius-pill);
-  background: rgba(0,0,0,.72);
-  color: var(--white);
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(15, 15, 15, .14);
+  border-radius: 0;
+  background: #f1f1f1;
+  color: #0f0f0f;
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .015em;
   cursor: pointer;
-  backdrop-filter: blur(8px);
+  transition: background .15s ease, transform .15s ease;
 }
 
-.unlock:hover { background: rgba(0,0,0,.9); }
+.unlock:hover { background: #ffffff; }
+.unlock:active { background: #ffffff; transform: scale(.98); }
+.unlock:focus-visible { outline: 2px solid #ffffff; outline-offset: 3px; }
 
 .player:fullscreen .unlock,
 .player:-webkit-full-screen .unlock,
@@ -250,8 +262,8 @@
   min-height: 36px;
   padding: 0 14px;
   overflow: hidden;
-  border: 0;
-  border-radius: 999px;
+  border: 1px solid rgba(15, 15, 15, .14);
+  border-radius: 0;
   background: #f1f1f1;
   color: #0f0f0f;
   font-size: 12px;
@@ -267,7 +279,8 @@
   transform: translateY(-1px);
   background: #ffffff;
 }
-.player .pill:active { transform: scale(.97); }
+.player .pill:active { background: #ffffff; transform: scale(.98); }
+.player .pill:focus-visible { outline: 2px solid #0f0f0f; outline-offset: 2px; }
 .player .pill svg { flex: 0 0 auto; fill: currentColor; }
 .player .pill[hidden] { display: none; }
 
@@ -302,10 +315,10 @@
   color: #ffffff;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .9));
 }
-.pill.next:hover .thumb ~ .next-text {
+.pill.next:hover .thumb ~ .next-label .next-text {
   padding: 2px 5px;
   border: 1px solid rgba(255, 255, 255, .18);
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   background: rgba(15, 15, 15, .84);
   color: #ffffff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, .8);
@@ -443,7 +456,7 @@
 
 .row { display: flex; align-items: center; gap: 2px; min-width: 0; }
 
-.btn {
+.player .btn {
   appearance: none;
   display: grid;
   flex: 0 0 36px;
@@ -453,17 +466,21 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: 0;
   background: transparent;
   color: var(--white);
   transition: background .15s ease;
 }
 
-.btn:hover:not(:disabled),
-.btn:focus-visible:not(:disabled) { background: rgba(255, 255, 255, .14); }
-.btn:focus-visible:not(:disabled) { outline: 2px solid var(--white); outline-offset: 1px; }
-.btn:disabled { opacity: 0.35; cursor: not-allowed; }
-.btn svg { width: 20px; height: 20px; fill: currentColor; }
+.player .btn:hover:not(:disabled) { background: rgba(255, 255, 255, .14); }
+.player .btn:focus-visible:not(:disabled) {
+  background: rgba(255, 255, 255, .14);
+  outline: 2px solid var(--white);
+  outline-offset: 1px;
+}
+.player .btn:active:not(:disabled) { background: rgba(255, 255, 255, .24); }
+.player .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.player .btn svg { width: 20px; height: 20px; fill: currentColor; }
 
 .volume-wrap { display: flex; align-items: center; flex: 0 0 auto; }
 
@@ -633,42 +650,39 @@
 /* Scoped to the player: settings.css ships a larger global switch for the
    Settings page, and an unscoped rule here would inherit that geometry. */
 .player .toggle-switch {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 36px;
+  display: flex;
+  flex: 0 0 44px;
   align-items: center;
-  width: 36px;
-  height: 20px;
-  padding: 0;
+  width: 44px;
+  height: 24px;
+  padding: 3px;
   margin-inline-start: auto;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, .08);
-  transition: background .15s ease, border-color .15s ease;
+  border-radius: 0;
+  background: var(--soft);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .player .toggle-switch-thumb {
-  position: absolute;
-  inset-inline-start: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
+  display: block;
+  width: 16px;
+  height: 16px;
   background: var(--muted);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
-  transition: transform .15s ease, background .15s ease;
+  transition: background-color var(--transition-fast);
 }
 
 .player .toggle-switch.is-on {
-  border-color: var(--text);
-  background: var(--text);
+  justify-content: flex-end;
+  border-color: var(--accent);
+  background: var(--accent);
 }
 
 .player .toggle-switch.is-on .toggle-switch-thumb {
-  transform: translateX(16px);
-  background: var(--bg);
+  background: var(--accent-contrast);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .player video,
   .player .toggle-switch,
   .player .toggle-switch-thumb { transition: none; }
 }
@@ -719,7 +733,7 @@
 .player.is-playing .center, .player.is-buffering .center { opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.9); }
 .player.hide .center { opacity: 0; pointer-events: none; }
 
-.spinner {
+.player .spinner {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -729,14 +743,14 @@
   margin: -22px 0 0 -22px;
   border: 3px solid rgba(255, 255, 255, .2);
   border-top-color: var(--white);
-  border-radius: 50%;
+  border-radius: 0;
   opacity: 0;
   pointer-events: none;
   animation: spin .8s linear infinite;
   transition: opacity .15s ease;
 }
 
-.spinner.is-visible,
+.player .spinner.is-visible,
 .player.is-buffering .spinner { opacity: 1; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
