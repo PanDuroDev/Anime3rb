@@ -278,6 +278,7 @@
 .browse-page .browse-filters {
   align-items: flex-end;
   gap: var(--space-3, 12px);
+  margin-block-start: var(--space-5, 24px);
   padding: var(--space-4, 16px);
   border: 1px solid var(--line);
   border-radius: var(--radius-md, 0);
@@ -291,13 +292,30 @@
   font-size: var(--font-size-sm, 0.8125rem);
 }
 
+.browse-page .browse-select-control {
+  position: relative;
+  display: block;
+}
+
 .browse-page .browse-filter select,
 .browse-page .browse-sort-select select {
+  width: 100%;
+  padding-inline-end: 34px;
+  appearance: none;
   min-height: var(--control-height-md, 40px);
   border: 1px solid var(--line);
   border-radius: var(--radius-md, 0);
   background: var(--panel);
   color: var(--text);
+}
+
+.browse-page .browse-select-control > svg {
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 50%;
+  pointer-events: none;
+  color: var(--muted);
+  transform: translateY(-50%);
 }
 
 .browse-page .browse-filter select:hover:not(:disabled),
