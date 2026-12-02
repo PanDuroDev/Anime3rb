@@ -630,13 +630,16 @@
   min-height: 40px;
 }
 
-.toggle-switch {
+/* Scoped to the player: settings.css ships a larger global switch for the
+   Settings page, and an unscoped rule here would inherit that geometry. */
+.player .toggle-switch {
   position: relative;
   display: inline-flex;
   flex: 0 0 36px;
   align-items: center;
   width: 36px;
   height: 20px;
+  padding: 0;
   margin-inline-start: auto;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
@@ -644,7 +647,7 @@
   transition: background .15s ease, border-color .15s ease;
 }
 
-.toggle-switch-thumb {
+.player .toggle-switch-thumb {
   position: absolute;
   inset-inline-start: 2px;
   width: 14px;
@@ -652,17 +655,22 @@
   border-radius: 50%;
   background: var(--muted);
   box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
-  transition: inset-inline-start .15s ease, background .15s ease;
+  transition: transform .15s ease, background .15s ease;
 }
 
-.toggle-switch.is-on {
+.player .toggle-switch.is-on {
   border-color: var(--text);
   background: var(--text);
 }
 
-.toggle-switch.is-on .toggle-switch-thumb {
-  inset-inline-start: 18px;
+.player .toggle-switch.is-on .toggle-switch-thumb {
+  transform: translateX(16px);
   background: var(--bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player .toggle-switch,
+  .player .toggle-switch-thumb { transition: none; }
 }
 .option.is-failed { color: var(--muted); }
 .option-status {
