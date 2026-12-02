@@ -136,7 +136,7 @@ assert.equal(settingsPanelRule["border-radius"], "0");
 assert.equal(settingsPanelRule["box-shadow"], "none");
 assert.equal(settingsBackRule["border-radius"], "0");
 assert.equal(settingsOptionRule["border-radius"], "0");
-assert.equal(settingsIconRule.color, "var(--white)");
+assert.equal(settingsIconRule.color, "var(--text)");
 assert.equal(seekFeedbackRule["border-radius"], "0");
 assert.equal(centerButtonRule["border-radius"], "0");
 
