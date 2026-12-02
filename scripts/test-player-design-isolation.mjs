@@ -12,11 +12,13 @@ function readRule(css, selector) {
   // Match a complete selector at the start of a line. A substring search for
   // ".player {" also matches descendants such as "html[dir=rtl] .app .player".
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const marker = new RegExp("(^|\\n)[\\t ]*" + escapedSelector + "[\\t ]*\\{", "m");
+  // Match selectors inside grouped rules too, including selectors followed
+  // by a comma. The opening brace belongs to the whole selector group.
+  const marker = new RegExp("(^|\\n)[\\t ]*" + escapedSelector + "[\\t ]*(?=,|\\{)", "m");
   const match = marker.exec(css);
   assert.ok(match, "Missing CSS rule: " + selector);
 
-  const open = match.index + match[0].length - 1;
+  const open = css.indexOf("{", match.index + match[0].length);
   const close = css.indexOf("}", open + 1);
   assert.ok(close > open, "Unclosed CSS rule: " + selector);
 
@@ -174,8 +176,12 @@ assert.equal(videoRule["clip-path"], "inset(0)");
 assert.equal(videoRule.filter, "blur(0)");
 assert.equal(videoRule.transition, "filter .22s ease");
 assert.ok(
-  playerCss.includes(".player:not(.is-playing) video,\n.player.is-buffering video {"),
-  "Paused and buffering video states must both enable the blur.",
+  Object.hasOwn(readRule(playerCss, ".player:not(.is-playing) video"), "filter"),
+  "Paused video state must enable the blur.",
+);
+assert.ok(
+  Object.hasOwn(readRule(playerCss, ".player.is-buffering video"), "filter"),
+  "Buffering video state must enable the blur.",
 );
 assert.ok(
   playerCss.includes("filter: blur(6px);"),
