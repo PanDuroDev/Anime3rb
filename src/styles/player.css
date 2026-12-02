@@ -652,7 +652,7 @@
   border-radius: 50%;
   background: var(--muted);
   box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
-  transition: transform .15s ease, background .15s ease;
+  transition: inset-inline-start .15s ease, background .15s ease;
 }
 
 .toggle-switch.is-on {
@@ -661,7 +661,7 @@
 }
 
 .toggle-switch.is-on .toggle-switch-thumb {
-  transform: translateX(16px);
+  inset-inline-start: 18px;
   background: var(--bg);
 }
 .option.is-failed { color: var(--muted); }
