@@ -1032,7 +1032,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
             <i
               style={{
                 background:
-                  "linear-gradient(to right, #2563eb 0 " + playedPercent + "%, " +
+                  "linear-gradient(to right, #ffffff 0 " + playedPercent + "%, " +
                   "rgba(255, 255, 255, .4) " + playedPercent + "% " + bufferedPercent + "%, " +
                   "rgba(255, 255, 255, .18) " + bufferedPercent + "% 100%)",
               }}
