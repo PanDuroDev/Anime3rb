@@ -51,8 +51,7 @@
   min-height: var(--control-height-lg);
   max-width: 560px;
   margin: 0 auto;
-  padding-block: 0;
-  padding-inline: 16px 6px;
+  padding: 0 6px 0 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--panel);
@@ -180,7 +179,6 @@
   color: var(--text);
 }
 .navigation-menu-link.is-active { box-shadow: inset 3px 0 0 var(--accent); }
-html[dir="rtl"] .navigation-menu-link.is-active { box-shadow: inset -3px 0 0 var(--accent); }
 
 .browse-filters {
   display: flex;

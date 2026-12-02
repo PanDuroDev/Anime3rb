@@ -232,13 +232,6 @@
   inset-inline-end: max(12px, env(safe-area-inset-right, 0px));
 }
 
-html[dir="rtl"] .player:fullscreen .unlock,
-html[dir="rtl"] .player:-webkit-full-screen .unlock,
-html[dir="rtl"] .player.theater .unlock,
-html[dir="rtl"] .player.is-native-fullscreen .unlock {
-  inset-inline-end: max(12px, env(safe-area-inset-left, 0px));
-}
-
 .pills {
   position: relative;
   z-index: 6;
@@ -659,7 +652,7 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
   border-radius: 50%;
   background: var(--muted);
   box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
-  transition: transform .15s ease, background .15s ease;
+  transition: inset-inline-start .15s ease, background .15s ease;
 }
 
 .toggle-switch.is-on {
@@ -668,7 +661,7 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
 }
 
 .toggle-switch.is-on .toggle-switch-thumb {
-  transform: translateX(16px);
+  inset-inline-start: 18px;
   background: var(--bg);
 }
 .option.is-failed { color: var(--muted); }

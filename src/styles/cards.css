@@ -51,8 +51,6 @@
 .rail-arrow svg { fill: currentColor; }
 .rail-arrow.start { transform: rotate(180deg); }
 .rail-arrow.end { transform: none; }
-html[dir="rtl"] .rail-arrow.start { transform: none; }
-html[dir="rtl"] .rail-arrow.end { transform: rotate(180deg); }
 .rail-arrow:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
 
 .rail-card, .card {
