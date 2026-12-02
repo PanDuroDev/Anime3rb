@@ -120,6 +120,8 @@ const settingsPanelRule = readRule(playerCss, ".player .panel");
 const settingsBackRule = readRule(playerCss, ".player .panel-back");
 const settingsOptionRule = readRule(playerCss, ".player .option");
 const settingsIconRule = readRule(playerCss, ".player .option svg");
+const seekFeedbackRule = readRule(playerCss, ".seek-feedback");
+const centerButtonRule = readRule(playerCss, ".player .center");
 
 assert.equal(progressTrackRule["border-radius"], "0");
 assert.ok(
@@ -135,6 +137,8 @@ assert.equal(settingsPanelRule["box-shadow"], "none");
 assert.equal(settingsBackRule["border-radius"], "0");
 assert.equal(settingsOptionRule["border-radius"], "0");
 assert.equal(settingsIconRule.color, "var(--white)");
+assert.equal(seekFeedbackRule["border-radius"], "0");
+assert.equal(centerButtonRule["border-radius"], "0");
 
 // Generic foundation focus and scrollbar rules also affect player descendants.
 // They are pinned in the same scoped token contract above.
