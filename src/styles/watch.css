@@ -239,3 +239,300 @@
 
 .ep-card.is-sidebar .ep-bar i { display: block; height: 100%; background: var(--accent); }
 
+/* RustPath-inspired watch-page shell. The Player component and its styles are
+   intentionally outside this section and retain their existing dimensions. */
+
+.watch-page {
+  padding-top: 8px;
+}
+
+.watch-bar {
+  gap: 12px;
+  min-height: 64px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.watch-bar .back {
+  flex-basis: 40px;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.watch-bar .back:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--soft));
+}
+
+.watch-title {
+  gap: 3px;
+}
+
+.watch-title h1 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.watch-title span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.watch-nav {
+  gap: 8px;
+}
+
+.watch-nav .ghost {
+  min-height: 40px;
+  padding: 7px 13px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-2, var(--muted));
+  font-size: 13px;
+}
+
+.watch-nav .ghost:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--soft));
+  color: var(--text);
+}
+
+.watch-side {
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.watch-side > .section-head {
+  gap: 9px;
+  padding: 12px;
+  background: var(--surface);
+}
+
+.watch-side > .section-head h2 {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.watch-side > .section-head .count {
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.side-episode-search input {
+  min-height: 38px;
+  padding-inline: 9px;
+  border-radius: 0;
+  background: var(--bg);
+}
+
+.side-episode-search input:focus {
+  border-color: var(--line-strong);
+  box-shadow: none;
+}
+
+.side-episode-empty {
+  padding: 28px 14px;
+  color: var(--muted);
+}
+
+.side-list {
+  background: var(--surface);
+}
+
+.side-pagination {
+  padding: 9px 10px;
+  border-top-color: var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.side-pagination .ghost {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 0;
+  font-size: 12px;
+}
+
+/* Sidebar rows keep episode thumbnails visible beside their information. */
+.ep-card.is-sidebar {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 10px;
+  min-height: 88px;
+  padding: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-inline-start: 3px solid transparent;
+  border-radius: 0;
+  background: var(--surface);
+  contain-intrinsic-size: auto 88px;
+}
+
+.ep-card.is-sidebar .ep-card-play {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-width: 0;
+  min-height: 70px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.ep-card.is-sidebar .ep-card-play:focus-visible {
+  outline-offset: -2px;
+}
+
+.ep-card.is-sidebar .ep-thumb {
+  position: relative;
+  inset: auto;
+  z-index: 0;
+  flex: 0 0 104px;
+  width: 104px;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--soft);
+}
+
+.ep-card.is-sidebar .image-fallback.ep-artwork-fallback {
+  background: linear-gradient(145deg, #262626, #111111 72%);
+}
+
+.ep-card.is-sidebar .ep-text {
+  position: static;
+  z-index: 2;
+  display: grid;
+  flex: 1 1 auto;
+  gap: 5px;
+  width: auto;
+  min-width: 0;
+  color: var(--text);
+  opacity: 1;
+  transform: none;
+  text-shadow: none;
+  transition: none;
+}
+
+.ep-card.is-sidebar .ep-num {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ep-card.is-sidebar .ep-name {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ep-card.is-sidebar::after {
+  display: none;
+}
+
+.ep-card.is-sidebar .ep-thumb img {
+  transition: transform 180ms ease;
+}
+
+.ep-card.is-sidebar:hover {
+  background: var(--surface-2, var(--soft));
+}
+
+.ep-card.is-sidebar:hover .ep-thumb img {
+  transform: scale(1.025);
+}
+
+.ep-card.is-sidebar.is-current {
+  border-inline-start-color: var(--text);
+  background: var(--surface-2, var(--soft));
+}
+
+.ep-card.is-sidebar.is-current .ep-num {
+  color: var(--text);
+}
+
+.ep-card.is-sidebar .ep-status-toggle {
+  position: relative;
+  inset: auto;
+  z-index: 5;
+  align-self: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  border-color: var(--line);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.ep-card.is-sidebar .ep-status-toggle:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--soft));
+  color: var(--text);
+}
+
+.ep-card.is-sidebar .ep-status-toggle.is-watched {
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--soft));
+  color: var(--text);
+}
+
+.ep-card.is-sidebar .ep-status-toggle:focus-visible {
+  outline-offset: 2px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .ep-card.is-sidebar .ep-card-play {
+    min-height: 76px;
+  }
+
+  .ep-card.is-sidebar .ep-status-toggle {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .side-pagination .ghost,
+  .watch-nav .ghost,
+  .watch-bar .back {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ep-card.is-sidebar .ep-thumb img {
+    transition: none;
+  }
+}
+
+
+.ep-card.is-sidebar .ep-card-play:active {
+  background: var(--surface-2, var(--soft));
+}
+
+.ep-card.is-sidebar .ep-status-toggle:active {
+  transform: translateY(1px);
+}

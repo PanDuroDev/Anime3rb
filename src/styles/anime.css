@@ -499,3 +499,425 @@
   font-size: 13px;
   line-height: 1.6;
 }
+/* RustPath-inspired anime details, episode browsing and related titles.
+   Keep all existing data, navigation and playback behavior in the React components. */
+
+.anime-head {
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: clamp(18px, 2.4vw, 30px);
+  margin: 8px 0 0;
+  padding: clamp(18px, 2.6vw, 28px);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.poster-lg {
+  max-width: 180px;
+  max-height: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--soft);
+}
+
+.image-fallback.poster-lg {
+  background: linear-gradient(145deg, #262626, #111111 72%);
+}
+
+.anime-info {
+  justify-content: center;
+  gap: 14px;
+}
+
+.anime-info h1 {
+  font-size: clamp(24px, 3vw, 34px);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+}
+
+.meta {
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.meta > span:first-child {
+  display: inline-flex;
+  min-height: 27px;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.genre {
+  display: inline-flex;
+  min-height: 27px;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.anime-extra-meta {
+  gap: 7px;
+  margin-top: 0;
+}
+
+.anime-extra-meta-item {
+  min-width: 84px;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 0;
+  background: var(--panel);
+}
+
+.anime-extra-meta-item dt {
+  font-size: 10px;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+.anime-extra-meta-item dd {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.anime-extra-meta-source {
+  font-size: 12px;
+}
+
+.desc {
+  max-width: 82ch;
+  font-size: 14px;
+  line-height: 1.85;
+  -webkit-line-clamp: 4;
+}
+
+.anime-actions {
+  gap: 8px;
+}
+
+.anime-actions .primary,
+.anime-actions .ghost {
+  min-height: 42px;
+  padding: 8px 14px;
+  border-radius: 0;
+  font-size: 13px;
+}
+
+.anime-actions .primary {
+  border: 1px solid var(--accent);
+}
+
+.anime-actions .ghost {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--text-2, var(--muted));
+}
+
+.anime-actions .ghost:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--soft));
+  color: var(--text);
+}
+
+.watchlist-toggle[aria-pressed="true"] {
+  border-color: var(--line-strong);
+  background: var(--accent-surface);
+  color: var(--text);
+}
+
+.episodes {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.episodes-toolbar {
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 16px;
+}
+
+.episodes-toolbar .section-head {
+  align-items: center;
+  gap: 10px;
+}
+
+.episodes-toolbar .section-head h2,
+.related-anime > .section-head h2 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.episodes-toolbar .count,
+.related-anime > .section-head .count {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.episode-search {
+  flex-basis: 340px;
+}
+
+.episode-search input {
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.episode-search input:focus {
+  border-color: var(--line-strong);
+  box-shadow: none;
+}
+
+.ep-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 236px), 1fr));
+  gap: 12px;
+}
+
+.ep-card {
+  border-radius: 0;
+  background: var(--surface);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.ep-card:hover {
+  border-color: var(--line-strong);
+}
+
+.ep-status-toggle {
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 0;
+  background: rgba(9, 9, 9, 0.84);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.ep-status-toggle:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.ep-status-toggle.is-watched {
+  border-color: rgba(255, 255, 255, 0.72);
+  background: rgba(9, 9, 9, 0.94);
+  color: #ffffff;
+}
+
+.ep-done {
+  padding: 2px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--surface-2, var(--soft));
+  color: var(--text-2, var(--muted));
+  font-size: 10px;
+}
+
+.ep-card .filler-tag {
+  min-height: 20px;
+  padding: 2px 7px;
+  border-color: var(--line-strong);
+  border-radius: 0;
+  background: var(--surface-2, var(--soft));
+  color: var(--text-2, var(--muted));
+  font-size: 10px;
+  text-shadow: none;
+}
+
+.ep-card.is-current:not(.is-grid) {
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--soft));
+}
+
+/* Episode tiles use a clear image area and a separate information surface. */
+.ep-card.is-grid {
+  display: flex;
+  min-height: 0;
+  aspect-ratio: auto;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.ep-card.is-grid .ep-card-play {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  min-height: 0;
+  padding: 0;
+  text-align: start;
+}
+
+.ep-card.is-grid .ep-card-play:focus-visible {
+  outline-offset: -3px;
+}
+
+.ep-card.is-grid .ep-thumb {
+  position: relative;
+  inset: auto;
+  z-index: 0;
+  flex: 0 0 auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 0;
+  background: var(--soft);
+}
+
+.ep-card.is-grid .image-fallback.ep-artwork-fallback {
+  background: linear-gradient(145deg, #262626, #111111 72%);
+}
+
+.ep-card.is-grid .ep-text {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 6px;
+  width: auto;
+  min-height: 76px;
+  padding: 12px;
+  padding-inline-end: 48px;
+  color: var(--text);
+  opacity: 1;
+  transform: none;
+  text-shadow: none;
+  transition: none;
+}
+
+.ep-card.is-grid .ep-num {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.ep-card.is-grid .ep-name {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ep-card.is-grid .ep-done {
+  background: var(--surface-2, var(--soft));
+  color: var(--text-2, var(--muted));
+}
+
+.ep-card.is-grid::after {
+  display: none;
+}
+
+.ep-card.is-grid .ep-thumb img {
+  transition: transform 180ms ease;
+}
+
+.ep-card.is-grid:hover,
+.ep-card.is-grid.is-current {
+  border-color: var(--line-strong);
+}
+
+.ep-card.is-grid:hover .ep-thumb img {
+  transform: scale(1.025);
+}
+
+.ep-card.is-grid.is-current {
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+
+.episode-grid-skeleton {
+  border-radius: 0;
+}
+
+.episode-pagination {
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.episode-page-arrow {
+  border-radius: 0;
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.episode-page-arrow:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--soft));
+}
+
+.episode-page-number {
+  padding: 5px 10px;
+  border-radius: 0;
+  background: var(--surface);
+}
+
+.related-anime {
+  margin-top: 36px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.related-anime > .section-head {
+  align-items: center;
+  margin: 0 0 12px;
+}
+
+.related-source {
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.related-anime .poster {
+  border: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.related-anime .card:focus-visible .poster {
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ep-card.is-grid:hover {
+    background: var(--surface-2, var(--soft));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ep-card,
+  .ep-card.is-grid .ep-thumb img,
+  .ep-status-toggle {
+    transition: none;
+  }
+}
+
+
+/* Pressed feedback remains visible without changing episode playback semantics. */
+.ep-card.is-grid .ep-card-play:active {
+  background: var(--surface-2, var(--soft));
+}
+
+.ep-card.is-grid .ep-status-toggle:active {
+  transform: translateY(1px);
+}
