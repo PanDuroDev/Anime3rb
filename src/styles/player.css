@@ -655,7 +655,7 @@
   border-radius: 50%;
   background: var(--muted);
   box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
-  transition: inset-inline-start .15s ease, background .15s ease;
+  transition: transform .15s ease, background .15s ease;
 }
 
 .player .toggle-switch.is-on {
@@ -664,7 +664,7 @@
 }
 
 .player .toggle-switch.is-on .toggle-switch-thumb {
-  inset-inline-start: 18px;
+  transform: translateX(16px);
   background: var(--bg);
 }
 
