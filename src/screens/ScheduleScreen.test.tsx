@@ -40,14 +40,24 @@ it("loads and displays date-only upcoming episode entries on demand", async () =
   const user = userEvent.setup();
 
   render(<ScheduleScreen onBrowse={vi.fn()} />);
-  await user.click(screen.getByRole("button", {
-    name: "Show release dates for Schedule Fixture",
-  }));
+  expect(mockAnimeSchedule).not.toHaveBeenCalled();
 
+  const toggle = screen.getByRole("button", {
+    name: "Show release dates for Schedule Fixture",
+  });
+  await user.click(toggle);
   expect(await screen.findByText("Next episode")).toBeTruthy();
   expect(screen.getByText("Episode 4")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Source: Kitsu" }).getAttribute("href"))
     .toBe("https://kitsu.io/anime/123");
+  expect(mockAnimeSchedule).toHaveBeenCalledTimes(1);
+
+  await user.click(screen.getByRole("button", {
+    name: "Hide release dates for Schedule Fixture",
+  }));
+  await user.click(screen.getByRole("button", {
+    name: "Show release dates for Schedule Fixture",
+  }));
   expect(mockAnimeSchedule).toHaveBeenCalledTimes(1);
 });
 
@@ -66,4 +76,33 @@ it("explains when no verified schedule match exists", async () => {
 
   expect(await screen.findByText("No verified release schedule is available for this title."))
     .toBeTruthy();
+});
+
+
+it("shows a retryable schedule error and recovers", async () => {
+  mockAnimeSchedule
+    .mockRejectedValueOnce(new Error("Network unavailable"))
+    .mockResolvedValueOnce({
+      matched: true,
+      providerUrl: null,
+      episodes: [{
+        id: "episode-5",
+        number: 5,
+        title: "Recovered episode",
+        airDate: "2026-12-10",
+      }],
+    });
+  const user = userEvent.setup();
+
+  render(<ScheduleScreen onBrowse={vi.fn()} />);
+  expect(mockAnimeSchedule).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", {
+    name: "Show release dates for Schedule Fixture",
+  }));
+  expect(await screen.findByRole("alert")).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Recovered episode")).toBeTruthy();
+  expect(mockAnimeSchedule).toHaveBeenCalledTimes(2);
 });

@@ -43,17 +43,26 @@ export default function UpdateBanner() {
   if (checkError) {
     if (hidden === "error") return null;
     return (
-      <div className="update-banner" role="status">
+      <div
+        className="update-banner is-error"
+        data-state="check-error"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <span className="update-mark" aria-hidden="true">!</span>
         <div className="update-text">
           <strong>Update check failed</strong>
           <span className="update-error">{checkError}</span>
         </div>
-        <button className="update-install" type="button" onClick={retry}>
-          Retry
-        </button>
-        <button className="update-later" type="button" onClick={() => setHidden("error")}>
-          Later
-        </button>
+        <div className="update-actions">
+          <button className="update-install" type="button" onClick={retry}>
+            Retry
+          </button>
+          <button className="update-later" type="button" onClick={() => setHidden("error")}>
+            Later
+          </button>
+        </div>
       </div>
     );
   }
@@ -88,7 +97,14 @@ export default function UpdateBanner() {
   };
 
   return (
-    <div className="update-banner" role="status">
+    <div
+      className={`update-banner${signatureVerificationFailed ? " is-blocked" : activeError ? " is-error" : ""}${busy ? " is-busy" : ""}`}
+      data-state={signatureVerificationFailed ? "blocked" : busy ? "downloading" : activeError ? "error" : "ready"}
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      <span className="update-mark" aria-hidden="true">{signatureVerificationFailed ? "!" : "↓"}</span>
       <div className="update-text">
         <strong>Update {update.version}</strong>
         <span>{update.external ? "Download the new APK to install it." : "A newer version is ready."}</span>
@@ -119,27 +135,29 @@ export default function UpdateBanner() {
           </span>
         </div>
       )}
-      <button
-        className="update-install"
-        type="button"
-        onClick={run}
-        disabled={busy || signatureVerificationFailed}
-      >
-        {busy
-          ? percentage === null
-            ? "Downloading…"
-            : `${percentage}%`
-          : signatureVerificationFailed
-            ? "Blocked"
-            : activeError
-              ? "Retry"
-              : update.external
-                ? "Download"
-                : "Update now"}
-      </button>
-      <button className="update-later" type="button" onClick={() => setHidden(update.version)} disabled={busy}>
-        Later
-      </button>
+      <div className="update-actions">
+        <button
+          className="update-install"
+          type="button"
+          onClick={run}
+          disabled={busy || signatureVerificationFailed}
+        >
+          {busy
+            ? percentage === null
+              ? "Downloading…"
+              : `${percentage}%`
+            : signatureVerificationFailed
+              ? "Blocked"
+              : activeError
+                ? "Retry"
+                : update.external
+                  ? "Download"
+                  : "Update now"}
+        </button>
+        <button className="update-later" type="button" onClick={() => setHidden(update.version)} disabled={busy}>
+          Later
+        </button>
+      </div>
     </div>
   );
 }

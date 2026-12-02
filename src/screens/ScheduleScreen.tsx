@@ -58,34 +58,71 @@ function ScheduleEntry({ item }: { item: PersonalLibraryRecord }) {
         aria-label={`${expanded ? "Hide" : "Show"} release dates for ${item.name}`}
         onClick={toggle}
       >
-        <span className="schedule-entry-name">{item.name}</span>
-        <span className="schedule-entry-action">{expanded ? "Hide dates" : "Show dates"}</span>
+        <span className="schedule-entry-mark" aria-hidden="true">▦</span>
+        <span className="schedule-entry-copy">
+          <span className="schedule-entry-name">{item.name}</span>
+          <span className="schedule-entry-meta">Saved to your Watchlist</span>
+        </span>
+        <span className="schedule-entry-action">
+          <span>{expanded ? "Hide dates" : "Show dates"}</span>
+          <span className="schedule-entry-chevron" aria-hidden="true">{expanded ? "−" : "+"}</span>
+        </span>
       </button>
       {expanded && (
         <div className="schedule-entry-content" aria-live="polite">
           {state.status === "loading" && (
-            <p className="schedule-state" role="status">Loading release dates…</p>
+            <div className="schedule-feedback is-loading" role="status" aria-live="polite">
+              <span className="schedule-feedback-mark" aria-hidden="true">…</span>
+              <div className="schedule-feedback-copy">
+                <strong>Loading release dates</strong>
+                <p>Checking the schedule source…</p>
+              </div>
+              <div className="schedule-loading-lines" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </div>
+            </div>
           )}
           {state.status === "error" && (
-            <div className="schedule-state schedule-error" role="alert">
-              <p>{state.message}</p>
-              <button className="ghost" type="button" onClick={load}>Retry</button>
+            <div className="schedule-feedback is-error" role="alert">
+              <span className="schedule-feedback-mark" aria-hidden="true">!</span>
+              <div className="schedule-feedback-copy">
+                <strong>Could not load release dates</strong>
+                <p>{state.message}</p>
+              </div>
+              <button className="schedule-retry" type="button" onClick={load}>Retry</button>
             </div>
           )}
           {state.status === "success" && !state.data.matched && (
-            <p className="schedule-state">No verified release schedule is available for this title.</p>
+            <div className="schedule-feedback is-empty" role="status">
+              <span className="schedule-feedback-mark" aria-hidden="true">—</span>
+              <div className="schedule-feedback-copy">
+                <strong>No verified schedule</strong>
+                <p>No verified release schedule is available for this title.</p>
+              </div>
+            </div>
           )}
           {state.status === "success" && state.data.matched && state.data.episodes.length === 0 && (
-            <p className="schedule-state">No upcoming episode dates are currently listed.</p>
+            <div className="schedule-feedback is-empty" role="status">
+              <span className="schedule-feedback-mark" aria-hidden="true">—</span>
+              <div className="schedule-feedback-copy">
+                <strong>No upcoming episodes</strong>
+                <p>No upcoming episode dates are currently listed.</p>
+              </div>
+            </div>
           )}
           {state.status === "success" && state.data.matched && state.data.episodes.length > 0 && (
             <>
               <ol className="schedule-episodes">
                 {state.data.episodes.map((episode) => (
                   <li className="schedule-episode" key={episode.id}>
-                    <time className="schedule-episode-date" dateTime={episode.airDate}>
-                      {formatAirDate(episode.airDate)}
-                    </time>
+                    <div className="schedule-episode-date-wrap">
+                      <span className="schedule-episode-date-label">Release date</span>
+                      <time className="schedule-episode-date" dateTime={episode.airDate}>
+                        {formatAirDate(episode.airDate)}
+                      </time>
+                    </div>
                     <div className="schedule-episode-detail">
                       <strong>
                         {episode.number === null ? "Episode" : `Episode ${episode.number}`}
@@ -116,10 +153,13 @@ export default function ScheduleScreen({ onBrowse }: { onBrowse: () => void }) {
 
   return (
     <section className="results schedule-page" aria-labelledby="schedule-heading">
-      <div className="section-head">
-        <h1 id="schedule-heading">Upcoming releases</h1>
-        <span className="count">{items.length}</span>
-      </div>
+      <header className="schedule-heading">
+        <p className="schedule-eyebrow">PERSONAL LIBRARY</p>
+        <div className="schedule-heading-row">
+          <h1 id="schedule-heading">Upcoming releases</h1>
+          <span className="schedule-count">{items.length} titles</span>
+        </div>
+      </header>
       <p className="schedule-intro">
         Check the listed release dates for anime in your Watchlist. Dates are shown by calendar day only;
         the source does not provide an exact broadcast time or time zone.
@@ -130,6 +170,7 @@ export default function ScheduleScreen({ onBrowse }: { onBrowse: () => void }) {
         </div>
       ) : (
         <div className="empty-state schedule-empty">
+          <span className="empty-state-mark schedule-empty-mark" aria-hidden="true">▦</span>
           <h2>Your Watchlist is empty</h2>
           <p>Save anime to your Watchlist to see any upcoming episode dates reported by the schedule source.</p>
           <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>
