@@ -85,6 +85,8 @@ const playerVariables = new Set(
 const volumeRule = readRule(playerCss, ".volume");
 assert.equal(volumeRule["--volume-progress"], "100%");
 playerVariables.delete("--volume-progress");
+// Shared motion token used by both the Settings screen and player switch.
+playerVariables.delete("--transition-fast");
 
 const darkRule = readRule(foundation, ".player");
 const lightRule = readRule(foundation, ':root[data-theme="light"] .player');
@@ -216,16 +218,15 @@ assert.ok(
   "Player switch ON state must use the same flex alignment as app settings.",
 );
 
-// settings.css ships a global 44px switch for the Settings page, so the player
-// switch must stay scoped or it inherits that geometry and its blue accent.
+// Keep the player toggle scoped while matching the canonical Settings switch.
 const switchRule = readRule(playerCss, ".player .toggle-switch");
 const switchThumbRule = readRule(playerCss, ".player .toggle-switch-thumb");
-const switchOnThumbRule = readRule(playerCss, ".player .toggle-switch.is-on .toggle-switch-thumb");
-assert.equal(switchRule.width, "36px");
-assert.equal(switchRule.height, "20px");
-assert.equal(switchThumbRule.width, "14px");
-assert.equal(switchThumbRule.transition, "transform .15s ease, background .15s ease");
-assert.equal(switchOnThumbRule.transform, "translateX(16px)");
+assert.equal(switchRule.width, "44px");
+assert.equal(switchRule.height, "24px");
+assert.equal(switchRule.padding, "3px");
+assert.equal(switchThumbRule.width, "16px");
+assert.equal(switchThumbRule.height, "16px");
+assert.equal(switchRule["border-radius"], "0");
 assert.ok(
   !/:dir\(\s*rtl\s*\)|\[\s*dir\s*=\s*["\']rtl["\']\s*\]/i.test(playerCss),
   "Player styles must not reintroduce RTL-specific overrides.",
