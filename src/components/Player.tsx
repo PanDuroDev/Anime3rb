@@ -209,6 +209,17 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   latestMenu.current = menu;
   const glowOn = IS_DESKTOP && shouldGlow(desktopHalo, Boolean(current), fullscreen, theater);
 
+  // Cinema mode belongs to the whole watch page, not only the player box.
+  // Mark the document so its surrounding navigation and episode list can be
+  // hidden while the player keeps its own controls available for exit.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theater) root.setAttribute("data-anime3rb-cinema", "true");
+    else root.removeAttribute("data-anime3rb-cinema");
+
+    return () => root.removeAttribute("data-anime3rb-cinema");
+  }, [theater]);
+
   // Paint the current frame into a low-resolution canvas; CSS stretches and
   // blurs it into a background layer behind the complete app.
   useEffect(() => {
