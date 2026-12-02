@@ -140,6 +140,30 @@ assert.equal(settingsIconRule.color, "var(--text)");
 assert.equal(seekFeedbackRule["border-radius"], "0");
 assert.equal(centerButtonRule["border-radius"], "0");
 
+// Control buttons and episode actions must keep square hit surfaces in every
+// pointer and keyboard state. Next, Skip and Unlock share the same monochrome
+// rectangle language rather than reverting to the old pill/circle geometry.
+const controlButtonRule = readRule(playerCss, ".player .btn");
+const pillRule = readRule(playerCss, ".player .pill");
+const nextHoverLabelRule = readRule(playerCss, ".pill.next:hover .next-text");
+const unlockRule = readRule(playerCss, ".unlock");
+
+assert.equal(controlButtonRule["border-radius"], "0");
+assert.ok(playerCss.includes(".player .btn:hover:not(:disabled)"));
+assert.ok(playerCss.includes(".player .btn:focus-visible:not(:disabled)"));
+assert.ok(playerCss.includes(".player .btn:active:not(:disabled)"));
+assert.equal(pillRule["border-radius"], "0");
+assert.equal(nextHoverLabelRule["border-radius"], "0");
+assert.ok(playerCss.includes(".player .pill:focus-visible"));
+assert.equal(unlockRule["border-radius"], "0");
+assert.equal(unlockRule["min-height"], "36px");
+assert.equal(unlockRule.background, "#f1f1f1");
+assert.equal(unlockRule.color, "#0f0f0f");
+assert.ok(
+  playerComponent.includes('<Icon name="unlock" size={18} />'),
+  "Unlock icon should match the 18px Next and Skip action icons.",
+);
+
 // settings.css ships a global 44px switch for the Settings page, so the player
 // switch must stay scoped or it inherits that geometry and its blue accent.
 const switchRule = readRule(playerCss, ".player .toggle-switch");
