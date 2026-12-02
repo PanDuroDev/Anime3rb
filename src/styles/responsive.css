@@ -109,9 +109,9 @@
     justify-content: space-between;
   }
   .player .btn {
-    flex: 0 0 42px;
-    width: 42px;
-    height: 42px;
+    flex: 0 0 48px;
+    width: 48px;
+    height: 48px;
   }
   .player .btn svg { width: 17px; height: 17px; }
   .player .theater-toggle,
@@ -141,13 +141,16 @@
 }
 
 @media (max-width: 420px) {
-  /* Use four flexible columns so the compact touch controls stay evenly spaced. */
+  /* Keep the six phone controls in one balanced row with full touch targets. */
   .player .row {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     justify-content: stretch;
-    column-gap: 4px;
-    row-gap: 2px;
+    column-gap: 0;
+    row-gap: 0;
+  }
+  .player.theater .row {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
   .player .grow { display: none; }
   .player .row > .btn,
