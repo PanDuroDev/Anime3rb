@@ -155,7 +155,7 @@ assert.ok(
   "Player styles must not reintroduce RTL-specific overrides.",
 );
 assert.ok(
-  !/\bdirection\s*:/i.test(playerCss),
+  !/^\s*direction\s*:/im.test(playerCss),
   "The player must inherit the existing document direction instead of forcing a new one.",
 );
 assert.ok(
