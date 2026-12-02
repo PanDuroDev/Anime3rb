@@ -76,6 +76,14 @@
   border-radius: 0;
   background: var(--black);
   touch-action: none;
+  clip-path: inset(0);
+  filter: blur(0);
+  transition: filter .22s ease;
+}
+
+.player:not(.is-playing) video,
+.player.is-buffering video {
+  filter: blur(6px);
 }
 
 .player button {
@@ -674,6 +682,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .player video,
   .player .toggle-switch,
   .player .toggle-switch-thumb { transition: none; }
 }
