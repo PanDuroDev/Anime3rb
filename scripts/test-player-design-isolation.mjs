@@ -174,8 +174,12 @@ assert.equal(videoRule["clip-path"], "inset(0)");
 assert.equal(videoRule.filter, "blur(0)");
 assert.equal(videoRule.transition, "filter .22s ease");
 assert.ok(
-  playerCss.includes(".player:not(.is-playing) video,\n.player.is-buffering video {"),
-  "Paused and buffering video states must both enable the blur.",
+  Object.hasOwn(readRule(playerCss, ".player:not(.is-playing) video"), "filter"),
+  "Paused video state must enable the blur.",
+);
+assert.ok(
+  Object.hasOwn(readRule(playerCss, ".player.is-buffering video"), "filter"),
+  "Buffering video state must enable the blur.",
 );
 assert.ok(
   playerCss.includes("filter: blur(6px);"),
