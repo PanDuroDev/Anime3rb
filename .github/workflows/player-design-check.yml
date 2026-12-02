@@ -1,0 +1,55 @@
+name: Player design regression
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/styles/player.css"
+      - "src/styles/foundation.css"
+      - "src/styles/settings.css"
+      - "src/components/Player.tsx"
+      - "scripts/test-player-design-isolation.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/player-design-check.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "src/styles/player.css"
+      - "src/styles/foundation.css"
+      - "src/styles/settings.css"
+      - "src/components/Player.tsx"
+      - "scripts/test-player-design-isolation.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/player-design-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: player-design-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  player-design-isolation:
+    name: Player design isolation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify player design isolation
+        run: npm run test:player-design-isolation
