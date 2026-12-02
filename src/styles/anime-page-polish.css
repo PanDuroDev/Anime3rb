@@ -255,3 +255,8 @@
     transition: none;
   }
 }
+
+/* Follow the active document locale even before the app-shell RTL pass lands. */
+html[dir="rtl"] .ep-card.is-grid {
+  direction: rtl;
+}
