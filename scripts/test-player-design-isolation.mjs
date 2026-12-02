@@ -116,10 +116,10 @@ for (const [variable, expected] of Object.entries(lightTokens)) {
 
 // Keep the playback progress and settings surface aligned with the square monochrome UI.
 const progressTrackRule = readRule(playerCss, ".player .chapters i");
-const settingsPanelRule = readRule(playerCss, ".panel");
-const settingsBackRule = readRule(playerCss, ".panel-back");
-const settingsOptionRule = readRule(playerCss, ".option");
-const settingsIconRule = readRule(playerCss, ".option svg");
+const settingsPanelRule = readRule(playerCss, ".player .panel");
+const settingsBackRule = readRule(playerCss, ".player .panel-back");
+const settingsOptionRule = readRule(playerCss, ".player .option");
+const settingsIconRule = readRule(playerCss, ".player .option svg");
 
 assert.equal(progressTrackRule["border-radius"], "0");
 assert.ok(
