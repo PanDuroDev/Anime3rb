@@ -180,7 +180,7 @@
   color: var(--text);
 }
 .navigation-menu-link.is-active { box-shadow: inset 3px 0 0 var(--accent); }
-:dir(rtl) .navigation-menu-link.is-active { box-shadow: inset -3px 0 0 var(--accent); }
+html[dir="rtl"] .navigation-menu-link.is-active { box-shadow: inset -3px 0 0 var(--accent); }
 
 .browse-filters {
   display: flex;

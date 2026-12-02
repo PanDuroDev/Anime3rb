@@ -68,7 +68,7 @@
 }
 
 /* Move the indeterminate progress sweep toward the logical end in RTL. */
-:dir(rtl) .update-progress-track.is-indeterminate i {
+html[dir="rtl"] .update-progress-track.is-indeterminate i {
   animation-direction: reverse;
 }
 .update-progress-label { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
@@ -115,7 +115,7 @@
 @media (prefers-reduced-motion: reduce) {
   .update-progress-track i { transition: none; }
   .update-progress-track.is-indeterminate i { animation: none; width: 45%; }
-  :dir(rtl) .update-progress-track.is-indeterminate i { animation: none; }
+  html[dir="rtl"] .update-progress-track.is-indeterminate i { animation: none; }
   .update-install,
   .update-later { transition: none; }
   .update-install:active:not(:disabled),
