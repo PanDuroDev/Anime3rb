@@ -12,10 +12,16 @@ html.ambient-page #root {
   inset: 0;
   overflow: hidden;
   background: transparent;
-  /* The ellipse is inscribed in the window, so the light reaches zero alpha at
-     every edge instead of ending in a visible rectangle. */
-  -webkit-mask-image: radial-gradient(ellipse 50% 50% at center, #000 0%, #000 42%, transparent 100%);
-  mask-image: radial-gradient(ellipse 50% 50% at center, #000 0%, #000 42%, transparent 100%);
+  /* Fade each straight edge independently so the app gets a soft rectangular
+     halo, without the old oval silhouette. */
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  mask-composite: intersect;
 }
 
 .ambient-stage video {
