@@ -1348,7 +1348,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       </div>
       {locked && (
         <button className="unlock" type="button" onClick={unlockControls} aria-label="Unlock controls" title="Unlock controls">
-          <Icon name="unlock" size={20} />
+          <Icon name="unlock" size={18} />
           <span>Unlock</span>
         </button>
       )}
