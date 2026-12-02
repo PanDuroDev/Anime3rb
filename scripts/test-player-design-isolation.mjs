@@ -140,6 +140,20 @@ assert.equal(settingsIconRule.color, "var(--text)");
 assert.equal(seekFeedbackRule["border-radius"], "0");
 assert.equal(centerButtonRule["border-radius"], "0");
 
+// settings.css ships a global 44px switch for the Settings page, so the player
+// switch must stay scoped or it inherits that geometry and its blue accent.
+const switchRule = readRule(playerCss, ".player .toggle-switch");
+const switchThumbRule = readRule(playerCss, ".player .toggle-switch-thumb");
+const switchOnThumbRule = readRule(playerCss, ".player .toggle-switch.is-on .toggle-switch-thumb");
+assert.equal(switchRule.width, "36px");
+assert.equal(switchRule.height, "20px");
+assert.equal(switchThumbRule.width, "14px");
+assert.equal(switchOnThumbRule["inset-inline-start"], "18px");
+assert.ok(
+  !/(^|\n)\s*\.toggle-switch\s*\{/m.test(playerCss),
+  "Player switch rules must stay scoped to .player.",
+);
+
 // Generic foundation focus and scrollbar rules also affect player descendants.
 // They are pinned in the same scoped token contract above.
 
