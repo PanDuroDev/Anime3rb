@@ -59,6 +59,11 @@ type Props = {
   onProgressSaved: () => void;
 };
 
+type CinemaFullscreenSnapshot = {
+  mode: "native" | "document" | "android";
+  wasFullscreen: boolean;
+};
+
 const DOUBLE_TAP_MS = 300;
 
 export default function Player({ url, animeName, animeImage, episode, next, onNext, onProgressSaved }: Props) {
@@ -81,6 +86,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const skipRequestFor = useRef("");
   const cueLoadingFor = useRef<string | null>(null);
   const cueRetryAt = useRef(0);
+  const cinemaFullscreenSnapshot = useRef<CinemaFullscreenSnapshot | null>(null);
 
   const [menu, setMenu] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(DEFAULT_PLAYBACK_RATE);
@@ -208,6 +214,112 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   latestLocked.current = locked;
   latestMenu.current = menu;
   const glowOn = IS_DESKTOP && shouldGlow(desktopHalo, Boolean(current), fullscreen, theater);
+
+  const restoreCinemaFullscreen = useCallback(async () => {
+    const snapshot = cinemaFullscreenSnapshot.current;
+    cinemaFullscreenSnapshot.current = null;
+    if (!snapshot) return;
+
+    try {
+      if (!snapshot.wasFullscreen) {
+        if (snapshot.mode === "native") {
+          const appWindow = getCurrentWindow();
+          await appWindow.setFullscreen(false);
+          if (await appWindow.isFullscreen()) {
+            throw new Error("The app window stayed in fullscreen after cinema mode.");
+          }
+        } else if (snapshot.mode === "document" && document.fullscreenElement) {
+          await document.exitFullscreen();
+        }
+        // Android's immersive-mode bridge follows this state through the
+        // existing fullscreen effect below.
+        setFullscreen(false);
+      } else {
+        setFullscreen(true);
+      }
+    } catch (error) {
+      console.error("Unable to restore the app window after cinema mode.", error);
+      setFullscreenError("The app could not leave fullscreen after cinema mode.");
+    }
+  }, []);
+
+  const toggleTheaterMode = useCallback(async () => {
+    if (theater) {
+      setTheater(false);
+      return;
+    }
+
+    setFullscreenError("");
+
+    if (window.Anime3rbAndroid) {
+      cinemaFullscreenSnapshot.current = { mode: "android", wasFullscreen: fullscreen };
+      if (!fullscreen) setFullscreen(true);
+      setTheater(true);
+      return;
+    }
+
+    if (IS_DESKTOP) {
+      let appWindow: ReturnType<typeof getCurrentWindow> | null = null;
+      let previousNativeFullscreen: boolean | null = null;
+      try {
+        appWindow = getCurrentWindow();
+        previousNativeFullscreen = await appWindow.isFullscreen();
+        if (!previousNativeFullscreen) {
+          await appWindow.setFullscreen(true);
+          let confirmed = false;
+          for (let attempt = 0; attempt < 6; attempt += 1) {
+            if (await appWindow.isFullscreen()) {
+              confirmed = true;
+              break;
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, 40));
+          }
+          if (!confirmed) {
+            throw new Error("Tauri did not confirm app-window fullscreen.");
+          }
+        }
+        cinemaFullscreenSnapshot.current = {
+          mode: "native",
+          wasFullscreen: previousNativeFullscreen,
+        };
+        setFullscreen(true);
+        setTheater(true);
+        return;
+      } catch (error) {
+        if (appWindow && previousNativeFullscreen === false) {
+          await appWindow.setFullscreen(false).catch(() => {});
+        }
+        // A browser preview has no Tauri window; continue with the document
+        // Fullscreen API so its whole app can still fill the display.
+        console.debug("Native app fullscreen is unavailable for cinema mode.", error);
+      }
+    }
+
+    const wasFullscreen = document.fullscreenElement !== null;
+    try {
+      if (!wasFullscreen) {
+        const root = document.documentElement;
+        if (typeof root.requestFullscreen !== "function") {
+          throw new Error("The document Fullscreen API is unavailable.");
+        }
+        await root.requestFullscreen({ navigationUI: "hide" });
+        if (document.fullscreenElement !== root) {
+          throw new Error("The document did not enter fullscreen.");
+        }
+      }
+      cinemaFullscreenSnapshot.current = { mode: "document", wasFullscreen };
+      setFullscreen(true);
+      setTheater(true);
+    } catch (error) {
+      console.error("Unable to enter fullscreen for cinema mode.", error);
+      setFullscreenError("Cinema mode could not make the app fill the screen.");
+    }
+  }, [fullscreen, theater]);
+
+  useEffect(() => {
+    if (!theater) return;
+    return () => { void restoreCinemaFullscreen(); };
+  }, [restoreCinemaFullscreen, theater]);
 
   // Cinema mode belongs to the whole watch page, not only the player box.
   // Mark the document so its surrounding navigation and episode list can be
@@ -487,6 +599,11 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   }, [playing, menu, wake]);
 
   const toggleFullscreen = useCallback(async () => {
+    if (theater) {
+      setTheater(false);
+      return;
+    }
+
     setFullscreenError("");
 
     // Android WebView uses the native immersive-mode bridge because its
@@ -614,7 +731,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
     console.error("The browser rejected the player fullscreen request.", domFullscreenError);
     setFullscreenError("Fullscreen is unavailable in this window.");
-  }, [fullscreen]);
+  }, [fullscreen, theater]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -663,13 +780,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
   useEffect(() => {
     const onFull = () => {
-      const active = document.fullscreenElement === wrap.current;
+      const active = document.fullscreenElement === wrap.current ||
+        (theater && document.fullscreenElement === document.documentElement);
       setFullscreen(active);
       if (active) setFullscreenError("");
     };
     document.addEventListener("fullscreenchange", onFull);
     return () => document.removeEventListener("fullscreenchange", onFull);
-  }, []);
+  }, [theater]);
 
   // Native fullscreen can also be exited with Escape or the window manager.
   // Tauri reports that transition as a resize, so re-read the actual native state.
@@ -1146,7 +1264,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           <button
             className="btn theater-toggle"
             type="button"
-            onClick={() => setTheater(!theater)}
+            onClick={() => { void toggleTheaterMode(); }}
             aria-label="Theater mode"
             aria-pressed={theater}
           >
