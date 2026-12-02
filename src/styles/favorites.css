@@ -299,3 +299,39 @@
   border-color: var(--accent);
   background: var(--soft);
 }
+
+/* The labelled details-page action follows the same square button language as Watchlist. */
+.anime-actions .anime-favorite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.anime-actions .anime-favorite:hover:not(:disabled) {
+  transform: none;
+  border-color: var(--line-strong);
+  background: var(--soft);
+  color: var(--text);
+}
+
+.anime-actions .anime-favorite[aria-pressed="true"] {
+  border-color: var(--line-strong);
+  background: var(--soft);
+  color: var(--text);
+}
+
+@media (max-width: 420px) {
+  .anime-actions .anime-favorite { white-space: normal; }
+}
