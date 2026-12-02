@@ -481,6 +481,8 @@
 
 .episode-page-arrow svg { fill: currentColor; }
 .episode-page-arrow.is-previous svg { transform: rotate(180deg); }
+html[dir="rtl"] .episode-page-arrow.is-previous svg { transform: none; }
+html[dir="rtl"] .episode-page-arrow:not(.is-previous) svg { transform: rotate(180deg); }
 .episode-page-number {
   padding: 3px 9px;
   border: 1px solid var(--line);
@@ -1003,4 +1005,9 @@ html[dir="rtl"] .ep-card.is-grid { direction: rtl; }
 
 .ep-card.is-grid .ep-status-toggle:active {
   transform: translateY(1px);
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .ep-card.is-grid:hover .ep-thumb img { transform: none; }
 }

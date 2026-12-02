@@ -66,6 +66,11 @@
   from { transform: translateX(-110%); }
   to { transform: translateX(310%); }
 }
+
+/* Move the indeterminate progress sweep toward the logical end in RTL. */
+html[dir="rtl"] .update-progress-track.is-indeterminate i {
+  animation-direction: reverse;
+}
 .update-progress-label { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .update-actions {
   display: flex;
@@ -110,6 +115,7 @@
 @media (prefers-reduced-motion: reduce) {
   .update-progress-track i { transition: none; }
   .update-progress-track.is-indeterminate i { animation: none; width: 45%; }
+  html[dir="rtl"] .update-progress-track.is-indeterminate i { animation: none; }
   .update-install,
   .update-later { transition: none; }
   .update-install:active:not(:disabled),

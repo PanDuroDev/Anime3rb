@@ -21,6 +21,7 @@
 }
 
 .watch-bar .back svg { transform: rotate(180deg); fill: currentColor; }
+html[dir="rtl"] .watch-bar .back svg { transform: none; }
 
 .watch-title { display: grid; gap: 2px; min-width: 0; }
 
@@ -535,4 +536,9 @@
 
 .ep-card.is-sidebar .ep-status-toggle:active {
   transform: translateY(1px);
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .ep-card.is-sidebar:hover .ep-thumb img { transform: none; }
 }

@@ -7,11 +7,15 @@ const [foundation, playerCss] = await Promise.all([
 ]);
 
 function readRule(css, selector) {
-  const marker = selector + " {";
-  const start = css.indexOf(marker);
-  assert.notEqual(start, -1, "Missing CSS rule: " + selector);
-  const open = css.indexOf("{", start);
-  const close = css.indexOf("}", open);
+  // Match a complete selector at the start of a line. A substring search for
+  // ".player {" also matches descendants such as "html[dir=rtl] .app .player".
+  const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const marker = new RegExp("(^|\\n)[\\t ]*" + escapedSelector + "[\\t ]*\\{", "m");
+  const match = marker.exec(css);
+  assert.ok(match, "Missing CSS rule: " + selector);
+
+  const open = match.index + match[0].length - 1;
+  const close = css.indexOf("}", open + 1);
   assert.ok(close > open, "Unclosed CSS rule: " + selector);
 
   const declarations = {};

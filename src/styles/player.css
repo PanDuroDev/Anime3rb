@@ -232,10 +232,10 @@
   inset-inline-end: max(12px, env(safe-area-inset-right, 0px));
 }
 
-:dir(rtl) .player:fullscreen .unlock,
-:dir(rtl) .player:-webkit-full-screen .unlock,
-:dir(rtl) .player.theater .unlock,
-:dir(rtl) .player.is-native-fullscreen .unlock {
+html[dir="rtl"] .player:fullscreen .unlock,
+html[dir="rtl"] .player:-webkit-full-screen .unlock,
+html[dir="rtl"] .player.theater .unlock,
+html[dir="rtl"] .player.is-native-fullscreen .unlock {
   inset-inline-end: max(12px, env(safe-area-inset-left, 0px));
 }
 
