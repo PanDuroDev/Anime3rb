@@ -1,9 +1,9 @@
 ﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
+import BrowseSelect from "../components/BrowseSelect";
 import { browse, browseFilters } from "../lib/api";
 import { browseOptionLabel } from "../lib/browse-labels";
 import type { BrowseFilterOptions, BrowseResult } from "../lib/api";
-import { Icon } from "../components/Icon";
 import { createLatestRequest, type RequestState } from "../lib/request-lifecycle";
 import { CardGrid, CardSkeletonGrid, ErrorState } from "../components/Catalog";
 
@@ -112,37 +112,23 @@ export default function BrowseScreen({
         <div className="browse-filters" role="group" aria-label="Catalog filters">
           <label className="browse-filter">
             <span>Genre</span>
-            <span className="browse-select-control"><select
-              aria-label="Genre filter"
+            <BrowseSelect
+              label="Genre filter"
               value={genre ?? ""}
               disabled={!options}
-              onChange={(event) => changeFilters({
-                genre: event.currentTarget.value || null,
-                catalogType: null,
-              })}
-            >
-              <option value="">All genres</option>
-              {options?.genres.map((option) => (
-                <option key={option.value} value={option.value}>{browseOptionLabel(option.value)}</option>
-              ))}
-            </select><Icon name="chevron-down" size={16} /></span>
+              options={[{ value: "", label: "All genres" }, ...(options?.genres ?? []).map((option) => ({ value: option.value, label: browseOptionLabel(option.value) }))]}
+              onChange={(value) => changeFilters({ genre: value || null, catalogType: null })}
+            />
           </label>
           <label className="browse-filter">
             <span>Type</span>
-            <span className="browse-select-control"><select
-              aria-label="Type filter"
+            <BrowseSelect
+              label="Type filter"
               value={catalogType ?? ""}
               disabled={!options}
-              onChange={(event) => changeFilters({
-                genre: null,
-                catalogType: event.currentTarget.value || null,
-              })}
-            >
-              <option value="">All types</option>
-              {options?.types.map((option) => (
-                <option key={option.value} value={option.value}>{browseOptionLabel(option.value)}</option>
-              ))}
-            </select><Icon name="chevron-down" size={16} /></span>
+              options={[{ value: "", label: "All types" }, ...(options?.types ?? []).map((option) => ({ value: option.value, label: browseOptionLabel(option.value) }))]}
+              onChange={(value) => changeFilters({ genre: null, catalogType: value || null })}
+            />
           </label>
           <button
             className="ghost"
@@ -168,15 +154,12 @@ export default function BrowseScreen({
             {state.status === "success" && state.data.sortOptions.length > 0 && (
               <label className="browse-sort-select">
                 <span>Sort by</span>
-                <span className="browse-select-control"><select
-                  aria-label="Sort by"
+                <BrowseSelect
+                  label="Sort by"
                   value={selectedSort}
-                  onChange={(event) => changeSort(event.target.value)}
-                >
-                  {state.data.sortOptions.map((option) => (
-                    <option key={option.value} value={option.value}>{browseOptionLabel(option.value)}</option>
-                  ))}
-                </select><Icon name="chevron-down" size={16} /></span>
+                  options={state.data.sortOptions.map((option) => ({ value: option.value, label: browseOptionLabel(option.value) }))}
+                  onChange={changeSort}
+                />
               </label>
             )}
             {selectedAscending !== null && (
