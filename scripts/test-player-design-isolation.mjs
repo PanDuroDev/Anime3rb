@@ -145,7 +145,7 @@ assert.equal(centerButtonRule["border-radius"], "0");
 // rectangle language rather than reverting to the old pill/circle geometry.
 const controlButtonRule = readRule(playerCss, ".player .btn");
 const pillRule = readRule(playerCss, ".player .pill");
-const nextHoverLabelRule = readRule(playerCss, ".pill.next:hover .thumb ~ .next-text");
+const nextHoverLabelRule = readRule(playerCss, ".pill.next:hover .thumb ~ .next-label .next-text");
 const unlockRule = readRule(playerCss, ".unlock");
 
 assert.equal(controlButtonRule["border-radius"], "0");
