@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [foundation, playerCss] = await Promise.all([
+const [foundation, playerCss, playerComponent] = await Promise.all([
   readFile("src/styles/foundation.css", "utf8"),
   readFile("src/styles/player.css", "utf8"),
+  readFile("src/components/Player.tsx", "utf8"),
 ]);
 
 function readRule(css, selector) {
@@ -112,6 +113,32 @@ for (const [variable, expected] of Object.entries(lightTokens)) {
     "Light player token drifted from its pre-redesign value: " + variable,
   );
 }
+
+// Keep the playback progress and settings surface aligned with the square monochrome UI.
+const progressTrackRule = readRule(playerCss, ".player .chapters i");
+const settingsPanelRule = readRule(playerCss, ".player .panel");
+const settingsBackRule = readRule(playerCss, ".player .panel-back");
+const settingsOptionRule = readRule(playerCss, ".player .option");
+const settingsIconRule = readRule(playerCss, ".player .option svg");
+const seekFeedbackRule = readRule(playerCss, ".seek-feedback");
+const centerButtonRule = readRule(playerCss, ".player .center");
+
+assert.equal(progressTrackRule["border-radius"], "0");
+assert.ok(
+  playerComponent.includes('"linear-gradient(to right, #ffffff 0 "'),
+  "Played progress must use white instead of the old blue accent.",
+);
+assert.ok(
+  !playerComponent.includes("linear-gradient(to right, #2563eb"),
+  "The progress fill must not retain the old blue accent.",
+);
+assert.equal(settingsPanelRule["border-radius"], "0");
+assert.equal(settingsPanelRule["box-shadow"], "none");
+assert.equal(settingsBackRule["border-radius"], "0");
+assert.equal(settingsOptionRule["border-radius"], "0");
+assert.equal(settingsIconRule.color, "var(--text)");
+assert.equal(seekFeedbackRule["border-radius"], "0");
+assert.equal(centerButtonRule["border-radius"], "0");
 
 // Generic foundation focus and scrollbar rules also affect player descendants.
 // They are pinned in the same scoped token contract above.
