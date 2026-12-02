@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { browse, browseFilters } from "../lib/api";
+import { browseOptionLabel } from "../lib/browse-labels";
 import type { BrowseFilterOptions, BrowseResult } from "../lib/api";
 import { createLatestRequest, type RequestState } from "../lib/request-lifecycle";
 import { CardGrid, CardSkeletonGrid, ErrorState } from "../components/Catalog";
@@ -72,9 +73,9 @@ export default function BrowseScreen({
   const canAdvance = state.status === "success" && state.data.items.length > 0;
   const hasActiveFilters = Boolean(genre || catalogType);
   const activeFilterLabel = genre
-    ? options?.genres.find((option) => option.value === genre)?.label
+    ? browseOptionLabel(genre)
     : catalogType
-      ? options?.types.find((option) => option.value === catalogType)?.label
+      ? browseOptionLabel(catalogType)
       : null;
   const selectedSort = sortValue ?? (
     state.status === "success" ? state.data.selectedSort ?? "" : ""
@@ -121,7 +122,7 @@ export default function BrowseScreen({
             >
               <option value="">All genres</option>
               {options?.genres.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
+                <option key={option.value} value={option.value}>{browseOptionLabel(option.value)}</option>
               ))}
             </select>
           </label>
@@ -138,7 +139,7 @@ export default function BrowseScreen({
             >
               <option value="">All types</option>
               {options?.types.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
+                <option key={option.value} value={option.value}>{browseOptionLabel(option.value)}</option>
               ))}
             </select>
           </label>
@@ -151,7 +152,7 @@ export default function BrowseScreen({
             Reset filters
           </button>
           {filterState.status === "loading" ? (
-            <p className="browse-filter-note" role="status">Loading available catalog filters…</p>
+            <p className="browse-filter-note" role="status">Loading available catalog filtersâ€¦</p>
           ) : filterState.status === "error" ? (
             <div className="browse-filter-error" role="alert">
               <span>Available filters could not be loaded: {filterState.message}</span>
@@ -172,7 +173,7 @@ export default function BrowseScreen({
                   onChange={(event) => changeSort(event.target.value)}
                 >
                   {state.data.sortOptions.map((option) => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
+                    <option key={option.value} value={option.value}>{browseOptionLabel(option.value)}</option>
                   ))}
                 </select>
               </label>
