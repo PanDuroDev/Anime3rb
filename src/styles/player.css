@@ -336,14 +336,14 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   appearance: none;
   background: transparent;
   cursor: pointer;
 }
 
-.seek::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-pill); background: transparent; }
-.seek::-moz-range-track { height: 4px; border-radius: var(--radius-pill); background: transparent; }
+.seek::-webkit-slider-runnable-track { height: 4px; border-radius: 0; background: transparent; }
+.seek::-moz-range-track { height: 4px; border-radius: 0; background: transparent; }
 
 .seek::-webkit-slider-thumb {
   appearance: none;
@@ -394,7 +394,7 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
   top: 0;
   bottom: 0;
   inset-inline: 0;
-  border-radius: 2px;
+  border-radius: 0;
   background: rgba(255, 255, 255, .18);
   overflow: hidden;
 }
@@ -546,9 +546,9 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
   max-width: min(320px, calc(100vw - 32px));
   padding: 8px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: 0;
   background: var(--bg);
-  box-shadow: var(--shadow-popover);
+  box-shadow: none;
   color: var(--text);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -576,7 +576,7 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-xs);
+  border-radius: 0;
   background: transparent;
   color: var(--text);
 }
@@ -610,7 +610,7 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
   min-height: 36px;
   padding: 6px 10px;
   border: 0;
-  border-radius: var(--radius-xs);
+  border-radius: 0;
   background: transparent;
   color: var(--text);
   font-size: 13px;
@@ -626,7 +626,7 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
   width: 15px;
   height: 15px;
   margin-inline-start: auto;
-  color: var(--accent);
+  color: var(--white);
   opacity: 0;
   fill: currentColor;
 }
