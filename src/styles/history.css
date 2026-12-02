@@ -232,3 +232,8 @@
     transition: none;
   }
 }
+
+
+@media (prefers-reduced-motion: reduce) {
+  .history-item-open:hover:not(:disabled) { transform: none; }
+}
