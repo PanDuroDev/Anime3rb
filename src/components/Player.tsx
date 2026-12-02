@@ -939,8 +939,16 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       {error && <div className="player-error" role="alert">{error}</div>}
       {playbackMessage && <div className="player-error player-message" role="status">{playbackMessage}</div>}
       {fullscreenError && <div className="player-error player-message" role="alert">{fullscreenError}</div>}
-      {!data && !error && <div className="spinner is-visible" role="status" aria-label="Loading video" />}
-      {data && buffering && <div className="spinner" role="status" aria-label="Buffering video" />}
+      {!data && !error && (
+        <div className="spinner is-visible" role="status" aria-label="Loading video">
+          <span className="spinner-inner" aria-hidden="true" />
+        </div>
+      )}
+      {data && buffering && (
+        <div className="spinner" role="status" aria-label="Buffering video">
+          <span className="spinner-inner" aria-hidden="true" />
+        </div>
+      )}
       {seekFeedback && (
         <div
           className={`seek-feedback is-${seekFeedback}`}

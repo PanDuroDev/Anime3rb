@@ -150,20 +150,35 @@ assert.equal(centerButtonRule["border-radius"], "0");
 // rectangle language rather than reverting to the old pill/circle geometry.
 const controlButtonRule = readRule(playerCss, ".player .btn");
 const pillRule = readRule(playerCss, ".player .pill");
+const pillHoverRule = readRule(playerCss, ".player .pill:hover");
+const nextLabelRule = readRule(playerCss, ".pill.next .next-label");
 const nextHoverLabelRule = readRule(playerCss, ".pill.next:hover .thumb ~ .next-label .next-text");
+const nextHoverLabelContainerRule = readRule(playerCss, ".pill.next:hover .thumb ~ .next-label");
 const unlockRule = readRule(playerCss, ".unlock");
+const unlockHoverRule = readRule(playerCss, ".unlock:hover");
 
 assert.equal(controlButtonRule["border-radius"], "0");
 assert.ok(playerCss.includes(".player .btn:hover:not(:disabled)"));
 assert.ok(playerCss.includes(".player .btn:focus-visible:not(:disabled)"));
 assert.ok(playerCss.includes(".player .btn:active:not(:disabled)"));
 assert.equal(pillRule["border-radius"], "0");
+assert.equal(pillHoverRule.transform, "none", "Next and Skip must not lift on hover.");
+assert.equal(pillHoverRule.background, "#ffffff");
 assert.equal(nextHoverLabelRule["border-radius"], "0");
+assert.equal(nextHoverLabelRule.padding, "0");
+assert.equal(nextHoverLabelRule.border, "0");
+assert.equal(nextHoverLabelRule.background, "transparent");
+assert.equal(nextHoverLabelRule.color, "#ffffff");
+assert.equal(nextLabelRule.padding, "2px 0");
+assert.equal(nextHoverLabelContainerRule.color, "#ffffff");
+assert.equal(nextHoverLabelContainerRule.background, "rgba(15, 15, 15, .4)");
 assert.ok(playerCss.includes(".player .pill:focus-visible"));
 assert.equal(unlockRule["border-radius"], "0");
 assert.equal(unlockRule["min-height"], "36px");
 assert.equal(unlockRule.background, "#f1f1f1");
 assert.equal(unlockRule.color, "#0f0f0f");
+assert.equal(unlockHoverRule.background, "#ffffff");
+assert.equal(unlockHoverRule.color, "#0f0f0f");
 assert.ok(
   playerComponent.includes('<Icon name="unlock" size={18} />'),
   "Unlock icon should match the 18px Next and Skip action icons.",
@@ -192,9 +207,30 @@ assert.ok(
   "The video blur transition must respect reduced-motion preferences.",
 );
 
-// The buffering indicator uses the same square geometry as the player UI.
+// The outer loading frame stays square and still while only its inner mark spins.
 const spinnerRule = readRule(playerCss, ".player .spinner");
+const spinnerInnerRule = readRule(playerCss, ".player .spinner-inner");
 assert.equal(spinnerRule["border-radius"], "0");
+assert.equal(spinnerRule.width, "44px");
+assert.equal(spinnerRule.height, "44px");
+assert.equal(spinnerRule.display, "grid");
+assert.ok(!Object.hasOwn(spinnerRule, "animation"), "Outer loading frame must not rotate.");
+assert.equal(spinnerInnerRule["border-radius"], "0");
+assert.equal(spinnerInnerRule.width, "24px");
+assert.equal(spinnerInnerRule.height, "24px");
+assert.equal(spinnerInnerRule.animation, "spin .8s linear infinite");
+assert.equal(
+  (playerComponent.match(/className="spinner-inner"/g) || []).length,
+  2,
+  "Loading and buffering states must both animate only an inner square.",
+);
+
+const previewFrameRule = readRule(playerCss, ".hover-frame .crop");
+const previewTimeRule = readRule(playerCss, ".hover-frame .preview-time");
+const currentTimeChipRule = readRule(playerCss, ".now-chip");
+assert.equal(previewFrameRule["border-radius"], "0");
+assert.equal(previewTimeRule["border-radius"], "0");
+assert.equal(currentTimeChipRule["border-radius"], "0");
 
 // Keep the in-player Cinematic light switch structurally identical to the
 // canonical switch used by SettingsScreen/settings.css.
