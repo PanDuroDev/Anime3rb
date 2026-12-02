@@ -16,6 +16,7 @@ on:
   push:
     branches:
       - main
+      - "fix/**"
     paths:
       - "src/styles/player.css"
       - "src/styles/foundation.css"
