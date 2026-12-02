@@ -536,7 +536,7 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
 
 .settings { position: relative; display: flex; flex: 0 0 auto; }
 
-.panel {
+.player .panel {
   position: absolute;
   inset-inline-end: 0;
   bottom: calc(100% + 20px);
@@ -568,7 +568,7 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
   border-bottom: 1px solid var(--line);
 }
 
-.panel-back {
+.player .panel-back {
   display: grid;
   flex: 0 0 32px;
   place-items: center;
@@ -602,7 +602,7 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
   white-space: nowrap;
 }
 
-.option {
+.player .option {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -621,7 +621,7 @@ html[dir="rtl"] .player.is-native-fullscreen .unlock {
 .option:hover,
 .option:focus-visible { background: var(--soft); }
 .option:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; }
-.option svg {
+.player .option svg {
   flex: 0 0 15px;
   width: 15px;
   height: 15px;
