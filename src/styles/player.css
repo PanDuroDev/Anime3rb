@@ -724,7 +724,7 @@
 .player.is-playing .center, .player.is-buffering .center { opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.9); }
 .player.hide .center { opacity: 0; pointer-events: none; }
 
-.spinner {
+.player .spinner {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -741,7 +741,7 @@
   transition: opacity .15s ease;
 }
 
-.spinner.is-visible,
+.player .spinner.is-visible,
 .player.is-buffering .spinner { opacity: 1; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
