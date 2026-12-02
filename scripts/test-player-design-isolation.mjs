@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [foundation, playerCss, playerComponent, settingsCss] = await Promise.all([
+const [foundation, playerCss, playerComponent, settingsCss, ambientCss] = await Promise.all([
   readFile("src/styles/foundation.css", "utf8"),
   readFile("src/styles/player.css", "utf8"),
   readFile("src/components/Player.tsx", "utf8"),
   readFile("src/styles/settings.css", "utf8"),
+  readFile("src/styles/ambient.css", "utf8"),
 ]);
 
 function readRule(css, selector) {
@@ -231,9 +232,24 @@ assert.equal(
 const previewFrameRule = readRule(playerCss, ".hover-frame .crop");
 const previewTimeRule = readRule(playerCss, ".hover-frame .preview-time");
 const currentTimeChipRule = readRule(playerCss, ".now-chip");
+const playerGlowRule = readRule(playerCss, ".player .ambient-glow");
+const appGlowRule = readRule(ambientCss, ".ambient-stage");
 assert.equal(previewFrameRule["border-radius"], "0");
 assert.equal(previewTimeRule["border-radius"], "0");
 assert.equal(currentTimeChipRule["border-radius"], "0");
+assert.equal(playerGlowRule.left, "-14%");
+assert.equal(playerGlowRule.top, "-14%");
+assert.equal(playerGlowRule.width, "128%");
+assert.equal(playerGlowRule.height, "128%");
+assert.equal(playerGlowRule["z-index"], "0");
+assert.equal(playerGlowRule["mask-composite"], "intersect");
+assert.ok(playerGlowRule["mask-image"].includes("linear-gradient(to right"));
+assert.ok(playerGlowRule["mask-image"].includes("linear-gradient(to bottom"));
+assert.ok(!playerGlowRule["mask-image"].includes("radial-gradient"));
+assert.equal(appGlowRule["mask-composite"], "intersect");
+assert.ok(appGlowRule["mask-image"].includes("linear-gradient(to right"));
+assert.ok(appGlowRule["mask-image"].includes("linear-gradient(to bottom"));
+assert.ok(!appGlowRule["mask-image"].includes("radial-gradient"));
 
 // Keep the in-player Cinematic light switch structurally identical to the
 // canonical switch used by SettingsScreen/settings.css.
