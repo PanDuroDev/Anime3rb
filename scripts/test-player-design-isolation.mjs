@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [foundation, playerCss, playerComponent] = await Promise.all([
+const [foundation, playerCss, playerComponent, settingsCss] = await Promise.all([
   readFile("src/styles/foundation.css", "utf8"),
   readFile("src/styles/player.css", "utf8"),
   readFile("src/components/Player.tsx", "utf8"),
+  readFile("src/styles/settings.css", "utf8"),
 ]);
 
 function readRule(css, selector) {
@@ -162,6 +163,57 @@ assert.equal(unlockRule.color, "#0f0f0f");
 assert.ok(
   playerComponent.includes('<Icon name="unlock" size={18} />'),
   "Unlock icon should match the 18px Next and Skip action icons.",
+);
+
+// The buffering indicator uses the same square geometry as the player UI.
+const spinnerRule = readRule(playerCss, ".spinner");
+assert.equal(spinnerRule["border-radius"], "0");
+
+// Keep the in-player Cinematic light switch structurally identical to the
+// canonical switch used by SettingsScreen/settings.css.
+const appSwitchRule = readRule(settingsCss, ".toggle-switch");
+const appSwitchOnRule = readRule(settingsCss, ".toggle-switch.is-on");
+const appSwitchThumbRule = readRule(settingsCss, ".toggle-switch-thumb");
+const appSwitchOnThumbRule = readRule(settingsCss, ".toggle-switch.is-on .toggle-switch-thumb");
+const playerSwitchRule = readRule(playerCss, ".player .toggle-switch");
+const playerSwitchOnRule = readRule(playerCss, ".player .toggle-switch.is-on");
+const playerSwitchThumbRule = readRule(playerCss, ".player .toggle-switch-thumb");
+const playerSwitchOnThumbRule = readRule(playerCss, ".player .toggle-switch.is-on .toggle-switch-thumb");
+
+for (const property of ["display", "width", "height", "padding", "border", "background", "transition"]) {
+  assert.equal(
+    playerSwitchRule[property],
+    appSwitchRule[property],
+    "Player switch must match the app settings switch: " + property,
+  );
+}
+for (const property of ["justify-content", "border-color", "background"]) {
+  assert.equal(
+    playerSwitchOnRule[property],
+    appSwitchOnRule[property],
+    "Player switch ON state must match the app settings switch: " + property,
+  );
+}
+for (const property of ["display", "width", "height", "background", "transition"]) {
+  assert.equal(
+    playerSwitchThumbRule[property],
+    appSwitchThumbRule[property],
+    "Player switch thumb must match the app settings switch: " + property,
+  );
+}
+assert.equal(playerSwitchOnThumbRule.background, appSwitchOnThumbRule.background);
+assert.equal(playerSwitchRule["border-radius"], "0");
+assert.ok(
+  !Object.hasOwn(playerSwitchThumbRule, "border-radius"),
+  "Player switch thumb must remain square like the app settings thumb.",
+);
+assert.ok(
+  !Object.hasOwn(playerSwitchThumbRule, "box-shadow"),
+  "Player switch thumb must not add a shadow absent from the app settings switch.",
+);
+assert.ok(
+  !Object.hasOwn(playerSwitchOnThumbRule, "transform"),
+  "Player switch ON state must use the same flex alignment as app settings.",
 );
 
 // settings.css ships a global 44px switch for the Settings page, so the player
