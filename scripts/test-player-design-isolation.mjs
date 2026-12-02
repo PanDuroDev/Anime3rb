@@ -167,6 +167,25 @@ assert.ok(
   "Unlock icon should match the 18px Next and Skip action icons.",
 );
 
+// Pause and buffering blur the video surface, then remove the blur smoothly
+// as soon as playback resumes. Clip the filter to the video frame.
+const videoRule = readRule(playerCss, ".player video");
+assert.equal(videoRule["clip-path"], "inset(0)");
+assert.equal(videoRule.filter, "blur(0)");
+assert.equal(videoRule.transition, "filter .22s ease");
+assert.ok(
+  playerCss.includes(".player:not(.is-playing) video,\n.player.is-buffering video {"),
+  "Paused and buffering video states must both enable the blur.",
+);
+assert.ok(
+  playerCss.includes("filter: blur(6px);"),
+  "The paused/loading video blur must be visible.",
+);
+assert.ok(
+  /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.player video,\s*\.player \.toggle-switch/.test(playerCss),
+  "The video blur transition must respect reduced-motion preferences.",
+);
+
 // The buffering indicator uses the same square geometry as the player UI.
 const spinnerRule = readRule(playerCss, ".player .spinner");
 assert.equal(spinnerRule["border-radius"], "0");
