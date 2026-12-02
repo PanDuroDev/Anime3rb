@@ -55,7 +55,7 @@ concurrency:
   # second run on the same ref. Keep release runs in their own group so that
   # push cannot cancel the run that publishes the release.
   group: anime3rb-build-${{ github.event.pull_request.number || github.ref }}${{ inputs.version != '' && '-release' || '' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ inputs.version == '' }}
 
 jobs:
   preflight:
