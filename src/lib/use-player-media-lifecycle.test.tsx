@@ -258,7 +258,7 @@ it("does not attach the previous episode source while the next episode is loadin
   });
 
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(nextEpisodeSource));
-  expect(nextVideo.src).toBe(nextEpisodeSource);
+  await waitFor(() => expect(nextVideo.src).toBe(nextEpisodeSource));
 
   view.unmount();
 });
@@ -268,6 +268,9 @@ it("cleans up the active media listeners and stalled timer on unmount", async ()
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
 
   const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  // The stall timer only arms once the source is attached to the element, so
+  // wait for that effect instead of racing it.
+  await waitFor(() => expect(video.src).toBe(sourceA));
   const removeListener = vi.spyOn(video, "removeEventListener");
   vi.useFakeTimers();
   setMediaValue(video, "paused", false);

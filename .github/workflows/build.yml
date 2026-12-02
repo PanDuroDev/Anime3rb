@@ -77,14 +77,21 @@ jobs:
             echo "Version must look like 1.2.3" >&2
             exit 1
           fi
-          sed -i -E "s/(\"version\": \")[^\"]*(\")/\1$version\2/" package.json src-tauri/tauri.conf.json
-          sed -i -E "s/^version = \"[^\"]*\"/version = \"$version\"/" src-tauri/Cargo.toml
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -am "Release $version"
-          git tag "v$version"
-          git push origin HEAD:main
-          git push origin "v$version"
+          current="$(node -p "require('./package.json').version")"
+          if [ "$current" = "$version" ]; then
+            # A failed attempt already committed this version; only the tag is
+            # missing when the release is retried, so tag the same commit.
+            echo "Version files are already at $version; tagging without a new commit."
+          else
+            sed -i -E "s/(\"version\": \")[^\"]*(\")/\1$version\2/" package.json src-tauri/tauri.conf.json
+            sed -i -E "s/^version = \"[^\"]*\"/version = \"$version\"/" src-tauri/Cargo.toml
+            git commit -am "Release $version"
+            git push origin HEAD:main
+          fi
+          git tag -f "v$version"
+          git push --force origin "v$version"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
   windows:
