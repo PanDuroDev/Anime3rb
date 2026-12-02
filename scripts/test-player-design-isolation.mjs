@@ -207,22 +207,25 @@ assert.ok(
   "The video blur transition must respect reduced-motion preferences.",
 );
 
-// The outer loading frame stays square and still while only its inner mark spins.
+// The square frame stays still while a white dash travels along its perimeter.
 const spinnerRule = readRule(playerCss, ".player .spinner");
 const spinnerInnerRule = readRule(playerCss, ".player .spinner-inner");
+const spinnerPathRule = readRule(playerCss, ".player .spinner-path");
 assert.equal(spinnerRule["border-radius"], "0");
 assert.equal(spinnerRule.width, "44px");
 assert.equal(spinnerRule.height, "44px");
 assert.equal(spinnerRule.display, "grid");
 assert.ok(!Object.hasOwn(spinnerRule, "animation"), "Outer loading frame must not rotate.");
-assert.equal(spinnerInnerRule["border-radius"], "0");
-assert.equal(spinnerInnerRule.width, "24px");
-assert.equal(spinnerInnerRule.height, "24px");
-assert.equal(spinnerInnerRule.animation, "spin .8s linear infinite");
+assert.equal(spinnerInnerRule.position, "absolute");
+assert.equal(spinnerInnerRule.width, "100%");
+assert.equal(spinnerInnerRule.height, "100%");
+assert.equal(spinnerPathRule["stroke-dasharray"], "26 134");
+assert.equal(spinnerPathRule.animation, "spinner-dash 1.2s linear infinite");
+assert.ok(playerCss.includes("@keyframes spinner-dash"));
 assert.equal(
-  (playerComponent.match(/className="spinner-inner"/g) || []).length,
+  (playerComponent.match(/className="spinner-path"/g) || []).length,
   2,
-  "Loading and buffering states must both animate only an inner square.",
+  "Loading and buffering states must both animate a dash around the square frame.",
 );
 
 const previewFrameRule = readRule(playerCss, ".hover-frame .crop");
@@ -239,9 +242,13 @@ const appSwitchOnRule = readRule(settingsCss, ".toggle-switch.is-on");
 const appSwitchThumbRule = readRule(settingsCss, ".toggle-switch-thumb");
 const appSwitchOnThumbRule = readRule(settingsCss, ".toggle-switch.is-on .toggle-switch-thumb");
 const playerSwitchRule = readRule(playerCss, ".player .toggle-switch");
+const cinematicSwitchTokens = readRule(playerCss, ".player .cinematic-option .toggle-switch");
 const playerSwitchOnRule = readRule(playerCss, ".player .toggle-switch.is-on");
 const playerSwitchThumbRule = readRule(playerCss, ".player .toggle-switch-thumb");
 const playerSwitchOnThumbRule = readRule(playerCss, ".player .toggle-switch.is-on .toggle-switch-thumb");
+
+assert.equal(cinematicSwitchTokens["--accent"], "#ffffff");
+assert.equal(cinematicSwitchTokens["--accent-contrast"], "#090909");
 
 for (const property of ["display", "width", "height", "padding", "border", "background", "transition"]) {
   assert.equal(
