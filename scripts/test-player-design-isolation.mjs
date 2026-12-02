@@ -168,7 +168,7 @@ assert.ok(
 );
 
 // The buffering indicator uses the same square geometry as the player UI.
-const spinnerRule = readRule(playerCss, ".spinner");
+const spinnerRule = readRule(playerCss, ".player .spinner");
 assert.equal(spinnerRule["border-radius"], "0");
 
 // Keep the in-player Cinematic light switch structurally identical to the
