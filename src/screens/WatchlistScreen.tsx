@@ -19,10 +19,12 @@ export default function WatchlistScreen({
 
   return (
     <section className="results watchlist-page" aria-labelledby="watchlist-heading">
-      <div className="section-head">
-        <h1 id="watchlist-heading">Watchlist</h1>
-        <span className="count">{items.length}</span>
-      </div>
+      <header className="library-section-head">
+        <div className="library-heading-copy">
+          <h1 id="watchlist-heading">Watchlist</h1>
+        </div>
+        <span className="count library-count" aria-live="polite" aria-atomic="true">{items.length}</span>
+      </header>
       {items.length ? (
         <div className="grid watchlist-grid">
           {items.map((item: PersonalLibraryRecord) => (
@@ -48,7 +50,7 @@ export default function WatchlistScreen({
           ))}
         </div>
       ) : (
-        <div className="empty-state watchlist-empty">
+        <div className="empty-state watchlist-empty" role="status">
           <h2>Your watchlist is empty</h2>
           <p>Save anime you plan to start or return to later. Your list is stored on this device.</p>
           <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>

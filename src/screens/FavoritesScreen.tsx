@@ -14,9 +14,11 @@ export default function FavoritesScreen({ open }: { open: (url: string) => void 
   if (!ready) {
     return (
       <section className="results favorites-page" aria-labelledby="favorites-heading" aria-busy="true">
-        <div className="section-head">
-          <h1 id="favorites-heading">Favorites</h1>
-        </div>
+        <header className="library-section-head">
+          <div className="library-heading-copy">
+            <h1 id="favorites-heading">Favorites</h1>
+          </div>
+        </header>
         <p className="favorites-loading" role="status">Loading favorites…</p>
       </section>
     );
@@ -32,10 +34,12 @@ export default function FavoritesScreen({ open }: { open: (url: string) => void 
 
   return (
     <section className="results favorites-page" aria-labelledby="favorites-heading" aria-busy="false">
-      <div className="section-head">
-        <h1 id="favorites-heading">Favorites</h1>
-        <span className="count">{items.length}</span>
-      </div>
+      <header className="library-section-head">
+        <div className="library-heading-copy">
+          <h1 id="favorites-heading">Favorites</h1>
+        </div>
+        <span className="count library-count" aria-live="polite" aria-atomic="true">{items.length}</span>
+      </header>
       {items.length ? (
         <CardGrid items={items} open={open} />
       ) : (
