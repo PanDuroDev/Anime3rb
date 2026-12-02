@@ -122,14 +122,12 @@ const settingsOptionRule = readRule(playerCss, ".option");
 const settingsIconRule = readRule(playerCss, ".option svg");
 
 assert.equal(progressTrackRule["border-radius"], "0");
-assert.match(
-  playerComponent,
-  /"linear-gradient\\(to right, #ffffff 0 "/,
+assert.ok(
+  playerComponent.includes('"linear-gradient(to right, #ffffff 0 "'),
   "Played progress must use white instead of the old blue accent.",
 );
-assert.doesNotMatch(
-  playerComponent,
-  /linear-gradient\\(to right, #2563eb/,
+assert.ok(
+  !playerComponent.includes("linear-gradient(to right, #2563eb"),
   "The progress fill must not retain the old blue accent.",
 );
 assert.equal(settingsPanelRule["border-radius"], "0");
