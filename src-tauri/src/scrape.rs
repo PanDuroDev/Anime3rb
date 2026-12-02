@@ -1504,12 +1504,15 @@ pub async fn search(query: String) -> Result<Vec<Card>, String> {
 /// Read only the provider's explicit similar-anime shelf from the current detail page.
 /// Missing or changed markup intentionally produces no suggestions instead of guessing.
 fn parse_related_anime(html: &str, current_url: &str) -> Vec<Card> {
+    // The shelf is the last block on the detail page, so everything after the
+    // heading is in scope when the old comment marker is gone; the card limit
+    // below keeps unrelated links out.
     let Some((_, after_heading)) = html.split_once("أنميات مشابهة مقترحة") else {
         return Vec::new();
     };
-    let Some((section, _)) = after_heading.split_once("جارٍ تحميل التعليقات") else {
-        return Vec::new();
-    };
+    let section = after_heading
+        .split_once("جارٍ تحميل التعليقات")
+        .map_or(after_heading, |(before, _)| before);
     let Ok(link_pattern) = regex::Regex::new(
         r#"(?is)<a\b[^>]*\bhref="https://anime3rb\.com/titles/([^"/?#]+)"[^>]*>(.*?)</a>"#,
     ) else {
@@ -1518,7 +1521,9 @@ fn parse_related_anime(html: &str, current_url: &str) -> Vec<Card> {
     let Ok(image_pattern) = regex::Regex::new(r#"(?is)<img\b[^>]*\bsrc="([^"]*)""#) else {
         return Vec::new();
     };
-    let Ok(title_pattern) = regex::Regex::new(r#"(?is)<h4\b[^>]*>(.*?)</h4>"#) else {
+    // Related cards render the title as `<h2 class="title-name">`; older markup
+    // used `<h4>`, so accept both.
+    let Ok(title_pattern) = regex::Regex::new(r#"(?is)<h[24]\b[^>]*>(.*?)</h[24]>"#) else {
         return Vec::new();
     };
     let Ok(tag_pattern) = regex::Regex::new(r"(?is)<[^>]+>") else {
@@ -1565,6 +1570,82 @@ fn parse_related_anime(html: &str, current_url: &str) -> Vec<Card> {
         .collect()
 }
 
+fn json_type(node: &Value) -> &str {
+    node.get("@type").and_then(Value::as_str).unwrap_or_default()
+}
+
+/// Movies, OVAs and specials publish `Movie`/`CreativeWork` JSON-LD instead of
+/// `TVSeries`, so pick the first node that describes the work itself.
+fn title_node(nodes: &[Value]) -> Option<Value> {
+    let is_work = |node: &Value| matches!(json_type(node), "TVSeries" | "Movie" | "CreativeWork" | "VideoGame");
+    nodes
+        .iter()
+        .find(|node| is_work(node))
+        .or_else(|| {
+            nodes.iter().find(|node| {
+                !matches!(
+                    json_type(node),
+                    ""
+                        | "Organization"
+                        | "WebSite"
+                        | "ItemPage"
+                        | "BreadcrumbList"
+                        | "ListItem"
+                        | "Person"
+                        | "ImageObject"
+                        | "SearchAction"
+                        | "EntryPoint"
+                )
+            })
+        })
+        .cloned()
+}
+
+/// Pages whose JSON-LD carries no `episode` array still list playable episodes in
+/// their markup (`/episode/{slug}/{number}` with the label in `.video-data`).
+fn parse_episode_links(html: &str) -> Vec<Episode> {
+    let Ok(link_pattern) = regex::Regex::new(
+        r#"(?is)<a\b[^>]*\bhref="https://(?:www\.)?anime3rb\.com/episode/([^"/?#]+)/(\d+)"[^>]*>(.*?)</a>"#,
+    ) else {
+        return Vec::new();
+    };
+    let Ok(subtitle_pattern) = regex::Regex::new(r#"(?is)<p\b[^>]*\btext-sm\b[^>]*>(.*?)</p>"#) else {
+        return Vec::new();
+    };
+    let Ok(tag_pattern) = regex::Regex::new(r"(?is)<[^>]+>") else {
+        return Vec::new();
+    };
+
+    let mut seen = HashSet::new();
+    let mut episodes: Vec<Episode> = link_pattern
+        .captures_iter(html)
+        .filter_map(|capture| {
+            let number: u32 = capture.get(2)?.as_str().parse().ok()?;
+            if number == 0 || !seen.insert(number) {
+                return None;
+            }
+            let subtitle = subtitle_pattern
+                .captures(capture.get(3)?.as_str())
+                .map(|inner| {
+                    let text = tag_pattern.replace_all(inner.get(1).map_or("", |m| m.as_str()), " ");
+                    unescape(&text).split_whitespace().collect::<Vec<_>>().join(" ")
+                })
+                .unwrap_or_default();
+            Some(Episode {
+                number,
+                name: if subtitle.is_empty() {
+                    format!("الحلقة {number}")
+                } else {
+                    format!("الحلقة {number} - {subtitle}")
+                },
+                url: format!("{BASE}/episode/{}/{}", &capture[1], number),
+            })
+        })
+        .collect();
+    episodes.sort_by_key(|episode| episode.number);
+    episodes
+}
+
 #[tauri::command]
 pub async fn anime(url: String) -> Result<Anime, String> {
     let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
@@ -1572,10 +1653,7 @@ pub async fn anime(url: String) -> Result<Anime, String> {
         return Err("Unsupported anime page URL".to_string());
     }
     let html = get(&url).await?;
-    let series = ld_nodes(&html)
-        .into_iter()
-        .find(|node| node.get("@type").and_then(Value::as_str) == Some("TVSeries"))
-        .ok_or_else(|| "No series data on this page".to_string())?;
+    let series = title_node(&ld_nodes(&html)).ok_or_else(|| "No series data on this page".to_string())?;
 
     let mut episodes: Vec<Episode> = series
         .get("episode")
@@ -1592,6 +1670,9 @@ pub async fn anime(url: String) -> Result<Anime, String> {
         })
         .unwrap_or_default();
     episodes.sort_by_key(|episode| episode.number);
+    if episodes.is_empty() {
+        episodes = parse_episode_links(&html);
+    }
     let related = parse_related_anime(&html, &url);
 
     Ok(Anime {
@@ -1646,6 +1727,63 @@ pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String>
 }
 
 // WebView and loopback source capture is isolated in capture.rs.
+
+#[cfg(test)]
+mod detail_page_tests {
+    use super::{parse_episode_links, parse_related_anime, title_node};
+    use serde_json::json;
+
+    #[test]
+    fn movie_pages_pick_the_movie_node() {
+        let nodes = vec![
+            json!({"@type": "Organization", "name": "Anime3rb"}),
+            json!({"@type": "ItemPage", "name": "x"}),
+            json!({"@type": "Movie", "name": "Meitantei Conan Movie 29"}),
+        ];
+        assert_eq!(
+            title_node(&nodes).and_then(|node| node["name"].as_str().map(str::to_string)),
+            Some("Meitantei Conan Movie 29".to_string())
+        );
+    }
+
+    #[test]
+    fn movie_pages_fall_back_to_their_episode_links() {
+        let html = r#"
+            <a  href="https://anime3rb.com/episode/meitantei-conan-movie-29/1" class="btn">
+                <img src="https://images.anime3rb.com/564105/155583.jpg" alt="poster" />
+                <div class="video-data">
+                    <div><span>الحلقة 1</span></div>
+                    <p class="font-light text-sm">الفيلم كامل</p>
+                </div>
+            </a>
+        "#;
+        let episodes = parse_episode_links(html);
+        assert_eq!(episodes.len(), 1);
+        assert_eq!(episodes[0].number, 1);
+        assert_eq!(episodes[0].name, "الحلقة 1 - الفيلم كامل");
+        assert_eq!(
+            episodes[0].url,
+            "https://anime3rb.com/episode/meitantei-conan-movie-29/1"
+        );
+    }
+
+    #[test]
+    fn related_cards_use_the_title_name_heading() {
+        let html = r#"
+            <h3>أنميات مشابهة مقترحة</h3>
+            <div class="title-card">
+                <a href="https://anime3rb.com/titles/meitantei-conan" class="btn btn-plain">
+                    <img src="https://images.anime3rb.com/489420/164e88429edbd3.jpg" alt="poster" />
+                    <h2 class="title-name" dir="ltr">Meitantei Conan</h2>
+                </a>
+            </div>
+        "#;
+        let related = parse_related_anime(html, "https://anime3rb.com/titles/current-title");
+        assert_eq!(related.len(), 1);
+        assert_eq!(related[0].name, "Meitantei Conan");
+        assert_eq!(related[0].url, "https://anime3rb.com/titles/meitantei-conan");
+    }
+}
 
 #[cfg(test)]
 mod home_catalog_loading_tests {
