@@ -44,6 +44,15 @@ export function writeAmbientPreference(enabled: boolean): void {
   }
 }
 
+/** Read whether the separate halo window should glow outside the app window. */
+export function readDesktopHaloPreference(): boolean {
+  return getPreference("desktopHalo");
+}
+
+export function writeDesktopHaloPreference(enabled: boolean): void {
+  setPreference("desktopHalo", enabled);
+}
+
 /** The halo only makes sense with a loaded video that is not filling the whole screen. */
 export function shouldGlow(
   enabled: boolean,

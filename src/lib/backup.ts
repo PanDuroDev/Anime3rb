@@ -53,10 +53,14 @@ function sanitizePreferences(value: unknown): AppPreferences {
     throw new Error("The backup does not contain valid preferences.");
   }
   const theme = value.theme;
+  const cinematicLight = typeof value.cinematicLight === "boolean"
+    ? value.cinematicLight
+    : DEFAULT_PREFERENCES.cinematicLight;
   return {
-    cinematicLight: typeof value.cinematicLight === "boolean"
-      ? value.cinematicLight
-      : DEFAULT_PREFERENCES.cinematicLight,
+    cinematicLight,
+    desktopHalo: typeof value.desktopHalo === "boolean"
+      ? value.desktopHalo
+      : cinematicLight,
     autoNext: typeof value.autoNext === "boolean"
       ? value.autoNext
       : DEFAULT_PREFERENCES.autoNext,

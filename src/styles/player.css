@@ -52,27 +52,17 @@
   border-radius: 0;
 }
 
-.player .ambient-glow {
-  position: absolute;
-  top: -14%;
-  left: -14%;
-  z-index: 0;
-  width: 128%;
-  height: 128%;
+.ambient-glow {
+  position: fixed;
+  top: -72px;
+  left: -72px;
+  z-index: -1;
+  width: calc(100vw + 144px);
+  height: calc(100vh + 144px);
   pointer-events: none;
-  filter: blur(40px) saturate(2);
-  opacity: 0.75;
-  mix-blend-mode: screen;
-  /* The enlarged frame lets the sampled video glow beyond its own edges.
-     Intersecting straight fades keeps that spill square instead of elliptical. */
-  -webkit-mask-image:
-    linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, #000 12%, #000 88%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(to right, transparent 0%, #000 12%, #000 88%, transparent 100%),
-    linear-gradient(to bottom, transparent 0%, #000 12%, #000 88%, transparent 100%);
-  mask-composite: intersect;
+  object-fit: cover;
+  filter: blur(72px) saturate(1.8);
+  opacity: 0.3;
 }
 
 .player video {

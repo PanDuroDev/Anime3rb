@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { readAmbientPreference, IS_DESKTOP, writeAmbientPreference } from "../lib/ambient";
+import {
+  readAmbientPreference,
+  readDesktopHaloPreference,
+  IS_DESKTOP,
+  writeAmbientPreference,
+  writeDesktopHaloPreference,
+} from "../lib/ambient";
 import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
 import { readProgress } from "../lib/api";
 import {
@@ -39,6 +45,7 @@ export default function SettingsScreen({
   onThemePreferenceChange,
 }: SettingsScreenProps) {
   const [cinematicLight, setCinematicLight] = useState(readAmbientPreference);
+  const [desktopHalo, setDesktopHalo] = useState(readDesktopHaloPreference);
   const [autoNext, setAutoNext] = useState(readAutoNextPreference);
   const [autoSkipOpening, setAutoSkipOpening] = useState(readAutoSkipOpeningPreference);
   const [autoSkipEnding, setAutoSkipEnding] = useState(readAutoSkipEndingPreference);
@@ -53,6 +60,12 @@ export default function SettingsScreen({
     const next = !cinematicLight;
     setCinematicLight(next);
     writeAmbientPreference(next);
+  };
+
+  const toggleDesktopHalo = () => {
+    const next = !desktopHalo;
+    setDesktopHalo(next);
+    writeDesktopHaloPreference(next);
   };
 
   const toggleAutoNext = () => {
@@ -183,7 +196,7 @@ export default function SettingsScreen({
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Cinematic light</h3>
-              <p>Adds a soft, video-matched ambient glow around the player on desktop.</p>
+              <p>Spreads a soft, video-matched glow across the app behind its content while watching.</p>
             </div>
             <button
               className="settings-switch"
@@ -198,6 +211,26 @@ export default function SettingsScreen({
               </span>
             </button>
           </div>
+          {IS_DESKTOP && (
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <h3>Desktop window halo</h3>
+                <p>Shows a separate video-matched glow outside the app window.</p>
+              </div>
+              <button
+                className="settings-switch"
+                type="button"
+                role="switch"
+                aria-label="Desktop window halo"
+                aria-checked={desktopHalo}
+                onClick={toggleDesktopHalo}
+              >
+                <span className={`toggle-switch${desktopHalo ? " is-on" : ""}`} aria-hidden="true">
+                  <span className="toggle-switch-thumb" />
+                </span>
+              </button>
+            </div>
+          )}
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Auto Skip Opening</h3>

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { readAmbientPreference } from "../lib/ambient";
+import { readAmbientPreference, readDesktopHaloPreference } from "../lib/ambient";
 import { readAutoNextPreference } from "../lib/auto-next";
 import {
   readAutoSkipEndingPreference,
@@ -37,24 +37,31 @@ it("shows all settings and preserves theme and playback choices across remounts"
   expect(onThemePreferenceChange).toHaveBeenCalledWith("system");
 
   const cinematicLight = screen.getByRole("switch", { name: "Cinematic light" });
+  const desktopHalo = screen.getByRole("switch", { name: "Desktop window halo" });
   const autoNext = screen.getByRole("switch", { name: "Auto Next" });
   const autoSkipOpening = screen.getByRole("switch", { name: "Auto Skip Opening" });
   const autoSkipEnding = screen.getByRole("switch", { name: "Auto Skip Ending" });
 
   expect(cinematicLight.getAttribute("aria-checked")).toBe("true");
+  expect(desktopHalo.getAttribute("aria-checked")).toBe("true");
   expect(autoNext.getAttribute("aria-checked")).toBe("false");
   expect(autoSkipOpening.getAttribute("aria-checked")).toBe("false");
   expect(autoSkipEnding.getAttribute("aria-checked")).toBe("false");
 
+  await user.click(desktopHalo);
+  expect(cinematicLight.getAttribute("aria-checked")).toBe("true");
+  expect(readAmbientPreference()).toBe(true);
   await user.click(cinematicLight);
   await user.click(autoNext);
   await user.click(autoSkipOpening);
   await user.click(autoSkipEnding);
   expect(cinematicLight.getAttribute("aria-checked")).toBe("false");
+  expect(desktopHalo.getAttribute("aria-checked")).toBe("false");
   expect(autoNext.getAttribute("aria-checked")).toBe("true");
   expect(autoSkipOpening.getAttribute("aria-checked")).toBe("true");
   expect(autoSkipEnding.getAttribute("aria-checked")).toBe("true");
   expect(readAmbientPreference()).toBe(false);
+  expect(readDesktopHaloPreference()).toBe(false);
   expect(readAutoNextPreference()).toBe(true);
   expect(readAutoSkipOpeningPreference()).toBe(true);
   expect(readAutoSkipEndingPreference()).toBe(true);
@@ -63,6 +70,7 @@ it("shows all settings and preserves theme and playback choices across remounts"
     schemaVersion: 1,
     preferences: {
       cinematicLight: false,
+      desktopHalo: false,
       autoNext: true,
       theme: "dark",
       autoSkipOpening: true,
@@ -75,6 +83,7 @@ it("shows all settings and preserves theme and playback choices across remounts"
   renderSettings();
   expect(screen.getByRole("button", { name: /^Dark/ }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByRole("switch", { name: "Cinematic light" }).getAttribute("aria-checked")).toBe("false");
+  expect(screen.getByRole("switch", { name: "Desktop window halo" }).getAttribute("aria-checked")).toBe("false");
   expect(screen.getByRole("switch", { name: "Auto Next" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("switch", { name: "Auto Skip Opening" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("switch", { name: "Auto Skip Ending" }).getAttribute("aria-checked")).toBe("true");

@@ -15,6 +15,7 @@ import { PROGRESS_STORAGE_KEY } from "./api";
 const data: BackupData = {
   preferences: {
     cinematicLight: true,
+    desktopHalo: true,
     autoNext: true,
     theme: "dark",
     autoSkipOpening: false,

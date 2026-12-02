@@ -7,8 +7,10 @@ export type Locale = "en" | "ar";
 export const SUPPORTED_LOCALES: readonly Locale[] = Object.freeze(["en", "ar"]);
 
 export interface AppPreferences {
-  /** Desktop video ambience rendered around the player window. */
+  /** Video-matched glow rendered behind the complete app while watching. */
   cinematicLight: boolean;
+  /** Video-matched halo rendered outside the desktop app window. */
+  desktopHalo: boolean;
   /** Advance to the next verified catalogue episode when playback ends. */
   autoNext: boolean;
   /** Preferred application appearance. */
@@ -29,6 +31,7 @@ export const PREFERENCES_SCHEMA_VERSION = 1;
 
 export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   cinematicLight: true,
+  desktopHalo: true,
   autoNext: false,
   theme: "dark",
   autoSkipOpening: false,
@@ -64,10 +67,14 @@ function decodePreferences(serialized: string): AppPreferences | null {
     ) return null;
 
     const theme = parsed.preferences.theme;
+    const cinematicLight = typeof parsed.preferences.cinematicLight === "boolean"
+      ? parsed.preferences.cinematicLight
+      : DEFAULT_PREFERENCES.cinematicLight;
     return {
-      cinematicLight: typeof parsed.preferences.cinematicLight === "boolean"
-        ? parsed.preferences.cinematicLight
-        : DEFAULT_PREFERENCES.cinematicLight,
+      cinematicLight,
+      desktopHalo: typeof parsed.preferences.desktopHalo === "boolean"
+        ? parsed.preferences.desktopHalo
+        : cinematicLight,
       autoNext: typeof parsed.preferences.autoNext === "boolean"
         ? parsed.preferences.autoNext
         : DEFAULT_PREFERENCES.autoNext,
@@ -124,6 +131,7 @@ export function readPreferences(): AppPreferences {
     ...DEFAULT_PREFERENCES,
     // The old reader treated every value except "off" as enabled.
     cinematicLight: legacyValue !== "off",
+    desktopHalo: legacyValue !== "off",
   };
   persistPreferences(migrated);
   return migrated;

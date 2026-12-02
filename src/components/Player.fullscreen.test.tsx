@@ -38,8 +38,10 @@ vi.mock("../lib/use-player-media-lifecycle", () => ({
 vi.mock("../lib/ambient", () => ({
   IS_DESKTOP: true,
   readAmbientPreference: () => false,
+  readDesktopHaloPreference: () => false,
   shouldGlow: () => false,
   writeAmbientPreference: vi.fn(),
+  writeDesktopHaloPreference: vi.fn(),
 }));
 vi.mock("../lib/halo", () => ({
   disposeHalo: vi.fn(), hideHalo: vi.fn(), prepareHalo: vi.fn(), showHalo: vi.fn(), syncHalo: vi.fn(),
