@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -21,7 +22,14 @@ import {
   type PlaybackRate,
 } from "../lib/playback-speed";
 import { usePlayerMediaLifecycle } from "../lib/use-player-media-lifecycle";
-import { IS_DESKTOP, readAmbientPreference, shouldGlow, writeAmbientPreference } from "../lib/ambient";
+import {
+  IS_DESKTOP,
+  readAmbientPreference,
+  readDesktopHaloPreference,
+  shouldGlow,
+  writeAmbientPreference,
+  writeDesktopHaloPreference,
+} from "../lib/ambient";
 import { readAutoNextPreference } from "../lib/auto-next";
 import {
   autoSkipRangeKey,
@@ -92,6 +100,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [autoRanges, setAutoRanges] = useState<AutoSkipRange[]>([]);
   const handledAutoSkipRangesRef = useRef(new Set<string>());
   const [ambient, setAmbient] = useState(readAmbientPreference);
+  const [desktopHalo, setDesktopHalo] = useState(readDesktopHaloPreference);
   const autoNextRef = useRef<boolean | null>(null);
   if (autoNextRef.current === null) {
     autoNextRef.current = readAutoNextPreference();
@@ -198,9 +207,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const ended = Boolean(video.current?.ended);
   latestLocked.current = locked;
   latestMenu.current = menu;
-  const glowOn = IS_DESKTOP && shouldGlow(ambient, Boolean(current), fullscreen, theater);
+  const glowOn = IS_DESKTOP && shouldGlow(desktopHalo, Boolean(current), fullscreen, theater);
 
-  // Paint the current frame into a tiny canvas; CSS blurs and stretches it.
+  // Paint the current frame into a low-resolution canvas; CSS stretches and
+  // blurs it into a background layer behind the complete app.
   useEffect(() => {
     const canvas = glow.current;
     const node = video.current;
@@ -231,11 +241,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     else disposeHalo();
   }, [glowOn]);
 
-  // Preload only while the feature is enabled; never create a hidden webview
-  // for users who have disabled cinematic light.
+  // Preload only while the separate desktop halo is enabled.
   useEffect(() => {
-    if (ambient && current) void prepareHalo();
-  }, [ambient, current?.src]);
+    if (desktopHalo && current) void prepareHalo();
+  }, [desktopHalo, current?.src]);
 
   // Feed the halo the same source and position, and answer its ready signal.
   useEffect(() => {
@@ -909,8 +918,15 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   // The window-level keyboard handler already supports player shortcuts,
   // and focusing this large container triggers Android WebView focus feedback.
 
+  const glowCanvas = ambient && (
+    <canvas ref={glow} className="ambient-glow" width={32} height={18} aria-hidden="true" />
+  );
+  const glowPortalTarget = document.getElementById("root") ?? document.body;
+
   return (
-    <div
+    <>
+      {glowCanvas && createPortal(glowCanvas, glowPortalTarget)}
+      <div
       ref={wrap}
       className={`player${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${fullscreen && (IS_DESKTOP || window.Anime3rbAndroid) ? " is-native-fullscreen" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
       role="region"
@@ -922,9 +938,6 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
     >
-      {ambient && (
-        <canvas ref={glow} className="ambient-glow" width={32} height={18} aria-hidden="true" />
-      )}
       <video
         key={`${url}:${source}:${sourceRetryKey}`}
         ref={video}
@@ -1198,6 +1211,25 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                       <span className="toggle-switch-thumb" />
                     </span>
                   </button>
+                  {IS_DESKTOP && (
+                    <button
+                      className="option cinematic-option"
+                      type="button"
+                      role="switch"
+                      aria-label="Desktop window halo"
+                      aria-checked={desktopHalo}
+                      onClick={() => {
+                        const next = !desktopHalo;
+                        setDesktopHalo(next);
+                        writeDesktopHaloPreference(next);
+                      }}
+                    >
+                      <span>Desktop window halo</span>
+                      <span className={`toggle-switch${desktopHalo ? " is-on" : ""}`} aria-hidden="true">
+                        <span className="toggle-switch-thumb" />
+                      </span>
+                    </button>
+                  )}
                   <button
                     className="option settings-navigation"
                     type="button"
@@ -1364,6 +1396,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           <span>Unlock</span>
         </button>
       )}
-    </div>
+      </div>
+    </>
   );
 }

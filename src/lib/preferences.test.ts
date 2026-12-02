@@ -33,6 +33,7 @@ describe("local preferences", () => {
 
     expect(readPreferences()).toEqual({
       cinematicLight: false,
+      desktopHalo: true,
       autoNext: true,
       theme: "light",
       autoSkipOpening: true,
@@ -41,7 +42,7 @@ describe("local preferences", () => {
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, autoNext: true, theme: "light", autoSkipOpening: true, autoSkipEnding: false, locale: DEFAULT_PREFERENCES.locale },
+      preferences: { cinematicLight: false, desktopHalo: true, autoNext: true, theme: "light", autoSkipOpening: true, autoSkipEnding: false, locale: DEFAULT_PREFERENCES.locale },
     });
   });
 
@@ -50,6 +51,7 @@ describe("local preferences", () => {
 
     expect(readPreferences()).toEqual({
       cinematicLight: false,
+      desktopHalo: false,
       autoNext: false,
       theme: "dark",
       autoSkipOpening: false,
@@ -58,7 +60,7 @@ describe("local preferences", () => {
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, autoNext: false, theme: "dark", autoSkipOpening: false, autoSkipEnding: false, locale: DEFAULT_PREFERENCES.locale },
+      preferences: { cinematicLight: false, desktopHalo: false, autoNext: false, theme: "dark", autoSkipOpening: false, autoSkipEnding: false, locale: DEFAULT_PREFERENCES.locale },
     });
     expect(localStorage.getItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY)).toBe("off");
   });
@@ -71,6 +73,7 @@ describe("local preferences", () => {
 
     expect(readPreferences()).toEqual({
       cinematicLight: false,
+      desktopHalo: false,
       autoNext: false,
       theme: "dark",
       autoSkipOpening: false,
@@ -87,6 +90,7 @@ describe("local preferences", () => {
 
     expect(readPreferences()).toEqual({
       cinematicLight: false,
+      desktopHalo: false,
       autoNext: true,
       theme: "dark",
       autoSkipOpening: false,
@@ -103,6 +107,7 @@ describe("local preferences", () => {
 
     expect(readPreferences()).toEqual({
       cinematicLight: false,
+      desktopHalo: false,
       autoNext: false,
       theme: "system",
       autoSkipOpening: false,
@@ -127,6 +132,7 @@ describe("local preferences", () => {
     }));
     expect(readPreferences()).toEqual({
       cinematicLight: false,
+      desktopHalo: false,
       autoNext: true,
       theme: "dark",
       autoSkipOpening: false,
@@ -140,6 +146,7 @@ describe("local preferences", () => {
     }));
     expect(readPreferences()).toEqual({
       cinematicLight: true,
+      desktopHalo: true,
       autoNext: false,
       theme: "light",
       autoSkipOpening: false,
