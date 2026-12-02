@@ -12,11 +12,13 @@ function readRule(css, selector) {
   // Match a complete selector at the start of a line. A substring search for
   // ".player {" also matches descendants such as "html[dir=rtl] .app .player".
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const marker = new RegExp("(^|\\n)[\\t ]*" + escapedSelector + "[\\t ]*\\{", "m");
+  // Match selectors inside grouped rules too, including selectors followed
+  // by a comma. The opening brace belongs to the whole selector group.
+  const marker = new RegExp("(^|\\n)[\\t ]*" + escapedSelector + "[\\t ]*(?=,|\\{)", "m");
   const match = marker.exec(css);
   assert.ok(match, "Missing CSS rule: " + selector);
 
-  const open = match.index + match[0].length - 1;
+  const open = css.indexOf("{", match.index + match[0].length);
   const close = css.indexOf("}", open + 1);
   assert.ok(close > open, "Unclosed CSS rule: " + selector);
 
