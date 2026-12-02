@@ -652,7 +652,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 0;
   background: var(--soft);
-  transition: background-color .15s ease, border-color .15s ease;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .player .toggle-switch-thumb {
@@ -660,7 +660,7 @@
   width: 16px;
   height: 16px;
   background: var(--muted);
-  transition: background-color .15s ease;
+  transition: background-color var(--transition-fast);
 }
 
 .player .toggle-switch.is-on {
