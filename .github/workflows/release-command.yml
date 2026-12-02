@@ -29,7 +29,9 @@ jobs:
           script: |
             const repo = context.repo;
             const issue_number = context.issue.number;
-            const body = context.payload.comment.body.trim();
+            const body = String(context.payload.comment.body || '')
+              .replace(/^[\u200B-\u200D\uFEFF]+/, '')
+              .trim();
             const say = (text) => github.rest.issues.createComment({ ...repo, issue_number, body: text });
             const compare = (a, b) => {
               const pa = a.split('.').map(Number);
@@ -41,13 +43,16 @@ jobs:
             const match = body.match(/^\/release(?:\s+(\S+))?/i);
             if (!match) return;
 
-            const latest = await github.rest.repos.getLatestRelease(repo).catch(() => null);
+            const latest = await github.rest.repos.getLatestRelease(repo).catch((error) => {
+              if (error.status === 404) return null;
+              throw error;
+            });
             const latestVersion = (latest?.data?.tag_name || 'v0.0.0').replace(/^v/, '');
 
             // Version: explicit semver, or patch/minor/major from the latest release.
             const requested = (match[1] || 'patch').toLowerCase();
             let version = requested;
-            if (!/^\d+\.\d+\.\d+$/.test(requested)) {
+            if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(requested)) {
               if (!['patch', 'minor', 'major'].includes(requested)) {
                 await say('Use `/release 0.1.7`, or `/release patch`, `/release minor`, `/release major`.');
                 return;
@@ -58,17 +63,29 @@ jobs:
                 : `${major}.${minor}.${patch + 1}`;
             }
 
-            if (/^\d+\.\d+\.\d+$/.test(latestVersion) && compare(version, latestVersion) <= 0) {
+            if (/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(latestVersion) && compare(version, latestVersion) <= 0) {
               await say(`Version \`${version}\` must be higher than the latest release \`${latestVersion}\`.`);
               return;
             }
 
             const tag = `v${version}`;
-            const exists = await github.rest.git.getRef({ ...repo, ref: `tags/${tag}` })
-              .then(() => true).catch(() => false);
-            if (exists) {
-              await say(`Tag \`${tag}\` already exists. Pick a higher version.`);
-              return;
+            let retryingUnpublishedRelease = false;
+            const tagRef = await github.rest.git.getRef({ ...repo, ref: `tags/${tag}` })
+              .catch((error) => {
+                if (error.status === 404) return null;
+                throw error;
+              });
+            if (tagRef) {
+              const published = await github.rest.repos.getReleaseByTag({ ...repo, tag })
+                .catch((error) => {
+                  if (error.status === 404) return null;
+                  throw error;
+                });
+              if (published) {
+                await say(`Release \`${version}\` is already published. Choose a higher version.`);
+                return;
+              }
+              retryingUnpublishedRelease = true;
             }
 
             // build.yml cancels concurrent runs on main, so never overlap a release there.
@@ -85,7 +102,17 @@ jobs:
             }
 
             const notes = body.split('\n').slice(1).join('\n').trim();
-            await github.rest.actions.createWorkflowDispatch({
-              ...repo, workflow_id: 'build.yml', ref: 'main', inputs: { version, notes }
-            });
+            if (retryingUnpublishedRelease) {
+              await say(`Retrying unpublished release \`${version}\` after its previous build did not publish.`);
+            }
+            await say(`Release request for \`${version}\` accepted. Windows and Android validation builds are starting now.`);
+            try {
+              await github.rest.actions.createWorkflowDispatch({
+                ...repo, workflow_id: 'build.yml', ref: 'main', inputs: { version, notes, issue_number: String(issue_number) }
+              });
+            } catch (error) {
+              const message = String(error.message || 'Unknown GitHub Actions error').slice(0, 300);
+              await say(`I could not start release \`${version}\`: ${message}. Please check the Actions workflow permissions and try again.`);
+              throw error;
+            }
             await say(`Release \`${version}\` dispatched: https://github.com/${repo.owner}/${repo.repo}/actions/workflows/build.yml`);
