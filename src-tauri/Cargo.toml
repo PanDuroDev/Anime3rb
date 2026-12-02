@@ -1,6 +1,6 @@
 [package]
 name = "anime3rb-app"
-version = "0.4.9"
+version = "0.5.0"
 description = "Anime3rb desktop and mobile client"
 authors = ["you"]
 edition = "2024"
