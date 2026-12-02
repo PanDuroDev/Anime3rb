@@ -19,7 +19,7 @@ function readRule(css, selector) {
   assert.ok(close > open, "Unclosed CSS rule: " + selector);
 
   const declarations = {};
-  for (const declaration of css.slice(open + 1, close).replace(/\\/\\*[\\s\\S]*?\\*\\//g, "").split(";")) {
+  for (const declaration of css.slice(open + 1, close).replace(/\/\*[\s\S]*?\*\//g, "").split(";")) {
     const colon = declaration.indexOf(":");
     if (colon < 0) continue;
     const name = declaration.slice(0, colon).trim();
