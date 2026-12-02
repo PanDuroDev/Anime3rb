@@ -2,7 +2,7 @@
 
 .update-banner {
   position: fixed;
-  right: 18px;
+  inset-inline-end: 18px;
   bottom: 18px;
   z-index: 60;
   display: flex;
@@ -87,6 +87,15 @@
   to { transform: translateX(310%); }
 }
 
+@keyframes update-progress-indeterminate-rtl {
+  from { transform: translateX(310%); }
+  to { transform: translateX(-110%); }
+}
+
+:dir(rtl) .update-progress-track.is-indeterminate i {
+  animation-name: update-progress-indeterminate-rtl;
+}
+
 .update-progress-label {
   color: var(--muted);
   font-size: 11px;
@@ -95,9 +104,17 @@
 
 @media (max-width: 520px) {
   .update-banner {
-    right: 12px;
+    inset-inline: 12px;
     bottom: 12px;
-    left: 12px;
     max-width: none;
+  }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .update-progress-track i { transition: none; }
+  .update-progress-track.is-indeterminate i {
+    animation: none;
+    transform: none;
   }
 }
