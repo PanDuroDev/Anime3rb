@@ -116,6 +116,7 @@
   .player .btn svg { width: 17px; height: 17px; }
   .player .theater-toggle,
   .player .time { display: none; }
+  .player.theater .theater-toggle { display: inline-flex; }
   .player .grow { flex: 1 1 0; min-width: 0; }
   .player .volume-wrap { flex: 0 0 auto; }
   .player .volume-wrap .volume {

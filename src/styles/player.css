@@ -48,8 +48,78 @@
   position: fixed;
   inset: 0;
   z-index: 50;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
   aspect-ratio: auto;
   border-radius: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+/* Cinema mode fills the app window, with the picture centered at 75% size. */
+.player.theater video {
+  position: absolute;
+  inset: 12.5%;
+  width: 75%;
+  height: 75%;
+  object-fit: contain;
+}
+
+html[data-anime3rb-cinema="true"] .ambient-glow {
+  top: 12.5vh;
+  top: 12.5dvh;
+  left: 12.5vw;
+  width: 75vw;
+  height: 75vh;
+  height: 75dvh;
+}
+
+html[data-anime3rb-cinema="true"],
+html[data-anime3rb-cinema="true"] body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+html[data-anime3rb-cinema="true"] #root,
+html[data-anime3rb-cinema="true"] .app {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+html[data-anime3rb-cinema="true"] .app > :not(main) {
+  display: none !important;
+}
+
+html[data-anime3rb-cinema="true"] #main-content,
+html[data-anime3rb-cinema="true"] .watch-page,
+html[data-anime3rb-cinema="true"] .watch-main {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+html[data-anime3rb-cinema="true"] .watch-layout {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+html[data-anime3rb-cinema="true"] .watch-side,
+html[data-anime3rb-cinema="true"] .watch-bar {
+  display: none !important;
 }
 
 .ambient-glow {
