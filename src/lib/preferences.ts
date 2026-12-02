@@ -6,16 +6,6 @@ export type Locale = "en" | "ar";
 
 export const SUPPORTED_LOCALES: readonly Locale[] = Object.freeze(["en", "ar"]);
 
-/** First launch follows the system language when it is one we support. */
-export function detectLocale(): Locale {
-  try {
-    const language = (navigator.language || "en").toLowerCase();
-    return language.startsWith("ar") ? "ar" : "en";
-  } catch {
-    return "en";
-  }
-}
-
 export interface AppPreferences {
   /** Desktop video ambience rendered around the player window. */
   cinematicLight: boolean;
@@ -43,7 +33,8 @@ export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   theme: "dark",
   autoSkipOpening: false,
   autoSkipEnding: false,
-  locale: detectLocale(),
+  /** Interface language. English is the only shipped interface today. */
+  locale: "en",
 });
 
 interface StoredPreferencesV1 {
