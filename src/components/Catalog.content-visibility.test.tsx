@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { animeMetadata, type AnimeMetadata, type Card } from "../lib/api";
 import { setPreference } from "../lib/preferences";
-import { render, screen, waitFor } from "../test/test-utils";
+import { render, screen } from "../test/test-utils";
 import { CardGrid, Rail } from "./Catalog";
 
 vi.mock("../lib/api", async (importOriginal) => {
@@ -51,8 +51,8 @@ it("applies the visibility policy to catalog grids without guessing missing rati
 it("applies the same visibility policy to horizontal shelves", async () => {
   render(<Rail title="Related titles" items={cards} open={vi.fn()} />);
 
-  await waitFor(() => expect(screen.queryByText("Adult title")).toBeNull());
-  expect(screen.getByText("Unclassified title")).toBeTruthy();
+  expect(await screen.findByText("Unclassified title")).toBeTruthy();
+  expect(screen.queryByText("Adult title")).toBeNull();
 });
 
 it("does not query maturity metadata when the user disables the filter", async () => {
