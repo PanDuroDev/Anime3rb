@@ -22,6 +22,7 @@
     "test:ambient": "node --experimental-strip-types --test scripts/test-ambient.mjs",
     "test:request-lifecycle": "node --experimental-strip-types --test scripts/search-browse-request-lifecycle.test.mjs",
     "test:player-design-isolation": "node scripts/test-player-design-isolation.mjs",
+    "test:installer-art": "node scripts/test-installer-art.mjs",
     "test:components": "vitest run",
     "test:components:watch": "vitest",
     "test:deep-links": "node scripts/test-deep-link-config.mjs",

@@ -27,7 +27,12 @@ assertExactSources(production, "script-src", ["'self'"]);
 assertExactSources(production, "style-src", ["'self'"]);
 assertExactSources(production, "style-src-attr", ["'unsafe-inline'"]);
 assertExactSources(production, "font-src", ["'self'", "data:"]);
-assertExactSources(production, "connect-src", ["'self'", "ipc:", "http://ipc.localhost"]);
+assertExactSources(production, "connect-src", [
+  "'self'",
+  "ipc:",
+  "http://ipc.localhost",
+  "https://api.github.com"
+]);
 assertExactSources(production, "img-src", [
   "'self'",
   "data:",
@@ -56,7 +61,13 @@ for (const [directive, policy] of Object.entries(production)) {
 
 const development = security.devCsp;
 assert.ok(development && typeof development === "object", "Development CSP must be explicit");
-assertExactSources(development, "connect-src", ["'self'", "ipc:", "http://ipc.localhost", "ws:"]);
+assertExactSources(development, "connect-src", [
+  "'self'",
+  "ipc:",
+  "http://ipc.localhost",
+  "ws:",
+  "https://api.github.com"
+]);
 assertExactSources(development, "style-src", ["'self'", "'unsafe-inline'"]);
 assertExactSources(development, "script-src", ["'self'"]);
 assertExactSources(development, "media-src", ["'self'", "https:"]);

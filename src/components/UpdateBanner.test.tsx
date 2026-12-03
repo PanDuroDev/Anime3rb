@@ -3,7 +3,8 @@ import { findUpdate } from "../lib/update";
 import { render, screen, userEvent, waitFor } from "../test/test-utils";
 import UpdateBanner from "./UpdateBanner";
 
-vi.mock("../lib/update", () => ({
+vi.mock("../lib/update", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/update")>()),
   findUpdate: vi.fn(),
 }));
 
@@ -31,6 +32,7 @@ it("blocks installation after update signature verification fails", async () => 
   const install = vi.fn().mockRejectedValue(new Error("Signature verification failed"));
   mockFindUpdate.mockResolvedValue({
     version: "0.4.4",
+    currentVersion: "0.4.3",
     install,
   });
 
