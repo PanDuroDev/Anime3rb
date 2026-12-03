@@ -73,6 +73,9 @@ function sanitizePreferences(value: unknown): AppPreferences {
     autoSkipEnding: typeof value.autoSkipEnding === "boolean"
       ? value.autoSkipEnding
       : DEFAULT_PREFERENCES.autoSkipEnding,
+    hideAdultContent: typeof value.hideAdultContent === "boolean"
+      ? value.hideAdultContent
+      : DEFAULT_PREFERENCES.hideAdultContent,
     locale: value.locale === "ar" || value.locale === "en"
       ? value.locale
       : DEFAULT_PREFERENCES.locale,
