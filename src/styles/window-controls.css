@@ -1,0 +1,34 @@
+/* Square macOS-style traffic lights; the glyph appears on hover. */
+.window-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.window-control {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: rgba(0, 0, 0, .62);
+  transition: filter 120ms ease;
+}
+
+.window-control svg { opacity: 0; transition: opacity 120ms ease; }
+
+.window-controls:hover .window-control svg,
+.window-control:focus-visible svg { opacity: 1; }
+
+.window-control:hover { filter: brightness(.88); }
+
+.window-control:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.window-control.is-close { background: #ff5f57; }
+.window-control.is-minimize { background: #febc2e; }
+.window-control.is-maximize { background: #28c840; }

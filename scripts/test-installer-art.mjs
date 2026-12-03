@@ -30,4 +30,11 @@ for (const file of [nsis.headerImage, nsis.sidebarImage, nsis.installerIcon]) {
   await stat(`src-tauri/${file}`);
 }
 
+assert.equal(nsis.template, "nsis/installer.nsi", "the app must build its own setup window");
+const template = await readFile(`src-tauri/${nsis.template}`, "utf8");
+for (const token of ["--setup", "--payload", "--silent", "--launch", "/UPDATE", "/P", "ExecWait"]) {
+  assert.ok(template.includes(token), `installer template must forward ${token}`);
+}
+assert.ok(!template.includes("${If} ${Silent}"), "a silent NSIS bootstrapper must not force silent app setup");
+
 console.log("Installer art and NSIS branding checks passed.");

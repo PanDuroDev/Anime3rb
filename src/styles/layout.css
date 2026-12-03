@@ -87,8 +87,6 @@
 
 .navigation-menu-toggle {
   display: grid;
-  grid-column: 3;
-  grid-row: 1;
   place-items: center;
   width: var(--control-height-lg);
   height: var(--control-height-lg);
@@ -100,6 +98,14 @@
 }
 .navigation-menu-toggle:hover,
 .navigation-menu-close:hover { background: var(--soft); }
+
+.topbar-actions {
+  display: flex;
+  grid-column: 3;
+  grid-row: 1;
+  align-items: center;
+  gap: 12px;
+}
 
 .navigation-menu-layer {
   position: fixed;

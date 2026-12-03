@@ -1,6 +1,8 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { installerInfo } from "./lib/installer";
+import InstallerScreen from "./screens/InstallerScreen";
 import "./styles.css";
 
 async function waitForE2EHarness(): Promise<void> {
@@ -26,9 +28,12 @@ async function start(): Promise<void> {
   const root = document.getElementById("root");
   if (!root) throw new Error("The application root element is missing.");
 
+  const info = await installerInfo();
+  const installerMode = info && info.mode !== "app" ? info.mode : null;
+
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
-      <App />
+      {installerMode ? <InstallerScreen mode={installerMode} /> : <App />}
     </React.StrictMode>,
   );
 }
