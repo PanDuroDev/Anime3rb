@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { Img } from "./Img";
 import { animeMetadata, type Card, type Progress } from "../lib/api";
@@ -71,31 +71,34 @@ function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
  */
 function useVisibleCatalogItems(items: Card[]): Card[] | null {
   const hideAdultContent = getPreference("hideAdultContent");
-  const key = JSON.stringify(items.map((item) => [item.url, item.name]));
+  // Some screens rebuild their card arrays on every render. Snapshot the plain
+  // Card data so an equal list does not restart the asynchronous metadata pass.
+  const key = JSON.stringify(items);
+  const stableItems = useMemo(() => JSON.parse(key) as Card[], [key]);
   const [resolved, setResolved] = useState<{ key: string; items: Card[] } | null>(null);
 
   useEffect(() => {
     if (!hideAdultContent || items.length === 0) {
-      setResolved({ key, items });
+      setResolved({ key, items: stableItems });
       return;
     }
 
     let cancelled = false;
     setResolved(null);
-    void filterLabeledAdultItems(items, async (item) => {
+    void filterLabeledAdultItems(stableItems, async (item) => {
       const anime = watchlistAnimeForCard(item);
       return anime ? animeMetadata(anime.url, anime.name ?? item.name) : null;
     }).then((visible) => {
       if (!cancelled) setResolved({ key, items: visible });
     }).catch(() => {
       // A provider failure is an unknown rating, not a reason to hide the card.
-      if (!cancelled) setResolved({ key, items });
+      if (!cancelled) setResolved({ key, items: stableItems });
     });
 
     return () => { cancelled = true; };
-  }, [hideAdultContent, items, key]);
+  }, [hideAdultContent, stableItems, key]);
 
-  if (!hideAdultContent || items.length === 0) return items;
+  if (!hideAdultContent || stableItems.length === 0) return stableItems;
   return resolved?.key === key ? resolved.items : null;
 }
 
