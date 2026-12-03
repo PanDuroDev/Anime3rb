@@ -6,13 +6,22 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
+use crate::providers::{self, Capability};
+
 mod parsing;
 mod metadata;
 pub use metadata::AnimeMetadata;
 
 #[tauri::command]
-pub async fn anime_metadata(anime_url: String, anime_name: String) -> Option<AnimeMetadata> {
-    metadata::anime_metadata(anime_url, anime_name).await
+pub async fn anime_metadata(
+    anime_url: String,
+    anime_name: String,
+    provider: Option<String>,
+) -> Result<Option<AnimeMetadata>, String> {
+    if !providers::supports(provider.as_deref(), Capability::Anime)? {
+        return Ok(None);
+    }
+    Ok(metadata::anime_metadata(anime_url, anime_name).await)
 }
 
 #[tauri::command]
@@ -20,7 +29,15 @@ pub async fn anime_schedule(
     anime_url: String,
     anime_name: String,
     today: String,
+    provider: Option<String>,
 ) -> Result<metadata::AnimeSchedule, String> {
+    if !providers::supports(provider.as_deref(), Capability::Anime)? {
+        return Ok(metadata::AnimeSchedule {
+            matched: false,
+            provider_url: None,
+            episodes: Vec::new(),
+        });
+    }
     metadata::anime_schedule(anime_url, anime_name, today).await
 }
 mod capture;
@@ -629,8 +646,11 @@ pub async fn episode_catalog_thumbnail(
     anime_url: String,
     anime_name: String,
     episode_number: u32,
+    provider: Option<String>,
 ) -> Result<String, String> {
-    if episode_number == 0 {
+    if !providers::supports(provider.as_deref(), Capability::Anime)?
+        || episode_number == 0
+    {
         return Ok(String::new());
     }
 
@@ -820,7 +840,8 @@ fn build_home(episodes: Vec<Card>, catalog: HomeCatalogLoad) -> Result<Home, Str
 }
 
 #[tauri::command]
-pub async fn home() -> Result<Home, String> {
+pub async fn home(provider: Option<String>) -> Result<Home, String> {
+    providers::resolve(provider.as_deref())?;
     let html = get(&format!("{BASE}/")).await?;
     let lists: Vec<Value> = ld_nodes(&html)
         .into_iter()
@@ -842,7 +863,11 @@ pub async fn home() -> Result<Home, String> {
 /// Posters only load from a page whose referer is anime3rb itself, so the webview proxies them.
 /// Fetch the thumbnail WebVTT through Rust so the player is not blocked by CDN CORS rules.
 #[tauri::command]
-pub async fn thumbnail_info(url: String) -> Result<ThumbnailData, String> {
+pub async fn thumbnail_info(
+    url: String,
+    provider: Option<String>,
+) -> Result<ThumbnailData, String> {
+    providers::resolve(provider.as_deref())?;
     if !valid_vid3rb_player_url(&url) {
         return Err("Unsupported player page URL".to_string());
     }
@@ -869,7 +894,11 @@ pub async fn thumbnail_info(url: String) -> Result<ThumbnailData, String> {
 }
 
 #[tauri::command]
-pub async fn thumbnail_vtt(url: String) -> Result<String, String> {
+pub async fn thumbnail_vtt(
+    url: String,
+    provider: Option<String>,
+) -> Result<String, String> {
+    providers::resolve(provider.as_deref())?;
     if !valid_vid3rb_thumbnail_url(&url) {
         return Err("Unsupported thumbnail URL".to_string());
     }
@@ -902,7 +931,8 @@ fn append_limited_image_chunk(buffer: &mut Vec<u8>, chunk: &[u8]) -> Result<(), 
 }
 
 #[tauri::command]
-pub async fn image(url: String) -> Result<String, String> {
+pub async fn image(url: String, provider: Option<String>) -> Result<String, String> {
+    providers::resolve(provider.as_deref())?;
     if !valid_anime3rb_image_url(&url) {
         return Err("Unsupported image URL".to_string());
     }
@@ -997,18 +1027,23 @@ mod image_response_limit_tests {
 }
 
 #[tauri::command]
-pub async fn browse_filters() -> Result<BrowseFilterOptions, String> {
+pub async fn browse_filters(
+    provider: Option<String>,
+) -> Result<BrowseFilterOptions, String> {
+    providers::resolve(provider.as_deref())?;
     Ok(load_browse_filter_options().await?.clone())
 }
 
 #[tauri::command]
 pub async fn browse(
+    provider: Option<String>,
     page: u32,
     genre: Option<String>,
     catalog_type: Option<String>,
     sort_value: Option<String>,
     ascending: Option<bool>,
 ) -> Result<BrowseResult, String> {
+    providers::resolve(provider.as_deref())?;
     if page == 0 || page > 10_000 {
         return Err("Invalid catalog page".to_string());
     }
@@ -1432,7 +1467,11 @@ async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
 /// The site's `?q=` is ignored server-side: search is a Livewire component, so the query is
 /// pushed through its update endpoint with the snapshot taken from the catalog page.
 #[tauri::command]
-pub async fn search(query: String) -> Result<Vec<Card>, String> {
+pub async fn search(
+    query: String,
+    provider: Option<String>,
+) -> Result<Vec<Card>, String> {
+    providers::resolve(provider.as_deref())?;
     let res = network::livewire_page().await?;
     if !res.status().is_success() {
         return Err(format!("HTTP {}", res.status()));
@@ -1647,7 +1686,8 @@ fn parse_episode_links(html: &str) -> Vec<Episode> {
 }
 
 #[tauri::command]
-pub async fn anime(url: String) -> Result<Anime, String> {
+pub async fn anime(url: String, provider: Option<String>) -> Result<Anime, String> {
+    providers::resolve(provider.as_deref())?;
     let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
     if !valid_anime3rb_url(&parsed, "/titles/") {
         return Err("Unsupported anime page URL".to_string());
@@ -1694,12 +1734,21 @@ pub async fn anime(url: String) -> Result<Anime, String> {
 pub async fn filler_classifications(
     anime_url: String,
     anime_name: String,
+    provider: Option<String>,
 ) -> Result<HashMap<u32, FillerInfo>, String> {
+    if !providers::supports(provider.as_deref(), Capability::Anime)? {
+        return Ok(HashMap::new());
+    }
     Ok(anime_filler_classifications(&anime_url, &anime_name).await)
 }
 
 #[tauri::command]
-pub async fn episode(app: AppHandle, url: String) -> Result<EpisodeData, String> {
+pub async fn episode(
+    app: AppHandle,
+    url: String,
+    provider: Option<String>,
+) -> Result<EpisodeData, String> {
+    providers::resolve(provider.as_deref())?;
     if !valid_anime3rb_episode_url(&url) {
         return Err("Unsupported episode page URL".to_string());
     }
@@ -1909,21 +1958,21 @@ mod live_network_integration_tests {
     #[tokio::test]
     #[ignore = "requires the live Anime3rb service; run cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored"]
     async fn scrapes_home_search_and_anime() {
-        let home = super::home().await.unwrap();
+        let home = super::home(None).await.unwrap();
         assert!(!home.rails.is_empty(), "home has no rails");
         assert!(!home.rails[0].items.is_empty());
 
-        let found = super::search("one piece".into()).await.unwrap();
+        let found = super::search("one piece".into(), None).await.unwrap();
         assert!(
             found.iter().any(|item| item.url == "https://anime3rb.com/titles/one-piece"),
             "search did not find One Piece: {found:?}"
         );
 
-        let first = super::browse(1, None, None, None, None).await.unwrap();
+        let first = super::browse(None, 1, None, None, None, None).await.unwrap();
         assert_eq!(first.items.len(), 20, "catalog page 1 should have 20 titles");
-        assert!(super::browse(5000, None, None, None, None).await.unwrap().items.is_empty(), "catalog should end");
+        assert!(super::browse(None, 5000, None, None, None, None).await.unwrap().items.is_empty(), "catalog should end");
 
-        let show = super::anime("https://anime3rb.com/titles/one-piece".into()).await.unwrap();
+        let show = super::anime("https://anime3rb.com/titles/one-piece".into(), None).await.unwrap();
         assert_eq!(show.name, "One Piece");
         assert!(show.episodes.len() > 1000);
     }

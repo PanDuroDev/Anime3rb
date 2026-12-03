@@ -1,5 +1,8 @@
 mod backup;
 pub mod installer;
+// Shared provider contracts are consumed by adapters and screens in follow-up PRs.
+#[allow(dead_code)]
+mod providers;
 mod scrape;
 mod skips;
 
@@ -55,6 +58,7 @@ pub fn run() {
             scrape::thumbnail_info,
             scrape::thumbnail_vtt,
             scrape::image,
+            providers::provider_registry,
             skips::skips,
             backup::backup_read,
             backup::backup_write,

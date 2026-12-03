@@ -1,3 +1,4 @@
+use crate::providers::{self, Capability};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
@@ -353,7 +354,15 @@ fn parse_skip_results(results: &[Value], length: f64) -> Skips {
 }
 
 #[tauri::command]
-pub async fn skips(title: String, episode: u32, length: f64) -> Result<Skips, String> {
+pub async fn skips(
+    title: String,
+    episode: u32,
+    length: f64,
+    provider: Option<String>,
+) -> Result<Skips, String> {
+    if !providers::supports(provider.as_deref(), Capability::Anime)? {
+        return Ok(Skips { found: false, ranges: Vec::new(), auto_ranges: Vec::new() });
+    }
     if !length.is_finite() || length <= 0.0 {
         return Ok(Skips { found: false, ranges: Vec::new(), auto_ranges: Vec::new() });
     }
@@ -645,7 +654,7 @@ mod tests {
     #[tokio::test]
     async fn skips_invalid_lengths_without_network_requests() {
         for length in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-            let result = super::skips("One Piece".into(), 1071, length).await.unwrap();
+            let result = super::skips("One Piece".into(), 1071, length, None).await.unwrap();
             assert!(!result.found);
             assert!(result.ranges.is_empty());
             assert!(result.auto_ranges.is_empty());
@@ -656,7 +665,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "manual live AniList/AniSkip integration check"]
     async fn finds_one_piece_1071_opening() {
-        let result = super::skips("One Piece".into(), 1071, 1434.87).await.unwrap();
+        let result = super::skips("One Piece".into(), 1071, 1434.87, None).await.unwrap();
         assert!(result.ranges.iter().any(|r| r.start < 5.0 && r.end > 60.0), "no opening found");
     }
 }

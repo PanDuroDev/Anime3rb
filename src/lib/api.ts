@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { upsertProgress } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
+import type { ProviderEntry } from "./providers";
 
 export type Card = { name: string; url: string; image: string; episode?: number };
 export type BrowseSortOption = { value: string; label: string };
@@ -95,51 +96,69 @@ function cachedRequest<T>(key: string, ttl: number, load: () => Promise<T>): Pro
   return request;
 }
 
-export const home = () => cachedRequest("home", 5 * 60 * 1000, () => invoke<Home>("home"));
-export const search = (query: string) =>
-  cachedRequest(`search:${query.trim().toLocaleLowerCase()}`, 5 * 60 * 1000, () =>
-    invoke<Card[]>("search", { query })
+export const providerRegistry = () => invoke<ProviderEntry[]>("provider_registry");
+
+export const home = (provider?: string) =>
+  cachedRequest(provider ? `home:${provider}` : "home", 5 * 60 * 1000, () =>
+    invoke<Home>("home", provider ? { provider } : undefined)
   );
-export const browseFilters = () =>
-  cachedRequest("browse-filters", 60 * 60 * 1000, () => invoke<BrowseFilterOptions>("browse_filters"));
+export const search = (query: string, provider?: string) =>
+  cachedRequest(
+    `${provider ? `${provider}:` : ""}search:${query.trim().toLocaleLowerCase()}`,
+    5 * 60 * 1000,
+    () => invoke<Card[]>("search", provider ? { query, provider } : { query })
+  );
+export const browseFilters = (provider?: string) =>
+  cachedRequest(provider ? `browse-filters:${provider}` : "browse-filters", 60 * 60 * 1000, () =>
+    invoke<BrowseFilterOptions>("browse_filters", provider ? { provider } : undefined)
+  );
 export const browse = (
   page: number,
   filters: BrowseSelection,
   sortValue: string | null = null,
   ascending: boolean | null = null,
+  provider?: string,
 ) => {
   const { genre, catalogType } = filters;
-  const key = `browse:${page}:${genre ?? ""}:${catalogType ?? ""}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`;
+  const key = `${provider ? `${provider}:` : ""}browse:${page}:${genre ?? ""}:${catalogType ?? ""}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`;
   return cachedRequest(key, 15 * 60 * 1000, () =>
-    invoke<BrowseResult>("browse", { page, genre, catalogType, sortValue, ascending })
+    invoke<BrowseResult>("browse", {
+      page,
+      genre,
+      catalogType,
+      sortValue,
+      ascending,
+      ...(provider ? { provider } : {}),
+    })
   );
 };
 const animeCache = new Map<string, { data: Anime; expiresAt: number }>();
 const animeRequests = new Map<string, Promise<Anime>>();
 const ANIME_CACHE_TTL = 15 * 60 * 1000;
 
-export function anime(url: string): Promise<Anime> {
-  const cached = animeCache.get(url);
+export function anime(url: string, provider?: string): Promise<Anime> {
+  const key = provider ? `${provider}:${url}` : url;
+  const cached = animeCache.get(key);
   if (cached && cached.expiresAt > Date.now()) {
     return Promise.resolve(cached.data);
   }
-  if (cached) animeCache.delete(url);
+  if (cached) animeCache.delete(key);
 
-  const pending = animeRequests.get(url);
+  const pending = animeRequests.get(key);
   if (pending) return pending;
 
-  const request = invoke<Anime>("anime", { url })
+  const request = invoke<Anime>("anime", provider ? { url, provider } : { url })
     .then((data) => {
       if (animeCache.size >= 40) {
         const oldest = animeCache.keys().next().value;
         if (oldest) animeCache.delete(oldest);
       }
-      animeCache.set(url, { data, expiresAt: Date.now() + ANIME_CACHE_TTL });
+      animeCache.set(key, { data, expiresAt: Date.now() + ANIME_CACHE_TTL });
       return data;
     })
-    .finally(() => animeRequests.delete(url));
+    .finally(() => animeRequests.delete(key));
 
-  animeRequests.set(url, request);
+  animeRequests.set(key, request);
   return request;
 }
 
@@ -147,59 +166,76 @@ const fillerCache = new Map<string, { data: Record<number, FillerInfo>; expiresA
 const fillerRequests = new Map<string, Promise<Record<number, FillerInfo>>>();
 const FILLER_CACHE_TTL = 24 * 60 * 60 * 1000;
 
-export const animeMetadata = (url: string, name: string) =>
-  invoke<AnimeMetadata | null>("anime_metadata", { animeUrl: url, animeName: name });
+export const animeMetadata = (url: string, name: string, provider?: string) =>
+  invoke<AnimeMetadata | null>("anime_metadata", {
+    animeUrl: url,
+    animeName: name,
+    ...(provider ? { provider } : {}),
+  });
 
-export const animeSchedule = (url: string, name: string, today: string) =>
-  cachedRequest(`anime-schedule:${url}:${today}`, 15 * 60 * 1000, () =>
-    invoke<AnimeSchedule>("anime_schedule", { animeUrl: url, animeName: name, today })
+export const animeSchedule = (url: string, name: string, today: string, provider?: string) =>
+  cachedRequest(
+    `${provider ? `${provider}:` : ""}anime-schedule:${url}:${today}`,
+    15 * 60 * 1000,
+    () =>
+      invoke<AnimeSchedule>("anime_schedule", {
+        animeUrl: url,
+        animeName: name,
+        today,
+        ...(provider ? { provider } : {}),
+      })
   );
 
 export function fillerClassifications(
   animeUrl: string,
-  animeName: string
+  animeName: string,
+  provider?: string
 ): Promise<Record<number, FillerInfo>> {
-  const cached = fillerCache.get(animeUrl);
+  const key = provider ? `${provider}:${animeUrl}` : animeUrl;
+  const cached = fillerCache.get(key);
   if (cached && cached.expiresAt > Date.now()) {
     return Promise.resolve(cached.data);
   }
-  if (cached) fillerCache.delete(animeUrl);
+  if (cached) fillerCache.delete(key);
 
-  const pending = fillerRequests.get(animeUrl);
+  const pending = fillerRequests.get(key);
   if (pending) return pending;
 
   const request = invoke<Record<number, FillerInfo>>("filler_classifications", {
     animeUrl,
     animeName,
+    ...(provider ? { provider } : {}),
   })
     .then((data) => {
       if (fillerCache.size >= 40) {
         const oldest = fillerCache.keys().next().value;
         if (oldest) fillerCache.delete(oldest);
       }
-      fillerCache.set(animeUrl, { data, expiresAt: Date.now() + FILLER_CACHE_TTL });
+      fillerCache.set(key, { data, expiresAt: Date.now() + FILLER_CACHE_TTL });
       return data;
     })
-    .finally(() => fillerRequests.delete(animeUrl));
+    .finally(() => fillerRequests.delete(key));
 
-  fillerRequests.set(animeUrl, request);
+  fillerRequests.set(key, request);
   return request;
 }
-export const episode = async (url: string): Promise<EpisodeData> => {
-  const data = await invoke<EpisodeData>("episode", { url });
+export const episode = async (url: string, provider?: string): Promise<EpisodeData> => {
+  const data = await invoke<EpisodeData>("episode", provider ? { url, provider } : { url });
   // Enforce the product policy even if a native response contains Premium entries.
   return { ...data, sources: filterFreeSources(data.sources) };
 };
-export const thumbnailInfo = (url: string) => invoke<ThumbnailData>("thumbnail_info", { url });
+export const thumbnailInfo = (url: string, provider?: string) =>
+  invoke<ThumbnailData>("thumbnail_info", provider ? { url, provider } : { url });
 const episodeArtworkCache = new Map<string, string>();
 const episodeArtworkRequests = new Map<string, Promise<string>>();
 
 export function episodeCatalogThumbnail(
   animeUrl: string,
   animeName: string,
-  episodeNumber: number
+  episodeNumber: number,
+  provider?: string
 ): Promise<string> {
-  const key = `${animeUrl}#${episodeNumber}`;
+  const key = `${provider ? `${provider}:` : ""}${animeUrl}#${episodeNumber}`;
   if (episodeArtworkCache.has(key)) {
     return Promise.resolve(episodeArtworkCache.get(key) ?? "");
   }
@@ -211,6 +247,7 @@ export function episodeCatalogThumbnail(
     animeUrl,
     animeName,
     episodeNumber,
+    ...(provider ? { provider } : {}),
   })
     .then((image) => {
       // Cache empty results too, so a missing upstream image does not trigger another lookup
@@ -224,8 +261,13 @@ export function episodeCatalogThumbnail(
   episodeArtworkRequests.set(key, request);
   return request;
 }
-export const skips = (title: string, episode: number, length: number) =>
-  invoke<Skips>("skips", { title, episode, length });
+export const skips = (title: string, episode: number, length: number, provider?: string) =>
+  invoke<Skips>("skips", {
+    title,
+    episode,
+    length,
+    ...(provider ? { provider } : {}),
+  });
 
 export const formatTime = (seconds: number) => {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
