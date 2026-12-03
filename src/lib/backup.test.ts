@@ -81,14 +81,51 @@ describe("parseBackup", () => {
     expect(() => parseBackup(huge)).toThrow(/too large/);
   });
 
-  it("rejects a malformed library or progress entry", () => {
+  it("imports valid records and reports corrupt records instead of aborting", () => {
     const file = createBackup(data);
-    expect(() =>
-      parseBackup(JSON.stringify({ ...file, library: [{ name: "No URL" }] })),
-    ).toThrow(/invalid saved-title record/);
-    expect(() =>
-      parseBackup(JSON.stringify({ ...file, progress: [{ url: "x" }] })),
-    ).toThrow(/invalid watch-progress entry/);
+    const parsed = parseBackup(JSON.stringify({
+      ...file,
+      library: [...file.library, { ...file.library[0], url: "https://other.example/titles/nope" }],
+      progress: [...file.progress, {
+        url: "https://anime3rb.com/titles/one-piece/episode-2",
+        name: "Broken episode",
+        anime: "One Piece",
+        image: "",
+        time: "not-a-number",
+        duration: 100,
+        at: 40,
+      }],
+    }));
+
+    expect(parsed.library).toEqual(data.library);
+    expect(parsed.progress).toEqual(data.progress);
+    expect(parsed.importReport).toEqual({
+      skippedLibrary: 1,
+      skippedProgress: 1,
+      issues: [
+        {
+          collection: "library",
+          index: 1,
+          reason: "The backup contains an invalid saved-title record.",
+        },
+        {
+          collection: "progress",
+          index: 1,
+          reason: "The backup contains an invalid watch-progress entry.",
+        },
+      ],
+    });
+  });
+
+  it("continues to import the existing v1 schema without dropping valid data", () => {
+    const file = { ...createBackup(data), version: 1 };
+    const parsed = parseBackup(JSON.stringify(file));
+
+    expect(parsed.version).toBe(1);
+    expect(parsed.library).toEqual(data.library);
+    expect(parsed.progress).toEqual(data.progress);
+    expect(parsed.importReport.skippedLibrary).toBe(0);
+    expect(parsed.importReport.skippedProgress).toBe(0);
   });
 });
 
@@ -106,6 +143,38 @@ describe("mergeBackups", () => {
     expect(merged.progress[0].time).toBe(900);
     expect(merged.progress[0].at).toBe(99);
     expect(merged.preferences).toEqual(data.preferences);
+  });
+
+  it("resolves equal-timestamp duplicates deterministically regardless of input order", () => {
+    const libraryA = {
+      ...data.library[0],
+      name: "A title",
+      image: "",
+      lists: ["favorites"] as Array<"favorites" | "watchlist">,
+      addedAt: 20,
+      updatedAt: 50,
+    };
+    const libraryB = {
+      ...data.library[0],
+      name: "Z title",
+      image: "https://example.test/z-title.jpg",
+      lists: ["watchlist"] as Array<"favorites" | "watchlist">,
+      addedAt: 10,
+      updatedAt: 50,
+    };
+    const progressA = { ...data.progress[0], name: "A episode", time: 500, at: 60 };
+    const progressB = { ...data.progress[0], name: "Z episode", time: 500, at: 60 };
+    const first = mergeBackups(
+      { preferences: data.preferences, library: [libraryA], progress: [progressA] },
+      { preferences: data.preferences, library: [libraryB], progress: [progressB] },
+    );
+    const reversed = mergeBackups(
+      { preferences: data.preferences, library: [libraryB], progress: [progressB] },
+      { preferences: data.preferences, library: [libraryA], progress: [progressA] },
+    );
+
+    expect(reversed).toEqual(first);
+    expect(first.library[0].lists).toEqual(["favorites", "watchlist"]);
   });
 
   it("adds titles that only exist in the backup", () => {
@@ -151,5 +220,25 @@ describe("applyBackup", () => {
     expect(storage.getItem(PREFERENCES_STORAGE_KEY)).toBe("old-preferences");
     expect(storage.getItem(PERSONAL_LIBRARY_STORAGE_KEY)).toBe("old-library");
     expect(storage.getItem(PROGRESS_STORAGE_KEY)).toBe("old-progress");
+  });
+
+  it("reports when a failed write also prevents rollback", () => {
+    const storage = memoryStorage();
+    storage.setItem(PREFERENCES_STORAGE_KEY, "old-preferences");
+    storage.setItem(PERSONAL_LIBRARY_STORAGE_KEY, "old-library");
+    storage.setItem(PROGRESS_STORAGE_KEY, "old-progress");
+
+    const failing = {
+      ...storage,
+      setItem: (key: string, value: string) => {
+        if (key === PERSONAL_LIBRARY_STORAGE_KEY) throw new Error("disk full");
+        if (key === PREFERENCES_STORAGE_KEY && value === "old-preferences") {
+          throw new Error("restore failed");
+        }
+        storage.setItem(key, value);
+      },
+    };
+
+    expect(() => applyBackup(data, failing)).toThrow(/rollback was incomplete/);
   });
 });

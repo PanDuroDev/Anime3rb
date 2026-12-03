@@ -30,6 +30,23 @@ export interface BackupFile extends BackupData {
   exportedAt: string;
 }
 
+export interface BackupRecordIssue {
+  collection: "library" | "progress";
+  index: number;
+  reason: string;
+}
+
+export interface BackupImportReport {
+  skippedLibrary: number;
+  skippedProgress: number;
+  issues: BackupRecordIssue[];
+}
+
+/** A validated backup plus per-record diagnostics for the import UI. */
+export interface ParsedBackupFile extends BackupFile {
+  importReport: BackupImportReport;
+}
+
 export interface BackupStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -153,8 +170,29 @@ export function createBackup(
   };
 }
 
-/** Validate a file before any stored data is touched. */
-export function parseBackup(text: string): BackupFile {
+function sanitizeRecords<T>(
+  values: unknown[],
+  sanitize: (value: unknown) => T,
+  collection: BackupRecordIssue["collection"],
+  issues: BackupRecordIssue[],
+): T[] {
+  const records: T[] = [];
+  values.forEach((value, index) => {
+    try {
+      records.push(sanitize(value));
+    } catch (error) {
+      issues.push({
+        collection,
+        index,
+        reason: error instanceof Error ? error.message : "Invalid backup record.",
+      });
+    }
+  });
+  return records;
+}
+
+/** Validate the backup envelope and keep valid records when individual rows are corrupt. */
+export function parseBackup(text: string): ParsedBackupFile {
   if (new TextEncoder().encode(text).length > BACKUP_MAX_BYTES) {
     throw new Error("That backup is too large to be an Anime3rb backup.");
   }
@@ -179,29 +217,74 @@ export function parseBackup(text: string): BackupFile {
     throw new Error("That backup is missing saved titles or watch progress.");
   }
 
+  const issues: BackupRecordIssue[] = [];
+  const library = sanitizeRecords(parsed.library, sanitizeLibraryRecord, "library", issues);
+  const progress = sanitizeRecords(parsed.progress, sanitizeProgress, "progress", issues);
+
   return {
     format: BACKUP_FORMAT,
     version: parsed.version,
     exportedAt: typeof parsed.exportedAt === "string" ? parsed.exportedAt : "",
     preferences: sanitizePreferences(parsed.preferences),
-    library: parsed.library.map(sanitizeLibraryRecord),
-    progress: parsed.progress.map(sanitizeProgress),
+    library,
+    progress,
+    importReport: {
+      skippedLibrary: issues.filter((issue) => issue.collection === "library").length,
+      skippedProgress: issues.filter((issue) => issue.collection === "progress").length,
+      issues,
+    },
   };
+}
+
+function stableLibraryRecordKey(record: PersonalLibraryRecord): string {
+  return JSON.stringify([
+    record.name,
+    record.image,
+    [...record.lists].sort(),
+    record.addedAt,
+    record.updatedAt,
+  ]);
 }
 
 function mergeLibraryRecords(
   current: PersonalLibraryRecord,
   incoming: PersonalLibraryRecord,
 ): PersonalLibraryRecord {
-  const latest = incoming.updatedAt >= current.updatedAt ? incoming : current;
+  const latest = incoming.updatedAt > current.updatedAt
+    ? incoming
+    : incoming.updatedAt < current.updatedAt
+      ? current
+      : stableLibraryRecordKey(incoming).localeCompare(stableLibraryRecordKey(current)) > 0
+        ? incoming
+        : current;
+  const image = latest.image ||
+    [current.image, incoming.image].filter(Boolean).sort()[0] ||
+    "";
+
   return {
     ...latest,
     url: current.url,
-    image: latest.image || current.image,
-    lists: [...current.lists, ...incoming.lists.filter((list) => !current.lists.includes(list))],
+    image,
+    lists: [...new Set([...current.lists, ...incoming.lists])].sort(),
     addedAt: Math.min(current.addedAt, incoming.addedAt),
     updatedAt: Math.max(current.updatedAt, incoming.updatedAt),
   };
+}
+
+function stableProgressEntryKey(entry: Progress): string {
+  return JSON.stringify([
+    entry.name,
+    entry.anime,
+    entry.image,
+    entry.duration,
+    entry.manualWatched ?? null,
+  ]);
+}
+
+function shouldPreferProgress(incoming: Progress, current: Progress): boolean {
+  if (incoming.time !== current.time) return incoming.time > current.time;
+  if (incoming.at !== current.at) return incoming.at > current.at;
+  return stableProgressEntryKey(incoming).localeCompare(stableProgressEntryKey(current)) > 0;
 }
 
 /**
@@ -219,16 +302,20 @@ export function mergeBackups(current: BackupData, incoming: BackupData): BackupD
   const progress = new Map<string, Progress>();
   for (const entry of [...current.progress, ...incoming.progress]) {
     const existing = progress.get(entry.url);
-    const keepIncoming = !existing ||
-      entry.time > existing.time ||
-      (entry.time === existing.time && entry.at >= existing.at);
-    progress.set(entry.url, keepIncoming ? { ...entry } : existing);
+    progress.set(
+      entry.url,
+      !existing || shouldPreferProgress(entry, existing) ? { ...entry } : existing,
+    );
   }
 
   return {
     preferences: { ...incoming.preferences },
-    library: [...library.values()].sort((left, right) => right.updatedAt - left.updatedAt),
-    progress: [...progress.values()].sort((left, right) => right.at - left.at),
+    library: [...library.values()].sort(
+      (left, right) => right.updatedAt - left.updatedAt || left.url.localeCompare(right.url),
+    ),
+    progress: [...progress.values()].sort(
+      (left, right) => right.at - left.at || left.url.localeCompare(right.url),
+    ),
   };
 }
 
@@ -250,13 +337,27 @@ export function applyBackup(data: BackupData, storage: BackupStorage): void {
   try {
     for (const [key, value] of writes) storage.setItem(key, value);
   } catch (error) {
+    let rollbackFailed = false;
     for (const [key, value] of snapshot) {
       try {
         if (value === null) storage.removeItem(key);
         else storage.setItem(key, value);
       } catch {
-        // The original error is the one the user needs to see.
+        // Verify the snapshot below: a failed write may have left this key untouched.
       }
+
+      try {
+        if (storage.getItem(key) !== value) rollbackFailed = true;
+      } catch {
+        rollbackFailed = true;
+      }
+    }
+
+    if (rollbackFailed) {
+      const originalMessage = error instanceof Error ? error.message : "Unknown storage error";
+      throw new Error(
+        originalMessage + ". Backup import rollback was incomplete; some previous data may need recovery.",
+      );
     }
     throw error;
   }
