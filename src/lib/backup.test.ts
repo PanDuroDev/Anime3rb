@@ -20,7 +20,8 @@ const data: BackupData = {
     theme: "dark",
     autoSkipOpening: false,
     autoSkipEnding: true,
-  locale: "en",
+    hideAdultContent: true,
+    locale: "en",
   },
   library: [
     {
