@@ -64,7 +64,7 @@ describe("local preferences", () => {
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, desktopHalo: false, autoNext: false, theme: "dark", autoSkipOpening: false, autoSkipEnding: false, locale: DEFAULT_PREFERENCES.locale },
+      preferences: { cinematicLight: false, desktopHalo: false, autoNext: false, theme: "dark", autoSkipOpening: false, autoSkipEnding: false, hideAdultContent: true, locale: DEFAULT_PREFERENCES.locale },
     });
     expect(localStorage.getItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY)).toBe("off");
   });
