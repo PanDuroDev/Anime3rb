@@ -93,7 +93,7 @@ afterEach(() => {
 it("tracks enter and leave events for the active PiP session", async () => {
   allowBrowserPiP();
   const view = renderPlayer();
-  const pipButton = screen.getByRole("button", { name: "Picture in picture" });
+  const pipButton = screen.getByRole("button", { name: "Picture in picture" }) as HTMLButtonElement;
   await waitFor(() => expect(pipButton.disabled).toBe(false));
 
   const region = screen.getByRole("region", { name: "Video player: PiP fixture, episode 1" });
@@ -119,7 +119,7 @@ it("disables PiP with an explanation when the player is embedded", async () => {
   renderPlayer();
 
   const message = "Picture-in-picture is unavailable when the player is embedded in another page.";
-  const pipButton = screen.getByRole("button", { name: "Picture in picture" });
+  const pipButton = screen.getByRole("button", { name: "Picture in picture" }) as HTMLButtonElement;
   await waitFor(() => {
     expect(pipButton.disabled).toBe(true);
     expect(pipButton.getAttribute("title")).toBe(message);
@@ -140,7 +140,7 @@ it("guards the Android app WebView even if a partial PiP API is exposed", async 
   renderPlayer();
 
   const message = "Picture-in-picture is unavailable in the Android app.";
-  const pipButton = screen.getByRole("button", { name: "Picture in picture" });
+  const pipButton = screen.getByRole("button", { name: "Picture in picture" }) as HTMLButtonElement;
   await waitFor(() => {
     expect(pipButton.disabled).toBe(true);
     expect(pipButton.getAttribute("title")).toBe(message);
