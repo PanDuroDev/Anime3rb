@@ -5,7 +5,7 @@ import {
   readAutoSkipEndingPreference,
   readAutoSkipOpeningPreference,
 } from "../lib/auto-skip";
-import { PREFERENCES_STORAGE_KEY } from "../lib/preferences";
+import { PREFERENCES_STORAGE_KEY, readPreferences } from "../lib/preferences";
 import { render, screen, userEvent } from "../test/test-utils";
 import SettingsScreen from "./SettingsScreen";
 
@@ -41,12 +41,14 @@ it("shows all settings and preserves theme and playback choices across remounts"
   const autoNext = screen.getByRole("switch", { name: "Auto Next" });
   const autoSkipOpening = screen.getByRole("switch", { name: "Auto Skip Opening" });
   const autoSkipEnding = screen.getByRole("switch", { name: "Auto Skip Ending" });
+  const hideAdultContent = screen.getByRole("switch", { name: "Hide adult content" });
 
   expect(cinematicLight.getAttribute("aria-checked")).toBe("true");
   expect(desktopHalo.getAttribute("aria-checked")).toBe("true");
   expect(autoNext.getAttribute("aria-checked")).toBe("false");
   expect(autoSkipOpening.getAttribute("aria-checked")).toBe("false");
   expect(autoSkipEnding.getAttribute("aria-checked")).toBe("false");
+  expect(hideAdultContent.getAttribute("aria-checked")).toBe("true");
 
   await user.click(desktopHalo);
   expect(cinematicLight.getAttribute("aria-checked")).toBe("true");
@@ -55,11 +57,14 @@ it("shows all settings and preserves theme and playback choices across remounts"
   await user.click(autoNext);
   await user.click(autoSkipOpening);
   await user.click(autoSkipEnding);
+  await user.click(hideAdultContent);
   expect(cinematicLight.getAttribute("aria-checked")).toBe("false");
   expect(desktopHalo.getAttribute("aria-checked")).toBe("false");
   expect(autoNext.getAttribute("aria-checked")).toBe("true");
   expect(autoSkipOpening.getAttribute("aria-checked")).toBe("true");
   expect(autoSkipEnding.getAttribute("aria-checked")).toBe("true");
+  expect(hideAdultContent.getAttribute("aria-checked")).toBe("false");
+  expect(readPreferences().hideAdultContent).toBe(false);
   expect(readAmbientPreference()).toBe(false);
   expect(readDesktopHaloPreference()).toBe(false);
   expect(readAutoNextPreference()).toBe(true);
@@ -75,6 +80,7 @@ it("shows all settings and preserves theme and playback choices across remounts"
       theme: "dark",
       autoSkipOpening: true,
       autoSkipEnding: true,
+      hideAdultContent: false,
       locale: "en",
     },
   });
@@ -87,4 +93,5 @@ it("shows all settings and preserves theme and playback choices across remounts"
   expect(screen.getByRole("switch", { name: "Auto Next" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("switch", { name: "Auto Skip Opening" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("switch", { name: "Auto Skip Ending" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("switch", { name: "Hide adult content" }).getAttribute("aria-checked")).toBe("false");
 });
