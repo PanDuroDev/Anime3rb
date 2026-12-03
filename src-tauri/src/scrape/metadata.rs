@@ -203,8 +203,9 @@ fn valid_air_date(value: &str) -> bool {
 }
 
 fn schedule_is_age_appropriate(metadata: &AnimeMetadata) -> bool {
-    // A missing NSFW flag is unknown, not an explicit safe value.
-    if metadata.nsfw != Some(false) {
+    // An explicit NSFW flag excludes this title; the age label below must
+    // still be present and allow-listed when the flag itself is missing.
+    if metadata.nsfw == Some(true) {
         return false;
     }
     let Some(rating) = metadata.age_rating.as_deref() else {
@@ -422,6 +423,9 @@ mod tests {
         flagged.nsfw = Some(true);
 
         assert!(schedule_is_age_appropriate(&allowed));
+        let mut missing_nsfw_flag = allowed.clone();
+        missing_nsfw_flag.nsfw = None;
+        assert!(schedule_is_age_appropriate(&missing_nsfw_flag));
         assert!(!schedule_is_age_appropriate(&restricted));
         assert!(!schedule_is_age_appropriate(&unclassified));
         assert!(!schedule_is_age_appropriate(&flagged));
