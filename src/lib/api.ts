@@ -56,7 +56,7 @@ export type Anime = {
   metadata?: AnimeMetadata | null;
   related?: Card[];
 };
-export type Source = { label: string; res: number | null; premium: boolean; src: string };
+export type Source = { label: string; res: number | null; premium: boolean; src: string; providerId?: string; serverId?: string; serverName?: string };
 export type EpisodeData = { sources: Source[]; poster: string; thumbs: string; thumbnail_page: string };
 export type ThumbnailData = { poster: string; thumbs: string };
 export type AutoSkipRange = { start: number; end: number; kind: "opening" | "ending" };

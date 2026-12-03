@@ -64,6 +64,7 @@ function playerElement(url = firstEpisodeUrl, number = 1) {
   return (
     <Player
       url={url}
+      contentId="https://anime3rb.com/titles/playback-speed-fixture"
       animeName="Playback Speed Fixture"
       animeImage=""
       episode={{ number, name: `Episode ${number}`, url }}

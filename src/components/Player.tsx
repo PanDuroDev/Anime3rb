@@ -13,7 +13,12 @@ import {
 } from "../lib/api";
 import { Icon } from "./Icon";
 import { sourceQualityLabel } from "../lib/source-quality";
-import { mirrorFallbackIndexes, sourceMirrorOptionsForSource } from "../lib/source-mirrors";
+import {
+  ANIME3RB_PROVIDER_ID,
+  playbackServerIdentity,
+  playbackServersForSources,
+  preferredSourceIndexForServer,
+} from "../lib/source-servers";
 import {
   applyPlaybackRate,
   DEFAULT_PLAYBACK_RATE,
@@ -51,6 +56,7 @@ declare global {
 
 type Props = {
   url: string;
+  contentId: string;
   animeName: string;
   animeImage: string;
   episode: Episode;
@@ -66,7 +72,7 @@ type CinemaFullscreenSnapshot = {
 
 const DOUBLE_TAP_MS = 300;
 
-export default function Player({ url, animeName, animeImage, episode, next, onNext, onProgressSaved }: Props) {
+export default function Player({ url, contentId, animeName, animeImage, episode, next, onNext, onProgressSaved }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -91,7 +97,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [menu, setMenu] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(DEFAULT_PLAYBACK_RATE);
   const [playbackSpeedError, setPlaybackSpeedError] = useState("");
-  const [settingsPage, setSettingsPage] = useState<"main" | "quality" | "speed" | "mirrors">("main");
+  const [settingsPage, setSettingsPage] = useState<"main" | "quality" | "speed" | "server">("main");
   const [hidden, setHidden] = useState(false);
   const [cursorHidden, setCursorHidden] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -121,6 +127,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const media = usePlayerMediaLifecycle({
     video,
     url,
+    providerId: ANIME3RB_PROVIDER_ID,
+    contentId,
     animeName,
     animeImage,
     episodeNumber: episode.number,
@@ -150,10 +158,11 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     isLoadedEpisode,
     updateArtworkForEpisode,
   } = media;
-  const mirrorOptions = useMemo(
-    () => sourceMirrorOptionsForSource(data?.sources ?? [], source),
-    [data?.sources, source],
+  const serverOptions = useMemo(
+    () => playbackServersForSources(data?.sources ?? [], ANIME3RB_PROVIDER_ID),
+    [data?.sources],
   );
+  const currentServer = current ? playbackServerIdentity(current, ANIME3RB_PROVIDER_ID) : null;
 
   // Advance only for a genuine ended event from this episode's active media element.
   useEffect(() => {
@@ -1315,8 +1324,8 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                   ? "Quality settings"
                   : settingsPage === "speed"
                     ? "Playback speed settings"
-                    : settingsPage === "mirrors"
-                      ? "Mirror settings"
+                    : settingsPage === "server"
+                      ? "Server settings"
                       : "Player settings"
               }
               hidden={!menu}
@@ -1369,17 +1378,15 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     <span className="settings-value">{formatPlaybackRate(playbackRate)}</span>
                     <Icon name="arrowRight" size={16} />
                   </button>
-                  {mirrorOptions.length > 1 && (
+                  {serverOptions.length > 1 && (
                     <button
                       className="option settings-navigation"
                       type="button"
-                      onClick={() => setSettingsPage("mirrors")}
-                      aria-label="Open mirror settings"
+                      onClick={() => setSettingsPage("server")}
+                      aria-label="Open server settings"
                     >
-                      <span>Mirror</span>
-                      <span className="settings-value">
-                        {mirrorOptions.find((mirror) => mirror.sourceIndices.includes(source))?.host ?? ""}
-                      </span>
+                      <span>Server</span>
+                      <span className="settings-value">{currentServer?.displayName ?? ""}</span>
                       <Icon name="arrowRight" size={16} />
                     </button>
                   )}
@@ -1430,7 +1437,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                   </div>
                   {playbackSpeedError && <span className="panel-empty" role="status">{playbackSpeedError}</span>}
                 </>
-              ) : settingsPage === "mirrors" ? (
+              ) : settingsPage === "server" ? (
                 <>
                   <div className="panel-header">
                     <button
@@ -1441,27 +1448,34 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     >
                       <Icon name="arrowRight" size={16} />
                     </button>
-                    <span className="panel-title">Mirror</span>
+                    <span className="panel-title">Server</span>
                   </div>
-                  <div className="playback-speed-options" role="radiogroup" aria-label="Playback mirror">
-                    {mirrorOptions.map((mirror) => {
-                      const selected = mirror.sourceIndices.includes(source);
-                      const failed = mirror.sourceIndices.every((index) => failedSources.includes(index));
+                  <div className="playback-speed-options" role="radiogroup" aria-label="Playback server">
+                    {serverOptions.map((server) => {
+                      const selected = currentServer?.key === server.key;
+                      const failed = server.sourceIndices.every((index) => failedSources.includes(index));
+                      const serverIndex = preferredSourceIndexForServer(
+                        data?.sources ?? [],
+                        server,
+                        /Android/i.test(navigator.userAgent || ""),
+                      );
                       return (
                         <button
-                          key={mirror.host}
+                          key={server.key}
                           className={`option${selected ? " is-selected" : ""}${failed ? " is-failed" : ""}`}
                           type="button"
                           role="radio"
+                          aria-label={`Use server ${server.displayName}`}
                           aria-checked={selected}
+                          disabled={serverIndex < 0}
                           onClick={() => {
-                            selectSource(mirror.index, mirrorFallbackIndexes(data?.sources ?? [], mirror.index));
+                            selectSource(serverIndex);
                             setMenu(false);
                             setSettingsPage("main");
                             settingsButton.current?.focus();
                           }}
                         >
-                          <span>{mirror.host}</span>
+                          <span>{server.displayName}</span>
                           {failed
                             ? <span className="option-status">Failed</span>
                             : selected ? <Icon name="check" size={16} /> : null}
@@ -1483,25 +1497,36 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
                     </button>
                     <span className="panel-title">Quality</span>
                   </div>
-                  {data?.sources.length ? data.sources.map((item, index) => (
-                    <button
-                      key={item.src}
-                      className={`option${index === source ? " is-selected" : ""}${item.premium ? " is-premium" : ""}${failedSources.includes(index) ? " is-failed" : ""}`}
-                      type="button"
-                      aria-pressed={index === source}
-                      onClick={() => {
-                        selectSource(index);
-                        setMenu(false);
-                        setSettingsPage("main");
-                        settingsButton.current?.focus();
-                      }}
-                    >
-                      <span>{item.premium && !/premium/i.test(sourceQualityLabel(item)) ? `${sourceQualityLabel(item)} Premium` : sourceQualityLabel(item)}</span>
-                      {failedSources.includes(index)
-                        ? <span className="option-status">Failed</span>
-                        : <Icon name="check" size={16} />}
-                    </button>
-                  )) : <span className="panel-empty">No quality sources available</span>}
+                  {serverOptions.length ? (
+                    serverOptions.map((server) => (
+                      <section className="playback-server-group" key={server.key} aria-label={`Qualities from ${server.displayName}`}>
+                        <div className="playback-server-group-title">{server.displayName}</div>
+                        {server.sourceIndices.map((index) => {
+                          const item = data?.sources[index];
+                          if (!item) return null;
+                          return (
+                            <button
+                              key={item.src}
+                              className={`option${index === source ? " is-selected" : ""}${item.premium ? " is-premium" : ""}${failedSources.includes(index) ? " is-failed" : ""}`}
+                              type="button"
+                              aria-pressed={index === source}
+                              onClick={() => {
+                                selectSource(index);
+                                setMenu(false);
+                                setSettingsPage("main");
+                                settingsButton.current?.focus();
+                              }}
+                            >
+                              <span>{item.premium && !/premium/i.test(sourceQualityLabel(item)) ? `${sourceQualityLabel(item)} Premium` : sourceQualityLabel(item)}</span>
+                              {failedSources.includes(index)
+                                ? <span className="option-status">Failed</span>
+                                : index === source ? <Icon name="check" size={16} /> : null}
+                            </button>
+                          );
+                        })}
+                      </section>
+                    ))
+                  ) : <span className="panel-empty">No quality sources available</span>}
                 </>
               )}
             </div>

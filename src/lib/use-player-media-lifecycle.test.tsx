@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { episode, progressEntryFor, progressFor, saveProgress } from "./api";
 import { render, screen, waitFor } from "../test/test-utils";
 import { usePlayerMediaLifecycle } from "./use-player-media-lifecycle";
+import { ANIME3RB_PROVIDER_ID, readPreferredPlaybackServer } from "./source-servers";
 
 vi.mock("./api", () => ({
   episode: vi.fn(),
@@ -12,8 +13,9 @@ vi.mock("./api", () => ({
   saveProgress: vi.fn(),
 }));
 
-const sourceA = "https://cdn.example.test/episode-720.mp4";
-const sourceB = "https://cdn.example.test/episode-360.mp4";
+const sourceA = "https://cdn-a.example.test/episode-720.mp4";
+const sourceB = "https://cdn-b.example.test/episode-360.mp4";
+const contentId = "https://anime3rb.com/titles/example";
 const noopProgressSaved = () => {};
 
 function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: string }) {
@@ -21,6 +23,8 @@ function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: str
   const media = usePlayerMediaLifecycle({
     video,
     url,
+    providerId: ANIME3RB_PROVIDER_ID,
+    contentId,
     animeName: "Example",
     animeImage: "https://images.example.test/poster.webp",
     episodeNumber: 1,
@@ -51,6 +55,7 @@ function setMediaValue<K extends keyof HTMLMediaElement>(
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.mocked(episode).mockResolvedValue({
     sources: [
       { label: "720p", res: 720, premium: false, src: sourceA },
@@ -260,6 +265,37 @@ it("does not attach the previous episode source while the next episode is loadin
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(nextEpisodeSource));
   await waitFor(() => expect(nextVideo.src).toBe(nextEpisodeSource));
 
+  view.unmount();
+});
+
+
+it("remembers a manually selected server for the next episode of the same title", async () => {
+  const nextEpisodeUrl = "https://anime3rb.com/episode/example/2";
+  const nextServerASource = "https://cdn-a.example.test/episode-2-1080.mp4";
+  const nextServerBSource = "https://cdn-b.example.test/episode-2-360.mp4";
+  vi.mocked(episode).mockImplementation((requestedUrl) => Promise.resolve({
+    sources: requestedUrl === nextEpisodeUrl
+      ? [
+          { label: "1080p", res: 1080, premium: false, src: nextServerASource, providerId: ANIME3RB_PROVIDER_ID, serverId: "cdn-a.example.test", serverName: "cdn-a.example.test" },
+          { label: "360p", res: 360, premium: false, src: nextServerBSource, providerId: ANIME3RB_PROVIDER_ID, serverId: "cdn-b.example.test", serverName: "cdn-b.example.test" },
+        ]
+      : [
+          { label: "720p", res: 720, premium: false, src: sourceA, providerId: ANIME3RB_PROVIDER_ID, serverId: "cdn-a.example.test", serverName: "cdn-a.example.test" },
+          { label: "360p", res: 360, premium: false, src: sourceB, providerId: ANIME3RB_PROVIDER_ID, serverId: "cdn-b.example.test", serverName: "cdn-b.example.test" },
+        ],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  }));
+
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  fireEvent.click(screen.getByRole("button", { name: "Switch source" }));
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceB));
+  expect(readPreferredPlaybackServer(ANIME3RB_PROVIDER_ID, contentId)).toBe("cdn-b.example.test");
+
+  view.rerender(<Harness url={nextEpisodeUrl} />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(nextServerBSource));
   view.unmount();
 });
 

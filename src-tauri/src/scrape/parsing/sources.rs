@@ -10,6 +10,12 @@ pub struct Source {
     pub res: Option<u32>,
     pub premium: bool,
     pub src: String,
+    #[serde(rename = "providerId")]
+    pub provider_id: String,
+    #[serde(rename = "serverId")]
+    pub server_id: String,
+    #[serde(rename = "serverName")]
+    pub server_name: String,
 }
 
 
@@ -84,12 +90,20 @@ pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
         return None;
     }
 
+    let server_id = reqwest::Url::parse(&src)
+        .ok()?
+        .host_str()?
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
     let resolution = source_resolution(item.get("res"));
     Some(Source {
         label: source_label(item.get("label"), resolution),
         res: resolution,
         premium: item.get("premium").and_then(Value::as_bool).unwrap_or(false),
         src,
+        provider_id: "anime3rb".to_string(),
+        server_id: server_id.clone(),
+        server_name: server_id,
     })
 }
 
@@ -238,7 +252,10 @@ mod tests {
                 "label": "720p",
                 "res": 720,
                 "premium": false,
-                "src": "https://video.example/720.m3u8"
+                "src": "https://video.example/720.m3u8",
+                "providerId": "anime3rb",
+                "serverId": "video.example",
+                "serverName": "video.example"
             })
         );
     }

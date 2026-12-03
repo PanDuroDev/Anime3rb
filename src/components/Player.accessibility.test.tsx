@@ -40,7 +40,7 @@ vi.mock("../lib/halo", () => ({
 it("moves focus into Player settings and restores it after Escape", async () => {
   const episode: Episode = { number: 1, name: "Episode 1", url: "https://anime3rb.com/episode/focus-fixture/1" };
   const user = userEvent.setup();
-  render(<Player url={episode.url} animeName="Focus Fixture" animeImage="" episode={episode} onNext={vi.fn()} onProgressSaved={vi.fn()} />);
+  render(<Player url={episode.url} contentId="https://anime3rb.com/titles/focus-fixture" animeName="Focus Fixture" animeImage="" episode={episode} onNext={vi.fn()} onProgressSaved={vi.fn()} />);
 
   const trigger = screen.getByRole("button", { name: "Settings" });
   expect(screen.getByRole("region", { name: "Video player: Focus Fixture, episode 1" })).toBeTruthy();

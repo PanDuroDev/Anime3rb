@@ -38,6 +38,8 @@ export type SourceDescriptor = {
   res?: string | number | null;
   premium?: boolean;
   src?: string;
+  providerId?: string;
+  serverId?: string;
 };
 
 function normalizedResolution(value: SourceDescriptor["res"]): number | null {
@@ -72,8 +74,20 @@ function sourceHost(source: SourceDescriptor): string | null {
   }
 }
 
+function explicitServerIdentity(source: SourceDescriptor): string | null {
+  const serverId = typeof source.serverId === "string" ? source.serverId.trim().toLowerCase() : "";
+  if (!serverId) return null;
+  const providerId = typeof source.providerId === "string" && source.providerId.trim()
+    ? source.providerId.trim().toLowerCase()
+    : "anime3rb";
+  return `${providerId}::${serverId}`;
+}
+
 function sameSource(left: SourceDescriptor, right: SourceDescriptor): boolean {
   if (!sameQuality(left, right)) return false;
+  const leftIdentity = explicitServerIdentity(left);
+  const rightIdentity = explicitServerIdentity(right);
+  if (leftIdentity && rightIdentity) return leftIdentity === rightIdentity;
   const leftHost = sourceHost(left);
   const rightHost = sourceHost(right);
   return !leftHost || !rightHost || leftHost === rightHost;

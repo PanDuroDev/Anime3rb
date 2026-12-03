@@ -113,6 +113,7 @@ export default function WatchScreen({
         <div className="watch-main">
           <Player
             url={current.url}
+            contentId={url}
             animeName={data.name}
             animeImage={data.image}
             episode={current}
