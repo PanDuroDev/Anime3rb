@@ -13,23 +13,23 @@ const pipDocument = { pictureInPictureEnabled: true } as Document;
 const availableEnvironment = { embedded: false, androidApp: false };
 
 it("detects top-level and iframe contexts", () => {
-  const sameWindow = {} as Window;
   expect(isEmbeddedContext({
-    self: sameWindow,
-    top: sameWindow as unknown as WindowProxy,
+    self: window,
+    top: window as unknown as WindowProxy,
   })).toBe(false);
 
   expect(isEmbeddedContext({
-    self: {} as Window,
+    self: window,
     top: {} as WindowProxy,
   })).toBe(true);
 });
 
 it("fails closed when the frame relationship cannot be inspected", () => {
-  const target = Object.defineProperty({}, "top", {
+  const target = Object.create(null) as Pick<Window, "self" | "top">;
+  Object.defineProperty(target, "top", {
     get() { throw new Error("cross-origin frame access"); },
-  }) as Pick<Window, "self" | "top">;
-  Object.defineProperty(target, "self", { value: {} });
+  });
+  Object.defineProperty(target, "self", { value: window });
   expect(isEmbeddedContext(target)).toBe(true);
 });
 

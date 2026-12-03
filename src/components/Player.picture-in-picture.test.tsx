@@ -94,7 +94,7 @@ it("tracks enter and leave events for the active PiP session", async () => {
   allowBrowserPiP();
   const view = renderPlayer();
   const pipButton = screen.getByRole("button", { name: "Picture in picture" });
-  await waitFor(() => expect(pipButton).toBeEnabled());
+  await waitFor(() => expect(pipButton.disabled).toBe(false));
 
   const region = screen.getByRole("region", { name: "Video player: PiP fixture, episode 1" });
   const video = region.querySelector("video");
@@ -103,10 +103,10 @@ it("tracks enter and leave events for the active PiP session", async () => {
   const removeListener = vi.spyOn(video, "removeEventListener");
 
   fireEvent(video, new Event("enterpictureinpicture"));
-  await waitFor(() => expect(pipButton).toHaveAttribute("aria-pressed", "true"));
+  await waitFor(() => expect(pipButton.getAttribute("aria-pressed")).toBe("true"));
 
   fireEvent(video, new Event("leavepictureinpicture"));
-  await waitFor(() => expect(pipButton).toHaveAttribute("aria-pressed", "false"));
+  await waitFor(() => expect(pipButton.getAttribute("aria-pressed")).toBe("false"));
 
   view.unmount();
   expect(removeListener).toHaveBeenCalledWith("enterpictureinpicture", expect.any(Function));
@@ -121,10 +121,10 @@ it("disables PiP with an explanation when the player is embedded", async () => {
   const message = "Picture-in-picture is unavailable when the player is embedded in another page.";
   const pipButton = screen.getByRole("button", { name: "Picture in picture" });
   await waitFor(() => {
-    expect(pipButton).toBeDisabled();
-    expect(pipButton).toHaveAttribute("title", message);
+    expect(pipButton.disabled).toBe(true);
+    expect(pipButton.getAttribute("title")).toBe(message);
   });
-  expect(pipButton).toHaveAttribute("aria-describedby", "player-pip-unavailable");
+  expect(pipButton.getAttribute("aria-describedby")).toBe("player-pip-unavailable");
   expect(screen.getByText(message)).toBeTruthy();
 });
 
@@ -142,8 +142,8 @@ it("guards the Android app WebView even if a partial PiP API is exposed", async 
   const message = "Picture-in-picture is unavailable in the Android app.";
   const pipButton = screen.getByRole("button", { name: "Picture in picture" });
   await waitFor(() => {
-    expect(pipButton).toBeDisabled();
-    expect(pipButton).toHaveAttribute("title", message);
+    expect(pipButton.disabled).toBe(true);
+    expect(pipButton.getAttribute("title")).toBe(message);
   });
   expect(screen.getByText(message)).toBeTruthy();
 });
