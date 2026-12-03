@@ -7,6 +7,16 @@ use super::{
     normalize_kitsu_title, KITSU_API,
 };
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MaturityRating {
+    pub value: String,
+    /// Kitsu does not expose a rating region in this response; keep it absent.
+    pub region: Option<String>,
+    pub source: String,
+    pub source_id: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AnimeMetadata {
@@ -21,7 +31,10 @@ pub struct AnimeMetadata {
     #[serde(default)]
     pub age_rating: Option<String>,
     #[serde(default)]
-    pub nsfw: bool,
+    pub maturity_rating: Option<MaturityRating>,
+    /// None means the provider did not supply an explicit NSFW value.
+    #[serde(default)]
+    pub nsfw: Option<bool>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -89,6 +102,15 @@ fn parse_record(record: &Value) -> Option<AnimeMetadata> {
     let attributes = record.get("attributes")?;
     let (year, season) = parse_start_date(attributes.get("startDate"));
 
+    let age_rating = non_empty(attributes.get("ageRating"));
+    let maturity_rating = age_rating.as_ref().map(|value| MaturityRating {
+        value: value.clone(),
+        // Do not infer a country or translate this value into another rating system.
+        region: None,
+        source: "kitsu".to_owned(),
+        source_id: provider_id.clone(),
+    });
+
     Some(AnimeMetadata {
         year,
         season,
@@ -99,8 +121,9 @@ fn parse_record(record: &Value) -> Option<AnimeMetadata> {
         score: parse_score(attributes.get("averageRating")),
         provider: "kitsu".to_owned(),
         provider_id,
-        age_rating: non_empty(attributes.get("ageRating")),
-        nsfw: attributes.get("nsfw").and_then(Value::as_bool).unwrap_or(false),
+        age_rating,
+        maturity_rating,
+        nsfw: attributes.get("nsfw").and_then(Value::as_bool),
     })
 }
 
@@ -180,7 +203,8 @@ fn valid_air_date(value: &str) -> bool {
 }
 
 fn schedule_is_age_appropriate(metadata: &AnimeMetadata) -> bool {
-    if metadata.nsfw {
+    // A missing NSFW flag is unknown, not an explicit safe value.
+    if metadata.nsfw != Some(false) {
         return false;
     }
     let Some(rating) = metadata.age_rating.as_deref() else {
@@ -387,14 +411,15 @@ mod tests {
             provider: "kitsu".to_owned(),
             provider_id: "1".to_owned(),
             age_rating: Some("PG".to_owned()),
-            nsfw: false,
+            maturity_rating: None,
+            nsfw: Some(false),
         };
         let mut restricted = allowed.clone();
         restricted.age_rating = Some("R".to_owned());
         let mut unclassified = allowed.clone();
         unclassified.age_rating = None;
         let mut flagged = allowed.clone();
-        flagged.nsfw = true;
+        flagged.nsfw = Some(true);
 
         assert!(schedule_is_age_appropriate(&allowed));
         assert!(!schedule_is_age_appropriate(&restricted));
@@ -456,7 +481,16 @@ mod tests {
         assert_eq!(metadata.provider, "kitsu");
         assert_eq!(metadata.provider_id, "123");
         assert_eq!(metadata.age_rating.as_deref(), Some("PG"));
-        assert!(!metadata.nsfw);
+        assert_eq!(
+            metadata.maturity_rating,
+            Some(MaturityRating {
+                value: "PG".to_owned(),
+                region: None,
+                source: "kitsu".to_owned(),
+                source_id: "123".to_owned(),
+            })
+        );
+        assert_eq!(metadata.nsfw, Some(false));
     }
 
     #[test]
@@ -468,6 +502,9 @@ mod tests {
         assert_eq!(metadata.status, None);
         assert_eq!(metadata.score, None);
         assert_eq!(metadata.studio, None);
+        assert_eq!(metadata.age_rating, None);
+        assert_eq!(metadata.maturity_rating, None);
+        assert_eq!(metadata.nsfw, None);
         assert!(parse_record(&json!({"attributes":{}})).is_none());
     }
 
