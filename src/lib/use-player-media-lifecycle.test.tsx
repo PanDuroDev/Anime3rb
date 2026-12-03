@@ -30,7 +30,7 @@ function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: str
   return (
     <>
       <video
-        key={url + ":" + media.source + ":" + media.sourceRetryKey}
+        key={url}
         ref={video}
         data-testid="player-video"
       />
@@ -147,7 +147,7 @@ it("does not resume an episode explicitly marked watched", async () => {
   await waitFor(() => expect(video.currentTime).toBe(0));
 });
 
-it("replaces the source while preserving the active position and detaching old listeners", async () => {
+it("changes sources in place while preserving position and replacing media listeners", async () => {
   const view = render(<Harness />);
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
 
@@ -160,7 +160,7 @@ it("replaces the source while preserving the active position and detaching old l
 
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceB));
   const newVideo = screen.getByTestId("player-video") as HTMLVideoElement;
-  expect(newVideo).not.toBe(oldVideo);
+  expect(newVideo).toBe(oldVideo);
   expect(newVideo.src).toBe(sourceB);
   setMediaValue(newVideo, "currentTime", 0);
   fireEvent.loadedMetadata(newVideo);
@@ -170,6 +170,11 @@ it("replaces the source while preserving the active position and detaching old l
   expect(screen.getByTestId("failed-sources").textContent).toBe("");
   expect(vi.mocked(saveProgress)).not.toHaveBeenCalled();
   expect(removeListener).toHaveBeenCalledWith("timeupdate", expect.any(Function));
+
+  fireEvent.click(screen.getByRole("button", { name: "Switch back" }));
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  expect(screen.getByTestId("player-video")).toBe(oldVideo);
+  expect(oldVideo.src).toBe(sourceA);
 
   view.unmount();
 });
@@ -211,6 +216,9 @@ it("falls back from a fatal active-source error without accepting a stale old-so
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceB));
   expect(screen.getByTestId("failed-sources").textContent).toBe("0");
 
+  // A delayed event from the outgoing source can still target the same stable
+  // element. Its currentSrc must not be mistaken for the newly selected source.
+  Object.defineProperty(oldVideo, "currentSrc", { configurable: true, value: sourceA });
   fireEvent.error(oldVideo);
   expect(screen.getByTestId("selected-source").textContent).toBe(sourceB);
   expect(screen.getByTestId("failed-sources").textContent).toBe("0");

@@ -39,6 +39,11 @@ import {
 } from "../lib/auto-skip";
 import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../lib/halo";
 import { setPlayerFullscreenScrollLock } from "../lib/player-fullscreen-scroll-lock";
+import {
+  isEmbeddedContext,
+  pictureInPictureUnavailableReason,
+  supportsPictureInPicture,
+} from "../lib/picture-in-picture";
 
 declare global {
   interface Window {
@@ -96,6 +101,10 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   const [cursorHidden, setCursorHidden] = useState(false);
   const [locked, setLocked] = useState(false);
   const [pipSupported, setPipSupported] = useState(false);
+  const [pipActive, setPipActive] = useState(false);
+  const [pipUnavailableReason, setPipUnavailableReason] = useState(
+    "Picture-in-picture is not supported on this platform.",
+  );
   const [theater, setTheater] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState("");
@@ -520,12 +529,25 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
 
   useEffect(() => {
     const node = video.current;
-    setPipSupported(Boolean(
-      document.pictureInPictureEnabled &&
-      node &&
-      typeof node.requestPictureInPicture === "function"
-    ));
-  }, []);
+    const environment = {
+      embedded: isEmbeddedContext(window),
+      androidApp: Boolean(window.Anime3rbAndroid),
+    };
+    setPipUnavailableReason(pictureInPictureUnavailableReason(environment));
+    setPipSupported(supportsPictureInPicture(document, node, environment));
+    setPipActive(Boolean(node && document.pictureInPictureElement === node));
+
+    if (!node) return;
+    const onEnterPictureInPicture = () => setPipActive(true);
+    const onLeavePictureInPicture = () => setPipActive(false);
+    node.addEventListener("enterpictureinpicture", onEnterPictureInPicture);
+    node.addEventListener("leavepictureinpicture", onLeavePictureInPicture);
+
+    return () => {
+      node.removeEventListener("enterpictureinpicture", onEnterPictureInPicture);
+      node.removeEventListener("leavepictureinpicture", onLeavePictureInPicture);
+    };
+  }, [url]);
 
   // Next is based on the actual media duration, never on external AniSkip ED metadata.
   const nextAt = Math.max(0, duration - 20);
@@ -1068,7 +1090,9 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       onPointerCancel={handlePointerCancel}
     >
       <video
-        key={`${url}:${source}:${sourceRetryKey}`}
+        // Keep the media element stable across quality changes so the browser's
+        // Picture-in-Picture session remains attached to the same video node.
+        key={url}
         ref={video}
         playsInline
         poster={data?.poster}
@@ -1274,12 +1298,14 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
             className="btn"
             type="button"
             disabled={!pipSupported}
-            title={pipSupported ? "Picture in picture" : "Picture-in-picture is unavailable"}
+            title={pipSupported ? "Picture in picture" : pipUnavailableReason}
+            aria-describedby={!pipSupported ? "player-pip-unavailable" : undefined}
+            aria-pressed={pipActive}
             onClick={async () => {
               const node = video.current;
               if (!node || !pipSupported) return;
               try {
-                if (document.pictureInPictureElement) await document.exitPictureInPicture();
+                if (document.pictureInPictureElement === node) await document.exitPictureInPicture();
                 else await node.requestPictureInPicture();
               } catch {
                 setMenu(false);
@@ -1289,6 +1315,11 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
           >
             <Icon name="pip" />
           </button>
+          {!pipSupported && (
+            <span className="sr-only" id="player-pip-unavailable">
+              {pipUnavailableReason}
+            </span>
+          )}
           <div className="settings" ref={settingsRoot}>
             <button
               ref={settingsButton}

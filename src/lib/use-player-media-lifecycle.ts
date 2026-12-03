@@ -437,8 +437,8 @@ export function usePlayerMediaLifecycle({
     setBuffering(true);
 
     return () => {
-      // The resume callback belongs to this specific media node. Remove it here,
-      // before a keyed source change replaces the element and its ref points elsewhere.
+      // The resume callback belongs to this media node. Remove it before the
+      // next source effect mutates the same element.
       if (pendingSourceResumeRef.current) {
         node.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
         pendingSourceResumeRef.current = null;
