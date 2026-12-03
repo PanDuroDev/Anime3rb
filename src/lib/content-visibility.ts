@@ -7,7 +7,7 @@ export type MaturityMetadata = Pick<
 
 // Kitsu's explicit 18+ labels are not translated from similarly named ratings
 // supplied by another country or provider. A generic "R" remains unclassified.
-const KITSU_ADULT_RATINGS = new Set(["R18", "R18+"]);
+const KITSU_ADULT_RATINGS = new Set(["R18"]);
 
 export function isLabeledAdultContent(
   metadata: MaturityMetadata | null | undefined,
