@@ -18,6 +18,13 @@ for (const image of images) {
 }
 
 const config = JSON.parse(await readFile("src-tauri/tauri.conf.json", "utf8"));
+const mainWindow = config.app?.windows?.[0];
+assert.equal(mainWindow?.decorations, false, "the app draws its own title bar");
+const capabilities = JSON.parse(await readFile("src-tauri/capabilities/default.json", "utf8"));
+assert.ok(
+  capabilities.permissions?.includes("core:window:allow-start-dragging"),
+  "the frameless title bar needs start-dragging",
+);
 const nsis = config.bundle?.windows?.nsis;
 assert.ok(nsis, "bundle.windows.nsis must configure the installer branding");
 assert.equal(nsis.headerImage, "nsis/header.bmp");

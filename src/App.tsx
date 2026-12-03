@@ -502,7 +502,7 @@ export default function App() {
     <div className="app">
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="topbar" data-tauri-drag-region>
-        <div className="topbar-start">
+        <div className="topbar-start" data-tauri-drag-region>
           {IS_DESKTOP && <WindowControls />}
           <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
             <span className="brand-dot"><Icon name="play" size={15} /></span>
