@@ -109,9 +109,9 @@
     justify-content: space-between;
   }
   .player .btn {
-    flex: 0 0 48px;
-    width: 48px;
-    height: 48px;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
   }
   .player .btn svg { width: 17px; height: 17px; }
   .player .theater-toggle,
@@ -131,7 +131,7 @@
   .player .panel {
     bottom: calc(100% + 10px);
     max-width: min(260px, calc(100vw - 24px));
-    max-height: min(45vh, 320px);
+    max-height: calc(100dvh - 20px);
     padding: 6px;
   }
   .player .panel-label { padding: 6px 8px 4px; font-size: 10px; }
