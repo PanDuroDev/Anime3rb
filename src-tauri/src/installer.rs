@@ -11,7 +11,15 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 const APP_NAME: &str = "Anime3rb";
-const EXE_NAME: &str = "Anime3rb.exe";
+
+// The bundled binary keeps the crate name (anime3rb-app.exe), not the product
+// name, so always resolve the payload from the running executable.
+fn exe_name() -> String {
+    env::current_exe()
+        .ok()
+        .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| format!("{APP_NAME}.exe"))
+}
 const UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Anime3rb";
 const DEEP_LINK_KEY: &str = r"HKCU\Software\Classes\anime3rb";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -129,7 +137,7 @@ fn installed_dir() -> Option<PathBuf> {
     let line = stdout.lines().find(|line| line.contains("InstallLocation"))?;
     let value = line.split("REG_SZ").nth(1)?.trim().trim_matches('"');
     let dir = PathBuf::from(value);
-    dir.join(EXE_NAME).is_file().then_some(dir)
+    dir.join(exe_name()).is_file().then_some(dir)
 }
 
 /// Turns the config window into a frameless setup or uninstall window.
@@ -246,7 +254,7 @@ fn install(app: Option<&AppHandle>, options: InstallOptions) -> Result<(), Strin
             .and_then(|exe| exe.parent().map(|parent| parent.to_path_buf()))
             .ok_or("Could not find the installer files. Download the release again.")?,
     };
-    let source = payload.join(EXE_NAME);
+    let source = payload.join(exe_name());
     if !source.is_file() {
         return Err("The installer payload is missing. Download the release again.".into());
     }
@@ -271,7 +279,7 @@ fn install(app: Option<&AppHandle>, options: InstallOptions) -> Result<(), Strin
 
     emit(app, "copy", 6, "Copying application files…");
     copy_dir(&payload, &staging, app)?;
-    if !staging.join(EXE_NAME).is_file() {
+    if !staging.join(exe_name()).is_file() {
         return Err("The installer payload is incomplete.".into());
     }
 
@@ -293,7 +301,7 @@ fn install(app: Option<&AppHandle>, options: InstallOptions) -> Result<(), Strin
 
     emit(app, "finish", 100, "Anime3rb is ready.");
     if options.launch {
-        let _ = Command::new(dir.join(EXE_NAME)).spawn();
+        let _ = Command::new(dir.join(exe_name())).spawn();
     }
     Ok(())
 }
@@ -305,7 +313,7 @@ fn uninstall(app: Option<&AppHandle>, remove_data: bool) -> Result<(), String> {
         .ok_or("Could not find the install folder.")?
         .to_path_buf();
     let registered = installed_dir();
-    if registered.as_ref() != Some(&dir) && !dir.join(EXE_NAME).is_file() {
+    if registered.as_ref() != Some(&dir) && !dir.join(exe_name()).is_file() {
         return Err("Anime3rb is not installed in this folder.".into());
     }
 
@@ -437,7 +445,7 @@ fn clean_stale_dirs(target: &Path) {
 }
 
 fn stop_running_app(dir: &Path) {
-    let exe = dir.join(EXE_NAME);
+    let exe = dir.join(exe_name());
     let script = format!(
         "$exe = {}; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {{ $_.ExecutablePath -eq $exe }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}",
         ps_quote(&exe.to_string_lossy())
@@ -446,7 +454,7 @@ fn stop_running_app(dir: &Path) {
 }
 
 fn create_shortcuts(dir: &Path, desktop: bool) -> Result<(), String> {
-    let exe = dir.join(EXE_NAME);
+    let exe = dir.join(exe_name());
     let mut script = format!(
         "$ws = New-Object -ComObject WScript.Shell; $exe = {}; $work = {}; $start = Join-Path ([Environment]::GetFolderPath('Programs')) '{APP_NAME}.lnk'; $s = $ws.CreateShortcut($start); $s.TargetPath = $exe; $s.WorkingDirectory = $work; $s.IconLocation = \"$exe,0\"; $s.Description = '{APP_NAME}'; $s.Save()",
         ps_quote(&exe.to_string_lossy()),
@@ -461,7 +469,7 @@ fn create_shortcuts(dir: &Path, desktop: bool) -> Result<(), String> {
 }
 
 fn remove_shortcuts(dir: &Path) {
-    let exe = dir.join(EXE_NAME);
+    let exe = dir.join(exe_name());
     let script = format!(
         "$exe = {}; $links = @((Join-Path ([Environment]::GetFolderPath('Programs')) '{APP_NAME}.lnk'), (Join-Path ([Environment]::GetFolderPath('Desktop')) '{APP_NAME}.lnk')); foreach ($link in $links) {{ try {{ $ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($link); if ($s.TargetPath -eq $exe) {{ Remove-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue }} }} catch {{ }} }}",
         ps_quote(&exe.to_string_lossy())
@@ -470,7 +478,7 @@ fn remove_shortcuts(dir: &Path) {
 }
 
 fn register_uninstall(dir: &Path) -> Result<(), String> {
-    let exe = dir.join(EXE_NAME);
+    let exe = dir.join(exe_name());
     let version = env!("CARGO_PKG_VERSION");
     let values: [(&str, &str, String); 9] = [
         ("DisplayName", "REG_SZ", APP_NAME.into()),
@@ -509,7 +517,7 @@ fn register_uninstall(dir: &Path) -> Result<(), String> {
 }
 
 fn register_deep_link(dir: &Path) -> Result<(), String> {
-    let exe = dir.join(EXE_NAME);
+    let exe = dir.join(exe_name());
     let command = format!("\"{}\" \"%1\"", exe.display());
     let icon = format!("{},0", exe.display());
     run_reg(&["add", DEEP_LINK_KEY, "/ve", "/d", "URL:Anime3rb protocol", "/f"])?;
@@ -523,7 +531,7 @@ fn uninstall_script(dir: &Path, remove_data: bool) -> String {
     let mut lines = vec![
         "Start-Sleep -Milliseconds 700".to_string(),
         format!("$target = {}", ps_quote(&dir.to_string_lossy())),
-        "$exe = Join-Path $target 'Anime3rb.exe'".to_string(),
+        format!("$exe = Join-Path $target '{}'", exe_name()),
         "Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -eq $exe } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }".to_string(),
         "for ($i = 0; $i -lt 60; $i++) {".to_string(),
         "  try { Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop } catch { }".to_string(),
