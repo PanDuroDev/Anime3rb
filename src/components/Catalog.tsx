@@ -180,20 +180,6 @@ export function Rail({
   const library = usePersonalLibrary();
   const visibleItems = useVisibleCatalogItems(items);
 
-  if (visibleItems === null) {
-    return (
-      <section className="rail" aria-busy="true">
-        <div className="section-head rail-head"><h2>{title}</h2></div>
-        <div className="skeleton-row" aria-hidden="true">
-          {Array.from({ length: Math.min(Math.max(items.length, 3), 7) }, (_, index) => (
-            <SkeletonCard key={index} />
-          ))}
-        </div>
-      </section>
-    );
-  }
-  if (visibleItems.length === 0) return null;
-
   const measure = () => {
     const box = scroller.current;
     if (!box) return;
@@ -217,6 +203,20 @@ export function Rail({
       window.removeEventListener("resize", measure);
     };
   }, [visibleItems]);
+
+  if (visibleItems === null) {
+    return (
+      <section className="rail" aria-busy="true">
+        <div className="section-head rail-head"><h2>{title}</h2></div>
+        <div className="skeleton-row" aria-hidden="true">
+          {Array.from({ length: Math.min(Math.max(items.length, 3), 7) }, (_, index) => (
+            <SkeletonCard key={index} />
+          ))}
+        </div>
+      </section>
+    );
+  }
+  if (visibleItems.length === 0) return null;
 
   const page = (direction: number) => {
     const box = scroller.current;
