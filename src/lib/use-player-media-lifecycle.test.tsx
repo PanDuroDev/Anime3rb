@@ -62,7 +62,11 @@ beforeEach(() => {
   });
   vi.mocked(progressEntryFor).mockReturnValue(undefined);
   vi.mocked(progressFor).mockReturnValue(0);
-  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(function (this: HTMLMediaElement) {
+    // A real load() starts a new resource selection and clears the previous
+    // resource's MediaError before events for the new source are handled.
+    setMediaValue(this, "error", null);
+  });
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLMediaElement) {
     setMediaValue(this, "paused", true);
   });
@@ -216,9 +220,9 @@ it("falls back from a fatal active-source error without accepting a stale old-so
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceB));
   expect(screen.getByTestId("failed-sources").textContent).toBe("0");
 
-  // A delayed event from the outgoing source can still target the same stable
-  // element. Its currentSrc must not be mistaken for the newly selected source.
-  Object.defineProperty(oldVideo, "currentSrc", { configurable: true, value: sourceA });
+  // load() clears the outgoing resource's MediaError before a delayed error
+  // event can be mistaken for a failure of the newly selected source.
+  expect(oldVideo.error).toBeNull();
   fireEvent.error(oldVideo);
   expect(screen.getByTestId("selected-source").textContent).toBe(sourceB);
   expect(screen.getByTestId("failed-sources").textContent).toBe("0");

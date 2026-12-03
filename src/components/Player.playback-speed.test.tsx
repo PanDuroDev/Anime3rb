@@ -77,7 +77,7 @@ beforeEach(() => {
   media.source = 0;
 });
 
-it("keeps the selected speed across source replacement and resets to 1×", async () => {
+it("keeps the selected speed on the same video across source changes and resets to 1×", async () => {
   const user = userEvent.setup();
   const { container, rerender } = render(playerElement());
   const firstVideo = container.querySelector("video");
@@ -88,13 +88,13 @@ it("keeps the selected speed across source replacement and resets to 1×", async
   await user.click(screen.getByRole("radio", { name: "Set playback speed to 1.5×" }));
   await waitFor(() => expect(firstVideo?.playbackRate).toBe(1.5));
 
-  // The Player remains mounted while its keyed HTMLVideoElement is replaced
-  // for a different quality/source within this same episode.
+  // The Player keeps the same HTMLVideoElement when its quality/source changes
+  // within this same episode, preserving the browser PiP session.
   media.source = 1;
   rerender(playerElement());
   const replacementVideo = container.querySelector("video");
   expect(replacementVideo).not.toBeNull();
-  expect(replacementVideo).not.toBe(firstVideo);
+  expect(replacementVideo).toBe(firstVideo);
   await waitFor(() => expect(replacementVideo?.playbackRate).toBe(1.5));
 
   await user.click(screen.getByRole("button", { name: "Settings" }));
