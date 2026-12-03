@@ -8,7 +8,7 @@ use tauri::AppHandle;
 
 mod parsing;
 mod metadata;
-pub use metadata::AnimeMetadata;
+pub use metadata::{AnimeMetadata, MaturityRating};
 
 #[tauri::command]
 pub async fn anime_metadata(anime_url: String, anime_name: String) -> Option<AnimeMetadata> {
