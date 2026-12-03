@@ -567,7 +567,10 @@
 
 .anime-extra-meta {
   gap: 7px;
-  margin-top: 0;
+  margin: 12px 0 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
 }
 
 .anime-extra-meta-item {
@@ -591,6 +594,17 @@
 
 .anime-extra-meta-source {
   font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .anime-extra-meta {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px;
+  }
+  .anime-extra-meta-item { min-width: 0; padding: 7px 8px; }
+  .anime-extra-meta-source { grid-column: 1 / -1; }
 }
 
 .desc {
