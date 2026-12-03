@@ -36,3 +36,14 @@ The route parser accepts in-app paths, canonical Anime3rb title/episode URLs, an
 - Existing screen and player behavior remains behind the extracted screen/component contracts.
 
 **Dependency coordination:** PR #78 owns Android system Back behavior. This PR owns URL serialization, browser/WebView history synchronization, and deep-link dispatch; it does not introduce a second Android Back stack.
+
+
+## Provider-aware route follow-up (Issue #195)
+
+Provider-aware route parsing must consume the shared provider and media contracts rather than define parallel identifiers in `src/lib/routes.ts`.
+
+- Issue #198 is still open. It owns `ProviderEntry`, `MediaWork`, the provider registry, and the TypeScript mirror. The route layer needs that registry to distinguish a registered provider from an unknown provider.
+- Issue #192 is still open. It owns `MediaKind` and stable media identifiers for movies, series, and episodes. The route layer must use those identifiers rather than infer media identity from an Anime3rb URL or invent a second media-kind contract.
+- Issue #199 is also open and owns moving the existing Anime3rb implementation behind the provider adapter. End-to-end provider dispatch must be coordinated with that migration.
+
+Until those contracts are merged, keep the existing `anime3rb://` route behavior unchanged. Do not ship speculative provider IDs, media IDs, or a duplicate registry as part of Issue #195.
