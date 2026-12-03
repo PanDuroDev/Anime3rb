@@ -1,0 +1,449 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+pub const ANIME3RB_PROVIDER_ID: &str = "anime3rb";
+
+/// Product features a source can expose. Screens use these flags to hide
+/// controls that the selected provider cannot serve.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Capability {
+    Movies,
+    Series,
+    Anime,
+    Subtitles,
+    Servers,
+    Embeds,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Capabilities {
+    pub movies: bool,
+    pub series: bool,
+    pub anime: bool,
+    pub subtitles: bool,
+    pub servers: bool,
+    pub embeds: bool,
+}
+
+impl Capabilities {
+    pub const fn none() -> Self {
+        Self {
+            movies: false,
+            series: false,
+            anime: false,
+            subtitles: false,
+            servers: false,
+            embeds: false,
+        }
+    }
+
+    /// Anime3rb serves titles/episodes and multiple player servers, but does
+    /// not currently expose provider-supplied subtitle tracks.
+    pub const fn anime3rb() -> Self {
+        Self {
+            movies: true,
+            series: true,
+            anime: true,
+            subtitles: false,
+            servers: true,
+            embeds: true,
+        }
+    }
+
+    pub const fn supports(self, capability: Capability) -> bool {
+        match capability {
+            Capability::Movies => self.movies,
+            Capability::Series => self.series,
+            Capability::Anime => self.anime,
+            Capability::Subtitles => self.subtitles,
+            Capability::Servers => self.servers,
+            Capability::Embeds => self.embeds,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderEntry {
+    pub id: String,
+    pub name: String,
+    pub capabilities: Capabilities,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaKind {
+    Movie,
+    Series,
+    Anime,
+}
+
+/// Provider-neutral work. It deliberately carries no Anime3rb page shape,
+/// filler data or Kitsu metadata; adapters map their own payloads into this.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaWork {
+    pub id: String,
+    pub provider: String,
+    pub kind: MediaKind,
+    pub title: String,
+    pub url: String,
+    pub image: String,
+    pub description: String,
+    pub genres: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackItem {
+    pub id: String,
+    pub work_id: String,
+    pub number: u32,
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitleTrack {
+    pub label: String,
+    pub language: String,
+    pub url: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackOffer {
+    pub label: String,
+    pub resolution: Option<u32>,
+    pub url: String,
+    pub server: Option<String>,
+    pub embed: bool,
+    pub subtitles: Vec<SubtitleTrack>,
+}
+
+/// Adapter contract for a content source. Optional lookups return `Ok(None)`
+/// when the provider does not expose the feature, so callers can hide it
+/// instead of turning a missing capability into a user-facing error.
+pub trait ProviderAdapter: Send + Sync {
+    fn entry(&self) -> ProviderEntry;
+
+    fn work(&self, _url: &str) -> Result<Option<MediaWork>, String> {
+        Ok(None)
+    }
+
+    fn playback_items(&self, _work: &MediaWork) -> Result<Option<Vec<PlaybackItem>>, String> {
+        Ok(None)
+    }
+
+    fn playback_offers(&self, _item: &PlaybackItem) -> Result<Option<Vec<PlaybackOffer>>, String> {
+        Ok(None)
+    }
+}
+
+/// Registration stub for the current source. The existing scrape commands keep
+/// their behaviour until the adapter methods are implemented in follow-up PRs.
+pub struct Anime3rbAdapter;
+
+impl ProviderAdapter for Anime3rbAdapter {
+    fn entry(&self) -> ProviderEntry {
+        ProviderEntry {
+            id: ANIME3RB_PROVIDER_ID.to_owned(),
+            name: "Anime3rb".to_owned(),
+            capabilities: Capabilities::anime3rb(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct ProviderRegistry {
+    adapters: BTreeMap<String, Box<dyn ProviderAdapter>>,
+}
+
+impl ProviderRegistry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register(&mut self, adapter: Box<dyn ProviderAdapter>) -> Result<(), String> {
+        let entry = adapter.entry();
+        let id = entry.id.trim();
+        if id.is_empty() {
+            return Err("A provider must have a non-empty id".to_owned());
+        }
+        if self.adapters.contains_key(id) {
+            return Err(format!("Provider '{id}' is already registered"));
+        }
+        self.adapters.insert(id.to_owned(), adapter);
+        Ok(())
+    }
+
+    pub fn get(&self, id: &str) -> Result<&dyn ProviderAdapter, String> {
+        self.adapters
+            .get(id)
+            .map(Box::as_ref)
+            .ok_or_else(|| format!("Unknown provider '{id}'"))
+    }
+
+    pub fn entries(&self) -> Vec<ProviderEntry> {
+        self.adapters
+            .values()
+            .map(|adapter| adapter.entry())
+            .collect()
+    }
+
+    pub fn supports(&self, id: &str, capability: Capability) -> Result<bool, String> {
+        Ok(self.get(id)?.entry().capabilities.supports(capability))
+    }
+}
+
+static REGISTRY: OnceLock<ProviderRegistry> = OnceLock::new();
+
+pub fn registry() -> &'static ProviderRegistry {
+    REGISTRY.get_or_init(|| {
+        let mut registry = ProviderRegistry::new();
+        registry
+            .register(Box::new(Anime3rbAdapter))
+            .expect("the Anime3rb adapter is registered exactly once");
+        registry
+    })
+}
+
+/// Resolve a command's optional provider id. Omitting it keeps the existing
+/// Anime3rb behaviour for every current caller.
+pub fn resolve(provider: Option<&str>) -> Result<&'static dyn ProviderAdapter, String> {
+    registry().get(provider.unwrap_or(ANIME3RB_PROVIDER_ID))
+}
+
+/// Capability lookup for optional enrichment. Unknown providers still error;
+/// a known provider that lacks the capability returns `false`.
+pub fn supports(provider: Option<&str>, capability: Capability) -> Result<bool, String> {
+    registry().supports(provider.unwrap_or(ANIME3RB_PROVIDER_ID), capability)
+}
+
+#[tauri::command]
+pub fn provider_registry() -> Vec<ProviderEntry> {
+    registry().entries()
+}
+
+#[cfg(test)]
+mod contract_tests {
+    use super::*;
+    use serde_json::Value;
+
+    struct FakeProvider {
+        entry: ProviderEntry,
+        work: Option<MediaWork>,
+    }
+
+    impl ProviderAdapter for FakeProvider {
+        fn entry(&self) -> ProviderEntry {
+            self.entry.clone()
+        }
+
+        fn work(&self, _url: &str) -> Result<Option<MediaWork>, String> {
+            Ok(self.work.clone())
+        }
+    }
+
+    fn fake(
+        id: &str,
+        capabilities: Capabilities,
+        work: Option<MediaWork>,
+    ) -> Box<dyn ProviderAdapter> {
+        Box::new(FakeProvider {
+            entry: ProviderEntry {
+                id: id.to_owned(),
+                name: format!("Fake {id}"),
+                capabilities,
+            },
+            work,
+        })
+    }
+
+    fn work(kind: MediaKind) -> MediaWork {
+        MediaWork {
+            id: "work-1".to_owned(),
+            provider: "fake-full".to_owned(),
+            kind,
+            title: "Example Work".to_owned(),
+            url: "https://example.test/work/1".to_owned(),
+            image: "https://example.test/work/1.jpg".to_owned(),
+            description: String::new(),
+            genres: Vec::new(),
+        }
+    }
+
+    fn assert_no_provider_specific_keys(value: &Value) {
+        const FORBIDDEN: &[&str] = &[
+            "animeUrl",
+            "episodeUrl",
+            "filler",
+            "kitsu",
+            "anime3rb",
+            "vid3rb",
+            "thumbnailPage",
+        ];
+        if let Some(object) = value.as_object() {
+            for key in object.keys() {
+                assert!(
+                    !FORBIDDEN.contains(&key.as_str()),
+                    "generic model leaked provider-specific field '{key}'"
+                );
+            }
+        }
+    }
+
+    /// One suite every adapter must satisfy. Fakes exercise both the populated
+    /// and the capability-gated paths without touching a live provider.
+    fn assert_provider_contract(adapter: &dyn ProviderAdapter) {
+        let entry = adapter.entry();
+        assert!(!entry.id.trim().is_empty());
+        assert!(!entry.name.trim().is_empty());
+        assert!(
+            entry
+                .id
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
+            "provider ids must be stable lowercase slugs"
+        );
+
+        let capabilities = entry.capabilities;
+        assert!(
+            capabilities.movies || capabilities.series || capabilities.anime,
+            "a provider must expose at least one media kind"
+        );
+
+        let serialized_entry = serde_json::to_value(&entry).expect("entry serializes");
+        assert_eq!(serialized_entry["id"], entry.id);
+        assert!(serialized_entry["capabilities"].is_object());
+        assert_no_provider_specific_keys(&serialized_entry);
+
+        if let Ok(Some(work)) = adapter.work("https://example.test/work/1") {
+            assert_eq!(work.provider, entry.id);
+            assert!(!work.id.is_empty());
+            assert!(!work.title.trim().is_empty());
+            assert!(!work.url.is_empty());
+            match work.kind {
+                MediaKind::Movie => assert!(capabilities.movies),
+                MediaKind::Series => assert!(capabilities.series),
+                MediaKind::Anime => assert!(capabilities.anime),
+            }
+            assert_no_provider_specific_keys(
+                &serde_json::to_value(&work).expect("work serializes"),
+            );
+        }
+    }
+
+    #[test]
+    fn two_fake_providers_pass_the_shared_contract_suite() {
+        let full = fake(
+            "fake-full",
+            Capabilities {
+                movies: true,
+                series: true,
+                anime: true,
+                subtitles: true,
+                servers: true,
+                embeds: true,
+            },
+            Some(work(MediaKind::Anime)),
+        );
+        let movies_only = fake(
+            "fake-movies",
+            Capabilities {
+                movies: true,
+                ..Capabilities::none()
+            },
+            None,
+        );
+
+        assert_provider_contract(full.as_ref());
+        assert_provider_contract(movies_only.as_ref());
+    }
+
+    #[test]
+    fn registry_routes_by_provider_id_and_rejects_unknown_ids() {
+        let mut registry = ProviderRegistry::new();
+        registry
+            .register(fake("fake-full", Capabilities::anime3rb(), None))
+            .unwrap();
+
+        assert_eq!(registry.get("fake-full").unwrap().entry().id, "fake-full");
+        assert_eq!(registry.entries().len(), 1);
+        assert!(registry.get("missing").is_err());
+    }
+
+    #[test]
+    fn unsupported_capabilities_are_reported_without_breaking_the_provider() {
+        let mut registry = ProviderRegistry::new();
+        registry
+            .register(fake(
+                "fake-movies",
+                Capabilities {
+                    movies: true,
+                    ..Capabilities::none()
+                },
+                None,
+            ))
+            .unwrap();
+
+        assert!(registry
+            .supports("fake-movies", Capability::Movies)
+            .unwrap());
+        assert!(!registry.supports("fake-movies", Capability::Anime).unwrap());
+        assert!(registry.supports("missing", Capability::Anime).is_err());
+    }
+
+    #[test]
+    fn anime3rb_adapter_is_registered_with_expected_capabilities() {
+        let adapter = registry().get(ANIME3RB_PROVIDER_ID).unwrap();
+        let entry = adapter.entry();
+
+        assert_eq!(entry.id, ANIME3RB_PROVIDER_ID);
+        assert!(entry.capabilities.movies);
+        assert!(entry.capabilities.series);
+        assert!(entry.capabilities.anime);
+        assert!(entry.capabilities.servers);
+        assert!(entry.capabilities.embeds);
+        assert!(!entry.capabilities.subtitles);
+    }
+
+    #[test]
+    fn generic_models_serialize_without_anime3rb_specific_fields() {
+        let value = serde_json::to_value(work(MediaKind::Anime)).unwrap();
+        assert_no_provider_specific_keys(&value);
+        assert_eq!(value["provider"], "fake-full");
+        assert_eq!(value["kind"], "anime");
+
+        let item = PlaybackItem {
+            id: "item-1".to_owned(),
+            work_id: "work-1".to_owned(),
+            number: 1,
+            title: "Episode 1".to_owned(),
+            url: "https://example.test/watch/1".to_owned(),
+        };
+        let item_value = serde_json::to_value(item).unwrap();
+        assert_eq!(item_value["workId"], "work-1");
+        assert_no_provider_specific_keys(&item_value);
+
+        let offer = PlaybackOffer {
+            label: "1080p".to_owned(),
+            resolution: Some(1080),
+            url: "https://cdn.example.test/1080.m3u8".to_owned(),
+            server: Some("cdn-a".to_owned()),
+            embed: false,
+            subtitles: vec![SubtitleTrack {
+                label: "English".to_owned(),
+                language: "en".to_owned(),
+                url: "https://cdn.example.test/en.vtt".to_owned(),
+            }],
+        };
+        let offer_value = serde_json::to_value(offer).unwrap();
+        assert_eq!(offer_value["resolution"], 1080);
+        assert_no_provider_specific_keys(&offer_value);
+    }
+}
