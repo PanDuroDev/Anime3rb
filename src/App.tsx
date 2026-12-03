@@ -502,23 +502,12 @@ export default function App() {
     <div className="app">
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="topbar" data-tauri-drag-region>
-        <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
-          <span className="brand-dot"><Icon name="play" size={15} /></span>
-          <span className="brand-name">Anime<b>3rb</b></span>
-        </button>
-        <div className="topbar-actions">
-          <button
-            ref={navigationMenuToggleRef}
-            className="navigation-menu-toggle"
-            type="button"
-            aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
-            aria-expanded={navigationMenuOpen}
-            aria-controls="app-navigation"
-            onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}
-          >
-            <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
-          </button>
+        <div className="topbar-start">
           {IS_DESKTOP && <WindowControls />}
+          <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
+            <span className="brand-dot"><Icon name="play" size={15} /></span>
+            <span className="brand-name">Anime<b>3rb</b></span>
+          </button>
         </div>
         {showGlobalSearch && (
           <form className="searchbox" role="search" aria-label="Anime search" onSubmit={submit}>
@@ -533,6 +522,17 @@ export default function App() {
             </button>
           </form>
         )}
+        <button
+          ref={navigationMenuToggleRef}
+          className="navigation-menu-toggle"
+          type="button"
+          aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={navigationMenuOpen}
+          aria-controls="app-navigation"
+          onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}
+        >
+          <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
+        </button>
       </header>
 
       {navigationMenuOpen && (

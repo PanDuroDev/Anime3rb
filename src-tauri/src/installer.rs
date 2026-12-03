@@ -162,7 +162,41 @@ pub fn style_window(app: &tauri::App) {
         if uninstall { 560.0 } else { 640.0 },
         if uninstall { 440.0 } else { 560.0 },
     ));
+    #[cfg(windows)]
+    square_corners(&window);
     let _ = window.center();
+}
+
+/// Windows 11 rounds every window by default; the app design is square.
+#[cfg(windows)]
+pub fn square_corners(window: &tauri::WebviewWindow) {
+    use std::ffi::c_void;
+
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWCP_DONOTROUND: u32 = 1;
+
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: isize,
+            attribute: u32,
+            value: *const c_void,
+            size: u32,
+        ) -> i32;
+    }
+
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let preference = DWMWCP_DONOTROUND;
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd.0 as isize,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &preference as *const u32 as *const c_void,
+            std::mem::size_of::<u32>() as u32,
+        );
+    }
 }
 
 #[tauri::command]
