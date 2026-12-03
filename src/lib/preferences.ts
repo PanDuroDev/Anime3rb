@@ -19,6 +19,8 @@ export interface AppPreferences {
   autoSkipOpening: boolean;
   /** Automatically skip verified, pure ending markers during playback. */
   autoSkipEnding: boolean;
+  /** Hide titles explicitly labelled as adult by their metadata provider. */
+  hideAdultContent: boolean;
   /** Interface language, persisted across launches. */
   locale: Locale;
 }
@@ -36,6 +38,7 @@ export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   theme: "dark",
   autoSkipOpening: false,
   autoSkipEnding: false,
+  hideAdultContent: true,
   /** Interface language. English is the only shipped interface today. */
   locale: "en",
 });
@@ -87,6 +90,9 @@ function decodePreferences(serialized: string): AppPreferences | null {
       autoSkipEnding: typeof parsed.preferences.autoSkipEnding === "boolean"
         ? parsed.preferences.autoSkipEnding
         : DEFAULT_PREFERENCES.autoSkipEnding,
+      hideAdultContent: typeof parsed.preferences.hideAdultContent === "boolean"
+        ? parsed.preferences.hideAdultContent
+        : DEFAULT_PREFERENCES.hideAdultContent,
       locale: isLocale(parsed.preferences.locale)
         ? parsed.preferences.locale
         : DEFAULT_PREFERENCES.locale,
