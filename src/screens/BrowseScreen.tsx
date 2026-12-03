@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "../components/Icon";
 import BrowseSelect from "../components/BrowseSelect";
 import { browse, browseFilters } from "../lib/api";
 import { browseOptionLabel } from "../lib/browse-labels";

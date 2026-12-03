@@ -185,7 +185,8 @@ it("Browse switches between provider-backed genre and type filters", async () =>
   );
 
   await screen.findByRole("combobox", { name: "Type filter" });
-  await userEvent.setup().selectOptions(screen.getByRole("combobox", { name: "Type filter" }), "tv");
+  await userEvent.setup().click(screen.getByRole("combobox", { name: "Type filter" }));
+  await userEvent.setup().click(screen.getByRole("option", { name: "TV" }));
   expect(onFilters).toHaveBeenCalledWith({ genre: null, catalogType: "tv" });
 
   view.rerender(
@@ -315,7 +316,8 @@ it("applies only provider-declared sorting, resets to page one, and preserves it
   expect(await screen.findByRole("combobox", { name: "Sort by" })).toBeTruthy();
   expect(api.browse).toHaveBeenLastCalledWith(3, { genre: "action", catalogType: null }, null, null);
 
-  await userEvent.setup().selectOptions(screen.getByRole("combobox", { name: "Sort by" }), "score");
+  await userEvent.setup().click(screen.getByRole("combobox", { name: "Sort by" }));
+  await userEvent.setup().click(screen.getByRole("option", { name: "Score" }));
   expect(onPage).toHaveBeenCalledWith(1);
   view.rerender(<BrowseScreen page={1} {...props} />);
   await screen.findByText("Sorted Fixture");
