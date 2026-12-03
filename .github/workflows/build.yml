@@ -213,7 +213,10 @@ jobs:
 
       - name: Validate Content Security Policy
         run: node scripts/test-csp.mjs
- 
+
+      - name: Validate installer branding art
+        run: npm run test:installer-art
+
       - name: Test player design token isolation
         run: npm run test:player-design-isolation
 

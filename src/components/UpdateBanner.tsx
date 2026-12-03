@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { DownloadProgress, findUpdate, PendingUpdate } from "../lib/update";
+import { DownloadProgress, findUpdate, formatBytes, PendingUpdate } from "../lib/update";
 import { Icon } from "./Icon";
 
 const RECHECK_MS = 6 * 60 * 60 * 1000;
-
-const formatBytes = (bytes: number) =>
-  bytes < 1024
-    ? `${Math.max(0, Math.round(bytes))} B`
-    : bytes < 1024 * 1024
-      ? `${(bytes / 1024).toFixed(1)} KB`
-      : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 export default function UpdateBanner() {
   const [update, setUpdate] = useState<PendingUpdate | null>(null);

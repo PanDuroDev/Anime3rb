@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { version as appVersion } from "../../package.json";
+import UpdateWindow from "../components/UpdateWindow";
 import {
   readAmbientPreference,
   readDesktopHaloPreference,
@@ -54,6 +56,7 @@ export default function SettingsScreen({
   const [policy, setPolicy] = useState<ImportPolicy>("merge");
   const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
   const currentAppearance = resolvedTheme === "dark" ? "Dark" : "Light";
 
   const toggleCinematicLight = () => {
@@ -287,6 +290,35 @@ export default function SettingsScreen({
           </div>
         </div>
       </section>
+      <section className="settings-section" aria-labelledby="settings-updates-title">
+        <div className="settings-section-heading">
+          <div>
+            <h2 id="settings-updates-title">Updates</h2>
+            <p>Check whether a newer version of Anime3rb is available.</p>
+          </div>
+        </div>
+
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Version {appVersion}</h3>
+              <p>
+                {IS_DESKTOP
+                  ? "Windows installs the update in place. Anime3rb verifies the signature first."
+                  : "Android downloads the APK that matches this device, then asks you to confirm the install."}
+              </p>
+            </div>
+            <div className="settings-actions">
+              <button className="settings-action" type="button" onClick={() => setUpdatesOpen(true)}>
+                Check for updates
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {updatesOpen && <UpdateWindow onClose={() => setUpdatesOpen(false)} />}
+
       {IS_DESKTOP && (
         <section className="settings-section" aria-labelledby="settings-data-title">
           <div className="settings-section-heading">
