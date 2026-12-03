@@ -23,6 +23,12 @@ export type FillerInfo = {
   note?: string;
 };
 export type Episode = { number: number; name: string; url: string; filler?: FillerInfo };
+export type MaturityRating = {
+  value: string;
+  region: string | null;
+  source: string;
+  sourceId: string;
+};
 export type AnimeMetadata = {
   year: number | null;
   season: string | null;
@@ -33,7 +39,9 @@ export type AnimeMetadata = {
   provider: string;
   providerId: string;
   ageRating?: string | null;
-  nsfw?: boolean;
+  maturityRating?: MaturityRating | null;
+  /** Null or absent means Kitsu supplied no explicit NSFW flag. */
+  nsfw?: boolean | null;
 };
 export type ScheduledEpisode = {
   id: string;
@@ -148,7 +156,11 @@ const fillerRequests = new Map<string, Promise<Record<number, FillerInfo>>>();
 const FILLER_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 export const animeMetadata = (url: string, name: string) =>
-  invoke<AnimeMetadata | null>("anime_metadata", { animeUrl: url, animeName: name });
+  cachedRequest(
+    `anime-metadata:${url}:${name.trim().toLocaleLowerCase()}`,
+    15 * 60 * 1000,
+    () => invoke<AnimeMetadata | null>("anime_metadata", { animeUrl: url, animeName: name }),
+  );
 
 export const animeSchedule = (url: string, name: string, today: string) =>
   cachedRequest(`anime-schedule:${url}:${today}`, 15 * 60 * 1000, () =>
