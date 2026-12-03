@@ -44,8 +44,8 @@ beforeEach(() => {
 it("applies the visibility policy to catalog grids without guessing missing ratings", async () => {
   render(<CardGrid items={cards} open={vi.fn()} />);
 
-  await waitFor(() => expect(screen.queryByText("Adult title")).toBeNull());
-  expect(screen.getByText("Unclassified title")).toBeTruthy();
+  expect(await screen.findByText("Unclassified title")).toBeTruthy();
+  expect(screen.queryByText("Adult title")).toBeNull();
 });
 
 it("applies the same visibility policy to horizontal shelves", async () => {
