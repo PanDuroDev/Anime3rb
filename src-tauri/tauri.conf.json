@@ -16,7 +16,9 @@
         "width": 1280,
         "height": 820,
         "minWidth": 360,
-        "minHeight": 560
+        "minHeight": 560,
+        "decorations": false,
+        "backgroundColor": "#090909"
       }
     ],
     "security": {
@@ -90,6 +92,7 @@
     ],
     "windows": {
       "nsis": {
+        "template": "nsis/installer.nsi",
         "headerImage": "nsis/header.bmp",
         "uninstallerHeaderImage": "nsis/header.bmp",
         "sidebarImage": "nsis/sidebar.bmp",

@@ -18,6 +18,13 @@ for (const image of images) {
 }
 
 const config = JSON.parse(await readFile("src-tauri/tauri.conf.json", "utf8"));
+const mainWindow = config.app?.windows?.[0];
+assert.equal(mainWindow?.decorations, false, "the app draws its own title bar");
+const capabilities = JSON.parse(await readFile("src-tauri/capabilities/default.json", "utf8"));
+assert.ok(
+  capabilities.permissions?.includes("core:window:allow-start-dragging"),
+  "the frameless title bar needs start-dragging",
+);
 const nsis = config.bundle?.windows?.nsis;
 assert.ok(nsis, "bundle.windows.nsis must configure the installer branding");
 assert.equal(nsis.headerImage, "nsis/header.bmp");
@@ -29,5 +36,12 @@ assert.equal(nsis.uninstallerIcon, "icons/icon.ico");
 for (const file of [nsis.headerImage, nsis.sidebarImage, nsis.installerIcon]) {
   await stat(`src-tauri/${file}`);
 }
+
+assert.equal(nsis.template, "nsis/installer.nsi", "the app must build its own setup window");
+const template = await readFile(`src-tauri/${nsis.template}`, "utf8");
+for (const token of ["--setup", "--payload", "--silent", "--launch", "/UPDATE", "/P", "ExecWait"]) {
+  assert.ok(template.includes(token), `installer template must forward ${token}`);
+}
+assert.ok(!template.includes("${If} ${Silent}"), "a silent NSIS bootstrapper must not force silent app setup");
 
 console.log("Installer art and NSIS branding checks passed.");

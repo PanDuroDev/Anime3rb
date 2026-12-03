@@ -1,0 +1,65 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import InstallerScreen from "./InstallerScreen";
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn().mockResolvedValue("D:\\Apps\\Anime3rb"),
+}));
+
+const info = {
+  mode: "setup",
+  version: "0.5.6",
+  defaultDir: "C:\\Users\\test\\AppData\\Local\\Anime3rb",
+  installedDir: null,
+  payloadDir: null,
+  silent: false,
+};
+
+describe("InstallerScreen", () => {
+  beforeEach(() => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "installer_info") return info;
+      return undefined;
+    });
+  });
+
+  it("installs into the shown folder with the chosen options", async () => {
+    const user = userEvent.setup();
+    render(<InstallerScreen mode="setup" />);
+
+    const input = await screen.findByLabelText("Install folder");
+    await waitFor(() => expect((input as HTMLInputElement).value).toBe(info.defaultDir));
+    await user.click(screen.getByRole("button", { name: "Install" }));
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("installer_install", {
+        options: {
+          dir: info.defaultDir,
+          desktopShortcut: true,
+          launch: true,
+        },
+      }),
+    );
+    await screen.findByText("Anime3rb is installed.");
+  });
+
+  it("asks before deleting watch data when uninstalling", async () => {
+    vi.mocked(invoke).mockImplementation(async (command: string) => {
+      if (command === "installer_info") return { ...info, mode: "uninstall" };
+      return undefined;
+    });
+    const user = userEvent.setup();
+    render(<InstallerScreen mode="uninstall" />);
+
+    await user.click(await screen.findByLabelText("Also delete watch history and settings"));
+    await user.click(screen.getByRole("button", { name: "Remove Anime3rb" }));
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("installer_uninstall", { removeData: true }),
+    );
+    await screen.findByText("Anime3rb was removed.");
+  });
+});

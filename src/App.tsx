@@ -3,7 +3,9 @@ import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import UpdateBanner from "./components/UpdateBanner";
+import { WindowControls } from "./components/WindowControls";
 import { Icon } from "./components/Icon";
+import { IS_DESKTOP } from "./lib/ambient";
 import { animeUrlForEpisode as animeUrlFor, episodeNumber } from "./lib/episode-url";
 import {
   backNavigation,
@@ -499,22 +501,14 @@ export default function App() {
   return (
     <div className="app">
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <header className="topbar">
-        <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
-          <span className="brand-dot"><Icon name="play" size={15} /></span>
-          <span className="brand-name">Anime<b>3rb</b></span>
-        </button>
-        <button
-          ref={navigationMenuToggleRef}
-          className="navigation-menu-toggle"
-          type="button"
-          aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
-          aria-expanded={navigationMenuOpen}
-          aria-controls="app-navigation"
-          onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}
-        >
-          <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
-        </button>
+      <header className="topbar" data-tauri-drag-region>
+        <div className="topbar-start" data-tauri-drag-region>
+          {IS_DESKTOP && <WindowControls />}
+          <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
+            <span className="brand-dot"><Icon name="play" size={15} /></span>
+            <span className="brand-name">Anime<b>3rb</b></span>
+          </button>
+        </div>
         {showGlobalSearch && (
           <form className="searchbox" role="search" aria-label="Anime search" onSubmit={submit}>
             <input
@@ -528,6 +522,17 @@ export default function App() {
             </button>
           </form>
         )}
+        <button
+          ref={navigationMenuToggleRef}
+          className="navigation-menu-toggle"
+          type="button"
+          aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={navigationMenuOpen}
+          aria-controls="app-navigation"
+          onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}
+        >
+          <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
+        </button>
       </header>
 
       {navigationMenuOpen && (

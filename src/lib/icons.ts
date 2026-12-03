@@ -93,6 +93,10 @@ export const iconPaths: Record<string, { viewBox: string; body: string }> = {
     "viewBox": "0 0 24 24",
     "body": "<path fill=\"currentColor\" d=\"m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z\"/>"
   },
+  "minimize": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M19.27 10.524c1.727.312 1.616 2.892-.27 2.976H5c-.717-.032-1.344-.502-1.476-1.23c-.172-.953.543-1.728 1.476-1.77h14Z\"/>"
+  },
   "home": {
     "viewBox": "0 0 24 24",
     "body": "<path fill=\"currentColor\" d=\"m12 3 9 7.5v9.25A1.25 1.25 0 0 1 19.75 21h-5.5v-6.5h-4.5V21h-5.5A1.25 1.25 0 0 1 3 19.75V10.5L12 3Z\"/>"

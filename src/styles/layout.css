@@ -101,6 +101,14 @@
 .navigation-menu-toggle:hover,
 .navigation-menu-close:hover { background: var(--soft); }
 
+.topbar-start {
+  display: flex;
+  grid-column: 1;
+  grid-row: 1;
+  align-items: center;
+  gap: 12px;
+}
+
 .navigation-menu-layer {
   position: fixed;
   inset: 0;
