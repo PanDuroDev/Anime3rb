@@ -24,7 +24,8 @@ const formatMetadataLabel = (value: string) =>
 
 export type AnimeScreenProps = {
   url: string;
-  onSelectEpisode: (number: number) => void;
+  onSelectEpisode: (number: number, seasonNumber?: number) => void;
+  onSelectMovie?: (mediaId: string) => void;
   episodeQuery?: string;
   episodePage?: number;
   onEpisodeQueryChange?: (query: string) => void;
@@ -35,6 +36,7 @@ export type AnimeScreenProps = {
 export default function AnimeScreen({
   url,
   onSelectEpisode,
+  onSelectMovie,
   episodeQuery: controlledEpisodeQuery,
   episodePage: controlledEpisodePage,
   onEpisodeQueryChange,
@@ -47,6 +49,7 @@ export default function AnimeScreen({
   const [localEpisodeQuery, setLocalEpisodeQuery] = useState("");
   const [localEpisodePage, setLocalEpisodePage] = useState(1);
   const [progressRevision, setProgressRevision] = useState(0);
+  const [selectedSeasonId, setSelectedSeasonId] = useState("");
   const episodeQuery = controlledEpisodeQuery ?? localEpisodeQuery;
   const episodePage = controlledEpisodePage ?? localEpisodePage;
 
@@ -66,15 +69,21 @@ export default function AnimeScreen({
   useEffect(() => {
     setLocalEpisodeQuery("");
     setLocalEpisodePage(1);
+    setSelectedSeasonId("");
   }, [url]);
 
   const seen = useMemo(
     () => new Map(readProgress().map((item) => [item.url, item])),
     [data, progressRevision]
   );
+  const mediaKind = data?.kind ?? "anime";
+  const seasons = data?.seasons ?? [];
+  const selectedSeason = seasons.find((season) => season.id === selectedSeasonId) ?? seasons[0];
   const normalizedQuery = episodeQuery.trim().toLocaleLowerCase();
   const filteredEpisodes = useMemo(() => {
-    const episodes = data?.episodes ?? [];
+    const episodes = mediaKind === "series" && selectedSeason
+      ? selectedSeason.episodes
+      : data?.episodes ?? [];
     return normalizedQuery
       ? episodes.filter((item) =>
           `${item.number} episode ${item.number} الحلقة ${item.number} ${item.name}`
@@ -82,7 +91,7 @@ export default function AnimeScreen({
             .includes(normalizedQuery)
         )
       : episodes;
-  }, [data, normalizedQuery]);
+  }, [data, mediaKind, selectedSeason, normalizedQuery]);
   const pageCount = Math.max(1, Math.ceil(filteredEpisodes.length / EPISODES_PER_PAGE));
   const activePage = Math.min(episodePage, pageCount);
   const startIndex = (activePage - 1) * EPISODES_PER_PAGE;
@@ -99,7 +108,10 @@ export default function AnimeScreen({
       : <AnimeSkeleton />;
   }
 
-  const first = data.episodes[0]?.number ?? 1;
+  const firstEpisode = (mediaKind === "series" && selectedSeason
+    ? selectedSeason.episodes
+    : data.episodes)[0];
+  const first = firstEpisode?.number ?? 1;
   const metadata = data.metadata;
   const seasonLabel = metadata?.season ? formatMetadataLabel(metadata.season) : null;
   const statusLabel = metadata?.status
@@ -118,7 +130,13 @@ export default function AnimeScreen({
         <div className="anime-info">
           <h1 id="anime-heading">{data.name}</h1>
           <div className="meta">
-            <span>{data.episodes.length} episodes</span>
+            <span>
+              {mediaKind === "movie"
+                ? "Movie"
+                : mediaKind === "series" && seasons.length > 0
+                  ? `${seasons.length} seasons`
+                  : `${data.episodes.length} episodes`}
+            </span>
             {data.genres.map((genre) => (
               <span className="genre" key={genre}>
                 {genre}
@@ -127,10 +145,33 @@ export default function AnimeScreen({
           </div>
           <p className="desc">{data.description}</p>
           <div className="anime-actions">
-            <button className="primary" type="button" onClick={() => onSelectEpisode(first)} disabled={!data.episodes.length}>
-              <Icon name="play" size={18} />
-              Play episode {first}
-            </button>
+            {mediaKind === "movie" ? (
+              <button
+                className="primary"
+                type="button"
+                onClick={() => data.id && onSelectMovie?.(data.id)}
+                disabled={!data.id || !data.playbackItem || !onSelectMovie}
+              >
+                <Icon name="play" size={18} />
+                Play movie
+              </button>
+            ) : (
+              <button
+                className="primary"
+                type="button"
+                onClick={() => {
+                  if (mediaKind === "series" && selectedSeason) {
+                    onSelectEpisode(first, selectedSeason.number);
+                  } else {
+                    onSelectEpisode(first);
+                  }
+                }}
+                disabled={!firstEpisode}
+              >
+                <Icon name="play" size={18} />
+                Play episode {first}
+              </button>
+            )}
             <button
               className="ghost watchlist-toggle"
               type="button"
@@ -165,11 +206,33 @@ export default function AnimeScreen({
         </dl>
       )}
 
+      {mediaKind !== "movie" && (
       <section className="episodes" aria-labelledby="episodes-heading">
         <div className="episodes-toolbar">
           <div className="section-head">
             <h2 id="episodes-heading">Episodes</h2>
-            <span className="count">{data.episodes.length}</span>
+            <span className="count">
+              {mediaKind === "series" && selectedSeason
+                ? selectedSeason.episodes.length
+                : data.episodes.length}
+            </span>
+            {mediaKind === "series" && seasons.length > 0 && (
+              <label className="season-select">
+                <span className="sr-only">Season</span>
+                <select
+                  aria-label="Select season"
+                  value={selectedSeason?.id ?? ""}
+                  onChange={(event) => {
+                    setSelectedSeasonId(event.currentTarget.value);
+                    changeEpisodePage(1);
+                  }}
+                >
+                  {seasons.map((season) => (
+                    <option key={season.id} value={season.id}>{season.title}</option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
           <label className="episode-search">
             <input
@@ -189,7 +252,7 @@ export default function AnimeScreen({
           <div className="ep-grid" id="anime-episode-results">
             {visibleEpisodes.map((item) => (
               <EpisodeCard
-                key={item.number}
+                key={item.id ?? `${item.seasonNumber ?? "unknown"}:${item.number}:${item.url}`}
                 animeUrl={url}
                 animeName={data.name}
                 fallbackImage={data.image}
@@ -251,6 +314,7 @@ export default function AnimeScreen({
           </nav>
         )}
       </section>
+      )}
 
       <section className="related-anime" aria-labelledby="related-anime-heading">
         <div className="section-head">

@@ -1,6 +1,6 @@
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -121,11 +121,25 @@ struct HomeCatalogLoad {
     failed_pages: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct Episode {
+    pub id: String,
     pub number: u32,
     pub name: String,
     pub url: String,
+    pub season_id: Option<String>,
+    pub season_number: Option<u32>,
+    pub season_title: Option<String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Season {
+    pub id: String,
+    pub number: u32,
+    pub title: String,
+    pub episodes: Vec<Episode>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -140,13 +154,15 @@ pub struct FillerInfo {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Anime {
+    #[serde(flatten)]
+    pub work: MediaWork,
+    /// Kept for consumers that still use the pre-provider title field.
     pub name: String,
-    pub url: String,
-    pub image: String,
-    pub description: String,
-    pub genres: Vec<String>,
     pub episodes: Vec<Episode>,
+    pub seasons: Vec<Season>,
+    pub playback_item: Option<PlaybackItem>,
     pub related: Vec<Card>,
 }
 
@@ -694,17 +710,6 @@ fn ld_nodes(html: &str) -> Vec<Value> {
 
 fn s(value: Option<&Value>) -> String {
     value.and_then(Value::as_str).unwrap_or_default().to_string()
-}
-
-fn json_u32(value: Option<&Value>) -> u32 {
-    match value {
-        Some(Value::Number(number)) => number
-            .as_u64()
-            .and_then(|value| u32::try_from(value).ok())
-            .unwrap_or_default(),
-        Some(Value::String(value)) => value.parse().unwrap_or_default(),
-        _ => 0,
-    }
 }
 
 
@@ -1542,11 +1547,172 @@ fn title_node(nodes: &[Value]) -> Option<Value> {
         .cloned()
 }
 
-/// Pages whose JSON-LD carries no `episode` array still list playable episodes in
-/// their markup (`/episode/{slug}/{number}` with the label in `.video-data`).
-fn parse_episode_links(html: &str) -> Vec<Episode> {
+fn parse_positive_number(value: Option<&Value>) -> Option<u32> {
+    let value = value?;
+    let number = value
+        .as_u64()
+        .or_else(|| value.as_str().and_then(|text| text.parse::<u64>().ok()))?;
+    u32::try_from(number).ok().filter(|number| *number > 0)
+}
+
+fn jsonld_items(value: &Value) -> Vec<&Value> {
+    match value {
+        Value::Array(items) => items.iter().collect(),
+        Value::Object(_) => vec![value],
+        _ => Vec::new(),
+    }
+}
+
+fn episode_from_jsonld(
+    item: &Value,
+    media_id: &str,
+    season_context: Option<&Value>,
+) -> Option<Episode> {
+    let number = parse_positive_number(item.get("episodeNumber"))?;
+    let part_of_season = item.get("partOfSeason").filter(|value| value.is_object());
+    let season = season_context.or(part_of_season);
+    let season_number = season
+        .and_then(|value| parse_positive_number(value.get("seasonNumber")))
+        .or_else(|| parse_positive_number(item.get("seasonNumber")));
+    let season_title = season
+        .and_then(|value| value.get("name"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    let season_id = season_number.map(|number| format!("{media_id}:season:{number}"));
+    let season_key = season_number.map_or_else(|| "unknown".to_owned(), |value| value.to_string());
+    let url = s(item.get("url"));
+
+    Some(Episode {
+        id: format!("{media_id}:episode:{season_key}:{number}"),
+        number,
+        name: s(item.get("name")),
+        url,
+        season_id,
+        season_number,
+        season_title,
+    })
+}
+
+fn episodes_from_jsonld(work: &Value, media_id: &str) -> Vec<Episode> {
+    let mut episodes = Vec::new();
+
+    // Schema.org allows one season/episode object or an array. Older pages
+    // may also expose a flattened episode list directly on the work node.
+    for seasons_key in ["containsSeason", "season"] {
+        if let Some(seasons) = work.get(seasons_key) {
+            for season in jsonld_items(seasons) {
+                if let Some(season_episodes) = season.get("episode").or_else(|| season.get("episodes")) {
+                    episodes.extend(
+                        jsonld_items(season_episodes)
+                            .into_iter()
+                            .filter_map(|item| episode_from_jsonld(item, media_id, Some(season))),
+                    );
+                }
+            }
+        }
+    }
+
+    if let Some(items) = work.get("episode") {
+        episodes.extend(
+            jsonld_items(items)
+                .into_iter()
+                .filter_map(|item| episode_from_jsonld(item, media_id, None)),
+        );
+    }
+
+    // A page can expose an episode in both a season and a flattened list.
+    // Keep the season-scoped instance and deduplicate by provider URL.
+    let mut seen_urls = HashSet::new();
+    let mut seen_ids = HashSet::new();
+    episodes.retain(|episode| {
+        if episode.url.trim().is_empty() {
+            seen_ids.insert(episode.id.clone())
+        } else {
+            seen_urls.insert(episode.url.clone())
+        }
+    });
+    episodes.sort_by_key(|episode| (episode.season_number.unwrap_or_default(), episode.number));
+    episodes
+}
+
+fn seasons_from_episodes(media_id: &str, episodes: &[Episode]) -> Vec<Season> {
+    let mut grouped: BTreeMap<u32, Vec<Episode>> = BTreeMap::new();
+    for episode in episodes {
+        if let Some(number) = episode.season_number {
+            grouped.entry(number).or_default().push(episode.clone());
+        }
+    }
+
+    grouped
+        .into_iter()
+        .map(|(number, mut episodes)| {
+            episodes.sort_by_key(|episode| episode.number);
+            let title = episodes
+                .iter()
+                .find_map(|episode| episode.season_title.clone())
+                .unwrap_or_else(|| format!("Season {number}"));
+            Season {
+                id: format!("{media_id}:season:{number}"),
+                number,
+                title,
+                episodes,
+            }
+        })
+        .collect()
+}
+
+fn movie_playback_item(
+    media_id: &str,
+    title: &str,
+    episodes: &[Episode],
+) -> Option<PlaybackItem> {
+    let playable = episodes.iter().find(|episode| !episode.url.trim().is_empty())?;
+    Some(PlaybackItem {
+        id: format!("{media_id}:movie"),
+        work_id: media_id.to_owned(),
+        number: playable.number,
+        title: title.to_owned(),
+        url: playable.url.clone(),
+    })
+}
+
+fn media_kind_for_page(node: &Value, html: &str) -> MediaKind {
+    if json_type(node) == "Movie" {
+        return MediaKind::Movie;
+    }
+
+    let heading = regex::Regex::new(r"(?is)<h1\b[^>]*>(.*?)</h1>")
+        .ok()
+        .and_then(|pattern| pattern.captures(html))
+        .and_then(|captures| captures.get(1))
+        .map(|value| value.as_str().to_owned())
+        .map(|value| {
+            regex::Regex::new(r"(?is)<[^>]+>")
+                .map(|pattern| pattern.replace_all(&value, " ").into_owned())
+                .unwrap_or(value)
+        })
+        .map(|value| unescape(&value).to_lowercase())
+        .unwrap_or_default();
+
+    if heading.contains("فيلم") || heading.contains("فلم") {
+        MediaKind::Movie
+    } else if heading.contains("مسلسل") || heading.contains("series") {
+        MediaKind::Series
+    } else {
+        MediaKind::Anime
+    }
+}
+
+fn media_kind_from_page(html: &str) -> MediaKind {
+    let node = title_node(&ld_nodes(html)).unwrap_or(Value::Null);
+    media_kind_for_page(&node, html)
+}
+
+fn parse_episode_links(html: &str, media_id: &str) -> Vec<Episode> {
     let Ok(link_pattern) = regex::Regex::new(
-        r#"(?is)<a\b[^>]*\bhref="https://(?:www\.)?anime3rb\.com/episode/([^"/?#]+)/(\d+)"[^>]*>(.*?)</a>"#,
+        r#"(?is)<a\b[^>]*\bhref="https://(?:www\.)?anime3rb\.com/episode/([^"/?#]+)/([0-9]+)"[^>]*>(.*?)</a>"#,
     ) else {
         return Vec::new();
     };
@@ -1557,12 +1723,16 @@ fn parse_episode_links(html: &str) -> Vec<Episode> {
         return Vec::new();
     };
 
-    let mut seen = HashSet::new();
+    let mut seen_urls = HashSet::new();
     let mut episodes: Vec<Episode> = link_pattern
         .captures_iter(html)
         .filter_map(|capture| {
             let number: u32 = capture.get(2)?.as_str().parse().ok()?;
-            if number == 0 || !seen.insert(number) {
+            if number == 0 {
+                return None;
+            }
+            let url = format!("{BASE}/episode/{}/{}", &capture[1], number);
+            if !seen_urls.insert(url.clone()) {
                 return None;
             }
             let subtitle = subtitle_pattern
@@ -1573,13 +1743,17 @@ fn parse_episode_links(html: &str) -> Vec<Episode> {
                 })
                 .unwrap_or_default();
             Some(Episode {
+                id: format!("{media_id}:episode:unknown:{number}"),
                 number,
                 name: if subtitle.is_empty() {
                     format!("الحلقة {number}")
                 } else {
                     format!("الحلقة {number} - {subtitle}")
                 },
-                url: format!("{BASE}/episode/{}/{}", &capture[1], number),
+                url,
+                season_id: None,
+                season_number: None,
+                season_title: None,
             })
         })
         .collect();
@@ -1587,64 +1761,76 @@ fn parse_episode_links(html: &str) -> Vec<Episode> {
     episodes
 }
 
-/// Convert Anime3rb's provider page into the existing content-detail response.
+/// Convert Anime3rb's provider page into an explicit media detail response.
 fn parse_anime_page(url: &str, html: &str) -> Result<Anime, String> {
     let parsed = reqwest::Url::parse(url).map_err(|error| error.to_string())?;
     if !valid_anime3rb_url(&parsed, "/titles/") {
         return Err("Unsupported anime page URL".to_string());
     }
-    let series = title_node(&ld_nodes(html)).ok_or_else(|| "No series data on this page".to_string())?;
-    let mut episodes: Vec<Episode> = series
-        .get("episode")
-        .and_then(Value::as_array)
-        .map(|items| items.iter().map(|item| Episode {
-            number: json_u32(item.get("episodeNumber")),
-            name: s(item.get("name")),
-            url: s(item.get("url")),
-        }).collect())
+    let node = title_node(&ld_nodes(html)).ok_or_else(|| "No media data on this page".to_string())?;
+    let slug = anime3rb_title_slug(url)?;
+    let media_id = format!("{ANIME3RB_PROVIDER_ID}:{slug}");
+    let kind = media_kind_for_page(&node, html);
+    let name = s(node.get("name"));
+    let image = image_url(node.get("image"));
+    let description = s(node.get("description"));
+    let genres = node.get("genre").and_then(Value::as_array)
+        .map(|items| items.iter().map(|genre| s(Some(genre))).collect())
         .unwrap_or_default();
-    episodes.sort_by_key(|episode| episode.number);
+
+    let mut episodes = episodes_from_jsonld(&node, &media_id);
     if episodes.is_empty() {
-        episodes = parse_episode_links(html);
+        episodes = parse_episode_links(html, &media_id);
     }
-    let related = parse_related_anime(html, url);
-    Ok(Anime {
-        name: s(series.get("name")),
+
+    let playback_item = if kind == MediaKind::Movie {
+        movie_playback_item(&media_id, &name, &episodes)
+    } else {
+        None
+    };
+    let seasons = if kind == MediaKind::Movie {
+        Vec::new()
+    } else {
+        seasons_from_episodes(&media_id, &episodes)
+    };
+    if kind == MediaKind::Movie {
+        episodes.clear();
+    }
+
+    let work = MediaWork {
+        id: media_id,
+        provider: ANIME3RB_PROVIDER_ID.to_owned(),
+        kind,
+        title: name.clone(),
         url: url.to_owned(),
-        image: image_url(series.get("image")),
-        description: s(series.get("description")),
-        genres: series.get("genre").and_then(Value::as_array)
-            .map(|items| items.iter().map(|genre| s(Some(genre))).collect())
-            .unwrap_or_default(),
+        image,
+        description,
+        genres,
+    };
+    let related = parse_related_anime(html, url);
+
+    Ok(Anime {
+        work,
+        name,
         episodes,
+        seasons,
+        playback_item,
         related,
     })
 }
 
-fn media_kind_from_page(html: &str) -> MediaKind {
-    match title_node(&ld_nodes(html)).as_ref().map(json_type) {
-        Some("Movie") => MediaKind::Movie,
-        _ => MediaKind::Anime,
-    }
-}
-
 fn media_work_from_detail(detail: &Anime, kind: MediaKind) -> Result<MediaWork, String> {
-    let id = anime3rb_title_slug(&detail.url)?;
-    Ok(MediaWork {
-        id,
-        provider: ANIME3RB_PROVIDER_ID.to_owned(),
-        kind,
-        title: detail.name.clone(),
-        url: detail.url.clone(),
-        image: detail.image.clone(),
-        description: detail.description.clone(),
-        genres: detail.genres.clone(),
-    })
+    let mut work = detail.work.clone();
+    work.kind = kind;
+    Ok(work)
 }
 
 fn playback_items_from_detail(work: &MediaWork, detail: &Anime) -> Vec<PlaybackItem> {
+    if work.kind == MediaKind::Movie {
+        return detail.playback_item.clone().into_iter().collect();
+    }
     detail.episodes.iter().map(|episode| PlaybackItem {
-        id: format!("{}:episode:{}", work.id, episode.number),
+        id: episode.id.clone(),
         work_id: work.id.clone(),
         number: episode.number,
         title: episode.name.clone(),
@@ -1783,7 +1969,7 @@ impl ProviderAdapter for Anime3rbAdapter {
         Box::pin(async move {
             let html = get(&url).await?;
             let detail = parse_anime_page(&url, &html)?;
-            let work = media_work_from_detail(&detail, media_kind_from_page(&html))?;
+            let work = media_work_from_detail(&detail, detail.work.kind)?;
             Ok(Some(work))
         })
     }
@@ -1924,6 +2110,215 @@ pub async fn filler_classifications(
     adapter.filler_classifications(anime_url, anime_name).await
 }
 
+#[cfg(test)]
+mod explicit_media_model_tests {
+    use super::{
+        episodes_from_jsonld, media_kind_for_page, movie_playback_item, parse_anime_page,
+        seasons_from_episodes, Anime, Episode,
+    };
+    use crate::providers::{MediaKind, MediaWork, PlaybackItem};
+    use serde_json::json;
+
+    #[test]
+    fn flat_episode_lists_keep_stable_ids_without_inventing_seasons() {
+        let media_id = "anime3rb:flat-series";
+        let work = json!({
+            "@type": "TVSeries",
+            "episode": [{
+                "episodeNumber": 3,
+                "name": "Episode 3",
+                "url": "https://anime3rb.com/episode/flat-series/3"
+            }]
+        });
+
+        let episodes = episodes_from_jsonld(&work, media_id);
+
+        assert_eq!(episodes.len(), 1);
+        assert_eq!(episodes[0].id, "anime3rb:flat-series:episode:unknown:3");
+        assert_eq!(episodes[0].season_id, None);
+        assert_eq!(seasons_from_episodes(media_id, &episodes).len(), 0);
+    }
+
+    #[test]
+    fn accepts_single_season_and_episode_objects() {
+        let media_id = "anime3rb:series-title";
+        let work = json!({
+            "@type": "TVSeries",
+            "containsSeason": {
+                "@type": "TVSeason",
+                "seasonNumber": 2,
+                "name": "Season Two",
+                "episode": {
+                    "@type": "TVEpisode",
+                    "episodeNumber": 1,
+                    "name": "Episode 1",
+                    "url": "https://anime3rb.com/episode/series-title/2-1"
+                }
+            }
+        });
+        let episodes = episodes_from_jsonld(&work, media_id);
+        let seasons = seasons_from_episodes(media_id, &episodes);
+        assert_eq!(episodes.len(), 1);
+        assert_eq!(episodes[0].season_number, Some(2));
+        assert_eq!(seasons.len(), 1);
+        assert_eq!(seasons[0].title, "Season Two");
+    }
+
+    #[test]
+    fn keeps_repeated_episode_numbers_separate_across_seasons() {
+        let media_id = "anime3rb:series-title";
+        let work = json!({
+            "@type": "TVSeries",
+            "containsSeason": [
+                {
+                    "@type": "TVSeason",
+                    "seasonNumber": 1,
+                    "episode": [{
+                        "episodeNumber": 1,
+                        "name": "Season 1 episode 1",
+                        "url": "https://anime3rb.com/episode/series-title/season-1-1"
+                    }]
+                },
+                {
+                    "@type": "TVSeason",
+                    "seasonNumber": 2,
+                    "episode": [{
+                        "episodeNumber": 1,
+                        "name": "Season 2 episode 1",
+                        "url": "https://anime3rb.com/episode/series-title/season-2-1"
+                    }]
+                }
+            ]
+        });
+        let episodes = episodes_from_jsonld(&work, media_id);
+        let seasons = seasons_from_episodes(media_id, &episodes);
+        assert_eq!(episodes.len(), 2);
+        assert_ne!(episodes[0].id, episodes[1].id);
+        assert_eq!(seasons.len(), 2);
+        assert_eq!(seasons[0].episodes[0].number, seasons[1].episodes[0].number);
+    }
+
+    #[test]
+    fn deduplicates_flattened_and_nested_episode_records_by_url() {
+        let media_id = "anime3rb:series-title";
+        let url = "https://anime3rb.com/episode/series-title/1";
+        let work = json!({
+            "@type": "TVSeries",
+            "containsSeason": [{
+                "seasonNumber": 1,
+                "name": "Season 1",
+                "episode": [{
+                    "episodeNumber": 1,
+                    "name": "Episode 1",
+                    "url": url
+                }]
+            }],
+            "episode": [{
+                "episodeNumber": 1,
+                "name": "Episode 1",
+                "url": url
+            }]
+        });
+        let episodes = episodes_from_jsonld(&work, media_id);
+        assert_eq!(episodes.len(), 1);
+        assert_eq!(episodes[0].season_number, Some(1));
+    }
+
+    #[test]
+    fn movie_details_return_a_playback_item_without_exposing_an_episode() {
+        let html = r#"
+            <script type="application/ld+json">
+            {"@type":"Movie","name":"Example Movie","image":"https://images.example/movie.webp",
+             "description":"A movie.","genre":["Action"]}
+            </script>
+            <h1>فيلم Example Movie</h1>
+            <a href="https://anime3rb.com/episode/example-movie/1">
+              <div class="video-data"><p class="text-sm">الفيلم كامل</p></div>
+            </a>
+        "#;
+        let detail = parse_anime_page(
+            "https://anime3rb.com/titles/example-movie",
+            html,
+        ).unwrap();
+        assert_eq!(detail.work.kind, MediaKind::Movie);
+        assert_eq!(detail.work.id, "anime3rb:example-movie");
+        assert!(detail.episodes.is_empty());
+        let playback = detail.playback_item.as_ref().unwrap();
+        assert_eq!(playback.id, "anime3rb:example-movie:movie");
+        assert_eq!(playback.work_id, detail.work.id);
+        assert_eq!(playback.title, "Example Movie");
+        assert_eq!(
+            playback.url,
+            "https://anime3rb.com/episode/example-movie/1"
+        );
+    }
+
+    #[test]
+    fn detail_serialization_uses_the_shared_camel_case_contract() {
+        let response = Anime {
+            work: MediaWork {
+                id: "anime3rb:movie-title".to_owned(),
+                provider: "anime3rb".to_owned(),
+                kind: MediaKind::Movie,
+                title: "Movie title".to_owned(),
+                url: "https://anime3rb.com/titles/movie-title".to_owned(),
+                image: String::new(),
+                description: String::new(),
+                genres: Vec::new(),
+            },
+            name: "Movie title".to_owned(),
+            episodes: Vec::new(),
+            seasons: Vec::new(),
+            playback_item: Some(PlaybackItem {
+                id: "anime3rb:movie-title:movie".to_owned(),
+                work_id: "anime3rb:movie-title".to_owned(),
+                number: 1,
+                title: "Movie title".to_owned(),
+                url: "https://anime3rb.com/episode/movie-title/1".to_owned(),
+            }),
+            related: Vec::new(),
+        };
+        let value = serde_json::to_value(response).unwrap();
+        assert_eq!(value["id"], "anime3rb:movie-title");
+        assert_eq!(value["provider"], "anime3rb");
+        assert_eq!(value["kind"], "movie");
+        assert_eq!(value["playbackItem"]["workId"], "anime3rb:movie-title");
+        assert!(value.get("playback_item").is_none());
+        assert_eq!(value["episodes"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn classifies_movie_series_and_anime_pages() {
+        assert_eq!(
+            media_kind_for_page(&json!({"@type":"Movie"}), "<h1>Movie</h1>"),
+            MediaKind::Movie
+        );
+        assert_eq!(
+            media_kind_for_page(&json!({"@type":"TVSeries"}), "<h1>هذا مسلسل</h1>"),
+            MediaKind::Series
+        );
+        assert_eq!(
+            media_kind_for_page(&json!({"@type":"TVSeries"}), "<h1>أنمي</h1>"),
+            MediaKind::Anime
+        );
+    }
+
+    #[test]
+    fn movie_playback_item_requires_a_non_empty_playable_url() {
+        let media_id = "anime3rb:movie-title";
+        let empty_episode = Episode {
+            id: format!("{media_id}:episode:unknown:1"),
+            number: 1,
+            name: "Movie".to_owned(),
+            url: String::new(),
+            season_id: None,
+            season_number: None,
+            season_title: None,
+        };
+        assert!(movie_playback_item(media_id, "Movie", &[empty_episode]).is_none());
+    }
+}
+
 // WebView and loopback source capture is isolated in capture.rs.
 
 #[cfg(test)]
@@ -1955,8 +2350,9 @@ mod detail_page_tests {
                 </div>
             </a>
         "#;
-        let episodes = parse_episode_links(html);
+        let episodes = parse_episode_links(html, "anime3rb:meitantei-conan-movie-29");
         assert_eq!(episodes.len(), 1);
+        assert_eq!(episodes[0].id, "anime3rb:meitantei-conan-movie-29:episode:unknown:1");
         assert_eq!(episodes[0].number, 1);
         assert_eq!(episodes[0].name, "الحلقة 1 - الفيلم كامل");
         assert_eq!(
@@ -2900,7 +3296,7 @@ mod provider_adapter_fixture_tests {
         assert!(!sources[0].premium);
 
         let work = media_work_from_detail(&anime, MediaKind::Anime).unwrap();
-        assert_eq!(work.id, "one-piece");
+        assert_eq!(work.id, "anime3rb:one-piece");
         assert_eq!(work.provider, ANIME3RB_PROVIDER_ID);
         let items = playback_items_from_detail(&work, &anime);
         assert_eq!(items.len(), 2);

@@ -140,6 +140,23 @@
   font-size: 13px;
 }
 
+.season-select {
+  display: flex;
+  min-width: 140px;
+}
+
+.season-select select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
 .episode-search input::placeholder { color: var(--muted); }
 .episode-search input:focus { border-color: var(--line-strong); box-shadow: 0 0 0 3px var(--accent-glow); }
 

@@ -19,7 +19,8 @@ export type AppRoute =
   | { kind: "search"; query: string }
   | { kind: "browse"; page: number; genre?: string; catalogType?: string }
   | { kind: "anime"; url: string }
-  | { kind: "watch"; url: string; number: number }
+  | { kind: "watch"; url: string; number: number; seasonNumber?: number }
+  | { kind: "watch-media"; url: string; mediaId: string }
   | { kind: "history" }
   | { kind: "watchlist" }
   | { kind: "schedule" }
@@ -61,6 +62,13 @@ function hasOnlyQueryKeys(url: URL, allowed: readonly string[]): boolean {
 
 function animeUrlFromSlug(slug: string): string {
   return "https://anime3rb.com/titles/" + slug.toLowerCase();
+}
+
+function mediaSlugFromId(mediaId: string): string | null {
+  const prefix = "anime3rb:";
+  if (!mediaId.startsWith(prefix)) return null;
+  const slug = mediaId.slice(prefix.length);
+  return isValidSlug(slug) ? slug.toLowerCase() : null;
 }
 
 function parseAppUrl(url: URL): AppRoute {
@@ -138,17 +146,47 @@ function parseAppUrl(url: URL): AppRoute {
     };
   }
 
+  if (
+    segments.length === 3 &&
+    segments[0] === "watch" &&
+    isValidSlug(segments[1])
+  ) {
+    if (!hasOnlyQueryKeys(url, ["season"])) return notFound(url.pathname);
+    const number = parsePositiveInteger(segments[2], MAX_EPISODE_NUMBER);
+    const seasonValues = url.searchParams.getAll("season");
+    if (number === null || seasonValues.length > 1) return notFound(url.pathname);
+    let seasonNumber: number | undefined;
+    if (seasonValues.length) {
+      const parsedSeasonNumber = parsePositiveInteger(seasonValues[0], MAX_EPISODE_NUMBER);
+      if (parsedSeasonNumber === null) return notFound(url.pathname);
+      seasonNumber = parsedSeasonNumber;
+    }
+    return {
+      kind: "watch",
+      url: animeUrlFromSlug(segments[1]),
+      number,
+      ...(seasonNumber !== undefined ? { seasonNumber } : {}),
+    };
+  }
+
   if (url.search) return notFound(url.pathname);
 
   if (segments.length === 2 && segments[0] === "anime" && isValidSlug(segments[1])) {
     return { kind: "anime", url: animeUrlFromSlug(segments[1]) };
   }
 
-  if (segments.length === 3 && segments[0] === "watch" && isValidSlug(segments[1])) {
-    const number = parsePositiveInteger(segments[2], MAX_EPISODE_NUMBER);
-    return number === null
-      ? notFound(url.pathname)
-      : { kind: "watch", url: animeUrlFromSlug(segments[1]), number };
+  if (
+    segments.length === 3 &&
+    segments[0] === "movie" &&
+    segments[2] === "watch" &&
+    isValidSlug(segments[1])
+  ) {
+    const slug = segments[1].toLowerCase();
+    return {
+      kind: "watch-media",
+      url: animeUrlFromSlug(slug),
+      mediaId: `anime3rb:${slug}`,
+    };
   }
 
   return notFound(url.pathname);
@@ -191,8 +229,8 @@ function isLocalAppUrl(url: URL): boolean {
 /**
  * Parse in-app routes, canonical Anime3rb page URLs, and the registered
  * anime3rb:// custom scheme. Custom URIs use anime3rb://anime/<slug>,
- * anime3rb://watch/<slug>/<episode>, anime3rb://search?q=..., or
- * anime3rb://browse?page=....
+ * anime3rb://watch/<slug>/<episode>, anime3rb://movie/<slug>/watch,
+ * anime3rb://search?q=..., or anime3rb://browse?page=....
  */
 export function parseRoute(input: string | URL): AppRoute {
   let url: URL;
@@ -275,6 +313,12 @@ export function serializeRoute(route: AppRoute): string | null {
       const slug = animeSlugFromUrl(route.url);
       return slug ? "/anime/" + slug : null;
     }
+    case "watch-media": {
+      const slug = mediaSlugFromId(route.mediaId);
+      return slug && animeSlugFromUrl(route.url) === slug
+        ? "/movie/" + slug + "/watch"
+        : null;
+    }
     case "watch": {
       const slug = animeSlugFromUrl(route.url);
       if (
@@ -285,7 +329,18 @@ export function serializeRoute(route: AppRoute): string | null {
       ) {
         return null;
       }
-      return "/watch/" + slug + "/" + route.number;
+      if (
+        route.seasonNumber !== undefined &&
+        (!Number.isSafeInteger(route.seasonNumber) ||
+          route.seasonNumber < 1 ||
+          route.seasonNumber > MAX_EPISODE_NUMBER)
+      ) {
+        return null;
+      }
+      const path = "/watch/" + slug + "/" + route.number;
+      return route.seasonNumber === undefined
+        ? path
+        : path + "?season=" + route.seasonNumber;
     }
     case "not-found":
       return null;

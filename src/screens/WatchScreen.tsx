@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Player from "../components/Player";
 import EpisodeCard, { episodeTitle } from "../components/EpisodeCard";
 import { Icon } from "../components/Icon";
-import { readProgress, setEpisodeManualWatched } from "../lib/api";
+import { readProgress, setEpisodeManualWatched, type Episode } from "../lib/api";
 import { ErrorState } from "../components/Catalog";
 import { WatchSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
@@ -17,14 +17,18 @@ const normalizeEpisodeNumberQuery = (query: string) =>
 
 export type WatchScreenProps = {
   url: string;
-  episodeNumber: number;
-  onSelectEpisode: (number: number) => void;
+  episodeNumber?: number;
+  seasonNumber?: number;
+  mediaId?: string;
+  onSelectEpisode?: (number: number, seasonNumber?: number) => void;
   onBack: () => void;
 };
 
 export default function WatchScreen({
   url,
   episodeNumber,
+  seasonNumber,
+  mediaId,
   onSelectEpisode,
   onBack,
 }: WatchScreenProps) {
@@ -38,12 +42,19 @@ export default function WatchScreen({
     setProgressRevision((revision) => revision + 1);
   }, []);
 
+  const seasonEpisodes = useMemo(() => {
+    if (!data) return [];
+    if (seasonNumber === undefined) return data.episodes;
+    const season = data.seasons?.find((item) => item.number === seasonNumber);
+    return season?.episodes ?? data.episodes.filter((item) => item.seasonNumber === seasonNumber);
+  }, [data, seasonNumber]);
+
   const filteredEpisodes = useMemo(() => {
     const query = normalizeEpisodeNumberQuery(episodeQuery);
-    if (!query) return data?.episodes ?? [];
+    if (!query) return seasonEpisodes;
     if (!/^\d+$/.test(query)) return [];
-    return (data?.episodes ?? []).filter((item) => String(item.number).includes(query));
-  }, [data, episodeQuery]);
+    return seasonEpisodes.filter((item) => String(item.number).includes(query));
+  }, [seasonEpisodes, episodeQuery]);
 
   const sidebarPageCount = Math.max(1, Math.ceil(filteredEpisodes.length / WATCH_SIDEBAR_PAGE_SIZE));
   const activeSidebarPage = Math.min(sidebarPage, sidebarPageCount);
@@ -55,13 +66,13 @@ export default function WatchScreen({
   useEffect(() => {
     setEpisodeQuery("");
     setSidebarPage(1);
-  }, [url]);
+  }, [url, seasonNumber]);
 
   useEffect(() => {
     if (!data || episodeQuery) return;
-    const episodeIndex = data.episodes.findIndex((item) => item.number === episodeNumber);
+    const episodeIndex = seasonEpisodes.findIndex((item) => item.number === episodeNumber);
     if (episodeIndex >= 0) setSidebarPage(Math.floor(episodeIndex / WATCH_SIDEBAR_PAGE_SIZE) + 1);
-  }, [data, episodeNumber, episodeQuery]);
+  }, [data, episodeNumber, episodeQuery, seasonEpisodes]);
 
   // Keep the active episode visible in the sidebar without scrolling the page.
   useEffect(() => {
@@ -70,7 +81,7 @@ export default function WatchScreen({
     side.scrollTop = card
       ? card.offsetTop - side.clientHeight / 2 + card.clientHeight / 2
       : 0;
-  }, [episodeNumber, data, side, visibleSidebarEpisodes]);
+  }, [episodeNumber, seasonNumber, data, side, visibleSidebarEpisodes]);
 
   const seen = useMemo(
     () => new Map(readProgress().map((item) => [item.url, item])),
@@ -82,12 +93,61 @@ export default function WatchScreen({
   }
   if (!data) return <WatchSkeleton />;
 
-  const index = data.episodes.findIndex((item) => item.number === episodeNumber);
-  const current = data.episodes[index];
+  if (mediaId) {
+    const movie = data.kind === "movie" && data.id === mediaId ? data.playbackItem : null;
+    if (!movie) {
+      return <p className="notice" role="status">Movie playback is unavailable.</p>;
+    }
+    const playbackEpisode: Episode = {
+      id: movie.id,
+      number: movie.number,
+      name: movie.title,
+      url: movie.url,
+    };
+    return (
+      <div className="watch-page">
+        <div className="watch-bar">
+          <button className="ghost back" type="button" onClick={onBack} aria-label="Back to movie" title="Back to movie">
+            <Icon name="arrowRight" size={16} />
+          </button>
+          <div className="watch-title">
+            <h1>{data.name}</h1>
+            <span>Movie</span>
+          </div>
+        </div>
+        <div className="watch-layout">
+          <div className="watch-main">
+            <Player
+              url={playbackEpisode.url}
+              animeName={data.name}
+              animeImage={data.image}
+              episode={playbackEpisode}
+              onNext={() => {}}
+              isMediaOnly
+              progressName={data.name}
+              onProgressSaved={onProgressSaved}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const index = seasonEpisodes.findIndex((item) => item.number === episodeNumber);
+  const current = seasonEpisodes[index];
   if (!current) return <p className="notice" role="status">Episode not found.</p>;
 
-  const previous = data.episodes[index - 1];
-  const next = data.episodes[index + 1];
+  const selectEpisode = (number: number, itemSeasonNumber?: number | null) => {
+    const targetSeasonNumber = itemSeasonNumber ?? seasonNumber;
+    if (targetSeasonNumber === undefined) onSelectEpisode?.(number);
+    else onSelectEpisode?.(number, targetSeasonNumber);
+  };
+
+  const globalIndex = data.episodes.findIndex((item) =>
+    current.id && item.id ? item.id === current.id : item.url === current.url
+  );
+  const previous = globalIndex > 0 ? data.episodes[globalIndex - 1] : undefined;
+  const next = globalIndex >= 0 ? data.episodes[globalIndex + 1] : undefined;
 
   return (
     <div className="watch-page">
@@ -100,10 +160,10 @@ export default function WatchScreen({
           <span>{episodeTitle(current.name, current.number)}</span>
         </div>
         <nav className="watch-nav" aria-label="Episode navigation">
-          <button className="ghost" type="button" disabled={!previous} onClick={() => previous && onSelectEpisode(previous.number)}>
+          <button className="ghost" type="button" disabled={!previous || !onSelectEpisode} onClick={() => previous && selectEpisode(previous.number, previous.seasonNumber)}>
             Previous
           </button>
-          <button className="ghost" type="button" disabled={!next} onClick={() => next && onSelectEpisode(next.number)}>
+          <button className="ghost" type="button" disabled={!next || !onSelectEpisode} onClick={() => next && selectEpisode(next.number, next.seasonNumber)}>
             Next
           </button>
         </nav>
@@ -117,14 +177,14 @@ export default function WatchScreen({
             animeImage={data.image}
             episode={current}
             next={next}
-            onNext={(item) => onSelectEpisode(item.number)}
+            onNext={(item) => selectEpisode(item.number, item.seasonNumber)}
             onProgressSaved={onProgressSaved}
           />
         </div>
         <aside className="watch-side" aria-labelledby="watch-episodes-heading">
           <div className="section-head">
             <h2 id="watch-episodes-heading">Episodes</h2>
-            <span className="count">{data.episodes.length}</span>
+            <span className="count">{seasonEpisodes.length}</span>
             <label className="side-episode-search">
               <input
                 type="search"
@@ -142,14 +202,17 @@ export default function WatchScreen({
           <div className="side-list" ref={setSide} role="group" aria-label={`Episodes for ${data.name}`}>
             {visibleSidebarEpisodes.length ? visibleSidebarEpisodes.map((item) => (
               <EpisodeCard
-                key={item.number}
+                key={item.id ?? `${item.seasonNumber ?? "unknown"}:${item.number}:${item.url}`}
                 animeUrl={url}
                 animeName={data.name}
                 fallbackImage={data.image}
                 item={item}
-                current={item.number === current.number}
+                current={item.id && current.id
+                  ? item.id === current.id
+                  : item.number === current.number && item.seasonNumber === current.seasonNumber}
                 progress={seen.get(item.url)}
-                onPlay={onSelectEpisode}
+                onPlay={(number, itemSeasonNumber) =>
+                  selectEpisode(number, itemSeasonNumber)}
                 onToggleWatched={(watched) => {
                   setEpisodeManualWatched({
                     url: item.url,

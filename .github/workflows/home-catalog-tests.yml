@@ -27,6 +27,9 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - name: Run explicit media detail tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib explicit_media_model_tests
+
       - name: Run deterministic home catalog tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib home_catalog_loading_tests
 

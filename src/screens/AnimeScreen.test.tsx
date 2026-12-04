@@ -20,8 +20,18 @@ vi.mock("../components/Img", () => ({
 }));
 
 vi.mock("../components/EpisodeCard", () => ({
-  default: ({ item, onPlay }: { item: { number: number }; onPlay: (number: number) => void }) => (
-    <button type="button" onClick={() => onPlay(item.number)}>Episode {item.number}</button>
+  default: ({ item, onPlay }: {
+    item: { number: number; seasonNumber?: number | null };
+    onPlay: (number: number, seasonNumber?: number) => void;
+  }) => (
+    <button
+      type="button"
+      onClick={() => item.seasonNumber == null
+        ? onPlay(item.number)
+        : onPlay(item.number, item.seasonNumber)}
+    >
+      Episode {item.number}
+    </button>
   ),
 }));
 
@@ -69,6 +79,80 @@ it("keeps the loading state, then renders anime details and selects an episode",
   expect(await screen.findByRole("img", { name: "Poster for Example Anime" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Episode 2" }));
   expect(onSelectEpisode).toHaveBeenCalledWith(2);
+});
+
+it("renders a movie as standalone media without an episode list", async () => {
+  mockAnime.mockResolvedValue({
+    ...createAnime(0, "https://anime3rb.com/titles/movie-example", "Movie Example"),
+    id: "anime3rb:movie-example",
+    provider: "anime3rb",
+    kind: "movie",
+    title: "Movie Example",
+    playbackItem: {
+      id: "anime3rb:movie-example:movie",
+      workId: "anime3rb:movie-example",
+      number: 1,
+      title: "Movie Example",
+      url: "https://anime3rb.com/episode/movie-example/1",
+    },
+  });
+  const onSelectMovie = vi.fn();
+
+  render(
+    <AnimeScreen
+      url="https://anime3rb.com/titles/movie-example"
+      onSelectEpisode={vi.fn()}
+      onSelectMovie={onSelectMovie}
+    />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Movie Example" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Play movie" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Episodes" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Play episode/ })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Play movie" }));
+  expect(onSelectMovie).toHaveBeenCalledWith("anime3rb:movie-example");
+});
+
+it("switches a series season and preserves duplicate episode numbers when selecting playback", async () => {
+  const seriesUrl = "https://anime3rb.com/titles/series-example";
+  const firstSeasonEpisode = {
+    id: "anime3rb:series-example:episode:1:1",
+    number: 1,
+    seasonNumber: 1,
+    name: "Episode 1",
+    url: seriesUrl + "/episode/season-1-1",
+  };
+  const secondSeasonEpisode = {
+    id: "anime3rb:series-example:episode:2:1",
+    number: 1,
+    seasonNumber: 2,
+    name: "Episode 1",
+    url: seriesUrl + "/episode/season-2-1",
+  };
+  const onSelectEpisode = vi.fn();
+  mockAnime.mockResolvedValue({
+    ...createAnime(0, seriesUrl, "Series Example"),
+    id: "anime3rb:series-example",
+    provider: "anime3rb",
+    kind: "series",
+    title: "Series Example",
+    episodes: [firstSeasonEpisode, secondSeasonEpisode],
+    seasons: [
+      { id: "anime3rb:series-example:season:1", number: 1, title: "Season 1", episodes: [firstSeasonEpisode] },
+      { id: "anime3rb:series-example:season:2", number: 2, title: "Season 2", episodes: [secondSeasonEpisode] },
+    ],
+  });
+
+  render(<AnimeScreen url={seriesUrl} onSelectEpisode={onSelectEpisode} />);
+
+  expect(await screen.findByText("2 seasons")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Episode 1" })).toBeTruthy();
+
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Select season" }), "anime3rb:series-example:season:2");
+  expect(screen.getByRole("button", { name: "Episode 1" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Episode 1" }));
+  expect(onSelectEpisode).toHaveBeenCalledWith(1, 2);
 });
 
 it("renders verified metadata while keeping the existing anime details and episodes", async () => {

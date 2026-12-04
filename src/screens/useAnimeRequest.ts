@@ -22,6 +22,7 @@ export function useAnimeRequest(url: string) {
       if (state.status !== "success") return;
 
       const loaded = state.data;
+      if (loaded.kind && loaded.kind !== "anime") return;
       // Classifications are supplemental: they must never delay the anime/episode data UI.
       // Both enrichments are optional and run independently of the base anime request.
       // A failure in either provider must not replace the usable title/episode data.
