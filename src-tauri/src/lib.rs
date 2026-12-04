@@ -1,9 +1,8 @@
 mod backup;
 pub mod installer;
-// Shared provider contracts are consumed by adapters and screens in follow-up PRs.
-#[allow(dead_code)]
+// Provider-neutral contracts and registry used by the content command dispatch.
 mod providers;
-mod scrape;
+pub(crate) mod scrape;
 mod skips;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

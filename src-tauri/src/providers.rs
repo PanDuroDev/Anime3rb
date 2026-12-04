@@ -1,6 +1,11 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::OnceLock;
+use tauri::AppHandle;
+
+pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
 pub const ANIME3RB_PROVIDER_ID: &str = "anime3rb";
 
@@ -125,38 +130,101 @@ pub struct PlaybackOffer {
     pub subtitles: Vec<SubtitleTrack>,
 }
 
-/// Adapter contract for a content source. Optional lookups return `Ok(None)`
-/// when the provider does not expose the feature, so callers can hide it
-/// instead of turning a missing capability into a user-facing error.
+/// Adapter contract for every content operation. The Tauri commands only
+/// resolve the provider and delegate; provider URLs, requests and parsers stay
+/// behind this boundary.
 pub trait ProviderAdapter: Send + Sync {
     fn entry(&self) -> ProviderEntry;
 
-    fn work(&self, _url: &str) -> Result<Option<MediaWork>, String> {
-        Ok(None)
+    fn home(&self) -> AdapterFuture<'_, crate::scrape::Home> {
+        Box::pin(async { Err("Provider does not implement home".to_owned()) })
+    }
+    fn browse_filters(&self) -> AdapterFuture<'_, crate::scrape::BrowseFilterOptions> {
+        Box::pin(async { Err("Provider does not implement browse filters".to_owned()) })
+    }
+    fn browse(
+        &self,
+        page: u32,
+        genre: Option<String>,
+        catalog_type: Option<String>,
+        sort_value: Option<String>,
+        ascending: Option<bool>,
+    ) -> AdapterFuture<'_, crate::scrape::BrowseResult> {
+        Box::pin(async { Err("Provider does not implement browse".to_owned()) })
+    }
+    fn search(&self, _query: String) -> AdapterFuture<'_, Vec<crate::scrape::Card>> {
+        Box::pin(async { Err("Provider does not implement search".to_owned()) })
+    }
+    fn anime(&self, _url: String) -> AdapterFuture<'_, crate::scrape::Anime> {
+        Box::pin(async { Err("Provider does not implement anime details".to_owned()) })
+    }
+    fn episode(&self, _app: AppHandle, _url: String) -> AdapterFuture<'_, crate::scrape::EpisodeData> {
+        Box::pin(async { Err("Provider does not implement episode playback".to_owned()) })
+    }
+    fn episode_catalog_thumbnail(
+        &self,
+        _anime_url: String,
+        _anime_name: String,
+        _episode_number: u32,
+    ) -> AdapterFuture<'_, String> {
+        Box::pin(async { Err("Provider does not implement episode artwork".to_owned()) })
+    }
+    fn thumbnail_info(&self, _url: String) -> AdapterFuture<'_, crate::scrape::ThumbnailData> {
+        Box::pin(async { Err("Provider does not implement thumbnail metadata".to_owned()) })
+    }
+    fn thumbnail_vtt(&self, _url: String) -> AdapterFuture<'_, String> {
+        Box::pin(async { Err("Provider does not implement thumbnail tracks".to_owned()) })
+    }
+    fn image(&self, _url: String) -> AdapterFuture<'_, String> {
+        Box::pin(async { Err("Provider does not implement image proxying".to_owned()) })
+    }
+    fn anime_metadata(
+        &self,
+        _anime_url: String,
+        _anime_name: String,
+    ) -> AdapterFuture<'_, Option<crate::scrape::AnimeMetadata>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn anime_schedule(
+        &self,
+        _anime_url: String,
+        _anime_name: String,
+        _today: String,
+    ) -> AdapterFuture<'_, crate::scrape::AnimeSchedule> {
+        Box::pin(async {
+            Ok(crate::scrape::AnimeSchedule {
+                matched: false,
+                provider_url: None,
+                episodes: Vec::new(),
+            })
+        })
+    }
+    fn filler_classifications(
+        &self,
+        _anime_url: String,
+        _anime_name: String,
+    ) -> AdapterFuture<'_, std::collections::HashMap<u32, crate::scrape::FillerInfo>> {
+        Box::pin(async { Ok(std::collections::HashMap::new()) })
     }
 
-    fn playback_items(&self, _work: &MediaWork) -> Result<Option<Vec<PlaybackItem>>, String> {
-        Ok(None)
+    fn work(&self, _url: String) -> AdapterFuture<'_, Option<MediaWork>> {
+        Box::pin(async { Ok(None) })
     }
-
-    fn playback_offers(&self, _item: &PlaybackItem) -> Result<Option<Vec<PlaybackOffer>>, String> {
-        Ok(None)
+    fn playback_items(&self, _work: MediaWork) -> AdapterFuture<'_, Option<Vec<PlaybackItem>>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn playback_offers(
+        &self,
+        _app: AppHandle,
+        _item: PlaybackItem,
+    ) -> AdapterFuture<'_, Option<Vec<PlaybackOffer>>> {
+        Box::pin(async { Ok(None) })
     }
 }
 
-/// Registration stub for the current source. The existing scrape commands keep
-/// their behaviour until the adapter methods are implemented in follow-up PRs.
+/// Registered Anime3rb adapter. Its ProviderAdapter implementation is kept
+/// with the provider scraper so generic command handlers never own host logic.
 pub struct Anime3rbAdapter;
-
-impl ProviderAdapter for Anime3rbAdapter {
-    fn entry(&self) -> ProviderEntry {
-        ProviderEntry {
-            id: ANIME3RB_PROVIDER_ID.to_owned(),
-            name: "Anime3rb".to_owned(),
-            capabilities: Capabilities::anime3rb(),
-        }
-    }
-}
 
 #[derive(Default)]
 pub struct ProviderRegistry {
@@ -244,8 +312,9 @@ mod contract_tests {
             self.entry.clone()
         }
 
-        fn work(&self, _url: &str) -> Result<Option<MediaWork>, String> {
-            Ok(self.work.clone())
+        fn work(&self, _url: String) -> AdapterFuture<'_, Option<MediaWork>> {
+            let work = self.work.clone();
+            Box::pin(async move { Ok(work) })
         }
     }
 
@@ -299,7 +368,7 @@ mod contract_tests {
 
     /// One suite every adapter must satisfy. Fakes exercise both the populated
     /// and the capability-gated paths without touching a live provider.
-    fn assert_provider_contract(adapter: &dyn ProviderAdapter) {
+    async fn assert_provider_contract(adapter: &dyn ProviderAdapter) {
         let entry = adapter.entry();
         assert!(!entry.id.trim().is_empty());
         assert!(!entry.name.trim().is_empty());
@@ -322,7 +391,7 @@ mod contract_tests {
         assert!(serialized_entry["capabilities"].is_object());
         assert_no_provider_specific_keys(&serialized_entry);
 
-        if let Ok(Some(work)) = adapter.work("https://example.test/work/1") {
+        if let Ok(Some(work)) = adapter.work("https://example.test/work/1".to_owned()).await {
             assert_eq!(work.provider, entry.id);
             assert!(!work.id.is_empty());
             assert!(!work.title.trim().is_empty());
@@ -338,8 +407,8 @@ mod contract_tests {
         }
     }
 
-    #[test]
-    fn two_fake_providers_pass_the_shared_contract_suite() {
+    #[tokio::test]
+    async fn two_fake_providers_pass_the_shared_contract_suite() {
         let full = fake(
             "fake-full",
             Capabilities {
@@ -361,8 +430,8 @@ mod contract_tests {
             None,
         );
 
-        assert_provider_contract(full.as_ref());
-        assert_provider_contract(movies_only.as_ref());
+        assert_provider_contract(full.as_ref()).await;
+        assert_provider_contract(movies_only.as_ref()).await;
     }
 
     #[test]

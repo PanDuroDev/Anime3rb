@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head>
+<script type="application/ld+json">
+{"@type":"CollectionPage","mainEntity":{"itemListElement":[
+  {"name":"One Piece","url":"https://anime3rb.com/titles/one-piece","image":"https://images.anime3rb.com/one-piece.webp"},
+  {"name":"Frieren","url":"https://anime3rb.com/titles/frieren","image":"https://images.anime3rb.com/frieren.webp"}
+]}}
+</script>
+</head><body>
+<div wire:snapshot='{"data":{"sortBy":"score","ascending":true},"memo":{"name":"catalog"}}'>
+  <label>Sort by
+    <select wire:model.live="sortBy">
+      <option value="title">Title</option>
+      <option value="score" selected>Rating</option>
+    </select>
+  </label>
+  <label><input type="checkbox" wire:model="ascending" checked> Sort ascending</label>
+</div>
+</body></html>

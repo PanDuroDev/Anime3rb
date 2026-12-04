@@ -6,38 +6,24 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
-use crate::providers::{self, Capability};
+use crate::providers::{self, AdapterFuture, Anime3rbAdapter, Capability, MediaKind, MediaWork, PlaybackItem, PlaybackOffer, ProviderAdapter, ProviderEntry, SubtitleTrack, ANIME3RB_PROVIDER_ID};
 
-mod parsing;
+pub(crate) mod parsing;
 mod metadata;
-pub use metadata::AnimeMetadata;
+pub use metadata::{AnimeMetadata, AnimeSchedule};
 
-#[tauri::command]
-pub async fn anime_metadata(
+async fn anime3rb_anime_metadata(
     anime_url: String,
     anime_name: String,
-    provider: Option<String>,
 ) -> Result<Option<AnimeMetadata>, String> {
-    if !providers::supports(provider.as_deref(), Capability::Anime)? {
-        return Ok(None);
-    }
     Ok(metadata::anime_metadata(anime_url, anime_name).await)
 }
 
-#[tauri::command]
-pub async fn anime_schedule(
+async fn anime3rb_anime_schedule(
     anime_url: String,
     anime_name: String,
     today: String,
-    provider: Option<String>,
 ) -> Result<metadata::AnimeSchedule, String> {
-    if !providers::supports(provider.as_deref(), Capability::Anime)? {
-        return Ok(metadata::AnimeSchedule {
-            matched: false,
-            provider_url: None,
-            episodes: Vec::new(),
-        });
-    }
     metadata::anime_schedule(anime_url, anime_name, today).await
 }
 mod capture;
@@ -641,56 +627,33 @@ async fn kitsu_episode_page(
     Ok(images)
 }
 
-#[tauri::command]
-pub async fn episode_catalog_thumbnail(
+async fn anime3rb_episode_catalog_thumbnail(
     anime_url: String,
     anime_name: String,
     episode_number: u32,
-    provider: Option<String>,
 ) -> Result<String, String> {
-    if !providers::supports(provider.as_deref(), Capability::Anime)?
-        || episode_number == 0
-    {
+    if episode_number == 0 {
         return Ok(String::new());
     }
-
-    // One shared permit prevents scroll bursts from multiplying metadata API traffic.
     let semaphore = Arc::clone(
         EPISODE_ARTWORK_SEMAPHORE.get_or_init(|| Arc::new(tokio::sync::Semaphore::new(1))),
     );
-    let _permit = semaphore
-        .acquire_owned()
-        .await
-        .map_err(|error| error.to_string())?;
-
-    // 1) Kitsu: public episode thumbnails, fetched 20 at a time.
+    let _permit = semaphore.acquire_owned().await.map_err(|error| error.to_string())?;
     if let Ok(kitsu_id) = resolve_kitsu_anime_id(&anime_url, &anime_name).await {
         if let Ok(images) = kitsu_episode_page(&kitsu_id, episode_number).await {
-            if let Some(image) = images.get(&episode_number) {
-                return Ok(image.clone());
-            }
+            if let Some(image) = images.get(&episode_number) { return Ok(image.clone()); }
         }
-
-        // 2) AniZip: one cached AniList mapping supplies episode stills from TVDB/AniDB.
         if let Ok(anilist_id) = resolve_kitsu_anilist_id(&kitsu_id).await {
             if let Ok(images) = anizip_episode_images(&anilist_id).await {
-                if let Some(image) = images.get(&episode_number) {
-                    return Ok(image.clone());
-                }
+                if let Some(image) = images.get(&episode_number) { return Ok(image.clone()); }
             }
         }
     }
-
-    // 3) Nogitsu: aggregate stills from independent providers such as TVDB and TMDB.
     if let Ok(work_id) = resolve_nogitsu_work_id(&anime_url, &anime_name).await {
         if let Ok(images) = nogitsu_episode_page(&work_id, episode_number).await {
-            if let Some(image) = images.get(&episode_number) {
-                return Ok(image.clone());
-            }
+            if let Some(image) = images.get(&episode_number) { return Ok(image.clone()); }
         }
     }
-
-    // Keep the placeholder when every provider lacks a still. Never query Anime3rb here.
     Ok(String::new())
 }
 
@@ -785,6 +748,50 @@ fn list_items(node: &Value) -> Vec<Card> {
         .unwrap_or_default()
 }
 
+/// Home's latest-episode rail is the largest JSON-LD ItemList on the landing page.
+fn parse_home_episode_cards(html: &str) -> Vec<Card> {
+    ld_nodes(html)
+        .into_iter()
+        .filter(|node| node.get("@type").and_then(Value::as_str) == Some("ItemList"))
+        .max_by_key(|list| list_items(list).len())
+        .map(|list| list_items(&list))
+        .unwrap_or_default()
+}
+
+/// Parse the provider's initial Browse response without making a network request.
+fn parse_browse_page_html(html: &str) -> BrowseResult {
+    let controls = parse_catalog_sort_controls(html);
+    let items = ld_nodes(html)
+        .into_iter()
+        .find(|node| node.get("@type").and_then(Value::as_str) == Some("CollectionPage"))
+        .and_then(|node| node.get("mainEntity").cloned())
+        .map(|list| list_items(&list))
+        .unwrap_or_default();
+
+    BrowseResult {
+        items,
+        sort_options: controls.as_ref().map(|value| value.options.clone()).unwrap_or_default(),
+        selected_sort: controls.as_ref().and_then(|value| value.selected_sort.clone()),
+        ascending: controls.and_then(|value| value.ascending),
+    }
+}
+
+/// Extract search cards from the Livewire-rendered result fragment.
+fn extract_search_cards(html: &str) -> Vec<Card> {
+    let card = regex::Regex::new(
+        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#,
+    ).unwrap();
+    card.captures_iter(html)
+        .map(|capture| Card {
+            name: unescape(&capture[3]).trim().to_string(),
+            url: format!("{BASE}/titles/{}", &capture[1]),
+            image: unescape(&capture[2]),
+            episode: None,
+        })
+        .filter(|item| !item.name.is_empty())
+        .collect()
+}
+
 /// Fetch the three independent catalog pages together. The fixed fan-out bounds concurrency to three requests.
 async fn load_home_catalog_pages<F, Fut>(fetch_page: F) -> HomeCatalogLoad
 where
@@ -839,69 +846,34 @@ fn build_home(episodes: Vec<Card>, catalog: HomeCatalogLoad) -> Result<Home, Str
     Ok(Home { rails, warnings })
 }
 
-#[tauri::command]
-pub async fn home(provider: Option<String>) -> Result<Home, String> {
-    providers::resolve(provider.as_deref())?;
+async fn anime3rb_home() -> Result<Home, String> {
     let html = get(&format!("{BASE}/")).await?;
-    let lists: Vec<Value> = ld_nodes(&html)
-        .into_iter()
-        .filter(|node| node.get("@type").and_then(Value::as_str) == Some("ItemList"))
-        .collect();
-
-    let mut episodes = lists
-        .iter()
-        .max_by_key(|list| list_items(list).len())
-        .map(list_items)
-        .unwrap_or_default();
+    let mut episodes = parse_home_episode_cards(&html);
     episodes.truncate(30);
-
-    // Keep the latest-episodes rail usable even if one or more catalog pages fail.
     let catalog = load_home_catalog_pages(browse_home_page).await;
     build_home(episodes, catalog)
 }
 
 /// Posters only load from a page whose referer is anime3rb itself, so the webview proxies them.
 /// Fetch the thumbnail WebVTT through Rust so the player is not blocked by CDN CORS rules.
-#[tauri::command]
-pub async fn thumbnail_info(
-    url: String,
-    provider: Option<String>,
-) -> Result<ThumbnailData, String> {
-    providers::resolve(provider.as_deref())?;
-    if !valid_vid3rb_player_url(&url) {
-        return Err("Unsupported player page URL".to_string());
-    }
-
+async fn anime3rb_thumbnail_info(url: String) -> Result<ThumbnailData, String> {
+    if !valid_vid3rb_player_url(&url) { return Err("Unsupported player page URL".to_string()); }
     let mut latest = ThumbnailData { poster: String::new(), thumbs: String::new() };
     let mut last_error = String::from("Thumbnail metadata was not available");
     for _ in 0..3 {
         match get(&url).await {
             Ok(page) => {
                 latest = thumbnail_data(&page);
-                if !latest.thumbs.is_empty() {
-                    return Ok(latest);
-                }
+                if !latest.thumbs.is_empty() { return Ok(latest); }
             }
             Err(error) => last_error = error,
         }
     }
-
-    if !latest.poster.is_empty() || !latest.thumbs.is_empty() {
-        Ok(latest)
-    } else {
-        Err(last_error)
-    }
+    if !latest.poster.is_empty() || !latest.thumbs.is_empty() { Ok(latest) } else { Err(last_error) }
 }
 
-#[tauri::command]
-pub async fn thumbnail_vtt(
-    url: String,
-    provider: Option<String>,
-) -> Result<String, String> {
-    providers::resolve(provider.as_deref())?;
-    if !valid_vid3rb_thumbnail_url(&url) {
-        return Err("Unsupported thumbnail URL".to_string());
-    }
+async fn anime3rb_thumbnail_vtt(url: String) -> Result<String, String> {
+    if !valid_vid3rb_thumbnail_url(&url) { return Err("Unsupported thumbnail URL".to_string()); }
     get(&url).await
 }
 
@@ -930,43 +902,20 @@ fn append_limited_image_chunk(buffer: &mut Vec<u8>, chunk: &[u8]) -> Result<(), 
     Ok(())
 }
 
-#[tauri::command]
-pub async fn image(url: String, provider: Option<String>) -> Result<String, String> {
-    providers::resolve(provider.as_deref())?;
-    if !valid_anime3rb_image_url(&url) {
-        return Err("Unsupported image URL".to_string());
-    }
+async fn anime3rb_image(url: String) -> Result<String, String> {
+    if !valid_anime3rb_image_url(&url) { return Err("Unsupported image URL".to_string()); }
     let mut res = network::image_response(&url).await?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
+    if !res.status().is_success() { return Err(format!("HTTP {}", res.status())); }
     validate_image_content_length(res.content_length())?;
-
-    let mime = res
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("image/jpeg")
-        .to_string();
-    if !mime.to_ascii_lowercase().starts_with("image/") {
-        return Err(format!("Unexpected image content type: {mime}"));
-    }
-
-    // Count each chunk before appending it, so absent or inaccurate Content-Length
-    // headers cannot bypass the response-size limit.
+    let mime = res.headers().get("content-type").and_then(|value| value.to_str().ok()).unwrap_or("image/jpeg").to_string();
+    if !mime.to_ascii_lowercase().starts_with("image/") { return Err(format!("Unexpected image content type: {mime}")); }
     let mut bytes = Vec::new();
-    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+    while let Some(chunk) = res.chunk().await.map_err(|error| error.to_string())? {
         append_limited_image_chunk(&mut bytes, &chunk)?;
     }
-    if bytes.is_empty() {
-        return Err("The image response was empty".to_string());
-    }
-
+    if bytes.is_empty() { return Err("The image response was empty".to_string()); }
     use base64::Engine;
-    Ok(format!(
-        "data:{mime};base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
 #[cfg(test)]
@@ -1026,28 +975,18 @@ mod image_response_limit_tests {
     }
 }
 
-#[tauri::command]
-pub async fn browse_filters(
-    provider: Option<String>,
-) -> Result<BrowseFilterOptions, String> {
-    providers::resolve(provider.as_deref())?;
+async fn anime3rb_browse_filters() -> Result<BrowseFilterOptions, String> {
     Ok(load_browse_filter_options().await?.clone())
 }
 
-#[tauri::command]
-pub async fn browse(
-    provider: Option<String>,
+async fn anime3rb_browse(
     page: u32,
     genre: Option<String>,
     catalog_type: Option<String>,
     sort_value: Option<String>,
     ascending: Option<bool>,
 ) -> Result<BrowseResult, String> {
-    providers::resolve(provider.as_deref())?;
-    if page == 0 || page > 10_000 {
-        return Err("Invalid catalog page".to_string());
-    }
-
+    if page == 0 || page > 10_000 { return Err("Invalid catalog page".to_string()); }
     let path = match (genre.as_deref(), catalog_type.as_deref()) {
         (None, None) => "/titles/list".to_string(),
         (genre, catalog_type) => {
@@ -1428,19 +1367,7 @@ async fn browse_page(
         });
     }
 
-    let items = ld_nodes(&html)
-        .into_iter()
-        .find(|node| node.get("@type").and_then(Value::as_str) == Some("CollectionPage"))
-        .and_then(|node| node.get("mainEntity").cloned())
-        .map(|list| list_items(&list))
-        .unwrap_or_default();
-
-    Ok(BrowseResult {
-        items,
-        sort_options: controls.as_ref().map(|value| value.options.clone()).unwrap_or_default(),
-        selected_sort: controls.as_ref().and_then(|value| value.selected_sort.clone()),
-        ascending: controls.and_then(|value| value.ascending),
-    })
+    Ok(parse_browse_page_html(&html))
 }
 
 /// Retrieve catalog cards from the provider's JSON-LD while preserving its page route.
@@ -1466,17 +1393,9 @@ async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
 
 /// The site's `?q=` is ignored server-side: search is a Livewire component, so the query is
 /// pushed through its update endpoint with the snapshot taken from the catalog page.
-#[tauri::command]
-pub async fn search(
-    query: String,
-    provider: Option<String>,
-) -> Result<Vec<Card>, String> {
-    providers::resolve(provider.as_deref())?;
+async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
     let res = network::livewire_page().await?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-
+    if !res.status().is_success() { return Err(format!("HTTP {}", res.status())); }
     let mut cookies = Vec::new();
     let mut xsrf = String::new();
     for value in res.headers().get_all(reqwest::header::SET_COOKIE) {
@@ -1484,29 +1403,19 @@ pub async fn search(
         let Some(pair) = raw.split(';').next() else { continue };
         cookies.push(pair.to_string());
         if let Some(token) = pair.strip_prefix("XSRF-TOKEN=") {
-            xsrf = urlencoding::decode(token).map(|v| v.into_owned()).unwrap_or_else(|_| token.to_string());
+            xsrf = urlencoding::decode(token).map(|value| value.into_owned()).unwrap_or_else(|_| token.to_string());
         }
     }
-
-    let html = res.text().await.map_err(|e| e.to_string())?;
-    let csrf = regex::Regex::new(r#"name="csrf-token" content="([^"]+)""#)
-        .unwrap()
-        .captures(&html)
-        .and_then(|cap| cap.get(1))
-        .map(|m| m.as_str().to_string())
-        .unwrap_or_default();
-    let snapshot = regex::Regex::new(r#"wire:snapshot="([^"]*)""#)
-        .unwrap()
-        .captures_iter(&html)
-        .map(|cap| unescape(&cap[1]))
+    let html = res.text().await.map_err(|error| error.to_string())?;
+    let csrf = regex::Regex::new(r#"name="csrf-token" content="([^"]+)""#).unwrap()
+        .captures(&html).and_then(|capture| capture.get(1)).map(|value| value.as_str().to_string()).unwrap_or_default();
+    let snapshot = regex::Regex::new(r#"wire:snapshot="([^"]*)""#).unwrap()
+        .captures_iter(&html).map(|capture| unescape(&capture[1]))
         .find(|value| value.contains(r#""name":"search""#))
         .ok_or_else(|| "Search component not found".to_string())?;
-    let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update")
-        .unwrap()
-        .find(&html)
-        .map(|m| m.as_str().to_string())
+    let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update").unwrap()
+        .find(&html).map(|value| value.as_str().to_string())
         .ok_or_else(|| "Search endpoint not found".to_string())?;
-
     let payload = serde_json::json!({
         "_token": csrf,
         "components": [{
@@ -1515,29 +1424,11 @@ pub async fn search(
             "calls": [{ "path": "", "method": "$refresh", "params": [] }]
         }]
     });
-    let res = network::livewire_update(&endpoint, &csrf, &xsrf, &cookies, &payload).await?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    let body: Value = res.json().await.map_err(|e| e.to_string())?;
-    let html = body
-        .pointer("/components/0/effects/html")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-
-    let card = regex::Regex::new(
-        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#,
-    )
-    .unwrap();
-    Ok(card
-        .captures_iter(html)
-        .map(|cap| Card {
-            name: unescape(&cap[3]).trim().to_string(),
-            url: format!("{BASE}/titles/{}", &cap[1]),
-            image: unescape(&cap[2]),
-            episode: None,
-        })
-        .collect())
+    let response = network::livewire_update(&endpoint, &csrf, &xsrf, &cookies, &payload).await?;
+    if !response.status().is_success() { return Err(format!("HTTP {}", response.status())); }
+    let body: Value = response.json().await.map_err(|error| error.to_string())?;
+    let html = body.pointer("/components/0/effects/html").and_then(Value::as_str).unwrap_or_default();
+    Ok(extract_search_cards(html))
 }
 
 /// Read only the provider's explicit similar-anime shelf from the current detail page.
@@ -1685,61 +1576,260 @@ fn parse_episode_links(html: &str) -> Vec<Episode> {
     episodes
 }
 
-#[tauri::command]
-pub async fn anime(url: String, provider: Option<String>) -> Result<Anime, String> {
-    providers::resolve(provider.as_deref())?;
-    let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
+/// Convert Anime3rb's provider page into the existing content-detail response.
+fn parse_anime_page(url: &str, html: &str) -> Result<Anime, String> {
+    let parsed = reqwest::Url::parse(url).map_err(|error| error.to_string())?;
     if !valid_anime3rb_url(&parsed, "/titles/") {
         return Err("Unsupported anime page URL".to_string());
     }
-    let html = get(&url).await?;
-    let series = title_node(&ld_nodes(&html)).ok_or_else(|| "No series data on this page".to_string())?;
-
+    let series = title_node(&ld_nodes(html)).ok_or_else(|| "No series data on this page".to_string())?;
     let mut episodes: Vec<Episode> = series
         .get("episode")
         .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .map(|item| Episode {
-                    number: s(item.get("episodeNumber")).parse().unwrap_or_default(),
-                    name: s(item.get("name")),
-                    url: s(item.get("url")),
-                })
-                .collect()
-        })
+        .map(|items| items.iter().map(|item| Episode {
+            number: s(item.get("episodeNumber")).parse().unwrap_or_default(),
+            name: s(item.get("name")),
+            url: s(item.get("url")),
+        }).collect())
         .unwrap_or_default();
     episodes.sort_by_key(|episode| episode.number);
     if episodes.is_empty() {
-        episodes = parse_episode_links(&html);
+        episodes = parse_episode_links(html);
     }
-    let related = parse_related_anime(&html, &url);
-
+    let related = parse_related_anime(html, url);
     Ok(Anime {
         name: s(series.get("name")),
-        url: url.clone(),
+        url: url.to_owned(),
         image: image_url(series.get("image")),
         description: s(series.get("description")),
-        genres: series
-            .get("genre")
-            .and_then(Value::as_array)
-            .map(|items| items.iter().map(|g| s(Some(g))).collect())
+        genres: series.get("genre").and_then(Value::as_array)
+            .map(|items| items.iter().map(|genre| s(Some(genre))).collect())
             .unwrap_or_default(),
         episodes,
         related,
     })
 }
 
-#[tauri::command]
-pub async fn filler_classifications(
+fn media_kind_from_page(html: &str) -> MediaKind {
+    match title_node(&ld_nodes(html)).as_ref().map(json_type) {
+        Some("Movie") => MediaKind::Movie,
+        _ => MediaKind::Anime,
+    }
+}
+
+fn media_work_from_detail(detail: &Anime, kind: MediaKind) -> Result<MediaWork, String> {
+    let id = anime3rb_title_slug(&detail.url)?;
+    Ok(MediaWork {
+        id,
+        provider: ANIME3RB_PROVIDER_ID.to_owned(),
+        kind,
+        title: detail.name.clone(),
+        url: detail.url.clone(),
+        image: detail.image.clone(),
+        description: detail.description.clone(),
+        genres: detail.genres.clone(),
+    })
+}
+
+fn playback_items_from_detail(work: &MediaWork, detail: &Anime) -> Vec<PlaybackItem> {
+    detail.episodes.iter().map(|episode| PlaybackItem {
+        id: format!("{}:episode:{}", work.id, episode.number),
+        work_id: work.id.clone(),
+        number: episode.number,
+        title: episode.name.clone(),
+        url: episode.url.clone(),
+    }).collect()
+}
+
+fn playback_offers_from_sources(sources: Vec<Source>) -> Vec<PlaybackOffer> {
+    sources.into_iter().filter(|source| !source.premium).map(|source| {
+        let server = reqwest::Url::parse(&source.src).ok()
+            .and_then(|url| url.host_str().map(str::to_owned));
+        PlaybackOffer {
+            label: source.label,
+            resolution: source.res,
+            url: source.src,
+            server,
+            embed: false,
+            subtitles: Vec::<SubtitleTrack>::new(),
+        }
+    }).collect()
+}
+
+async fn anime3rb_anime(url: String) -> Result<Anime, String> {
+    let html = get(&url).await?;
+    parse_anime_page(&url, &html)
+}
+
+async fn anime3rb_filler_classifications(
     anime_url: String,
     anime_name: String,
-    provider: Option<String>,
 ) -> Result<HashMap<u32, FillerInfo>, String> {
-    if !providers::supports(provider.as_deref(), Capability::Anime)? {
-        return Ok(HashMap::new());
-    }
     Ok(anime_filler_classifications(&anime_url, &anime_name).await)
+}
+
+async fn anime3rb_episode(app: AppHandle, url: String) -> Result<EpisodeData, String> {
+    if !valid_anime3rb_episode_url(&url) { return Err("Unsupported episode page URL".to_string()); }
+    let html = unescape(&get(&url).await?);
+    let player_url = extract_episode_player_url(&html).ok_or_else(|| "This episode has no player".to_string())?;
+    let page = get(&player_url).await.unwrap_or_default();
+    let parsed = match extract_video_sources_from_page(&page) {
+        Some(sources) => sources,
+        None => capture::browser_sources(&app, &player_url, valid_vid3rb_player_url, parse_video_sources).await?,
+    };
+    let thumbnails = thumbnail_data(&page);
+    Ok(EpisodeData { sources: parsed, poster: thumbnails.poster, thumbs: thumbnails.thumbs, thumbnail_page: player_url })
+}
+
+// The adapter is the only entry point to Anime3rb network requests and parsers.
+impl ProviderAdapter for Anime3rbAdapter {
+    fn entry(&self) -> ProviderEntry {
+        ProviderEntry {
+            id: ANIME3RB_PROVIDER_ID.to_owned(),
+            name: "Anime3rb".to_owned(),
+            capabilities: crate::providers::Capabilities::anime3rb(),
+        }
+    }
+
+    fn home(&self) -> AdapterFuture<'_, Home> {
+        Box::pin(anime3rb_home())
+    }
+
+    fn browse_filters(&self) -> AdapterFuture<'_, BrowseFilterOptions> {
+        Box::pin(anime3rb_browse_filters())
+    }
+
+    fn browse(
+        &self,
+        page: u32,
+        genre: Option<String>,
+        catalog_type: Option<String>,
+        sort_value: Option<String>,
+        ascending: Option<bool>,
+    ) -> AdapterFuture<'_, BrowseResult> {
+        Box::pin(anime3rb_browse(page, genre, catalog_type, sort_value, ascending))
+    }
+
+    fn search(&self, query: String) -> AdapterFuture<'_, Vec<Card>> {
+        Box::pin(anime3rb_search(query))
+    }
+
+    fn anime(&self, url: String) -> AdapterFuture<'_, Anime> {
+        Box::pin(anime3rb_anime(url))
+    }
+
+    fn episode(&self, app: AppHandle, url: String) -> AdapterFuture<'_, EpisodeData> {
+        Box::pin(anime3rb_episode(app, url))
+    }
+
+    fn episode_catalog_thumbnail(
+        &self,
+        anime_url: String,
+        anime_name: String,
+        episode_number: u32,
+    ) -> AdapterFuture<'_, String> {
+        Box::pin(anime3rb_episode_catalog_thumbnail(anime_url, anime_name, episode_number))
+    }
+
+    fn thumbnail_info(&self, url: String) -> AdapterFuture<'_, ThumbnailData> {
+        Box::pin(anime3rb_thumbnail_info(url))
+    }
+
+    fn thumbnail_vtt(&self, url: String) -> AdapterFuture<'_, String> {
+        Box::pin(anime3rb_thumbnail_vtt(url))
+    }
+
+    fn image(&self, url: String) -> AdapterFuture<'_, String> {
+        Box::pin(anime3rb_image(url))
+    }
+
+    fn anime_metadata(
+        &self,
+        anime_url: String,
+        anime_name: String,
+    ) -> AdapterFuture<'_, Option<AnimeMetadata>> {
+        Box::pin(anime3rb_anime_metadata(anime_url, anime_name))
+    }
+
+    fn anime_schedule(
+        &self,
+        anime_url: String,
+        anime_name: String,
+        today: String,
+    ) -> AdapterFuture<'_, AnimeSchedule> {
+        Box::pin(anime3rb_anime_schedule(anime_url, anime_name, today))
+    }
+
+    fn filler_classifications(
+        &self,
+        anime_url: String,
+        anime_name: String,
+    ) -> AdapterFuture<'_, HashMap<u32, FillerInfo>> {
+        Box::pin(anime3rb_filler_classifications(anime_url, anime_name))
+    }
+
+    fn work(&self, url: String) -> AdapterFuture<'_, Option<MediaWork>> {
+        Box::pin(async move {
+            let html = get(&url).await?;
+            let detail = parse_anime_page(&url, &html)?;
+            let work = media_work_from_detail(&detail, media_kind_from_page(&html))?;
+            Ok(Some(work))
+        })
+    }
+
+    fn playback_items(&self, work: MediaWork) -> AdapterFuture<'_, Option<Vec<PlaybackItem>>> {
+        Box::pin(async move {
+            let detail = anime3rb_anime(work.url.clone()).await?;
+            Ok(Some(playback_items_from_detail(&work, &detail)))
+        })
+    }
+
+    fn playback_offers(
+        &self,
+        app: AppHandle,
+        item: PlaybackItem,
+    ) -> AdapterFuture<'_, Option<Vec<PlaybackOffer>>> {
+        Box::pin(async move {
+            let playback = anime3rb_episode(app, item.url).await?;
+            Ok(Some(playback_offers_from_sources(playback.sources)))
+        })
+    }
+}
+
+// Public Tauri commands are provider-neutral dispatchers. They do not inspect
+// provider URLs, build provider requests, or invoke provider-specific parsers.
+#[tauri::command]
+pub async fn home(provider: Option<String>) -> Result<Home, String> {
+    providers::resolve(provider.as_deref())?.home().await
+}
+
+#[tauri::command]
+pub async fn browse_filters(provider: Option<String>) -> Result<BrowseFilterOptions, String> {
+    providers::resolve(provider.as_deref())?.browse_filters().await
+}
+
+#[tauri::command]
+pub async fn browse(
+    provider: Option<String>,
+    page: u32,
+    genre: Option<String>,
+    catalog_type: Option<String>,
+    sort_value: Option<String>,
+    ascending: Option<bool>,
+) -> Result<BrowseResult, String> {
+    providers::resolve(provider.as_deref())?
+        .browse(page, genre, catalog_type, sort_value, ascending)
+        .await
+}
+
+#[tauri::command]
+pub async fn search(query: String, provider: Option<String>) -> Result<Vec<Card>, String> {
+    providers::resolve(provider.as_deref())?.search(query).await
+}
+
+#[tauri::command]
+pub async fn anime(url: String, provider: Option<String>) -> Result<Anime, String> {
+    providers::resolve(provider.as_deref())?.anime(url).await
 }
 
 #[tauri::command]
@@ -1748,31 +1838,79 @@ pub async fn episode(
     url: String,
     provider: Option<String>,
 ) -> Result<EpisodeData, String> {
-    providers::resolve(provider.as_deref())?;
-    if !valid_anime3rb_episode_url(&url) {
-        return Err("Unsupported episode page URL".to_string());
+    providers::resolve(provider.as_deref())?.episode(app, url).await
+}
+
+#[tauri::command]
+pub async fn thumbnail_info(
+    url: String,
+    provider: Option<String>,
+) -> Result<ThumbnailData, String> {
+    providers::resolve(provider.as_deref())?.thumbnail_info(url).await
+}
+
+#[tauri::command]
+pub async fn thumbnail_vtt(url: String, provider: Option<String>) -> Result<String, String> {
+    providers::resolve(provider.as_deref())?.thumbnail_vtt(url).await
+}
+
+#[tauri::command]
+pub async fn image(url: String, provider: Option<String>) -> Result<String, String> {
+    providers::resolve(provider.as_deref())?.image(url).await
+}
+
+#[tauri::command]
+pub async fn episode_catalog_thumbnail(
+    anime_url: String,
+    anime_name: String,
+    episode_number: u32,
+    provider: Option<String>,
+) -> Result<String, String> {
+    let adapter = providers::resolve(provider.as_deref())?;
+    if !adapter.entry().capabilities.supports(Capability::Anime) {
+        return Ok(String::new());
     }
-    let html = unescape(&get(&url).await?);
-    let player_url = extract_episode_player_url(&html)
-        .ok_or_else(|| "This episode has no player".to_string())?;
+    adapter.episode_catalog_thumbnail(anime_url, anime_name, episode_number).await
+}
 
-    // Some player responses already contain the populated source array. Use it first to
-    // avoid opening a capture WebView when the server-rendered page has everything we need.
-    let page = get(&player_url).await.unwrap_or_default();
-    let parsed = match extract_video_sources_from_page(&page) {
-        Some(sources) => sources,
-        None => capture::browser_sources(&app, &player_url, valid_vid3rb_player_url, parse_video_sources).await?,
-    };
-    let sources = parsed;
+#[tauri::command]
+pub async fn anime_metadata(
+    anime_url: String,
+    anime_name: String,
+    provider: Option<String>,
+) -> Result<Option<AnimeMetadata>, String> {
+    let adapter = providers::resolve(provider.as_deref())?;
+    if !adapter.entry().capabilities.supports(Capability::Anime) {
+        return Ok(None);
+    }
+    adapter.anime_metadata(anime_url, anime_name).await
+}
 
-    let thumbnails = thumbnail_data(&page);
+#[tauri::command]
+pub async fn anime_schedule(
+    anime_url: String,
+    anime_name: String,
+    today: String,
+    provider: Option<String>,
+) -> Result<AnimeSchedule, String> {
+    let adapter = providers::resolve(provider.as_deref())?;
+    if !adapter.entry().capabilities.supports(Capability::Anime) {
+        return Ok(AnimeSchedule { matched: false, provider_url: None, episodes: Vec::new() });
+    }
+    adapter.anime_schedule(anime_url, anime_name, today).await
+}
 
-    Ok(EpisodeData {
-        sources,
-        poster: thumbnails.poster,
-        thumbs: thumbnails.thumbs,
-        thumbnail_page: player_url,
-    })
+#[tauri::command]
+pub async fn filler_classifications(
+    anime_url: String,
+    anime_name: String,
+    provider: Option<String>,
+) -> Result<HashMap<u32, FillerInfo>, String> {
+    let adapter = providers::resolve(provider.as_deref())?;
+    if !adapter.entry().capabilities.supports(Capability::Anime) {
+        return Ok(HashMap::new());
+    }
+    adapter.filler_classifications(anime_url, anime_name).await
 }
 
 // WebView and loopback source capture is isolated in capture.rs.
@@ -1958,21 +2096,21 @@ mod live_network_integration_tests {
     #[tokio::test]
     #[ignore = "requires the live Anime3rb service; run cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored"]
     async fn scrapes_home_search_and_anime() {
-        let home = super::home(None).await.unwrap();
+        let home = super::anime3rb_home().await.unwrap();
         assert!(!home.rails.is_empty(), "home has no rails");
         assert!(!home.rails[0].items.is_empty());
 
-        let found = super::search("one piece".into(), None).await.unwrap();
+        let found = super::anime3rb_search("one piece".into()).await.unwrap();
         assert!(
             found.iter().any(|item| item.url == "https://anime3rb.com/titles/one-piece"),
             "search did not find One Piece: {found:?}"
         );
 
-        let first = super::browse(None, 1, None, None, None, None).await.unwrap();
+        let first = super::anime3rb_browse(1, None, None, None, None).await.unwrap();
         assert_eq!(first.items.len(), 20, "catalog page 1 should have 20 titles");
-        assert!(super::browse(None, 5000, None, None, None, None).await.unwrap().items.is_empty(), "catalog should end");
+        assert!(super::anime3rb_browse(5000, None, None, None, None).await.unwrap().items.is_empty(), "catalog should end");
 
-        let show = super::anime("https://anime3rb.com/titles/one-piece".into(), None).await.unwrap();
+        let show = super::anime3rb_anime("https://anime3rb.com/titles/one-piece".into()).await.unwrap();
         assert_eq!(show.name, "One Piece");
         assert!(show.episodes.len() > 1000);
     }
@@ -2701,5 +2839,68 @@ mod related_anime_tests {
         "#;
 
         assert!(parse_related_anime(html, "https://anime3rb.com/titles/current").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod provider_adapter_fixture_tests {
+    use super::*;
+
+    const HOME: &str = include_str!("../tests/fixtures/anime3rb/home.html");
+    const BROWSE: &str = include_str!("../tests/fixtures/anime3rb/browse.html");
+    const SEARCH: &str = include_str!("../tests/fixtures/anime3rb/search.html");
+    const ANIME: &str = include_str!("../tests/fixtures/anime3rb/anime.html");
+    const EPISODE: &str = include_str!("../tests/fixtures/anime3rb/episode.html");
+
+    #[test]
+    fn provider_contract_fixtures_cover_home_browse_search_anime_and_episode() {
+        let home = parse_home_episode_cards(HOME);
+        assert_eq!(home.len(), 2);
+        assert_eq!(home[0].episode, Some(1200));
+        assert_eq!(home[1].name, "Jujutsu Kaisen Episode 24");
+
+        let browse = parse_browse_page_html(BROWSE);
+        assert_eq!(browse.items.len(), 2);
+        assert_eq!(browse.items[0].name, "One Piece");
+        assert_eq!(browse.selected_sort.as_deref(), Some("score"));
+        assert_eq!(browse.ascending, Some(true));
+        assert_eq!(browse.sort_options.len(), 2);
+
+        let search = extract_search_cards(SEARCH);
+        assert_eq!(search.len(), 2);
+        assert_eq!(search[1].name, "Frieren");
+
+        let anime = parse_anime_page("https://anime3rb.com/titles/one-piece", ANIME)
+            .expect("anime fixture parses");
+        assert_eq!(anime.name, "One Piece");
+        assert_eq!(anime.episodes.len(), 2);
+        assert_eq!(anime.related.len(), 1);
+        assert_eq!(anime.related[0].name, "Frieren");
+
+        let player_url = extract_episode_player_url(EPISODE)
+            .expect("episode fixture contains a player URL");
+        assert_eq!(player_url, "https://vid3rb.com/player?id=one-piece-1");
+        let sources = extract_video_sources_from_page(EPISODE)
+            .expect("episode fixture contains parsed source candidates");
+        assert_eq!(sources.len(), 1, "Premium sources must remain filtered");
+        assert_eq!(sources[0].res, Some(1080));
+        assert!(!sources[0].premium);
+
+        let work = media_work_from_detail(&anime, MediaKind::Anime).unwrap();
+        assert_eq!(work.id, "one-piece");
+        assert_eq!(work.provider, ANIME3RB_PROVIDER_ID);
+        let items = playback_items_from_detail(&work, &anime);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].work_id, work.id);
+        let offers = playback_offers_from_sources(sources);
+        assert_eq!(offers.len(), 1);
+        assert_eq!(offers[0].resolution, Some(1080));
+        assert!(offers.iter().all(|offer| !offer.url.contains("premium")));
+    }
+
+    #[test]
+    fn movie_work_kind_is_derived_from_the_provider_record() {
+        let movie = r#"<script type="application/ld+json">{"@type":"Movie","name":"Example Movie"}</script>"#;
+        assert_eq!(media_kind_from_page(movie), MediaKind::Movie);
     }
 }
