@@ -152,7 +152,7 @@ pub struct Transcript {
     pub cues: Vec<TranscriptCue>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackOffer {
     pub label: String,
