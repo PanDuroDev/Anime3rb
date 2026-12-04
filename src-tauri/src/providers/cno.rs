@@ -76,6 +76,15 @@ fn is_challenge(
 }
 
 async fn get_json(path: &str) -> Result<Value, String> {
+    let result = get_json_inner(path).await;
+    match &result {
+        Ok(_) => crate::provider_reliability::record_success(CNO_PROVIDER_ID),
+        Err(error) => crate::provider_reliability::record_failure(CNO_PROVIDER_ID, error),
+    }
+    result
+}
+
+async fn get_json_inner(path: &str) -> Result<Value, String> {
     let response = client()?
         .get(format!("{BASE}{path}"))
         .header("accept", "application/json")
@@ -765,6 +774,10 @@ impl ProviderAdapter for CnoAdapter {
             name: "CNo".to_owned(),
             capabilities: Capabilities::cno(),
         }
+    }
+
+    fn health_check(&self) -> AdapterFuture<'_, ()> {
+        Box::pin(async { fetch_home().await.map(|_| ()) })
     }
 
     fn home(&self) -> AdapterFuture<'_, Home> {

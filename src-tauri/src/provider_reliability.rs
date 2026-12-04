@@ -147,7 +147,7 @@ impl Drop for RecoveryProbeGuard {
     }
 }
 
-fn record_success(provider_id: &str) {
+pub(crate) fn record_success(provider_id: &str) {
     if let Ok(mut states) = providers().lock() {
         let state = states.entry(provider_id.to_owned()).or_default();
         state.consecutive_failures = 0;
@@ -158,7 +158,7 @@ fn record_success(provider_id: &str) {
     }
 }
 
-fn record_failure(provider_id: &str, error: &str) {
+pub(crate) fn record_failure(provider_id: &str, error: &str) {
     if let Ok(mut states) = providers().lock() {
         let state = states.entry(provider_id.to_owned()).or_default();
         state.consecutive_failures = state.consecutive_failures.saturating_add(1);

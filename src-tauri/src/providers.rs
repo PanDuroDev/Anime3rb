@@ -1,4 +1,6 @@
-use crate::provider_reliability::{health_snapshot as provider_health_snapshot, ProviderHealth};
+use crate::provider_reliability::{
+    health_snapshot as provider_health_snapshot, ProviderHealth, ProviderHealthState,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -195,6 +197,11 @@ pub struct PlaybackOffer {
 /// behind this boundary.
 pub trait ProviderAdapter: Send + Sync {
     fn entry(&self) -> ProviderEntry;
+
+    /// Optional active probe used when the provider has no recorded requests yet.
+    fn health_check(&self) -> AdapterFuture<'_, ()> {
+        Box::pin(async { Err("Provider does not implement a health check".to_owned()) })
+    }
 
     fn home(&self) -> AdapterFuture<'_, crate::scrape::Home> {
         Box::pin(async { Err("Provider does not implement home".to_owned()) })
@@ -670,10 +677,17 @@ mod contract_tests {
 }
 
 #[tauri::command]
-pub fn provider_health() -> Vec<ProviderHealth> {
-    registry()
-        .entries()
-        .into_iter()
-        .map(|provider| provider_health_snapshot(&provider.id, &provider.name))
-        .collect()
+pub async fn provider_health() -> Vec<ProviderHealth> {
+    let mut health = Vec::new();
+    for provider in registry().entries() {
+        let mut snapshot = provider_health_snapshot(&provider.id, &provider.name);
+        if snapshot.status == ProviderHealthState::Unknown {
+            if let Ok(adapter) = registry().get(&provider.id) {
+                let _ = adapter.health_check().await;
+            }
+            snapshot = provider_health_snapshot(&provider.id, &provider.name);
+        }
+        health.push(snapshot);
+    }
+    health
 }
