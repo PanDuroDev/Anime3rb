@@ -971,7 +971,6 @@ fn card_from_link(link: &Selection<'_>, kind: ProviderCardKind) -> Option<Card> 
 }
 
 fn json_type(node: &Value) -> &str {
-fn json_type(node: &Value) -> &str {
     node.get("@type").and_then(Value::as_str).unwrap_or_default()
 }
 
