@@ -313,7 +313,7 @@ it("opens direct Anime URLs and synchronizes browser Back and Forward", async ()
   configureRequests();
   const user = userEvent.setup();
 
-  window.history.replaceState(null, "", "/provider/anime3rb/anime/anime3rb%3Anavigation-fixture");
+  window.history.replaceState(null, "", "/anime/navigation-fixture");
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
