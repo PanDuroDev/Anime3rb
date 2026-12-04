@@ -155,10 +155,12 @@ function parseAppUrl(url: URL): AppRoute {
     const number = parsePositiveInteger(segments[2], MAX_EPISODE_NUMBER);
     const seasonValues = url.searchParams.getAll("season");
     if (number === null || seasonValues.length > 1) return notFound(url.pathname);
-    const seasonNumber = seasonValues.length
-      ? parsePositiveInteger(seasonValues[0], MAX_EPISODE_NUMBER)
-      : undefined;
-    if (seasonValues.length && seasonNumber === null) return notFound(url.pathname);
+    let seasonNumber: number | undefined;
+    if (seasonValues.length) {
+      const parsedSeasonNumber = parsePositiveInteger(seasonValues[0], MAX_EPISODE_NUMBER);
+      if (parsedSeasonNumber === null) return notFound(url.pathname);
+      seasonNumber = parsedSeasonNumber;
+    }
     return {
       kind: "watch",
       url: animeUrlFromSlug(segments[1]),
