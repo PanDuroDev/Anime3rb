@@ -14,6 +14,10 @@ const media = vi.hoisted(() => ({
   isCurrentEpisode: vi.fn(),
   isLoadedEpisode: vi.fn(),
   updateArtworkForEpisode: vi.fn(),
+  hlsAudioTracks: [],
+  selectHlsAudioTrack: vi.fn(),
+  hlsSubtitleTracks: [],
+  selectHlsSubtitleTrack: vi.fn(),
 }));
 
 vi.mock("../lib/use-player-media-lifecycle", () => ({
@@ -40,10 +44,10 @@ vi.mock("../lib/use-player-media-lifecycle", () => ({
     isCurrentEpisode: media.isCurrentEpisode,
     isLoadedEpisode: media.isLoadedEpisode,
     updateArtworkForEpisode: media.updateArtworkForEpisode,
-    hlsAudioTracks: [],
-    selectHlsAudioTrack: vi.fn(),
-    hlsSubtitleTracks: [],
-    selectHlsSubtitleTrack: vi.fn(),
+    hlsAudioTracks: media.hlsAudioTracks,
+    selectHlsAudioTrack: media.selectHlsAudioTrack,
+    hlsSubtitleTracks: media.hlsSubtitleTracks,
+    selectHlsSubtitleTrack: media.selectHlsSubtitleTrack,
   }),
 }));
 
