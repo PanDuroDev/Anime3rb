@@ -1619,10 +1619,16 @@ async fn browse_page(
 
     if sort_value.is_some() || ascending.is_some() {
         let controls = controls.ok_or_else(|| {
-            "Anime3rb did not expose supported catalog sorting controls.".to_string()
+            ProviderError::layout_changed(
+                "browse sorting",
+                "a Livewire-bound sort select and matching component snapshot",
+            ).to_string()
         })?;
         let snapshot = controls.snapshot.clone().ok_or_else(|| {
-            "Anime3rb catalog sorting state could not be identified.".to_string()
+            ProviderError::layout_changed(
+                "browse sorting",
+                "a Livewire component snapshot containing sort state",
+            ).to_string()
         })?;
 
         if let Some(value) = sort_value.as_deref() {
@@ -1631,20 +1637,25 @@ async fn browse_page(
             }
         }
         if ascending.is_some() && controls.direction_property.is_none() {
-            return Err("Anime3rb did not expose a supported sort direction control.".to_string());
+            return Err(ProviderError::layout_changed(
+                "browse sorting",
+                "a boolean Livewire sort-direction binding",
+            ).to_string());
         }
 
-        let csrf = regex::Regex::new(r#"name="csrf-token" content="([^"]+)""#)
-            .unwrap()
-            .captures(&html)
-            .and_then(|capture| capture.get(1))
-            .map(|value| value.as_str().to_string())
-            .unwrap_or_default();
-        let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update")
-            .unwrap()
-            .find(&html)
-            .map(|value| value.as_str().to_string())
-            .ok_or_else(|| "Catalog sorting endpoint not found.".to_string())?;
+        let document = Document::from(html.as_str());
+        let csrf = csrf_token(&document).ok_or_else(|| {
+            ProviderError::layout_changed(
+                "browse sorting",
+                "a meta[name='csrf-token'] value",
+            ).to_string()
+        })?;
+        let endpoint = livewire_endpoint(&document).ok_or_else(|| {
+            ProviderError::layout_changed(
+                "browse sorting",
+                "a Livewire update endpoint in a script element",
+            ).to_string()
+        })?;
 
         let mut updates = serde_json::Map::new();
         if let Some(value) = sort_value.as_ref() {
@@ -1653,7 +1664,6 @@ async fn browse_page(
         if let (Some(value), Some(property)) = (ascending, controls.direction_property.as_ref()) {
             updates.insert(property.clone(), Value::Bool(value));
         }
-        // Apply provider updates first, then restore the requested page after sort hooks run.
         let payload = serde_json::json!({
             "_token": csrf,
             "components": [{
@@ -1676,65 +1686,73 @@ async fn browse_page(
         let results_html = body
             .pointer("/components/0/effects/html")
             .and_then(Value::as_str)
-            .ok_or_else(|| "Catalog sorting response did not contain rendered results.".to_string())?;
+            .ok_or_else(|| ProviderError::invalid_payload(
+                "browse sorting",
+                "components[0].effects.html containing the rendered result markup",
+            ).to_string())?;
 
         return Ok(BrowseResult {
-            items: extract_catalog_cards(results_html),
+            items: extract_catalog_cards(results_html).map_err(|error| error.to_string())?,
             sort_options: controls.options,
             selected_sort: sort_value.or(controls.selected_sort),
             ascending: ascending.or(controls.ascending),
         });
     }
 
-    Ok(parse_browse_page_html(&html))
+    parse_browse_page_html(&html).map_err(|error| error.to_string())
 }
 
-/// Retrieve catalog cards from the provider's JSON-LD while preserving its page route.
-/// This remains the non-Livewire path used by Home and un-sorted catalog pages.
+/// Retrieve catalog cards through the shared structural parser.
 async fn browse_catalog_path(page: u32, path: &str) -> Result<Vec<Card>, String> {
     let html = get(&format!("{BASE}{path}?page={page}")).await?;
-    for node in ld_nodes(&html) {
-        if node.get("@type").and_then(Value::as_str) == Some("CollectionPage") {
-            if let Some(list) = node.get("mainEntity") {
-                return Ok(list_items(list));
-            }
-        }
-    }
-    Ok(Vec::new())
+    extract_catalog_cards(&html).map_err(|error| error.to_string())
 }
 
 /// Preserve Home's Vec<Card> loader contract while Browse also returns sorting controls.
 async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
-    // Keep Home on the established catalog GET/retry path; Livewire is only needed
-    // when Browse requests provider sorting.
     browse_catalog_path(page, "/titles/list").await
 }
 
-/// The site's `?q=` is ignored server-side: search is a Livewire component, so the query is
-/// pushed through its update endpoint with the snapshot taken from the catalog page.
+/// Search is a Livewire component; its bootstrap and response shape are validated explicitly.
 async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
-    let res = network::livewire_page().await?;
-    if !res.status().is_success() { return Err(format!("HTTP {}", res.status())); }
+    let response = network::livewire_page().await?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+
     let mut cookies = Vec::new();
     let mut xsrf = String::new();
-    for value in res.headers().get_all(reqwest::header::SET_COOKIE) {
+    for value in response.headers().get_all(reqwest::header::SET_COOKIE) {
         let Ok(raw) = value.to_str() else { continue };
         let Some(pair) = raw.split(';').next() else { continue };
         cookies.push(pair.to_string());
         if let Some(token) = pair.strip_prefix("XSRF-TOKEN=") {
-            xsrf = urlencoding::decode(token).map(|value| value.into_owned()).unwrap_or_else(|_| token.to_string());
+            xsrf = urlencoding::decode(token)
+                .map(|value| value.into_owned())
+                .unwrap_or_else(|_| token.to_string());
         }
     }
-    let html = res.text().await.map_err(|error| error.to_string())?;
-    let csrf = regex::Regex::new(r#"name="csrf-token" content="([^"]+)""#).unwrap()
-        .captures(&html).and_then(|capture| capture.get(1)).map(|value| value.as_str().to_string()).unwrap_or_default();
-    let snapshot = regex::Regex::new(r#"wire:snapshot="([^"]*)""#).unwrap()
-        .captures_iter(&html).map(|capture| unescape(&capture[1]))
-        .find(|value| value.contains(r#""name":"search""#))
-        .ok_or_else(|| "Search component not found".to_string())?;
-    let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update").unwrap()
-        .find(&html).map(|value| value.as_str().to_string())
-        .ok_or_else(|| "Search endpoint not found".to_string())?;
+
+    let html = response.text().await.map_err(|error| error.to_string())?;
+    let document = Document::from(html.as_str());
+    let csrf = csrf_token(&document).ok_or_else(|| {
+        ProviderError::layout_changed("search", "a meta[name='csrf-token'] value").to_string()
+    })?;
+    let snapshot = find_livewire_snapshot(&html, "search")
+        .map(|(raw, _)| raw)
+        .ok_or_else(|| {
+            ProviderError::layout_changed(
+                "search",
+                "a Livewire component snapshot containing the search state",
+            ).to_string()
+        })?;
+    let endpoint = livewire_endpoint(&document).ok_or_else(|| {
+        ProviderError::layout_changed(
+            "search",
+            "a Livewire update endpoint in a script element",
+        ).to_string()
+    })?;
+
     let payload = serde_json::json!({
         "_token": csrf,
         "components": [{
@@ -1743,14 +1761,22 @@ async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
             "calls": [{ "path": "", "method": "$refresh", "params": [] }]
         }]
     });
-    let response = network::livewire_update(&endpoint, &csrf, &xsrf, &cookies, &payload).await?;
-    if !response.status().is_success() { return Err(format!("HTTP {}", response.status())); }
-    let body: Value = response.json().await.map_err(|error| error.to_string())?;
-    let html = body.pointer("/components/0/effects/html").and_then(Value::as_str).unwrap_or_default();
-    Ok(extract_search_cards(html))
+    let result = network::livewire_update(&endpoint, &csrf, &xsrf, &cookies, &payload).await?;
+    if !result.status().is_success() {
+        return Err(format!("HTTP {}", result.status()));
+    }
+    let body: Value = result.json().await.map_err(|error| error.to_string())?;
+    let results_html = body
+        .pointer("/components/0/effects/html")
+        .and_then(Value::as_str)
+        .ok_or_else(|| ProviderError::invalid_payload(
+            "search",
+            "components[0].effects.html containing the rendered result markup",
+        ).to_string())?;
+    extract_search_cards(results_html).map_err(|error| error.to_string())
 }
 
-/// Read only the provider's explicit similar-anime shelf from the current detail page.
+/// Read only the provider's explicit similar-anime shelf/// Read only the provider's explicit similar-anime shelf from the current detail page.
 /// Missing or changed markup intentionally produces no suggestions instead of guessing.
 fn parse_related_anime(html: &str, current_url: &str) -> Vec<Card> {
     // The shelf is the last block on the detail page, so everything after the
