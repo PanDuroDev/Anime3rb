@@ -31,6 +31,7 @@ type PlayerMediaLifecycleOptions = {
   episodeNumber: number;
   progressName?: string;
   progressIdentity?: ProgressIdentityFields;
+  providerId?: string;
   onProgressSaved: () => void;
 };
 
@@ -76,6 +77,8 @@ export function usePlayerMediaLifecycle({
 }: PlayerMediaLifecycleOptions): PlayerMediaLifecycle {
   const progressIdentityRef = useRef(progressIdentity);
   progressIdentityRef.current = progressIdentity;
+  const providerIdRef = useRef(providerId);
+  providerIdRef.current = providerId;
   const activeEpisodeUrl = useRef(url);
   const videoEpisodeUrl = useRef("");
   const sourceSwitchTimeRef = useRef(0);
@@ -266,7 +269,7 @@ export function usePlayerMediaLifecycle({
       videoNode.load();
     }
     dataEpisodeUrl.current = "";
-    fetchEpisode(url)
+    fetchEpisode(url, providerIdRef.current)
       .then((result) => {
         if (!live) return;
         dataEpisodeUrl.current = url;
@@ -401,7 +404,7 @@ export function usePlayerMediaLifecycle({
     setBuffering(true);
 
     try {
-      const refreshed = await fetchEpisode(episodeUrl);
+      const refreshed = await fetchEpisode(episodeUrl, providerIdRef.current);
       if (
         activeEpisodeUrl.current !== episodeUrl ||
         dataEpisodeUrl.current !== episodeUrl ||
