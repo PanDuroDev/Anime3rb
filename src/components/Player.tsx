@@ -316,23 +316,30 @@ export default function Player({
         : "disabled";
     });
     const nativeTrack = selectedSubtitleChoice?.kind === "native" ? selectedSubtitleChoice.native : null;
-    if (nativeTrack?.cues) {
-      const parsed = Array.from(nativeTrack.cues)
+    if (!nativeTrack) {
+      if (selectedSubtitleChoice?.kind !== "external") setLoadedTranscriptCues([]);
+      return;
+    }
+
+    const updateTranscript = () => {
+      const parsed = nativeTrack.cues ? Array.from(nativeTrack.cues)
         .map((cue) => ({
           start: cue.startTime,
           end: cue.endTime,
           text: cue.text.replace(/<[^>]*>/g, "").trim(),
         }))
-        .filter((cue) => Number.isFinite(cue.start) && cue.end > cue.start && cue.text);
+        .filter((cue) => Number.isFinite(cue.start) && cue.end > cue.start && cue.text) : [];
       setLoadedTranscriptCues(parsed);
-    } else if (selectedSubtitleChoice?.kind !== "external") {
-      setLoadedTranscriptCues([]);
-    }
+    };
+    nativeTrack.addEventListener("cuechange", updateTranscript);
+    updateTranscript();
+    return () => nativeTrack.removeEventListener("cuechange", updateTranscript);
   }, [nativeTextTracks, selectedSubtitleChoice, trackListVersion]);
 
   useEffect(() => {
+    if (!selectedAudioChoice) return;
     nativeAudioTracks.forEach((track, index) => {
-      track.enabled = selectedAudioChoice?.index === index;
+      track.enabled = selectedAudioChoice.index === index;
     });
   }, [nativeAudioTracks, selectedAudioChoice]);
 
