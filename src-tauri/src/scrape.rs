@@ -696,6 +696,17 @@ fn s(value: Option<&Value>) -> String {
     value.and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
+fn json_u32(value: Option<&Value>) -> u32 {
+    match value {
+        Some(Value::Number(number)) => number
+            .as_u64()
+            .and_then(|value| u32::try_from(value).ok())
+            .unwrap_or_default(),
+        Some(Value::String(value)) => value.parse().unwrap_or_default(),
+        _ => 0,
+    }
+}
+
 
 /// JSON-LD allows an image to be a URL string, an ImageObject, or an array of either.
 fn image_url(value: Option<&Value>) -> String {
@@ -1587,7 +1598,7 @@ fn parse_anime_page(url: &str, html: &str) -> Result<Anime, String> {
         .get("episode")
         .and_then(Value::as_array)
         .map(|items| items.iter().map(|item| Episode {
-            number: s(item.get("episodeNumber")).parse().unwrap_or_default(),
+            number: json_u32(item.get("episodeNumber")),
             name: s(item.get("name")),
             url: s(item.get("url")),
         }).collect())
@@ -2874,6 +2885,8 @@ mod provider_adapter_fixture_tests {
             .expect("anime fixture parses");
         assert_eq!(anime.name, "One Piece");
         assert_eq!(anime.episodes.len(), 2);
+        assert_eq!(anime.episodes[0].number, 1);
+        assert_eq!(anime.episodes[1].number, 2);
         assert_eq!(anime.related.len(), 1);
         assert_eq!(anime.related[0].name, "Frieren");
 

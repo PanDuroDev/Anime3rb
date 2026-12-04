@@ -29,3 +29,9 @@ jobs:
 
       - name: Run deterministic home catalog tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib home_catalog_loading_tests
+
+      - name: Run provider adapter fixture tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib provider_adapter_fixture_tests
+
+      - name: Run provider registry contract tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib contract_tests
