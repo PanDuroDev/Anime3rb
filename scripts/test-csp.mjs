@@ -24,9 +24,27 @@ assertExactSources(production, "object-src", ["'none'"]);
 const embeddedPlayerOrigins = [
   "https://topcinema.media",
   "https://web.topcinema.cam",
-  "https://web10.topcinema.cam"
+  "https://web10.topcinema.cam",
+  "https://anafast.org",
+  "https://bysejikuar.com",
+  "https://dsvplay.com",
+  "https://hgcloud.to",
+  "https://luluvdo.com",
+  "https://mixdrop.top",
+  "https://mp4plus.org",
+  "https://mp5.okhd.site",
+  "https://play.abyssplayer.com",
+  "https://rty1.film77.xyz",
+  "https://streamhls.to",
+  "https://upzur.com",
+  "https://vidara.to",
+  "https://vidmoly.net",
+  "https://vidoba.org",
+  "https://vidspeed.org",
+  "https://voe.sx"
 ];
 assertExactSources(production, "frame-src", embeddedPlayerOrigins);
+assert.ok(!sources(production, "frame-src").has("https:"), "Frame sources must name explicit hosts");
 assertExactSources(production, "form-action", ["'self'"]);
 assertExactSources(production, "script-src", ["'self'"]);
 assertExactSources(production, "style-src", ["'self'"]);
@@ -79,6 +97,7 @@ const development = security.devCsp;
 assert.ok(development && typeof development === "object", "Development CSP must be explicit");
 assertExactSources(development, "frame-src", embeddedPlayerOrigins);
 assert.ok(!sources(development, "frame-src").has("*"), "Development frames must use an explicit host allowlist");
+assert.ok(!sources(development, "frame-src").has("https:"), "Development frames must name explicit hosts");
 
 assertExactSources(development, "connect-src", [
   "'self'",
