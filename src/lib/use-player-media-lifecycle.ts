@@ -31,7 +31,24 @@ type PlayerMediaLifecycleOptions = {
   episodeNumber: number;
   progressName?: string;
   progressIdentity?: ProgressIdentityFields;
+  providerId?: string;
   onProgressSaved: () => void;
+};
+
+export type PlayerAudioTrack = {
+  id: string;
+  label: string;
+  language: string;
+  isDefault: boolean;
+  index: number;
+};
+
+export type PlayerSubtitleTrack = {
+  id: string;
+  label: string;
+  language: string;
+  isDefault: boolean;
+  index: number;
 };
 
 export type PlayerMediaLifecycle = {
@@ -58,6 +75,10 @@ export type PlayerMediaLifecycle = {
   isLoadedEpisode: (episodeUrl: string) => boolean;
   updateArtworkForEpisode: (episodeUrl: string, artwork: Pick<ThumbnailData, "poster" | "thumbs">) => void;
   reportExternalProgress: (position: number, duration: number, forceSave?: boolean, episodeUrl?: string) => void;
+  hlsAudioTracks: PlayerAudioTrack[];
+  selectHlsAudioTrack: (index: number) => void;
+  hlsSubtitleTracks: PlayerSubtitleTrack[];
+  selectHlsSubtitleTrack: (index: number) => void;
 };
 
 /**
@@ -72,10 +93,13 @@ export function usePlayerMediaLifecycle({
   episodeNumber,
   progressName,
   progressIdentity,
+  providerId,
   onProgressSaved,
 }: PlayerMediaLifecycleOptions): PlayerMediaLifecycle {
   const progressIdentityRef = useRef(progressIdentity);
   progressIdentityRef.current = progressIdentity;
+  const providerIdRef = useRef(providerId);
+  providerIdRef.current = providerId;
   const activeEpisodeUrl = useRef(url);
   const videoEpisodeUrl = useRef("");
   const sourceSwitchTimeRef = useRef(0);
@@ -124,6 +148,8 @@ export function usePlayerMediaLifecycle({
     }
   });
   const [muted, setMuted] = useState(false);
+  const [hlsAudioTracks, setHlsAudioTracks] = useState<PlayerAudioTrack[]>([]);
+  const [hlsSubtitleTracks, setHlsSubtitleTracks] = useState<PlayerSubtitleTrack[]>([]);
 
   activeEpisodeUrl.current = url;
   const current = data?.sources[source];
@@ -237,6 +263,8 @@ export function usePlayerMediaLifecycle({
     activeSourceUrlRef.current = "";
     setSource(0);
     setSourceRetryKey(0);
+    setHlsAudioTracks([]);
+    setHlsSubtitleTracks([]);
     setTime(0);
     setDuration(0);
     setPlaying(false);
@@ -266,7 +294,7 @@ export function usePlayerMediaLifecycle({
       videoNode.load();
     }
     dataEpisodeUrl.current = "";
-    fetchEpisode(url)
+    fetchEpisode(url, providerIdRef.current)
       .then((result) => {
         if (!live) return;
         dataEpisodeUrl.current = url;
@@ -285,7 +313,23 @@ export function usePlayerMediaLifecycle({
     return () => {
       live = false;
     };
-  }, [url, clearStalledTimer, video]);
+  }, [url, providerId, clearStalledTimer, video]);
+
+  const selectHlsAudioTrack = useCallback((index: number) => {
+    const activeHls = hlsRef.current;
+    if (!activeHls || index < 0 || index >= activeHls.audioTracks.length) return;
+    activeHls.audioTrack = index;
+  }, []);
+
+  const selectHlsSubtitleTrack = useCallback((index: number) => {
+    const activeHls = hlsRef.current;
+    if (!activeHls) return;
+    if (index < 0 || index >= activeHls.subtitleTracks.length) {
+      activeHls.subtitleTrack = -1;
+      return;
+    }
+    activeHls.subtitleTrack = index;
+  }, []);
 
   const failSource = useCallback((
     failedIndex: number,
@@ -401,7 +445,7 @@ export function usePlayerMediaLifecycle({
     setBuffering(true);
 
     try {
-      const refreshed = await fetchEpisode(episodeUrl);
+      const refreshed = await fetchEpisode(episodeUrl, providerIdRef.current);
       if (
         activeEpisodeUrl.current !== episodeUrl ||
         dataEpisodeUrl.current !== episodeUrl ||
@@ -463,6 +507,10 @@ export function usePlayerMediaLifecycle({
 
   useEffect(() => {
     if (!current || dataEpisodeUrl.current !== url) return;
+
+    // A source switch must not keep advertising tracks from the previous manifest.
+    setHlsAudioTracks([]);
+    setHlsSubtitleTracks([]);
 
     const playbackTarget = resolvePlaybackTarget(current);
     if (current.target?.type === "embed") {
@@ -575,6 +623,26 @@ export function usePlayerMediaLifecycle({
         });
         activeHlsForCleanup = activeHls;
         hlsRef.current = activeHls;
+        activeHls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_event, data) => {
+          if (hlsRef.current !== activeHls || dataEpisodeUrl.current !== url) return;
+          setHlsAudioTracks(data.audioTracks.map((track, index) => ({
+            id: String(track.id ?? index),
+            label: track.name || track.lang || `Audio ${index + 1}`,
+            language: track.lang || "",
+            isDefault: track.default === true,
+            index,
+          })));
+        });
+        activeHls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_event, data) => {
+          if (hlsRef.current !== activeHls || dataEpisodeUrl.current !== url) return;
+          setHlsSubtitleTracks(data.subtitleTracks.map((track, index) => ({
+            id: String(track.id ?? index),
+            label: track.name || track.lang || `Subtitle ${index + 1}`,
+            language: track.lang || "",
+            isDefault: track.default === true,
+            index,
+          })));
+        });
         activeHls.on(Hls.Events.MEDIA_ATTACHED, () => {
           if (hlsRef.current !== activeHls || dataEpisodeUrl.current !== url) return;
           activeSourceUrlRef.current = node.src;
@@ -1002,5 +1070,9 @@ export function usePlayerMediaLifecycle({
     isLoadedEpisode,
     updateArtworkForEpisode,
     reportExternalProgress,
+    hlsAudioTracks,
+    selectHlsAudioTrack,
+    hlsSubtitleTracks,
+    selectHlsSubtitleTrack,
   };
 }

@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::super::s;
+use crate::providers::{AudioTrack, SubtitleTrack, Transcript, TranscriptCue};
 use super::urls::{embedded_player_provider, valid_video_source_url, valid_vid3rb_player_url};
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -13,6 +14,7 @@ pub enum PlaybackTarget {
 }
 
 #[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Source {
     pub label: String,
     pub res: Option<u32>,
@@ -25,6 +27,12 @@ pub struct Source {
     pub headers: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub referer: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subtitles: Vec<SubtitleTrack>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audio_tracks: Vec<AudioTrack>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<Transcript>,
 }
 
 
@@ -163,6 +171,122 @@ fn source_declares_embed(item: &Value) -> bool {
         || is_embed_value(item.pointer("/target/type"))
 }
 
+fn bounded_track_text(value: Option<&Value>, max: usize) -> String {
+    value
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && value.len() <= max && !value.chars().any(char::is_control))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn normalize_subtitle_tracks(value: Option<&Value>) -> Vec<SubtitleTrack> {
+    value
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            let url = bounded_track_text(item.get("url"), 2048);
+            if !valid_video_source_url(&url) {
+                return None;
+            }
+
+            let declared = bounded_track_text(item.get("format"), 32).to_ascii_lowercase();
+            let extension = reqwest::Url::parse(&url)
+                .ok()
+                .and_then(|parsed| parsed.path().rsplit('.').next().map(str::to_ascii_lowercase));
+            let format = match declared.as_str() {
+                "vtt" | "text/vtt" => "vtt",
+                "srt" | "subrip" | "application/x-subrip" => "srt",
+                "" => match extension.as_deref() {
+                    Some("vtt") => "vtt",
+                    Some("srt") => "srt",
+                    _ => return None,
+                },
+                _ => return None,
+            };
+
+            let language = bounded_track_text(item.get("language"), 35);
+            let label = bounded_track_text(item.get("label"), 120);
+            let id = bounded_track_text(item.get("id"), 160);
+            Some(SubtitleTrack {
+                id: if id.is_empty() { url.clone() } else { id },
+                label: if label.is_empty() {
+                    if language.is_empty() { "Subtitles".to_owned() } else { language.clone() }
+                } else { label },
+                language,
+                url,
+                format: format.to_owned(),
+                is_default: item.get("isDefault").and_then(Value::as_bool)
+                    .or_else(|| item.get("default").and_then(Value::as_bool))
+                    .unwrap_or(false),
+            })
+        })
+        .collect()
+}
+
+fn normalize_audio_tracks(value: Option<&Value>) -> Vec<AudioTrack> {
+    value
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(index, item)| {
+            let language = bounded_track_text(item.get("language"), 35);
+            let label = bounded_track_text(item.get("label"), 120);
+            if label.is_empty() && language.is_empty() {
+                return None;
+            }
+            let id = bounded_track_text(item.get("id"), 160);
+            Some(AudioTrack {
+                id: if id.is_empty() { format!("audio-{index}") } else { id },
+                label: if label.is_empty() { language.clone() } else { label },
+                language,
+                is_default: item.get("isDefault").and_then(Value::as_bool)
+                    .or_else(|| item.get("default").and_then(Value::as_bool))
+                    .unwrap_or(false),
+            })
+        })
+        .collect()
+}
+
+fn normalize_transcript(value: Option<&Value>) -> Option<Transcript> {
+    let value = value?.as_object()?;
+    let cues = value
+        .get("cues")?
+        .as_array()?
+        .iter()
+        .filter_map(|cue| {
+            let start = cue.get("start")?.as_f64()?;
+            let end = cue.get("end")?.as_f64()?;
+            let text = cue.get("text")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| {
+                    !value.is_empty()
+                        && value.len() <= 4000
+                        && !value.chars().any(|character| character.is_control() && character != '\n' && character != '\t')
+                })
+                .unwrap_or_default()
+                .to_owned();
+            (start.is_finite() && end.is_finite() && start >= 0.0 && end > start
+                && end <= 172800.0 && !text.is_empty())
+                .then_some(TranscriptCue { start, end, text })
+        })
+        .take(20_000)
+        .collect::<Vec<_>>();
+    if cues.is_empty() {
+        return None;
+    }
+    let label = bounded_track_text(value.get("label"), 120);
+    let language = bounded_track_text(value.get("language"), 35);
+    Some(Transcript {
+        label: if label.is_empty() { "Transcript".to_owned() } else { label },
+        language,
+        cues,
+    })
+}
+
 pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
     let src = s(item.get("src"));
     if src.is_empty() {
@@ -187,6 +311,9 @@ pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
         mime: normalize_source_mime(item.get("mime")),
         headers: normalize_source_headers(item.get("headers")),
         referer: normalize_source_referer(item.get("referer")),
+        subtitles: normalize_subtitle_tracks(item.get("subtitles")),
+        audio_tracks: normalize_audio_tracks(item.get("audioTracks").or_else(|| item.get("audio_tracks"))),
+        transcript: normalize_transcript(item.get("transcript")),
     })
 }
 
@@ -403,6 +530,50 @@ mod tests {
                 provider: "unsupported".to_owned(),
             }
         );
+    }
+
+    #[test]
+    fn parses_provider_supplied_tracks_and_transcript_and_rejects_unsafe_metadata() {
+        let item = json!({
+            "src": "https://cdn.example.test/video.mp4",
+            "subtitles": [
+                {"id":"ar-vtt","label":"Arabic","language":"ar","url":"https://cdn.example.test/subtitles/ar.vtt","format":"vtt","isDefault":true},
+                {"label":"Unsafe","language":"en","url":"http://localhost/private.srt","format":"srt"},
+                {"label":"Unsupported","language":"xx","url":"https://cdn.example.test/track.ass","format":"ass"}
+            ],
+            "audioTracks": [
+                {"id":"ja","label":"Japanese","language":"ja","isDefault":true},
+                {"id":"ar","label":"Arabic","language":"ar"}
+            ],
+            "transcript": {
+                "label":"Episode transcript","language":"ar",
+                "cues":[
+                    {"start":1.25,"end":2.5,"text":"First line"},
+                    {"start":4.0,"end":3.0,"text":"Invalid duration"},
+                    {"start":3.0,"end":5.0,"text":"Second line"}
+                ]
+            }
+        });
+        let parsed = normalize_source(&item).expect("valid video source survives");
+        assert_eq!(parsed.subtitles.len(), 1);
+        assert_eq!(parsed.subtitles[0].id, "ar-vtt");
+        assert_eq!(parsed.subtitles[0].format, "vtt");
+        assert!(parsed.subtitles[0].is_default);
+        assert_eq!(parsed.audio_tracks.len(), 2);
+        assert_eq!(parsed.audio_tracks[0].language, "ja");
+        let transcript = parsed.transcript.expect("valid transcript is retained");
+        assert_eq!(transcript.cues.len(), 2);
+        assert_eq!(transcript.cues[0].text, "First line");
+    }
+
+    #[test]
+    fn source_without_track_metadata_keeps_empty_track_collections() {
+        let parsed = normalize_source(&json!({
+            "src": "https://cdn.example.test/video.mp4"
+        })).expect("valid video source survives");
+        assert!(parsed.subtitles.is_empty());
+        assert!(parsed.audio_tracks.is_empty());
+        assert!(parsed.transcript.is_none());
     }
 
     #[test]

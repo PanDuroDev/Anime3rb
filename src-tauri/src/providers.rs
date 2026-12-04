@@ -114,12 +114,45 @@ pub struct PlaybackItem {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SubtitleTrack {
+    #[serde(default)]
+    pub id: String,
     pub label: String,
     pub language: String,
     pub url: String,
+    #[serde(default)]
+    pub format: String,
+    #[serde(default)]
+    pub is_default: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioTrack {
+    #[serde(default)]
+    pub id: String,
+    pub label: String,
+    pub language: String,
+    #[serde(default)]
+    pub is_default: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptCue {
+    pub start: f64,
+    pub end: f64,
+    pub text: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Transcript {
+    pub label: String,
+    pub language: String,
+    pub cues: Vec<TranscriptCue>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackOffer {
     pub label: String,
@@ -134,6 +167,10 @@ pub struct PlaybackOffer {
     pub server: Option<String>,
     pub embed: bool,
     pub subtitles: Vec<SubtitleTrack>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audio_tracks: Vec<AudioTrack>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<Transcript>,
 }
 
 /// Adapter contract for every content operation. The Tauri commands only
@@ -180,6 +217,9 @@ pub trait ProviderAdapter: Send + Sync {
     }
     fn thumbnail_vtt(&self, _url: String) -> AdapterFuture<'_, String> {
         Box::pin(async { Err("Provider does not implement thumbnail tracks".to_owned()) })
+    }
+    fn subtitle_track(&self, _url: String, _format: String) -> AdapterFuture<'_, String> {
+        Box::pin(async { Err("Provider does not implement subtitle tracks".to_owned()) })
     }
     fn image(&self, _url: String) -> AdapterFuture<'_, String> {
         Box::pin(async { Err("Provider does not implement image proxying".to_owned()) })
@@ -376,12 +416,38 @@ mod contract_tests {
             referer: Some("https://provider.example/watch".to_owned()),
             server: None,
             embed: false,
-            subtitles: Vec::new(),
+            subtitles: vec![SubtitleTrack {
+                id: "ar-vtt".to_owned(),
+                label: "Arabic".to_owned(),
+                language: "ar".to_owned(),
+                url: "https://cdn.example/subtitles/ar.vtt".to_owned(),
+                format: "vtt".to_owned(),
+                is_default: true,
+            }],
+            audio_tracks: vec![AudioTrack {
+                id: "ja".to_owned(),
+                label: "Japanese".to_owned(),
+                language: "ja".to_owned(),
+                is_default: true,
+            }],
+            transcript: Some(Transcript {
+                label: "Transcript".to_owned(),
+                language: "ar".to_owned(),
+                cues: vec![TranscriptCue {
+                    start: 1.25,
+                    end: 2.5,
+                    text: "Caption".to_owned(),
+                }],
+            }),
         };
         let value = serde_json::to_value(offer).expect("offer serializes");
         assert_eq!(value["mime"], "application/vnd.apple.mpegurl");
         assert_eq!(value["headers"]["authorization"], "Bearer token");
         assert_eq!(value["referer"], "https://provider.example/watch");
+        assert_eq!(value["subtitles"][0]["format"], "vtt");
+        assert_eq!(value["subtitles"][0]["isDefault"], true);
+        assert_eq!(value["audioTracks"][0]["language"], "ja");
+        assert_eq!(value["transcript"]["cues"][0]["start"], 1.25);
     }
 
     fn assert_no_provider_specific_keys(value: &Value) {
@@ -547,10 +613,15 @@ mod contract_tests {
             server: Some("cdn-a".to_owned()),
             embed: false,
             subtitles: vec![SubtitleTrack {
+                id: "en-vtt".to_owned(),
                 label: "English".to_owned(),
                 language: "en".to_owned(),
                 url: "https://cdn.example.test/en.vtt".to_owned(),
+                format: "vtt".to_owned(),
+                is_default: true,
             }],
+            audio_tracks: Vec::new(),
+            transcript: None,
         };
         let offer_value = serde_json::to_value(offer).unwrap();
         assert_eq!(offer_value["resolution"], 1080);

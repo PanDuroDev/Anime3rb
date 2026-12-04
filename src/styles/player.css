@@ -754,6 +754,35 @@ html[data-anime3rb-cinema="true"] .watch-bar {
 .option.is-selected svg { opacity: 1; }
 .settings-navigation svg { opacity: 1; }
 
+.player .transcript-cues {
+  display: flex;
+  max-height: min(52vh, 360px);
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
+}
+
+.player .transcript-cue {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: start;
+  white-space: normal;
+  line-height: 1.45;
+}
+
+.player .transcript-cue > span:last-child {
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+.player .transcript-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+
 .cinematic-option {
   min-height: 40px;
 }

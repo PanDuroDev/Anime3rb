@@ -8,10 +8,19 @@ import {
   type AutoSkipRange,
   formatTime,
   loadCues,
+  loadSubtitleTrack,
   thumbnailInfo,
   skips as fetchSkips,
 } from "../lib/api";
 import { Icon } from "./Icon";
+import type { SubtitleTrack } from "../lib/providers";
+import {
+  chooseTrackId,
+  parseTranscriptVtt,
+  readTrackPreferences,
+  writeTrackPreference,
+  type TranscriptCue,
+} from "../lib/media-tracks";
 import { sourceQualityLabel } from "../lib/source-quality";
 import { mirrorFallbackIndexes, sourceMirrorOptionsForSource } from "../lib/source-mirrors";
 import {
@@ -70,6 +79,35 @@ type CinemaFullscreenSnapshot = {
   wasFullscreen: boolean;
 };
 
+type PlayerSubtitleChoice = {
+  id: string;
+  label: string;
+  language: string;
+  isDefault: boolean;
+  kind: "external" | "native" | "hls";
+  external?: SubtitleTrack;
+  native?: TextTrack;
+  hlsIndex?: number;
+};
+
+type NativeAudioTrack = {
+  id: string;
+  label: string;
+  language: string;
+  enabled: boolean;
+};
+
+type NativeAudioTrackList = ArrayLike<NativeAudioTrack> & EventTarget;
+
+type PlayerAudioChoice = {
+  id: string;
+  label: string;
+  language: string;
+  isDefault: boolean;
+  index: number;
+  source: "hls" | "native";
+};
+
 const DOUBLE_TAP_MS = 300;
 
 export default function Player({
@@ -90,6 +128,7 @@ export default function Player({
   const settingsRoot = useRef<HTMLDivElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsPanel = useRef<HTMLDivElement>(null);
+  const activeTranscriptCue = useRef<HTMLButtonElement | null>(null);
   const idle = useRef<number | null>(null);
   const cursorIdle = useRef<number | null>(null);
   const latestMenu = useRef(false);
@@ -108,7 +147,13 @@ export default function Player({
   const [menu, setMenu] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(DEFAULT_PLAYBACK_RATE);
   const [playbackSpeedError, setPlaybackSpeedError] = useState("");
-  const [settingsPage, setSettingsPage] = useState<"main" | "quality" | "speed" | "mirrors">("main");
+  const [settingsPage, setSettingsPage] = useState<"main" | "quality" | "speed" | "mirrors" | "tracks" | "transcript">("main");
+  const [trackListVersion, setTrackListVersion] = useState(0);
+  const [selectedSubtitleId, setSelectedSubtitleId] = useState<string | null>(null);
+  const [selectedAudioId, setSelectedAudioId] = useState<string | null>(null);
+  const [subtitleObjectUrl, setSubtitleObjectUrl] = useState<string | null>(null);
+  const [subtitleError, setSubtitleError] = useState("");
+  const [loadedTranscriptCues, setLoadedTranscriptCues] = useState<TranscriptCue[]>([]);
   const [hidden, setHidden] = useState(false);
   const [cursorHidden, setCursorHidden] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -143,6 +188,7 @@ export default function Player({
     episodeNumber: episode.number,
     progressName,
     progressIdentity,
+    providerId: progressIdentity?.providerId ?? "anime3rb",
     onProgressSaved,
   });
   const {
@@ -168,12 +214,231 @@ export default function Player({
     isCurrentEpisode,
     isLoadedEpisode,
     updateArtworkForEpisode,
+    hlsAudioTracks,
+    selectHlsAudioTrack,
+    hlsSubtitleTracks,
+    selectHlsSubtitleTrack,
   } = media;
   const mirrorOptions = useMemo(
     () => sourceMirrorOptionsForSource(data?.sources ?? [], source),
     [data?.sources, source],
   );
   const isEmbeddedSource = current?.target?.type === "embed";
+  const playerTrackProviderId = progressIdentity?.providerId ?? "anime3rb";
+
+  const nativeTextTracks = useMemo(() => {
+    const tracks = video.current?.textTracks;
+    if (!tracks) return [];
+    return Array.from(tracks).filter((track) => track.id !== "anime3rb-external-subtitle-track"
+      && (track.kind === "subtitles" || track.kind === "captions"));
+  }, [trackListVersion, url, source, sourceRetryKey, hlsSubtitleTracks]);
+
+  const nativeAudioTrackList = (video.current as (HTMLVideoElement & {
+    audioTracks?: NativeAudioTrackList;
+  }) | null)?.audioTracks;
+  const nativeAudioTracks = useMemo(
+    () => Array.from(nativeAudioTrackList ?? []),
+    [trackListVersion, url, source, sourceRetryKey],
+  );
+
+  const subtitleChoices = useMemo<PlayerSubtitleChoice[]>(() => [
+    ...(current?.subtitles ?? []).map((track) => ({
+      id: "external:" + (track.id || track.url),
+      label: track.label,
+      language: track.language,
+      isDefault: track.isDefault === true,
+      kind: "external" as const,
+      external: track,
+    })),
+    ...hlsSubtitleTracks.map((track) => ({
+      id: "hls:" + track.id,
+      label: track.label,
+      language: track.language,
+      isDefault: track.isDefault,
+      kind: "hls" as const,
+      hlsIndex: track.index,
+    })),
+    ...(hlsSubtitleTracks.length ? [] : nativeTextTracks.map((track, index) => ({
+      id: "native:" + (track.id || `${track.language}:${track.label}:${index}`),
+      label: track.label || track.language || `Subtitle ${index + 1}`,
+      language: track.language,
+      isDefault: track.mode === "showing",
+      kind: "native" as const,
+      native: track,
+    }))),
+  ], [current?.subtitles, hlsSubtitleTracks, nativeTextTracks]);
+
+  const audioChoices = useMemo<PlayerAudioChoice[]>(() => {
+    if (hlsAudioTracks.length) {
+      return hlsAudioTracks.map((track) => ({
+        id: "audio:hls:" + track.id,
+        label: track.label,
+        language: track.language,
+        isDefault: track.isDefault,
+        index: track.index,
+        source: "hls" as const,
+      }));
+    }
+    return nativeAudioTracks.map((track, index) => ({
+      id: "audio:native:" + (track.id || String(index)),
+      label: track.label || track.language || `Audio ${index + 1}`,
+      language: track.language || "",
+      isDefault: track.enabled,
+      index,
+      source: "native" as const,
+    }));
+  }, [nativeAudioTracks, hlsAudioTracks]);
+
+  const selectedSubtitleChoice = subtitleChoices.find((track) => track.id === selectedSubtitleId) ?? null;
+  const selectedSubtitleKind = selectedSubtitleChoice?.kind;
+  const externalSubtitle = selectedSubtitleChoice?.kind === "external"
+    ? selectedSubtitleChoice.external ?? null
+    : null;
+  const selectedAudioChoice = audioChoices.find((track) => track.id === selectedAudioId) ?? null;
+  const trackControlsAvailable = !isEmbeddedSource && (subtitleChoices.length > 0 || audioChoices.length > 0);
+  const providerTranscript = current?.transcript?.cues?.length
+    ? current.transcript
+    : data?.transcript?.cues?.length ? data.transcript : null;
+  const transcriptCues = providerTranscript?.cues ?? loadedTranscriptCues;
+
+  useEffect(() => {
+    const node = video.current;
+    if (!node) return;
+    const refresh = () => setTrackListVersion((version) => version + 1);
+    const textTracks = node.textTracks;
+    const audioTracks = (node as HTMLVideoElement & { audioTracks?: NativeAudioTrackList }).audioTracks;
+    textTracks?.addEventListener?.("addtrack", refresh);
+    textTracks?.addEventListener?.("change", refresh);
+    audioTracks?.addEventListener?.("addtrack", refresh);
+    audioTracks?.addEventListener?.("change", refresh);
+    node.addEventListener("loadedmetadata", refresh);
+    return () => {
+      textTracks?.removeEventListener?.("addtrack", refresh);
+      textTracks?.removeEventListener?.("change", refresh);
+      audioTracks?.removeEventListener?.("addtrack", refresh);
+      audioTracks?.removeEventListener?.("change", refresh);
+      node.removeEventListener("loadedmetadata", refresh);
+    };
+  }, [url, source, sourceRetryKey, isEmbeddedSource]);
+
+  useEffect(() => {
+    const preferences = readTrackPreferences(playerTrackProviderId);
+    const languages = typeof navigator === "undefined" ? [] : navigator.languages;
+    const selectedSubtitle = chooseTrackId(subtitleChoices, preferences.subtitle, languages);
+    const selectedAudio = chooseTrackId(audioChoices, preferences.audio, languages);
+    setSelectedSubtitleId(selectedSubtitle);
+    setSelectedAudioId(selectedAudio);
+    if (preferences.subtitle !== "off" && selectedSubtitle && selectedSubtitle !== preferences.subtitle) {
+      writeTrackPreference(playerTrackProviderId, "subtitle", selectedSubtitle);
+    }
+    if (selectedAudio && selectedAudio !== preferences.audio) {
+      writeTrackPreference(playerTrackProviderId, "audio", selectedAudio);
+    }
+  }, [playerTrackProviderId, subtitleChoices, audioChoices]);
+
+  useEffect(() => {
+    const node = video.current;
+    if (!node) return;
+
+    if (selectedSubtitleChoice?.kind === "hls") {
+      selectHlsSubtitleTrack(selectedSubtitleChoice.hlsIndex ?? -1);
+    } else {
+      selectHlsSubtitleTrack(-1);
+      nativeTextTracks.forEach((track) => {
+        track.mode = selectedSubtitleChoice?.kind === "native" && selectedSubtitleChoice.native === track
+          ? "showing"
+          : "disabled";
+      });
+    }
+
+    const nativeTrack = selectedSubtitleChoice?.kind === "native"
+      ? selectedSubtitleChoice.native
+      : selectedSubtitleChoice?.kind === "hls"
+        ? nativeTextTracks.find((track) =>
+            track.language === selectedSubtitleChoice.language &&
+            (!selectedSubtitleChoice.label || track.label === selectedSubtitleChoice.label))
+        : null;
+    if (!nativeTrack) {
+      if (selectedSubtitleChoice?.kind !== "external") {
+        setLoadedTranscriptCues((current) => current.length ? [] : current);
+      }
+      return;
+    }
+
+    const updateTranscript = () => {
+      const parsed = nativeTrack.cues ? Array.from(nativeTrack.cues)
+        .map((cue) => ({
+          start: cue.startTime,
+          end: cue.endTime,
+          text: ("text" in cue ? String(cue.text ?? "") : "").replace(/<[^>]*>/g, "").trim(),
+        }))
+        .filter((cue) => Number.isFinite(cue.start) && cue.end > cue.start && cue.text)
+        .sort((left, right) => left.start - right.start) : [];
+      setLoadedTranscriptCues(parsed);
+    };
+    nativeTrack.addEventListener("cuechange", updateTranscript);
+    updateTranscript();
+    return () => nativeTrack.removeEventListener("cuechange", updateTranscript);
+  }, [nativeTextTracks, selectedSubtitleChoice, selectHlsSubtitleTrack, trackListVersion]);
+
+  useEffect(() => {
+    if (!selectedAudioChoice) return;
+    if (selectedAudioChoice.source === "hls") {
+      selectHlsAudioTrack(selectedAudioChoice.index);
+      return;
+    }
+    nativeAudioTracks.forEach((track, index) => {
+      track.enabled = selectedAudioChoice.source === "native" && selectedAudioChoice.index === index;
+    });
+  }, [nativeAudioTracks, selectedAudioChoice, selectHlsAudioTrack]);
+
+  useEffect(() => {
+    const track = externalSubtitle;
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setSubtitleObjectUrl(null);
+    setSubtitleError("");
+
+    if (!track) {
+      if (selectedSubtitleKind !== "native") setLoadedTranscriptCues([]);
+      return () => { cancelled = true; };
+    }
+
+    loadSubtitleTrack(track, playerTrackProviderId)
+      .then((payload) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(new Blob([payload], { type: "text/vtt;charset=utf-8" }));
+        setSubtitleObjectUrl(objectUrl);
+        setLoadedTranscriptCues(parseTranscriptVtt(payload));
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSubtitleError("Could not load this subtitle track. Select another track or turn subtitles off.");
+          setLoadedTranscriptCues([]);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [externalSubtitle, selectedSubtitleKind, playerTrackProviderId]);
+
+  useEffect(() => {
+    if (!menu || settingsPage !== "transcript") return;
+    activeTranscriptCue.current?.scrollIntoView?.({ block: "nearest" });
+  }, [menu, settingsPage, time]);
+
+  const chooseSubtitle = (id: string | null) => {
+    setSelectedSubtitleId(id);
+    writeTrackPreference(playerTrackProviderId, "subtitle", id ?? "off");
+    setSubtitleError("");
+  };
+
+  const chooseAudio = (id: string) => {
+    setSelectedAudioId(id);
+    writeTrackPreference(playerTrackProviderId, "audio", id);
+  };
 
 
   // Advance only for a genuine ended event from this episode's active media element.
@@ -1110,7 +1375,20 @@ export default function Player({
           onClick={() => {
             if (!latestLocked.current && pointerType.current !== "touch") toggle();
           }}
-        />
+        >
+          {subtitleObjectUrl && selectedSubtitleChoice?.kind === "external" && (
+            <track
+              id="anime3rb-external-subtitle-track"
+              kind="subtitles"
+              src={subtitleObjectUrl}
+              srcLang={selectedSubtitleChoice.language || "und"}
+              label={selectedSubtitleChoice.label || selectedSubtitleChoice.language || "Subtitles"}
+              default
+              onLoad={(event) => { event.currentTarget.track.mode = "showing"; }}
+              onError={() => setSubtitleError("Could not activate this subtitle track in the current WebView.")}
+            />
+          )}
+        </video>
       )}
 
       {error && <div className="player-error" role="alert">{error}</div>}
@@ -1352,7 +1630,11 @@ export default function Player({
                     ? "Playback speed settings"
                     : settingsPage === "mirrors"
                       ? "Mirror settings"
-                      : "Player settings"
+                      : settingsPage === "tracks"
+                        ? "Track settings"
+                        : settingsPage === "transcript"
+                          ? "Transcript"
+                          : "Player settings"
               }
               hidden={!menu}
             >
@@ -1417,6 +1699,28 @@ export default function Player({
                       <span className="settings-value">
                         {mirrorOptions.find((mirror) => mirror.sourceIndices.includes(source))?.host ?? ""}
                       </span>
+                      <Icon name="arrowRight" size={16} />
+                    </button>
+                  )}
+                  {trackControlsAvailable && (
+                    <button
+                      className="option settings-navigation"
+                      type="button"
+                      onClick={() => setSettingsPage("tracks")}
+                      aria-label="Open subtitle and audio track settings"
+                    >
+                      <span>Subtitles and audio</span>
+                      <Icon name="arrowRight" size={16} />
+                    </button>
+                  )}
+                  {!isEmbeddedSource && transcriptCues.length > 0 && (
+                    <button
+                      className="option settings-navigation"
+                      type="button"
+                      onClick={() => setSettingsPage("transcript")}
+                      aria-label="Open transcript"
+                    >
+                      <span>Transcript</span>
                       <Icon name="arrowRight" size={16} />
                     </button>
                   )}
@@ -1502,6 +1806,101 @@ export default function Player({
                           {failed
                             ? <span className="option-status">Failed</span>
                             : selected ? <Icon name="check" size={16} /> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : settingsPage === "tracks" ? (
+                <>
+                  <div className="panel-header">
+                    <button className="panel-back" type="button" onClick={() => setSettingsPage("main")} aria-label="Back to settings">
+                      <Icon name="arrowRight" size={16} />
+                    </button>
+                    <span className="panel-title">Subtitles and audio</span>
+                  </div>
+                  {subtitleChoices.length > 0 && (
+                    <>
+                      <div className="panel-label">Subtitles</div>
+                      <div className="playback-speed-options" role="radiogroup" aria-label="Subtitle language">
+                        <button
+                          className={`option${selectedSubtitleId === null ? " is-selected" : ""}`}
+                          type="button"
+                          role="radio"
+                          aria-checked={selectedSubtitleId === null}
+                          onClick={() => chooseSubtitle(null)}
+                        >
+                          <span>Off</span>
+                          {selectedSubtitleId === null ? <Icon name="check" size={16} /> : null}
+                        </button>
+                        {subtitleChoices.map((track) => (
+                          <button
+                            key={track.id}
+                            className={`option${selectedSubtitleId === track.id ? " is-selected" : ""}`}
+                            type="button"
+                            role="radio"
+                            aria-checked={selectedSubtitleId === track.id}
+                            onClick={() => chooseSubtitle(track.id)}
+                          >
+                            <span>{track.label || track.language || "Subtitles"}</span>
+                            {selectedSubtitleId === track.id ? <Icon name="check" size={16} /> : null}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  {audioChoices.length > 0 && (
+                    <>
+                      <div className="panel-label">Audio</div>
+                      <div className="playback-speed-options" role="radiogroup" aria-label="Audio language">
+                        {audioChoices.map((track) => (
+                          <button
+                            key={track.id}
+                            className={`option${selectedAudioId === track.id ? " is-selected" : ""}`}
+                            type="button"
+                            role="radio"
+                            aria-checked={selectedAudioId === track.id}
+                            onClick={() => chooseAudio(track.id)}
+                          >
+                            <span>{track.label || track.language || "Audio"}</span>
+                            {selectedAudioId === track.id ? <Icon name="check" size={16} /> : null}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  {subtitleError && <span className="panel-empty" role="alert">{subtitleError}</span>}
+                </>
+              ) : settingsPage === "transcript" ? (
+                <>
+                  <div className="panel-header">
+                    <button className="panel-back" type="button" onClick={() => setSettingsPage("main")} aria-label="Back to settings">
+                      <Icon name="arrowRight" size={16} />
+                    </button>
+                    <span className="panel-title">{providerTranscript?.label || "Transcript"}</span>
+                  </div>
+                  <div className="transcript-cues" role="group" aria-label="Transcript cues">
+                    {transcriptCues.length === 0 && (
+                      <span className="panel-empty">No transcript is available for this episode.</span>
+                    )}
+                    {transcriptCues.map((cue, index) => {
+                      const active = time >= cue.start && time < cue.end;
+                      return (
+                        <button
+                          key={`${cue.start}:${index}`}
+                          ref={active ? activeTranscriptCue : undefined}
+                          className={`option transcript-cue${active ? " is-selected" : ""}`}
+                          type="button"
+                          aria-current={active ? "true" : undefined}
+                          onClick={() => {
+                            const node = video.current;
+                            if (!node || !Number.isFinite(cue.start)) return;
+                            node.currentTime = cue.start;
+                            node.play().catch(() => {});
+                          }}
+                        >
+                          <span className="transcript-time">{formatTime(cue.start)}</span>
+                          <span>{cue.text}</span>
                         </button>
                       );
                     })}
