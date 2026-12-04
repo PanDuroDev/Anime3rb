@@ -1,5 +1,7 @@
 use serde_json::Value;
 use super::ProviderError;
+use crate::provider_reliability::{request_with_retry, RequestFailure};
+use crate::providers::ANIME3RB_PROVIDER_ID;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex as AsyncMutex;
@@ -42,73 +44,104 @@ pub(super) fn scraper_client() -> Result<&'static reqwest::Client, ProviderError
     })
 }
 
+async fn send_with_policy<F>(
+    provider_id: &str,
+    attempts: usize,
+    mut build_request: F,
+) -> Result<reqwest::Response, String>
+where
+    F: FnMut() -> reqwest::RequestBuilder,
+{
+    request_with_retry(provider_id, attempts, || {
+        let request = build_request();
+        async move {
+            let response = request
+                .send()
+                .await
+                .map_err(|error| RequestFailure::retryable(error.to_string()))?;
+            let status = response.status();
+            if status.is_success() {
+                return Ok(response);
+            }
+            // A 4xx means the provider answered; only a transient status is
+            // retried or allowed to trip the provider circuit.
+            let retryable = status == reqwest::StatusCode::REQUEST_TIMEOUT
+                || status == reqwest::StatusCode::TOO_MANY_REQUESTS
+                || status.is_server_error();
+            let message = format!("HTTP {status}");
+            Err(if retryable {
+                RequestFailure::retryable(message)
+            } else {
+                RequestFailure::permanent(message)
+            })
+        }
+    })
+    .await
+}
+
 async fn get_text_with_policy(
     client: &reqwest::Client,
     url: &str,
     timeout: Duration,
     attempts: usize,
+    provider_id: &str,
 ) -> Result<String, String> {
-    let mut last = String::new();
-    for _ in 0..attempts {
-        match client
+    let response = send_with_policy(provider_id, attempts, || {
+        client
             .get(url)
             .timeout(timeout)
             .header("accept-language", "ar,en;q=0.8")
             .header("referer", BASE)
-            .send()
-            .await
-        {
-            Ok(response) if response.status().is_success() => {
-                return response.text().await.map_err(|error| error.to_string());
-            }
-            Ok(response) => last = format!("HTTP {}", response.status()),
-            Err(error) => last = error.to_string(),
-        }
-    }
-    Err(last)
-}
+    })
+    .await?;
 
+    response.text().await.map_err(|error| error.to_string())
+}
 pub(super) async fn get(url: &str) -> Result<String, String> {
-    // One retry is enough for the occasional CDN connection drop.
+    // Retry transient transport and HTTP failures with bounded backoff.
     get_text_with_policy(
         scraper_client().map_err(|error| error.to_string())?,
         url,
         Duration::from_secs(20),
-        2,
-    ).await
+        3,
+        ANIME3RB_PROVIDER_ID,
+    )
+    .await
 }
 
 pub(super) async fn image_response(url: &str) -> Result<reqwest::Response, String> {
-    scraper_client().map_err(|error| error.to_string())?
-        .get(url)
-        .timeout(Duration::from_secs(15))
-        .header("referer", BASE)
-        .send()
-        .await
-        .map_err(|error| error.to_string())
+    let client = scraper_client().map_err(|error| error.to_string())?;
+    send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
+        client
+            .get(url)
+            .timeout(Duration::from_secs(15))
+            .header("referer", BASE)
+    })
+    .await
 }
-
 pub(super) async fn livewire_page() -> Result<reqwest::Response, String> {
-    scraper_client().map_err(|error| error.to_string())?
-        .get(format!("{BASE}/titles/list"))
-        .timeout(Duration::from_secs(30))
-        .header("accept-language", "ar,en;q=0.8")
-        .send()
-        .await
-        .map_err(|error| error.to_string())
+    let client = scraper_client().map_err(|error| error.to_string())?;
+    send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
+        client
+            .get(format!("{BASE}/titles/list"))
+            .timeout(Duration::from_secs(30))
+            .header("accept-language", "ar,en;q=0.8")
+    })
+    .await
 }
-
 pub(super) async fn livewire_catalog_page(page: u32, path: &str) -> Result<reqwest::Response, String> {
-    scraper_client().map_err(|error| error.to_string())?
-        .get(format!("{BASE}{path}?page={page}"))
-        .timeout(Duration::from_secs(30))
-        .header("accept-language", "ar,en;q=0.8")
-        .header("referer", format!("{BASE}{path}"))
-        .send()
-        .await
-        .map_err(|error| error.to_string())
+    let client = scraper_client().map_err(|error| error.to_string())?;
+    let url = format!("{BASE}{path}?page={page}");
+    let referer = format!("{BASE}{path}");
+    send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
+        client
+            .get(url.clone())
+            .timeout(Duration::from_secs(30))
+            .header("accept-language", "ar,en;q=0.8")
+            .header("referer", referer.clone())
+    })
+    .await
 }
-
 pub(super) async fn livewire_update(
     endpoint: &str,
     csrf: &str,
@@ -116,21 +149,23 @@ pub(super) async fn livewire_update(
     cookies: &[String],
     payload: &Value,
 ) -> Result<reqwest::Response, String> {
-    scraper_client().map_err(|error| error.to_string())?
-        .post(format!("{BASE}/{endpoint}"))
-        .header("accept-language", "ar,en;q=0.8")
-        .header("x-livewire", "1")
-        .header("x-csrf-token", csrf)
-        .header("x-xsrf-token", xsrf)
-        .header("cookie", cookies.join("; "))
-        .header("referer", format!("{BASE}/titles/list"))
-        .header("origin", BASE)
-        .json(payload)
-        .send()
-        .await
-        .map_err(|error| error.to_string())
+    let client = scraper_client().map_err(|error| error.to_string())?;
+    let url = format!("{BASE}/{endpoint}");
+    let cookie = cookies.join("; ");
+    send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
+        client
+            .post(url.clone())
+            .header("accept-language", "ar,en;q=0.8")
+            .header("x-livewire", "1")
+            .header("x-csrf-token", csrf)
+            .header("x-xsrf-token", xsrf)
+            .header("cookie", cookie.clone())
+            .header("referer", format!("{BASE}/titles/list"))
+            .header("origin", BASE)
+            .json(payload)
+    })
+    .await
 }
-
 pub(super) async fn livewire_catalog_update(
     path: &str,
     page: u32,
@@ -140,21 +175,24 @@ pub(super) async fn livewire_catalog_update(
     cookies: &[String],
     payload: &Value,
 ) -> Result<reqwest::Response, String> {
-    scraper_client().map_err(|error| error.to_string())?
-        .post(format!("{BASE}/{endpoint}"))
-        .header("accept-language", "ar,en;q=0.8")
-        .header("x-livewire", "1")
-        .header("x-csrf-token", csrf)
-        .header("x-xsrf-token", xsrf)
-        .header("cookie", cookies.join("; "))
-        .header("referer", format!("{BASE}{path}?page={page}"))
-        .header("origin", BASE)
-        .json(payload)
-        .send()
-        .await
-        .map_err(|error| error.to_string())
+    let client = scraper_client().map_err(|error| error.to_string())?;
+    let url = format!("{BASE}/{endpoint}");
+    let cookie = cookies.join("; ");
+    let referer = format!("{BASE}{path}?page={page}");
+    send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
+        client
+            .post(url.clone())
+            .header("accept-language", "ar,en;q=0.8")
+            .header("x-livewire", "1")
+            .header("x-csrf-token", csrf)
+            .header("x-xsrf-token", xsrf)
+            .header("cookie", cookie.clone())
+            .header("referer", referer.clone())
+            .header("origin", BASE)
+            .json(payload)
+    })
+    .await
 }
-
 fn kitsu_client() -> Result<&'static reqwest::Client, ProviderError> {
     cached_client(&KITSU_CLIENT, "Kitsu", || {
         reqwest::Client::builder()
@@ -405,10 +443,28 @@ mod tests {
             &url,
             Duration::from_millis(25),
             2,
+            "test-network-timeout",
         )
         .await
         .unwrap();
         assert_eq!(body, "ok");
+        worker.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn does_not_retry_a_permanent_client_error() {
+        let (url, worker) = test_server(vec![(0, 404, "missing")]);
+        let client = reqwest::Client::new();
+        let error = get_text_with_policy(
+            &client,
+            &url,
+            Duration::from_secs(1),
+            3,
+            "test-network-not-found",
+        )
+        .await
+        .unwrap_err();
+        assert!(error.starts_with("HTTP 404"), "unexpected error: {error}");
         worker.join().unwrap();
     }
 
@@ -421,6 +477,7 @@ mod tests {
             &url,
             Duration::from_secs(1),
             2,
+            "test-network-http-error",
         )
         .await
         .unwrap_err();

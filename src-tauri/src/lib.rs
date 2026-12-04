@@ -2,6 +2,7 @@ mod backup;
 pub mod installer;
 // Provider-neutral contracts and registry used by the content command dispatch.
 mod providers;
+mod provider_reliability;
 pub(crate) mod scrape;
 mod skips;
 
@@ -59,6 +60,7 @@ pub fn run() {
             scrape::subtitle_track,
             scrape::image,
             providers::provider_registry,
+            providers::provider_health,
             skips::skips,
             backup::backup_read,
             backup::backup_write,

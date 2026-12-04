@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { version as appVersion } from "../../package.json";
 import UpdateWindow from "../components/UpdateWindow";
 import {
@@ -9,7 +9,8 @@ import {
   writeDesktopHaloPreference,
 } from "../lib/ambient";
 import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
-import { readProgress } from "../lib/api";
+import { providerHealth, readProgress } from "../lib/api";
+import type { ProviderHealth } from "../lib/providers";
 import {
   applyBackup,
   createBackup,
@@ -35,6 +36,15 @@ type SettingsScreenProps = {
   onThemePreferenceChange: (preference: ThemePreference) => void;
 };
 
+function healthLabel(status: ProviderHealth["status"]): string {
+  switch (status) {
+    case "healthy": return "Healthy";
+    case "degraded": return "Degraded";
+    case "unavailable": return "Unavailable";
+    default: return "Not checked";
+  }
+}
+
 const THEME_OPTIONS: Array<{ value: ThemePreference; title: string; description: string }> = [
   { value: "light", title: "Light", description: "Use a bright appearance throughout the app." },
   { value: "dark", title: "Dark", description: "Keep the existing dark appearance." },
@@ -57,7 +67,26 @@ export default function SettingsScreen({
   const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [updatesOpen, setUpdatesOpen] = useState(false);
+  const [providers, setProviders] = useState<ProviderHealth[]>([]);
+  const [providersLoading, setProvidersLoading] = useState(true);
+  const [providersError, setProvidersError] = useState<string | null>(null);
   const currentAppearance = resolvedTheme === "dark" ? "Dark" : "Light";
+
+  const refreshProviderHealth = async () => {
+    setProvidersLoading(true);
+    setProvidersError(null);
+    try {
+      setProviders(await providerHealth());
+    } catch (error) {
+      setProvidersError(error instanceof Error ? error.message : "Could not load provider health.");
+    } finally {
+      setProvidersLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void refreshProviderHealth();
+  }, []);
 
   const toggleCinematicLight = () => {
     const next = !cinematicLight;
@@ -188,6 +217,62 @@ export default function SettingsScreen({
             ? `System appearance is currently using ${currentAppearance} mode.`
             : `Current appearance: ${currentAppearance} mode.`}
         </p>
+      </section>
+
+      <section className="settings-section" aria-labelledby="settings-providers-title">
+        <div className="settings-section-heading">
+          <div>
+            <h2 id="settings-providers-title">Providers</h2>
+            <p>Availability is based on recent provider requests from this app.</p>
+          </div>
+          <div className="settings-actions">
+            <button
+              className="settings-action"
+              type="button"
+              disabled={providersLoading}
+              onClick={refreshProviderHealth}
+            >
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <div className="settings-card" aria-live="polite" aria-busy={providersLoading}>
+          {providersLoading && (
+            <p className="settings-note" role="status">Checking provider health…</p>
+          )}
+          {providersError && (
+            <p className="settings-note is-error" role="alert">{providersError}</p>
+          )}
+          {!providersLoading && !providersError && providers.length === 0 && (
+            <p className="settings-note">No providers are registered.</p>
+          )}
+          {providers.map((provider) => (
+            <div className="settings-row" key={provider.id}>
+              <div className="settings-row-copy">
+                <h3>{provider.name}</h3>
+                <p>
+                  <span className={`provider-health-state is-${provider.status}`}>
+                    {healthLabel(provider.status)}
+                  </span>
+                  {provider.consecutiveFailures > 0
+                    ? ` · ${provider.consecutiveFailures} consecutive ${provider.consecutiveFailures === 1 ? "failure" : "failures"}`
+                    : ""}
+                </p>
+                {provider.lastSuccessAt !== null && (
+                  <p>Last successful request: {new Date(provider.lastSuccessAt).toLocaleString()}</p>
+                )}
+                {provider.lastFailureAt !== null && (
+                  <p>Last failed request: {new Date(provider.lastFailureAt).toLocaleString()}</p>
+                )}
+                {provider.lastError && <p className="provider-health-error">{provider.lastError}</p>}
+                {provider.circuitOpenUntil !== null && (
+                  <p>Circuit open until: {new Date(provider.circuitOpenUntil).toLocaleTimeString()}</p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="settings-section" aria-labelledby="settings-playback-title">

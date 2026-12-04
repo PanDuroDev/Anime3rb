@@ -2,7 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { createProgressStore, type StoredProgress, type ProgressStorage } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
 import { readBackupConsistentValue } from "./backup-transaction.ts";
-import type { AudioTrack, MediaKind, PlaybackItem, ProviderEntry, SubtitleTrack, Transcript } from "./providers";
+import type { AudioTrack, MediaKind, PlaybackItem, ProviderEntry, ProviderHealth, SubtitleTrack, Transcript } from "./providers";
+import { cachedRequest } from "./request-cache";
 
 export type Card = {
   name: string;
@@ -123,36 +124,8 @@ export type Skips = {
   autoRanges: AutoSkipRange[];
 };
 
-type RequestCacheEntry = { value: unknown; expiresAt: number };
-const requestCache = new Map<string, RequestCacheEntry>();
-const requestInflight = new Map<string, Promise<unknown>>();
-
-function cachedRequest<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
-  const cached = requestCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) {
-    return Promise.resolve(cached.value as T);
-  }
-  if (cached) requestCache.delete(key);
-
-  const pending = requestInflight.get(key);
-  if (pending) return pending as Promise<T>;
-
-  const request = load()
-    .then((value) => {
-      if (requestCache.size >= 120) {
-        const oldest = requestCache.keys().next().value;
-        if (oldest) requestCache.delete(oldest);
-      }
-      requestCache.set(key, { value, expiresAt: Date.now() + ttl });
-      return value;
-    })
-    .finally(() => requestInflight.delete(key));
-
-  requestInflight.set(key, request);
-  return request;
-}
-
 export const providerRegistry = () => invoke<ProviderEntry[]>("provider_registry");
+export const providerHealth = () => invoke<ProviderHealth[]>("provider_health");
 
 export const home = (provider?: string) =>
   cachedRequest(provider ? `home:${provider}` : "home", 5 * 60 * 1000, () =>
@@ -160,7 +133,7 @@ export const home = (provider?: string) =>
   );
 export const search = (query: string, provider?: string) =>
   cachedRequest(
-    `${provider ? `${provider}:` : ""}search:${query.trim().toLocaleLowerCase()}`,
+    `${provider ? `${provider}:` : ""}search:${query.trim().toLowerCase()}`,
     5 * 60 * 1000,
     () => invoke<Card[]>("search", provider ? { query, provider } : { query })
   );
@@ -188,36 +161,12 @@ export const browse = (
     })
   );
 };
-const animeCache = new Map<string, { data: Anime; expiresAt: number }>();
-const animeRequests = new Map<string, Promise<Anime>>();
-const ANIME_CACHE_TTL = 15 * 60 * 1000;
-
 export function anime(url: string, provider?: string): Promise<Anime> {
-  const key = provider ? `${provider}:${url}` : url;
-  const cached = animeCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) {
-    return Promise.resolve(cached.data);
-  }
-  if (cached) animeCache.delete(key);
-
-  const pending = animeRequests.get(key);
-  if (pending) return pending;
-
-  const request = invoke<Anime>("anime", provider ? { url, provider } : { url })
-    .then((data) => {
-      if (animeCache.size >= 40) {
-        const oldest = animeCache.keys().next().value;
-        if (oldest) animeCache.delete(oldest);
-      }
-      animeCache.set(key, { data, expiresAt: Date.now() + ANIME_CACHE_TTL });
-      return data;
-    })
-    .finally(() => animeRequests.delete(key));
-
-  animeRequests.set(key, request);
-  return request;
+  const key = provider ? `${provider}:anime:${url}` : `anime:${url}`;
+  return cachedRequest(key, 15 * 60 * 1000, () =>
+    invoke<Anime>("anime", provider ? { url, provider } : { url })
+  );
 }
-
 const fillerCache = new Map<string, { data: Record<number, FillerInfo>; expiresAt: number }>();
 const fillerRequests = new Map<string, Promise<Record<number, FillerInfo>>>();
 const FILLER_CACHE_TTL = 24 * 60 * 60 * 1000;
