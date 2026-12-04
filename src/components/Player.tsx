@@ -230,7 +230,7 @@ export default function Player({
     if (!tracks) return [];
     return Array.from(tracks).filter((track) => track.id !== "anime3rb-external-subtitle-track"
       && (track.kind === "subtitles" || track.kind === "captions"));
-  }, [trackListVersion, url, source, sourceRetryKey]);
+  }, [trackListVersion, url, source, sourceRetryKey, hlsSubtitleTracks]);
 
   const nativeAudioTrackList = (video.current as (HTMLVideoElement & {
     audioTracks?: NativeAudioTrackList;
