@@ -3500,7 +3500,8 @@ mod premium_source_policy_tests {
 #[cfg(test)]
 mod catalog_sorting_tests {
     use super::{
-        extract_catalog_cards, parse_catalog_sort_controls, supports_catalog_sort_value,
+        extract_catalog_cards, find_livewire_component_snapshot, parse_catalog_sort_controls,
+        supports_catalog_sort_value,
     };
 
     #[test]
