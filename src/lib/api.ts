@@ -231,7 +231,11 @@ export function fillerClassifications(
 export const episode = async (url: string, provider?: string): Promise<EpisodeData> => {
   const data = await invoke<EpisodeData>("episode", provider ? { url, provider } : { url });
   // Enforce the product policy even if a native response contains Premium entries.
-  return { ...data, sources: filterFreeSources(data.sources) };
+  const sources = filterFreeSources(data.sources).map((source) => ({
+    ...source,
+    providerId: provider ?? source.providerId ?? "anime3rb",
+  }));
+  return { ...data, sources };
 };
 
 /** Fetch a validated provider-supplied subtitle and normalize SRT/VTT to WebVTT. */
