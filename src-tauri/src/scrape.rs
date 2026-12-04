@@ -1729,7 +1729,9 @@ fn episodes_from_jsonld(work: &Value, media_id: &str) -> Vec<Episode> {
     // A page can expose an episode in both a season and a flattened list.
     // Prefer the season-scoped record and keep one occurrence per URL.
     let mut seen_urls = HashSet::new();
-    episodes.retain(|episode| seen_urls.insert(episode.url.clone()));
+    episodes.retain(|episode| {
+        episode.url.trim().is_empty() || seen_urls.insert(episode.url.clone())
+    });
     episodes.sort_by_key(|episode| (episode.season_number.unwrap_or_default(), episode.number));
     episodes
 }
@@ -1967,9 +1969,9 @@ pub async fn episode(
 mod detail_page_tests {
     use super::{
         episodes_from_jsonld, media_kind_for_page, movie_playback_item, parse_episode_links,
-        parse_related_anime, seasons_from_episodes, title_node, Episode,
+        parse_related_anime, seasons_from_episodes, title_node, Anime, Episode,
     };
-    use crate::providers::MediaKind;
+    use crate::providers::{MediaKind, MediaWork, PlaybackItem};
     use serde_json::json;
 
     #[test]
@@ -2004,6 +2006,43 @@ mod detail_page_tests {
             episodes[0].url,
             "https://anime3rb.com/episode/meitantei-conan-movie-29/1"
         );
+    }
+
+    #[test]
+    fn media_detail_serializes_the_flattened_shared_contract_in_camel_case() {
+        let media_id = "anime3rb:movie-title";
+        let response = Anime {
+            work: MediaWork {
+                id: media_id.to_owned(),
+                provider: "anime3rb".to_owned(),
+                kind: MediaKind::Movie,
+                title: "Movie title".to_owned(),
+                url: "https://anime3rb.com/titles/movie-title".to_owned(),
+                image: String::new(),
+                description: String::new(),
+                genres: Vec::new(),
+            },
+            name: "Movie title".to_owned(),
+            episodes: Vec::new(),
+            seasons: Vec::new(),
+            playback_item: Some(PlaybackItem {
+                id: "anime3rb:movie-title:movie".to_owned(),
+                work_id: media_id.to_owned(),
+                number: 1,
+                title: "Movie title".to_owned(),
+                url: "https://anime3rb.com/episode/movie-title/1".to_owned(),
+            }),
+            related: Vec::new(),
+        };
+
+        let value = serde_json::to_value(response).unwrap();
+        assert_eq!(value["id"], media_id);
+        assert_eq!(value["provider"], "anime3rb");
+        assert_eq!(value["kind"], "movie");
+        assert_eq!(value["title"], "Movie title");
+        assert_eq!(value["playbackItem"]["workId"], media_id);
+        assert!(value.get("playback_item").is_none());
+        assert_eq!(value["episodes"].as_array().unwrap().len(), 0);
     }
 
     #[test]
