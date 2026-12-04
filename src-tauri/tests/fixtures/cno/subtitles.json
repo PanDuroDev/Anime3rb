@@ -1,0 +1,97 @@
+{
+  "files": [
+    {
+      "id": "os-1957626204",
+      "lang": "en",
+      "label": "English",
+      "source": "OpenSubtitles",
+      "release": "The.Batman.2022.1080p.WEBRip.x264.AAC5.1-[YTS.MX]",
+      "fps": 29.97,
+      "downloads": 1164787,
+      "rank": 350
+    },
+    {
+      "id": "os-1957618552",
+      "lang": "en",
+      "label": "English",
+      "source": "OpenSubtitles",
+      "release": "The.Batman.2022.1080p.HDRip-C1NEM4",
+      "fps": 23.976,
+      "downloads": 342983,
+      "rank": 350
+    },
+    {
+      "id": "os-1957626240",
+      "lang": "en",
+      "label": "English",
+      "source": "OpenSubtitles",
+      "release": "The.Batman.2022.1080p.WEB-DL.DDP5.1.x264-EVO",
+      "fps": 23.976,
+      "downloads": 254883,
+      "rank": 350
+    },
+    {
+      "id": "os-1957626303",
+      "lang": "en",
+      "label": "English",
+      "source": "OpenSubtitles",
+      "release": "The.Batman.2022.1080p.WEB-DL.DDP5.1.Atmos.H264-EVO",
+      "fps": 23.976,
+      "downloads": 147580,
+      "rank": 350
+    },
+    {
+      "id": "os-1957617530",
+      "lang": "en",
+      "label": "English",
+      "source": "OpenSubtitles",
+      "release": "The.Batman.2022.1080p.HDTS-C1NEM4",
+      "fps": 25,
+      "downloads": 85400,
+      "rank": 349.4517036485977
+    },
+    {
+      "id": "os-1957618551",
+      "lang": "en",
+      "label": "English",
+      "source": "OpenSubtitles",
+      "release": "The.Batman.2022.1080p.HDRip-C1NEM4",
+      "hi": true,
+      "fps": 23.976,
+      "downloads": 150767,
+      "rank": 350
+    },
+    {
+      "id": "os-1957626203",
+      "lang": "en",
+      "label": "English",
+      "source": "OpenSubtitles",
+      "release": "The.Batman.2022.1080p.WEBRip.x264.AAC5.1-[YTS.MX]",
+      "hi": true,
+      "fps": 29.97,
+      "downloads": 116712,
+      "rank": 350
+    },
+    {
+      "id": "os-1957626239",
+      "lang": "en",
+      "label": "English",
+      "source": "OpenSubtitles",
+      "release": "The.Batman.2022.1080p.WEB-DL.DDP5.1.x264-EVO",
+      "hi": true,
+      "fps": 23.976,
+      "downloads": 72371,
+      "rank": 348.8765645961486
+    },
+    {
+      "id": "os-1957626254",
+      "lang": "ar",
+      "label": "Arabic",
+      "source": "OpenSubtitles",
+      "release": "The.Batman.2022.1080p.WEBRip.x264.AAC5.1-[YTS.MX]",
+      "fps": 23.976,
+      "downloads": 168393,
+      "rank": 350
+    }
+  ]
+}

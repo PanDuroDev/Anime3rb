@@ -1,0 +1,391 @@
+{
+  "hero": [
+    {
+      "type": "movie",
+      "id": 6977,
+      "title": "No Country for Old Men",
+      "year": 2007,
+      "date": "2007-11-09",
+      "overview": "Llewelyn Moss stumbles upon dead bodies, $2 million and a hoard of heroin in a Texas desert, but methodical killer Anton Chigurh comes looking for it, with local sheriff Ed Tom Bell hot on his trail. The roles of prey and predator blur as the violent pursuit of money and justice collide.",
+      "poster": "/6d5XOczc226jECq0LIX0siKtgHR.jpg",
+      "backdrop": "/fCCvn3xsG29TGKJPvZgTRppsDgk.jpg",
+      "genres": [
+        "Crime",
+        "Thriller",
+        "Western"
+      ],
+      "rating": 8,
+      "votes": 14156,
+      "portrait": "/yopJ5ZV5rqdLxW7O2CIf67Beb1S.jpg",
+      "logo": "/6u3WGSBwqmsG3tooD2B5eMKkxKU.png",
+      "logoAr": 2.874,
+      "runtime": 122,
+      "certification": "R",
+      "tagline": "There are no clean getaways.",
+      "trailer": {
+        "key": "A0oNrgumrlE",
+        "name": "Official Trailer",
+        "type": "Trailer",
+        "site": "YouTube",
+        "official": true,
+        "date": "2014-11-26"
+      },
+      "pinned": true,
+      "playable": true
+    },
+    {
+      "type": "tv",
+      "id": 1405,
+      "title": "Dexter",
+      "year": 2006,
+      "date": "2006-10-01",
+      "overview": "Dexter Morgan, a blood spatter pattern analyst for the Miami Metro Police also leads a secret life as a serial killer, hunting down criminals who have slipped through the cracks of justice.",
+      "poster": "/i8ORB1biusVy703lGxUi5Rle6zA.jpg",
+      "backdrop": "/nS5ZSmrX92lu1GYAlXZye1mkDfd.jpg",
+      "genres": [
+        "Crime",
+        "Drama",
+        "Mystery"
+      ],
+      "rating": 8.2,
+      "votes": 6086,
+      "endYear": 2013,
+      "portrait": "/iyTtpJK6YCuqTin5Wvzo33H48aG.jpg",
+      "logo": "/rwjo9lVSmBJkZtHgyNfsYMHYBL4.png",
+      "logoAr": 2.385,
+      "runtime": 60,
+      "certification": "TV-MA",
+      "tagline": "A serial killer with a heart..... just pray it's not yours.",
+      "trailer": {
+        "key": "YQeUmSD1c3g",
+        "name": "Dexter (2006-2013) Official Trailer | Michael C. Hall SHOWTIME Series",
+        "type": "Trailer",
+        "site": "YouTube",
+        "official": true,
+        "date": "2016-08-24"
+      },
+      "seasons": 8,
+      "network": {
+        "id": 67,
+        "name": "Showtime",
+        "logo": "/257LvQnSLHJAWf6rtJjJbxRkJhL.png"
+      },
+      "status": "Ended",
+      "pinned": true,
+      "playable": true
+    },
+    {
+      "type": "tv",
+      "id": 62560,
+      "title": "Mr. Robot",
+      "year": 2015,
+      "date": "2015-06-24",
+      "overview": "A young programmer, Elliot, suffers from a debilitating anti-social disorder and decides that he can only connect to people by hacking them. He wields his skills as a weapon to protect the people that he cares about. Elliot finds himself in the intersection between a cybersecurity firm he works for and the underworld organizations that are recruiting him to bring down corporate America.",
+      "poster": "/kv1nRqgebSsREnd7vdC2pSGjpLo.jpg",
+      "backdrop": "/uJUe985oIuRiD3hmHQYskIMc2WU.jpg",
+      "genres": [
+        "Crime",
+        "Drama"
+      ],
+      "rating": 8.3,
+      "votes": 5751,
+      "endYear": 2019,
+      "portrait": "/4IKPQut8Vuzo4I1T3VS24Unx4xk.jpg",
+      "logo": "/3Pb1cN9lrNWmkLHpq1AU71HPyGL.png",
+      "logoAr": 6.07,
+      "runtime": 51,
+      "certification": "TV-MA",
+      "tagline": "Control is an illusion.",
+      "trailer": {
+        "key": "N6HGuJC--rk",
+        "name": "Launch Trailer",
+        "type": "Trailer",
+        "site": "YouTube",
+        "official": true,
+        "date": "2015-09-25"
+      },
+      "seasons": 4,
+      "network": {
+        "id": 30,
+        "name": "USA Network",
+        "logo": "/g1e0H0Ka97IG5SyInMXdJkHGKiH.png"
+      },
+      "status": "Ended",
+      "pinned": true,
+      "playable": true
+    },
+    {
+      "type": "tv",
+      "id": 222766,
+      "title": "The Day of the Jackal",
+      "year": 2024,
+      "date": "2024-11-07",
+      "overview": "An unrivalled and highly elusive lone assassin, the Jackal, makes his living carrying out hits for the highest fee. But following his latest kill, he meets his match in a tenacious British intelligence officer who starts to track down the Jackal in a thrilling cat-and-mouse chase across Europe, leaving destruction in its wake.",
+      "poster": "/tYLecM3WSEjlkKhkGiH5G68Dprm.jpg",
+      "backdrop": "/enVrO8TRkdT8dmYXTfI4sEjR5Kp.jpg",
+      "genres": [
+        "Drama",
+        "Action & Adventure",
+        "Mystery"
+      ],
+      "rating": 8.2,
+      "votes": 1445,
+      "portrait": "/jrCVs2VZp93VtOmy8fsG9huMgEJ.jpg",
+      "logo": "/zuFnfprVt0r5qE2IBWN8ewhqhsb.png",
+      "logoAr": 2.745,
+      "runtime": 62,
+      "certification": "TV-MA",
+      "tagline": "The hunter. Hunted.",
+      "trailer": {
+        "key": "EUb_04MdnMI",
+        "name": "Official Trailer",
+        "type": "Trailer",
+        "site": "YouTube",
+        "official": true,
+        "date": "2024-10-09"
+      },
+      "seasons": 2,
+      "network": {
+        "id": 214,
+        "name": "Sky One",
+        "logo": "/zmQgfjL8dTYq4AZWjxmxagyhLef.png"
+      },
+      "status": "Returning Series",
+      "pinned": true,
+      "playable": true
+    }
+  ],
+  "shelves": [
+    {
+      "id": "top10-movies",
+      "title": "Top 10 Movies Today",
+      "kind": "top10",
+      "items": [
+        {
+          "type": "movie",
+          "id": 1137888,
+          "title": "The Man with the Bag",
+          "year": 2026,
+          "date": "2026-12-02",
+          "poster": "/s5nq2q5tB9N0nUYsZE9LR1BuQw6.jpg",
+          "backdrop": "/zSF3Rp1n4NRwI0tn91WXBJQxnXa.jpg",
+          "logo": "/cxNapqIxbpCRssRJckLb9YnQ4LA.png",
+          "logoAr": 1.912,
+          "genres": [
+            "Family",
+            "Comedy",
+            "Action"
+          ],
+          "rating": 6.1,
+          "votes": 84,
+          "playable": true
+        },
+        {
+          "type": "movie",
+          "id": 1003596,
+          "title": "Avengers: Doomsday",
+          "year": 2026,
+          "date": "2026-12-16",
+          "poster": "/jzPwsojjFStf5lR5Nm07w2hH56G.jpg",
+          "backdrop": "/rObL4of4eFA8yWaN9pRFo9aOVNi.jpg",
+          "logo": "/ggTGX5lMwzoSbm2WmlAFBK0EQdO.png",
+          "logoAr": 2.51,
+          "genres": [
+            "Science Fiction",
+            "Action",
+            "Adventure"
+          ],
+          "playable": true
+        },
+        {
+          "type": "movie",
+          "id": 1170608,
+          "title": "Dune: Part Three",
+          "year": 2026,
+          "date": "2026-12-15",
+          "poster": "/d43fvHQsIMa4kpyhKXw0haEJIvI.jpg",
+          "backdrop": "/i5E9H7Ik0u61ylDDTbmUpTL3Yw.jpg",
+          "logo": "/oMAcqZReIpMm5SIH02bNuIdyIU0.png",
+          "logoAr": 4.613,
+          "genres": [
+            "Science Fiction",
+            "Adventure"
+          ],
+          "playable": true
+        },
+        {
+          "type": "movie",
+          "id": 1588626,
+          "title": "In a Holidaze",
+          "year": 2026,
+          "date": "2026-12-02",
+          "poster": "/xJDXz51NMvxZMnLuw8Li6Z1Obhz.jpg",
+          "backdrop": "/bhypmjA9rx1diuvMPDpeISpYOZJ.jpg",
+          "logo": "/6nke72JVhKGChsXWyBJIBN0V5G9.png",
+          "logoAr": 3.785,
+          "genres": [
+            "Romance",
+            "Comedy",
+            "Fantasy"
+          ],
+          "rating": 7,
+          "votes": 25,
+          "playable": true
+        }
+      ]
+    },
+    {
+      "id": "top10-shows",
+      "title": "Top 10 Shows Today",
+      "kind": "top10",
+      "items": [
+        {
+          "type": "tv",
+          "id": 288672,
+          "title": "Pride and Prejudice",
+          "year": 2026,
+          "date": "2026-12-03",
+          "poster": "/aqJpnEB4Vo6ergqMD7Sc2G7T1pe.jpg",
+          "backdrop": "/yeoijfjaZkx17Pcw2jsrz7pU0a7.jpg",
+          "logo": "/dM6yg0hDcbnfFIMea4OBQI7ZC2p.png",
+          "logoAr": 2.812,
+          "genres": [
+            "Drama"
+          ],
+          "rating": 5.3,
+          "votes": 10,
+          "playable": true
+        },
+        {
+          "type": "tv",
+          "id": 294607,
+          "title": "Trinity",
+          "year": 2026,
+          "date": "2026-12-01",
+          "poster": "/d5n8wccPZ9UVr4Qx8SpYvXCER4R.jpg",
+          "backdrop": "/mlOTB1YfrXxDBxlZLwJWF5CG1GM.jpg",
+          "logo": "/sPehxroMGCSpcaGJbMgZCe7uCrA.png",
+          "logoAr": 11.931,
+          "genres": [
+            "War & Politics",
+            "Drama",
+            "Crime"
+          ],
+          "rating": 5.9,
+          "votes": 37,
+          "playable": true
+        },
+        {
+          "type": "tv",
+          "id": 334379,
+          "title": "Empress of Flames",
+          "year": 2026,
+          "date": "2026-12-03",
+          "poster": "/azy2P8gZm3SefQq3s88T3NH1dgu.jpg",
+          "backdrop": "/q0O8WwrHBWB6qvM4KpIDvgk6CJC.jpg",
+          "logo": "/vIMrCzyKDMumrMPmOqMkVVW6XP3.png",
+          "logoAr": 12.804,
+          "genres": [
+            "Drama"
+          ],
+          "rating": 7,
+          "votes": 1,
+          "playable": true
+        },
+        {
+          "type": "tv",
+          "id": 101352,
+          "title": "Panchayat",
+          "year": 2020,
+          "date": "2020-03-05",
+          "poster": "/88SrKf1qnkhiCUp4HYkETyWPuoy.jpg",
+          "backdrop": "/iZ8EtGAqKWZdRJPzWfFseNfVxjh.jpg",
+          "logo": "/xo7lMGCfdpIRzVFTKHDS1au64fM.png",
+          "logoAr": 8.569,
+          "genres": [
+            "Comedy",
+            "Drama"
+          ],
+          "rating": 8.2,
+          "votes": 166,
+          "playable": true
+        }
+      ]
+    },
+    {
+      "id": "most-liked",
+      "title": "Most Liked on Cno.to",
+      "kind": "poster",
+      "items": [
+        {
+          "type": "tv",
+          "id": 246,
+          "title": "Avatar: The Last Airbender",
+          "year": 2005,
+          "date": "2005-02-21",
+          "poster": "/yaGt4GIutpbXHsv48tWceWg6s56.jpg",
+          "backdrop": "/kU98MbVVgi72wzceyrEbClZmMFe.jpg",
+          "genres": [
+            "Animation",
+            "Action & Adventure",
+            "Sci-Fi & Fantasy"
+          ],
+          "rating": 8.8,
+          "votes": 5269,
+          "playable": true
+        },
+        {
+          "type": "movie",
+          "id": 980431,
+          "title": "Avatar Aang: The Last Airbender",
+          "year": 2026,
+          "date": "2026-07-24",
+          "poster": "/3sgnSfNT27Bx5O5ukr7B26mhEQq.jpg",
+          "backdrop": "/ezbrL1dMymKQZw7mDEWa2ZTzN7d.jpg",
+          "genres": [
+            "Animation",
+            "Adventure",
+            "Fantasy"
+          ],
+          "rating": 8.9,
+          "votes": 1491,
+          "playable": true
+        },
+        {
+          "type": "tv",
+          "id": 213375,
+          "title": "VisionQuest",
+          "year": 2026,
+          "date": "2026-10-13",
+          "poster": "/9GYdl2JK4a8y3WfL3CA4sBPQuTq.jpg",
+          "backdrop": "/uoXXbN2PrOxH6UKyP7kYwmGpAAP.jpg",
+          "genres": [
+            "Sci-Fi & Fantasy",
+            "Drama"
+          ],
+          "rating": 8.2,
+          "votes": 616,
+          "playable": true
+        },
+        {
+          "type": "movie",
+          "id": 299534,
+          "title": "Avengers: Endgame",
+          "year": 2019,
+          "date": "2019-04-24",
+          "poster": "/jtDv3lCnST0fZRvdYFwR5CVwK2x.jpg",
+          "backdrop": "/7RyHsO4yDXtBv1zUU3mTpHeQ0d5.jpg",
+          "genres": [
+            "Adventure",
+            "Science Fiction",
+            "Action"
+          ],
+          "rating": 8.2,
+          "votes": 29594,
+          "playable": true
+        }
+      ]
+    }
+  ],
+  "billboards": []
+}

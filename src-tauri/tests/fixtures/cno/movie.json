@@ -1,0 +1,1257 @@
+{
+  "type": "movie",
+  "id": 414906,
+  "title": "The Batman",
+  "year": 2022,
+  "date": "2022-03-01",
+  "overview": "In his second year of fighting crime, Batman uncovers corruption in Gotham City that connects to his own family while facing a serial killer known as the Riddler.",
+  "poster": "/74xTEgt7R36Fpooo50r9T25onhq.jpg",
+  "backdrop": "/rvtdN5XkWAfGX6xDuPL6yYS2seK.jpg",
+  "genres": [
+    "Crime",
+    "Mystery",
+    "Thriller"
+  ],
+  "rating": 7.7,
+  "votes": 13001,
+  "portrait": "/fqrrLsQ5S6NyX7OHWqhnTFozaEh.jpg",
+  "logo": "/haibnO2TycgulXD1Fj7b94L9m9E.png",
+  "logoAr": 2.294,
+  "runtime": 177,
+  "certification": "PG-13",
+  "tagline": "Unmask the truth.",
+  "trailer": {
+    "key": "vc7_mH2PWHs",
+    "name": "Official HBO Max Trailer",
+    "type": "Trailer",
+    "site": "YouTube",
+    "official": true,
+    "date": "2022-04-12"
+  },
+  "genreList": [
+    {
+      "id": 80,
+      "name": "Crime"
+    },
+    {
+      "id": 9648,
+      "name": "Mystery"
+    },
+    {
+      "id": 53,
+      "name": "Thriller"
+    }
+  ],
+  "originalLanguage": "en",
+  "status": "Released",
+  "budget": 185000000,
+  "revenue": 772775278,
+  "imdbId": "tt1877830",
+  "homepage": "https://www.thebatman.com",
+  "companies": [
+    {
+      "id": 101405,
+      "name": "6th & Idaho Motion Picture Company",
+      "logo": "/iusVPF9AJD1DiHEWbZEXgn1hpOf.png"
+    },
+    {
+      "id": 119245,
+      "name": "Dylan Clark Productions",
+      "logo": "/6F45uVsKpNYANcWvplyhgIFezFU.png"
+    },
+    {
+      "id": 128064,
+      "name": "DC Films",
+      "logo": "/13F3Jf7EFAcREU0xzZqJnVnyGXu.png"
+    },
+    {
+      "id": 174,
+      "name": "Warner Bros. Pictures",
+      "logo": "/zhD3hhtKB5qyv7ZeL4uLpNxgMVU.png"
+    }
+  ],
+  "countries": [
+    "United States"
+  ],
+  "languages": [
+    "English"
+  ],
+  "cast": [
+    {
+      "id": 11288,
+      "name": "Robert Pattinson",
+      "role": "Bruce Wayne / The Batman",
+      "photo": "/3qZ09UE7lN6AtorfXFRYpEtSY93.jpg"
+    },
+    {
+      "id": 37153,
+      "name": "Zoë Kravitz",
+      "role": "Selina Kyle",
+      "photo": "/n0mhAgmY6eJQmA7kaugsTZEJgHo.jpg"
+    },
+    {
+      "id": 2954,
+      "name": "Jeffrey Wright",
+      "role": "Lt. James Gordon",
+      "photo": "/yGcuHGW4glqRpOPxgiCvjcren7F.jpg"
+    },
+    {
+      "id": 72466,
+      "name": "Colin Farrell",
+      "role": "Oz / The Penguin",
+      "photo": "/5FdalJbrbZ5UCsED5rFrXpvbqJa.jpg"
+    },
+    {
+      "id": 17142,
+      "name": "Paul Dano",
+      "role": "The Riddler",
+      "photo": "/hGWZBC5dNrQJkcJ0JuhGp07eG6n.jpg"
+    },
+    {
+      "id": 1241,
+      "name": "John Turturro",
+      "role": "Carmine Falcone",
+      "photo": "/6O9W9cJW0kCqMzYeLupV9oH0ftn.jpg"
+    },
+    {
+      "id": 1333,
+      "name": "Andy Serkis",
+      "role": "Alfred",
+      "photo": "/eNGqhebQ4cDssjVeNFrKtUvweV5.jpg"
+    },
+    {
+      "id": 133,
+      "name": "Peter Sarsgaard",
+      "role": "District Attorney Gil Colson",
+      "photo": "/5UANyM4co2nwYPgSEmGeNlZRm7V.jpg"
+    },
+    {
+      "id": 1290466,
+      "name": "Barry Keoghan",
+      "role": "Unseen Arkham Prisoner",
+      "photo": "/ngoitknM6hw8fffLywyvjzy6Iti.jpg"
+    },
+    {
+      "id": 2455272,
+      "name": "Jayme Lawson",
+      "role": "Bella Reál",
+      "photo": "/1PQmquJ3LRnTnUnut0UZBLZuBuO.jpg"
+    },
+    {
+      "id": 2193208,
+      "name": "Gil Perez-Abraham",
+      "role": "Officer Martinez",
+      "photo": "/qHSIqXt9uZtrHLv7vhAnQpxcLrw.jpg"
+    },
+    {
+      "id": 73283,
+      "name": "Peter McDonald",
+      "role": "Kenzie",
+      "photo": "/ahacAWWP4zzuVumOUB8hZoJcHTA.jpg"
+    },
+    {
+      "id": 96279,
+      "name": "Con O'Neill",
+      "role": "Chief Mackenzie Bock",
+      "photo": "/7Fnj1dB9kStTuy29eEVK4IuOxWO.jpg"
+    },
+    {
+      "id": 60416,
+      "name": "Alex Ferns",
+      "role": "Commissioner Pete Savage",
+      "photo": "/3V3L7MJGURXU6lVaqai80zFT4Wa.jpg"
+    },
+    {
+      "id": 42276,
+      "name": "Rupert Penry-Jones",
+      "role": "Mayor Don Mitchell, Jr.",
+      "photo": "/50mfkdU5TY8nHuz7vXCz60ywg2c.jpg"
+    },
+    {
+      "id": 1159680,
+      "name": "Kosha Engler",
+      "role": "Mrs. Mitchell",
+      "photo": "/vUbSYqAk5cGfxSW6vKFyVcUwVr0.jpg"
+    },
+    {
+      "id": 2230419,
+      "name": "Archie Barnes",
+      "role": "Mitchell's Son",
+      "photo": "/igTTrWieOOHUuTfVGqiUjGIUY11.jpg"
+    },
+    {
+      "id": 1850089,
+      "name": "Janine Harouni",
+      "role": "Carla",
+      "photo": "/bQ8Ht9x4e75LtNg5PdphtCuAOcW.jpg"
+    },
+    {
+      "id": 3450468,
+      "name": "Hana Hrzic",
+      "role": "Annika",
+      "photo": "/lmjW0seUNSvdoby9TVHzLLriny0.jpg"
+    },
+    {
+      "id": 3454169,
+      "name": "Joseph Walker",
+      "role": "Young Riddler"
+    },
+    {
+      "id": 214581,
+      "name": "Luke Roberts",
+      "role": "Thomas Wayne",
+      "photo": "/79vmh7wsAC8zgWlZNTzdEH853Rb.jpg"
+    },
+    {
+      "id": 3429744,
+      "name": "Oscar Novak",
+      "role": "Young Bruce Wayne",
+      "photo": "/1szSUGDHFQjCZDdnKVBf9iVti1V.jpg"
+    },
+    {
+      "id": 1562086,
+      "name": "Stella Stocker",
+      "role": "Martha Wayne",
+      "photo": "/ilRVeYRcQrAeHYLMOPPzLzZMJcC.jpg"
+    },
+    {
+      "id": 176254,
+      "name": "Sandra Dickinson",
+      "role": "Dory",
+      "photo": "/fZYuygLSA8HMEbDHgH2txtaEeWa.jpg"
+    },
+    {
+      "id": 2853426,
+      "name": "Jack Bennett",
+      "role": "Travis",
+      "photo": "/mxIWHMYiPxaWjuPZvhLKhWMyHjA.jpg"
+    },
+    {
+      "id": 3455764,
+      "name": "Andre Nightingale",
+      "role": "Ritchie"
+    },
+    {
+      "id": 2171084,
+      "name": "Richard James-Neale",
+      "role": "Glen",
+      "photo": "/z3WmqufClRb0CzuE9qKpCWAi5Kw.jpg"
+    },
+    {
+      "id": 2992036,
+      "name": "Lorraine Tai",
+      "role": "Cheri"
+    },
+    {
+      "id": 1477143,
+      "name": "Joseph Balderrama",
+      "role": "Lead Detective",
+      "photo": "/8BwRFsXzWD25dPih6IePcRD3EjT.jpg"
+    },
+    {
+      "id": 1951021,
+      "name": "James Eeles",
+      "role": "Another Officer",
+      "photo": "/rnuxXcPGuGeYcCVQeqCaeDRJIaY.jpg"
+    }
+  ],
+  "directors": [
+    {
+      "id": 32278,
+      "name": "Matt Reeves",
+      "role": "Director",
+      "photo": "/5rA459xpMt6IeJG7ZqvhLbSozEH.jpg"
+    }
+  ],
+  "writers": [
+    {
+      "id": 225633,
+      "name": "Peter Craig",
+      "role": "Writer",
+      "photo": "/5r0nnz5JJ8bIiUfcK2TaasmJm3h.jpg"
+    },
+    {
+      "id": 32278,
+      "name": "Matt Reeves",
+      "role": "Writer",
+      "photo": "/5rA459xpMt6IeJG7ZqvhLbSozEH.jpg"
+    },
+    {
+      "id": 3794,
+      "name": "Bob Kane",
+      "role": "Characters",
+      "photo": "/vuXwrlqaUydA4t5SFVdQkK9KsZL.jpg"
+    },
+    {
+      "id": 198034,
+      "name": "Bill Finger",
+      "role": "Characters",
+      "photo": "/aU2Wv9QL9qNG0UQosl1MKpp1icV.jpg"
+    }
+  ],
+  "producers": [
+    {
+      "id": 32278,
+      "name": "Matt Reeves",
+      "role": "Producer",
+      "photo": "/5rA459xpMt6IeJG7ZqvhLbSozEH.jpg"
+    },
+    {
+      "id": 935717,
+      "name": "Dylan Clark",
+      "role": "Producer",
+      "photo": "/fZVAPLYPTPUMHL3yPSqf1020GdJ.jpg"
+    }
+  ],
+  "composers": [
+    {
+      "id": 15347,
+      "name": "Michael Giacchino",
+      "role": "Original Music Composer",
+      "photo": "/xgurVFMLVgtgz9f5bgrrCppm4xq.jpg"
+    }
+  ],
+  "cinematographers": [
+    {
+      "id": 67113,
+      "name": "Greig Fraser",
+      "role": "Director of Photography",
+      "photo": "/cwj0aValmr7TGQ2OOQk5CAy1PWf.jpg"
+    }
+  ],
+  "videos": [
+    {
+      "key": "vc7_mH2PWHs",
+      "name": "Official HBO Max Trailer",
+      "type": "Trailer",
+      "site": "YouTube",
+      "official": true,
+      "date": "2022-04-12"
+    },
+    {
+      "key": "u34gHaRiBIU",
+      "name": "The Bat and The Cat Trailer",
+      "type": "Trailer",
+      "site": "YouTube",
+      "official": true,
+      "date": "2021-12-27"
+    },
+    {
+      "key": "mqqft2x_Aa4",
+      "name": "Main Trailer",
+      "type": "Trailer",
+      "site": "YouTube",
+      "official": true,
+      "date": "2021-10-16"
+    },
+    {
+      "key": "XS8rfqYJXRY",
+      "name": "FilmTok Edit",
+      "type": "Teaser",
+      "site": "YouTube",
+      "official": true,
+      "date": "2024-07-17"
+    },
+    {
+      "key": "NrJRE678TiU",
+      "name": "TV Spot",
+      "type": "Teaser",
+      "site": "YouTube",
+      "official": true,
+      "date": "2021-10-17"
+    },
+    {
+      "key": "NLOp_6uPccQ",
+      "name": "DC FanDome Teaser",
+      "type": "Teaser",
+      "site": "YouTube",
+      "official": true,
+      "date": "2020-08-23"
+    },
+    {
+      "key": "mkiaxJ49490",
+      "name": "Batman Flood Rescue & Riddler Ambush - Movie Clip",
+      "type": "Clip",
+      "site": "YouTube",
+      "official": true,
+      "date": "2026-11-19"
+    },
+    {
+      "key": "YwjYVjtzFMw",
+      "name": "Batmobile chasin' Penguin crazy style",
+      "type": "Clip",
+      "site": "YouTube",
+      "official": true,
+      "date": "2026-07-20"
+    },
+    {
+      "key": "KWDH0PK1Rwo",
+      "name": "Crashing a Penguin party",
+      "type": "Clip",
+      "site": "YouTube",
+      "official": true,
+      "date": "2026-01-20"
+    },
+    {
+      "key": "yS0GbTbGg_c",
+      "name": "Batman and Catwoman's Secrets",
+      "type": "Clip",
+      "site": "YouTube",
+      "official": true,
+      "date": "2025-12-15"
+    },
+    {
+      "key": "MGVx_Ye5Ndw",
+      "name": "Riddler Finds Joker",
+      "type": "Clip",
+      "site": "YouTube",
+      "official": true,
+      "date": "2025-12-01"
+    },
+    {
+      "key": "3NRfPrmfgnI",
+      "name": "Wingsuit Scene",
+      "type": "Clip",
+      "site": "YouTube",
+      "official": true,
+      "date": "2025-09-19"
+    },
+    {
+      "key": "nltpfo16Jdw",
+      "name": "Penguin Chase Scene",
+      "type": "Clip",
+      "site": "YouTube",
+      "official": true,
+      "date": "2025-09-19"
+    },
+    {
+      "key": "HwFDkvwmfUw",
+      "name": "Bruce Confronts Alfred",
+      "type": "Clip",
+      "site": "YouTube",
+      "official": true,
+      "date": "2025-09-19"
+    },
+    {
+      "key": "3sLBAteGWjk",
+      "name": "The Aftermath",
+      "type": "Clip",
+      "site": "YouTube",
+      "official": true,
+      "date": "2025-09-19"
+    },
+    {
+      "key": "4jRt02EyAks",
+      "name": "DC Super Scenes: CRUSHING Riddler's Cult",
+      "type": "Clip",
+      "site": "YouTube",
+      "official": true,
+      "date": "2025-07-22"
+    }
+  ],
+  "recommendations": [
+    {
+      "type": "movie",
+      "id": 155,
+      "title": "The Dark Knight",
+      "year": 2008,
+      "date": "2008-07-16",
+      "poster": "/qJ2tW6WMUDux911r6m7haRef0WH.jpg",
+      "backdrop": "/cfT29Im5VDvjE0RpyKOSdCKZal7.jpg",
+      "logo": "/nO5Uix3Qr4WjOyU1BMPv0okyNWm.png",
+      "logoAr": 3.252,
+      "genres": [
+        "Action",
+        "Thriller",
+        "Crime"
+      ],
+      "rating": 8.5,
+      "votes": 37543,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 49026,
+      "title": "The Dark Knight Rises",
+      "year": 2012,
+      "date": "2012-07-17",
+      "poster": "/hr0L2aueqlP2BYUblTTjmtn0hw4.jpg",
+      "backdrop": "/c3OHQncTAnKFhdOTX7D3LTW6son.jpg",
+      "logo": "/A0QGz3heDFbLT3YCXa2jUKfWnbx.png",
+      "logoAr": 2.366,
+      "genres": [
+        "Action",
+        "Crime",
+        "Thriller"
+      ],
+      "rating": 7.8,
+      "votes": 25418,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 40662,
+      "title": "Batman: Under the Red Hood",
+      "year": 2010,
+      "date": "2010-07-27",
+      "poster": "/7lmHqHg1rG9b4U8MjuyQjmJ7Qm0.jpg",
+      "backdrop": "/jFEy7DClkMm8nGXAwmpe577Vlq0.jpg",
+      "logo": "/lL5BqvpM4gpP9nsD2vS95QCcAJL.png",
+      "logoAr": 2.144,
+      "genres": [
+        "Mystery",
+        "Crime",
+        "Animation"
+      ],
+      "rating": 7.8,
+      "votes": 1824,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 25876,
+      "title": "The Racket",
+      "year": 1951,
+      "date": "1951-10-25",
+      "poster": "/nZI5BAErP5FU0G72DdZaVam8N8X.jpg",
+      "backdrop": "/eyeERx6Xfh5wr2aoWjylNKrQAOm.jpg",
+      "logo": "/onrjIeAWa5sfDhuXxJNkNjV7Vnr.png",
+      "logoAr": 2.491,
+      "genres": [
+        "Crime",
+        "Thriller"
+      ],
+      "rating": 6.3,
+      "votes": 44,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 32080,
+      "title": "The Seven-Ups",
+      "year": 1973,
+      "date": "1973-12-14",
+      "poster": "/xmpzuTWUEiVPsRz7kKXijNISUNq.jpg",
+      "backdrop": "/Am1TyZKV2ayIwGM76rB5CAw36Gj.jpg",
+      "logo": "/1QezUi4YH5XTWDOeRNPBBZnbbHk.png",
+      "logoAr": 9.342,
+      "genres": [
+        "Thriller",
+        "Crime",
+        "Mystery"
+      ],
+      "rating": 6.3,
+      "votes": 136,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 16995,
+      "title": "State of Play",
+      "year": 2009,
+      "date": "2009-04-17",
+      "poster": "/mWsfeSFUM3NxWa62UrA9IIn240B.jpg",
+      "backdrop": "/iwX4YnIcQTevc1H7hLN5x0cdRli.jpg",
+      "logo": "/oM7pnYj7UMBghuADeCAcmxQmH41.png",
+      "logoAr": 1.081,
+      "genres": [
+        "Thriller",
+        "Crime",
+        "Mystery"
+      ],
+      "rating": 6.8,
+      "votes": 2273,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 14590,
+      "title": "Shadow of the Thin Man",
+      "year": 1941,
+      "date": "1941-11-21",
+      "poster": "/sYiasULoMJj84A5zheNyChGuhHY.jpg",
+      "backdrop": "/bVq7z035uryQm51JpbJr58okxig.jpg",
+      "logo": "/lilaA6XfYbiUset0S0fE9m51hgs.png",
+      "logoAr": 1.398,
+      "genres": [
+        "Comedy",
+        "Crime",
+        "Mystery"
+      ],
+      "rating": 7,
+      "votes": 131,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 6107,
+      "title": "Murder in Three Acts",
+      "year": 1986,
+      "date": "1986-09-30",
+      "poster": "/2qEaWC5N5q2VcAsphXkljZlfvFH.jpg",
+      "backdrop": "/nRkecWMR7HuQjCbdlEtChsbIlDG.jpg",
+      "logo": "/GuMdx68aWpmVADO6PNy1wwwcO4.png",
+      "logoAr": 2.75,
+      "genres": [
+        "Crime",
+        "Drama",
+        "Mystery"
+      ],
+      "rating": 6,
+      "votes": 82,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 242643,
+      "title": "Batman: Assault on Arkham",
+      "year": 2014,
+      "date": "2014-08-12",
+      "poster": "/b9KxvIAZkl2f57kjObj8Z9z9LhL.jpg",
+      "backdrop": "/9AciCs5rFHvFbCIqThfq281sUOw.jpg",
+      "logo": "/uyWhXiEUrpqF0yLOAB3OJLX4lsD.png",
+      "logoAr": 2.791,
+      "genres": [
+        "Thriller",
+        "Animation",
+        "Action"
+      ],
+      "rating": 7.3,
+      "votes": 1236,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 35006,
+      "title": "The Mask of Dimitrios",
+      "year": 1944,
+      "date": "1944-06-23",
+      "poster": "/wsf399maXMnhOWfQSjOxErURxzN.jpg",
+      "backdrop": "/qpHijBfvMA7At8J8aWqFfFX4SV1.jpg",
+      "logo": "/1rt7zTHFwEzb0Gc8iXjoxTGFIvA.png",
+      "logoAr": 1.21,
+      "genres": [
+        "Crime",
+        "Drama",
+        "Mystery"
+      ],
+      "rating": 7.1,
+      "votes": 60,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 42228,
+      "title": "The Late Show",
+      "year": 1977,
+      "date": "1977-02-10",
+      "poster": "/qii8jbAjid9MzBx7tUJf7URf8LO.jpg",
+      "backdrop": "/vpqh9HXaadKp7RBIxphzeaTbdfW.jpg",
+      "logo": "/5SCjsPoP8MNBKZSpAuSoTpxc2H.png",
+      "logoAr": 1.155,
+      "genres": [
+        "Mystery",
+        "Crime",
+        "Comedy"
+      ],
+      "rating": 6.3,
+      "votes": 72,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 11963,
+      "title": "Three Days of the Condor",
+      "year": 1975,
+      "date": "1975-09-24",
+      "poster": "/zinwtZqdb7gnc4zMu8dfkK1fMN3.jpg",
+      "backdrop": "/paaOfARLLJTV2IfqsPwM7pxxSHp.jpg",
+      "logo": "/2Ndj0H1P6EMQ2vmInY5MM5mTaTM.png",
+      "logoAr": 3.231,
+      "genres": [
+        "Thriller",
+        "Mystery"
+      ],
+      "rating": 7.3,
+      "votes": 1457,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 69735,
+      "title": "Batman: Year One",
+      "year": 2011,
+      "date": "2011-09-27",
+      "poster": "/mLZRhulJcDsxZWTdfx0trtk6y07.jpg",
+      "backdrop": "/bNMw3onveTYU7PpLQRK0HQK8JRb.jpg",
+      "logo": "/n4hNp8PtF1lLO5STfgH40Yp8dYk.png",
+      "logoAr": 1.986,
+      "genres": [
+        "Action",
+        "Animation",
+        "Crime"
+      ],
+      "rating": 7.3,
+      "votes": 1106,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 42213,
+      "title": "The Big Fix",
+      "year": 1978,
+      "date": "1978-10-06",
+      "poster": "/maTu2lDmlrFwM1hS1tPYYXsHT6N.jpg",
+      "backdrop": "/f5QGIzd7A1yIEXTgQ3dkmvZZfwA.jpg",
+      "logo": "/tQ8P2EyzRFjQhBg9XJZl7oedmPZ.png",
+      "logoAr": 1.295,
+      "genres": [
+        "Comedy",
+        "Thriller",
+        "Mystery"
+      ],
+      "rating": 5.9,
+      "votes": 42,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 21594,
+      "title": "The Blue Gardenia",
+      "year": 1953,
+      "date": "1953-03-20",
+      "poster": "/1RwM1jUx5XV4Q9DxcOVubmk5laH.jpg",
+      "backdrop": "/rsvJrcEn0DHKLLb37eKPVF0394Z.jpg",
+      "logo": "/x3KLABEWNeBSsUe4UyMudxKVIro.png",
+      "logoAr": 2.584,
+      "genres": [
+        "Crime",
+        "Mystery"
+      ],
+      "rating": 6.5,
+      "votes": 107,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 42636,
+      "title": "The Detective",
+      "year": 1968,
+      "date": "1968-05-28",
+      "poster": "/sMUJzLhzFotnJdi7WA9fE9xv5Te.jpg",
+      "backdrop": "/rW0PUfHIFvrjxCV05lmbLDd3JEs.jpg",
+      "logo": "/gfoRG3vH9IWy5WsC9tEgtjxX4pU.png",
+      "logoAr": 9.962,
+      "genres": [
+        "Crime",
+        "Mystery",
+        "Drama"
+      ],
+      "rating": 5.9,
+      "votes": 83,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 8688,
+      "title": "Snake Eyes",
+      "year": 1998,
+      "date": "1998-08-07",
+      "poster": "/brZWaM3lXPz3zXxNigsAybthftk.jpg",
+      "backdrop": "/2MvYDk1CzVOffa6IoFjVrTR3Ow4.jpg",
+      "logo": "/9TkNtUst40GNx7HzXCNZv4bEcRd.png",
+      "logoAr": 4.372,
+      "genres": [
+        "Crime",
+        "Mystery",
+        "Thriller"
+      ],
+      "rating": 6.2,
+      "votes": 1612,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 3112,
+      "title": "The Night of the Hunter",
+      "year": 1955,
+      "date": "1955-07-26",
+      "poster": "/rBka0nFWiHxabHRLr0KfIA8Yiaq.jpg",
+      "backdrop": "/4hYxesnrRHiFLo1rctaKtzBiMvW.jpg",
+      "logo": "/21ZCbLrAA2iIJwCrsQBT1bAYh4d.png",
+      "logoAr": 0.764,
+      "genres": [
+        "Crime",
+        "Drama",
+        "Thriller"
+      ],
+      "rating": 7.9,
+      "votes": 1961,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 16148,
+      "title": "Zero Effect",
+      "year": 1998,
+      "date": "1998-01-30",
+      "poster": "/yFALvZFwqnh5ESarNoVd5KtizCo.jpg",
+      "backdrop": "/mKXuwU8tWeZ0sQsuD8EOUZNEWEE.jpg",
+      "logo": "/g52uGFcyGEzQURoLXMocPpYT4QS.png",
+      "logoAr": 2.681,
+      "genres": [
+        "Mystery",
+        "Crime",
+        "Comedy"
+      ],
+      "rating": 6.3,
+      "votes": 209,
+      "playable": true
+    },
+    {
+      "type": "movie",
+      "id": 1846,
+      "title": "Marlowe",
+      "year": 1969,
+      "date": "1969-09-19",
+      "poster": "/62ePtVuOXRo3WQjbNlK9xrV7hxA.jpg",
+      "backdrop": "/vcHuYZzFq4o9ctymFpq92Up6LHR.jpg",
+      "logo": "/ylKYRsjAm4ZLCKHzxtgFzno6CaY.png",
+      "logoAr": 3.023,
+      "genres": [
+        "Crime",
+        "Mystery",
+        "Drama"
+      ],
+      "rating": 6.2,
+      "votes": 100,
+      "playable": true
+    }
+  ],
+  "collection": {
+    "id": 948485,
+    "name": "The Batman Collection",
+    "backdrop": "/6IX81STHKPsSFVCN57sJ3ljwXI5.jpg",
+    "parts": [
+      {
+        "type": "movie",
+        "id": 414906,
+        "title": "The Batman",
+        "year": 2022,
+        "date": "2022-03-01",
+        "poster": "/74xTEgt7R36Fpooo50r9T25onhq.jpg",
+        "backdrop": "/rvtdN5XkWAfGX6xDuPL6yYS2seK.jpg",
+        "genres": [
+          "Crime",
+          "Mystery",
+          "Thriller"
+        ],
+        "rating": 7.7,
+        "votes": 13003,
+        "playable": true
+      },
+      {
+        "type": "movie",
+        "id": 806704,
+        "title": "The Batman: Part II",
+        "year": 2028,
+        "date": "2028-02-17",
+        "poster": "/r5fl4aMsmTjgc8DdDqQaM84roWp.jpg",
+        "backdrop": "/4uaHnYDDpUTj0nCg6YqBKab50YW.jpg",
+        "genres": [
+          "Mystery",
+          "Drama",
+          "Crime"
+        ],
+        "playable": true
+      }
+    ]
+  },
+  "providers": {
+    "link": "https://www.themoviedb.org/movie/414906-the-batman/watch?locale=US",
+    "stream": [
+      {
+        "id": 1825,
+        "name": "HBO Max Amazon Channel",
+        "logo": "/64fLWeSyZ1KQZhIdvTdy4QHeWty.png"
+      },
+      {
+        "id": 506,
+        "name": "TBS",
+        "logo": "/8MX4rbkjJUf2NMb2ZVwHq0IATJf.png"
+      },
+      {
+        "id": 507,
+        "name": "tru TV",
+        "logo": "/sksAwn7y5P55CNGZ2znVuwLNM8S.png"
+      },
+      {
+        "id": 1899,
+        "name": "HBO Max",
+        "logo": "/skypuy7SXuugIQeYg0IglmzoKaS.png"
+      }
+    ],
+    "free": [],
+    "rent": [
+      {
+        "id": 10,
+        "name": "Amazon Video",
+        "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png"
+      },
+      {
+        "id": 2,
+        "name": "Apple TV Store",
+        "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png"
+      },
+      {
+        "id": 3,
+        "name": "Google Play Movies",
+        "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png"
+      },
+      {
+        "id": 192,
+        "name": "YouTube",
+        "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png"
+      },
+      {
+        "id": 7,
+        "name": "Fandango At Home",
+        "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png"
+      },
+      {
+        "id": 486,
+        "name": "Spectrum On Demand",
+        "logo": "/6qPtM96UZkt3Bu4ZFPsDeHFWUZ2.png"
+      },
+      {
+        "id": 538,
+        "name": "Plex",
+        "logo": "/blAEhvx3XX8sV0fFVFk88FFjubs.png"
+      }
+    ],
+    "buy": [
+      {
+        "id": 10,
+        "name": "Amazon Video",
+        "logo": "/jn6TLbtaTZntTRX9UYucHJvpQx1.png"
+      },
+      {
+        "id": 2,
+        "name": "Apple TV Store",
+        "logo": "/qdEGArH3lKfFnAtYXMkSYk5wxuG.png"
+      },
+      {
+        "id": 3,
+        "name": "Google Play Movies",
+        "logo": "/aZRENwYILujqs0RVOZutTh0BVGV.png"
+      },
+      {
+        "id": 192,
+        "name": "YouTube",
+        "logo": "/5Maob4o5w8oZnNeYpCDyVFD3M7X.png"
+      },
+      {
+        "id": 7,
+        "name": "Fandango At Home",
+        "logo": "/wpOt6x0dRxTrIzuBosto4LGd7E9.png"
+      }
+    ]
+  },
+  "keywords": [
+    {
+      "id": 6149,
+      "name": "police"
+    },
+    {
+      "id": 6259,
+      "name": "psychopath"
+    },
+    {
+      "id": 1308,
+      "name": "secret identity"
+    },
+    {
+      "id": 853,
+      "name": "crime fighter"
+    },
+    {
+      "id": 9715,
+      "name": "superhero"
+    },
+    {
+      "id": 2334,
+      "name": "nightclub"
+    },
+    {
+      "id": 6083,
+      "name": "politician"
+    },
+    {
+      "id": 9717,
+      "name": "based on comic"
+    },
+    {
+      "id": 7002,
+      "name": "vigilante"
+    },
+    {
+      "id": 10291,
+      "name": "organized crime"
+    },
+    {
+      "id": 10714,
+      "name": "serial killer"
+    },
+    {
+      "id": 33626,
+      "name": "millionaire"
+    }
+  ],
+  "creditsScene": "after",
+  "photos": {
+    "stills": [
+      {
+        "path": "/rvtdN5XkWAfGX6xDuPL6yYS2seK.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/IYUD7rAIXzBM91TT3Z5fILUS7n.jpg",
+        "ar": 1.784
+      },
+      {
+        "path": "/tRS6jvPM9qPrrnx2KRp3ew96Yot.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/4ke48uabb0K6uDcLlSED2ZvvYEb.jpg",
+        "ar": 1.78
+      },
+      {
+        "path": "/b0PlSFdDwbyK0cf5RxwDpaOJQvQ.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/t11wwXwc9J6O1L8aNNNrlT6HqSg.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/e66tM5YOawXLxhDAfWkR7sxpb3h.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/lqGqvmqHr8T2Ll8w7mzAtNshUpb.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/mY1cGRdH2UA0uDPP8ZdLjAN9N03.jpg",
+        "ar": 1.777
+      },
+      {
+        "path": "/jZfpDaku8fm14GZNc8lr7Li88Rm.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/eAJnHNKKLVLv3ARor9fxUWTyWrS.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/5P8SmMzSNYikXpxil6BYzJ16611.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/nu1fARVd5xx8PKSdUeQTz0wtjyo.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/1K7jIv3vy6dIXwo0CQNwokLeJc5.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/xHrp2pq73oi9D64xigPjWW1wcz1.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/myJpOGXMAP7KYURVN92EvtIyLVH.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/j2zyoYrWjWyraHMdkqAkSG1MISJ.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/r0c7yCiSyrNaliuyC8Rt7nEIqf9.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/tXe3XBDkdCiNfSdyI7zZ0fz8lAC.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/a6ibWUB8MFdciN6K3fPbP5R6LQi.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/3yaplY3i6rwwUQquOFHvxCmkawk.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/9JVTQNCN4zUF0IfShUvsOFsmo1Q.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/fMfquMaHQlfOnSwhZZqplfkntdB.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/k604HYjSkKS7EeTxr2IqSGlYjzQ.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/6b62wqCJCG1tHV4mFUwvwmM88vw.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/52SgbrsSn7xfDcJ9cDEn7ch3frC.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/gJu6JmC8DLkpTNX4bX7Hrs1bwIA.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/2AuHCoAGvoRt4XiX8oJBkL39zDI.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/qPRtZpWgojUErsoNTkVnP36PdFr.jpg",
+        "ar": 1.778
+      },
+      {
+        "path": "/u6f0Y38enfX0Z9O1skf9GGp5GIf.jpg",
+        "ar": 1.778
+      }
+    ],
+    "posters": [
+      {
+        "path": "/seyWFgGInaLqW7nOZvu0ZC95rtx.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/os7LcePjYLyF22CyYSBuD6BhQA5.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/pOaKyhMwALpCTg07eQQu0SQCbL9.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/26GuBJpd9vLoCdrG5ocadINtt0h.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/iuzJlMKV6FwHdl1CYV6UzNW6Qne.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/3WGuOIXrw8QHSUF2RyIa1kHAWfk.jpg",
+        "ar": 0.666
+      },
+      {
+        "path": "/8gVy5MLXtZBWghMykQtPMsNc5kH.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/fqrrLsQ5S6NyX7OHWqhnTFozaEh.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/tdWJFXQZzzI8TIJQ54vLaQ50bW2.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/5y8nlHZ1z2tBRQ4kOiWmNmRLYlm.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/1NUwLJLtbYjCApnRqM9XiaTFkp1.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/iZLL2g8rZ2dogWY7jAwvHuJ0Fln.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/5fTbSGuJ9Cb3sX3yw9Ufrn9gq6X.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/kq34KdAGvFzwfiGv6BSdmUvI8KY.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/4Qj6g25oENZjfbyOoEYn851KLQj.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/gmU7P3FzGFsl2wiSDhx9znZCNub.jpg",
+        "ar": 0.666
+      },
+      {
+        "path": "/lERJ6FxBxggf8OWkuA8N656NFMN.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/6IWQEyzAJGCSrbVcBwt01JshDzc.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/iQxTxZNYc4AC1f2xMfZQaYJ5uyj.jpg",
+        "ar": 0.667
+      },
+      {
+        "path": "/7YncShtIGNJP5euTPSZGxGsImaN.jpg",
+        "ar": 0.675
+      }
+    ]
+  },
+  "reviewCount": 29,
+  "sources": [
+    {
+      "id": "s21-movie-414906",
+      "kind": "hls",
+      "url": "/api/s/21/movie/414906?v=3",
+      "label": "Server 21",
+      "sealed": false,
+      "origin": "Server 21",
+      "quick": true,
+      "family": 21,
+      "sticky": true,
+      "own": true
+    },
+    {
+      "id": "p1-movie-414906",
+      "kind": "embed",
+      "url": "https://vidfast.vc/movie/414906?autoPlay=true",
+      "label": "Player 2",
+      "origin": "Player 2",
+      "seek": {
+        "param": "startAt"
+      }
+    },
+    {
+      "id": "p2-movie-414906",
+      "kind": "embed",
+      "url": "https://cinesrc.st/embed/movie/414906?autoplay=true",
+      "label": "Player 1",
+      "origin": "Player 1",
+      "seek": {
+        "param": "t",
+        "also": {
+          "continueprompt": "false"
+        }
+      },
+      "sandbox": true
+    }
+  ],
+  "playable": true
+}

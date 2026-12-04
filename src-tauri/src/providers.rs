@@ -6,6 +6,8 @@ use std::pin::Pin;
 use std::sync::OnceLock;
 use tauri::AppHandle;
 
+mod cno;
+
 pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
 pub const ANIME3RB_PROVIDER_ID: &str = "anime3rb";
@@ -54,6 +56,20 @@ impl Capabilities {
             series: true,
             anime: true,
             subtitles: false,
+            servers: true,
+            embeds: true,
+        }
+    }
+
+    /// CNo covers movies and series, serves provider subtitle tracks and
+    /// exposes both HLS servers and third-party embeds. It is not an anime
+    /// catalog.
+    pub const fn cno() -> Self {
+        Self {
+            movies: true,
+            series: true,
+            anime: false,
+            subtitles: true,
             servers: true,
             embeds: true,
         }
@@ -323,6 +339,13 @@ pub fn registry() -> &'static ProviderRegistry {
         registry
             .register(Box::new(Anime3rbAdapter))
             .expect("the Anime3rb adapter is registered exactly once");
+        // CNo ships behind an opt-in flag until its JS-gated playback is
+        // verified end to end; leaving the flag unset keeps it invisible.
+        if cno::provider_enabled() {
+            registry
+                .register(Box::new(cno::CnoAdapter))
+                .expect("the CNo adapter is registered exactly once");
+        }
         registry
     })
 }
@@ -584,6 +607,22 @@ mod contract_tests {
         assert!(entry.capabilities.servers);
         assert!(entry.capabilities.embeds);
         assert!(!entry.capabilities.subtitles);
+    }
+
+    #[test]
+    fn cno_capabilities_match_its_catalog() {
+        let capabilities = Capabilities::cno();
+        assert!(capabilities.movies);
+        assert!(capabilities.series);
+        assert!(!capabilities.anime);
+        assert!(capabilities.subtitles);
+        assert!(capabilities.servers);
+        assert!(capabilities.embeds);
+    }
+
+    #[tokio::test]
+    async fn cno_adapter_passes_the_shared_contract_suite() {
+        assert_provider_contract(&cno::CnoAdapter).await;
     }
 
     #[test]
