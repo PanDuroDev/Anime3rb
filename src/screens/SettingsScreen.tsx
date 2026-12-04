@@ -256,7 +256,7 @@ export default function SettingsScreen({
                     {healthLabel(provider.status)}
                   </span>
                   {provider.consecutiveFailures > 0
-                    ? ` · ${provider.consecutiveFailures} consecutive failure(s)`
+                    ? ` · ${provider.consecutiveFailures} consecutive ${provider.consecutiveFailures === 1 ? "failure" : "failures"}`
                     : ""}
                 </p>
                 {provider.lastSuccessAt !== null && (
