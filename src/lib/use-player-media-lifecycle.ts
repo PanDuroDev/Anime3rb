@@ -43,6 +43,14 @@ export type PlayerAudioTrack = {
   index: number;
 };
 
+export type PlayerSubtitleTrack = {
+  id: string;
+  label: string;
+  language: string;
+  isDefault: boolean;
+  index: number;
+};
+
 export type PlayerMediaLifecycle = {
   data: EpisodeData | null;
   current: EpisodeData["sources"][number] | undefined;
@@ -69,6 +77,8 @@ export type PlayerMediaLifecycle = {
   reportExternalProgress: (position: number, duration: number, forceSave?: boolean, episodeUrl?: string) => void;
   hlsAudioTracks: PlayerAudioTrack[];
   selectHlsAudioTrack: (index: number) => void;
+  hlsSubtitleTracks: PlayerSubtitleTrack[];
+  selectHlsSubtitleTrack: (index: number) => void;
 };
 
 /**
@@ -139,6 +149,7 @@ export function usePlayerMediaLifecycle({
   });
   const [muted, setMuted] = useState(false);
   const [hlsAudioTracks, setHlsAudioTracks] = useState<PlayerAudioTrack[]>([]);
+  const [hlsSubtitleTracks, setHlsSubtitleTracks] = useState<PlayerSubtitleTrack[]>([]);
 
   activeEpisodeUrl.current = url;
   const current = data?.sources[source];
@@ -253,6 +264,7 @@ export function usePlayerMediaLifecycle({
     setSource(0);
     setSourceRetryKey(0);
     setHlsAudioTracks([]);
+    setHlsSubtitleTracks([]);
     setTime(0);
     setDuration(0);
     setPlaying(false);
@@ -307,6 +319,16 @@ export function usePlayerMediaLifecycle({
     const activeHls = hlsRef.current;
     if (!activeHls || index < 0 || index >= activeHls.audioTracks.length) return;
     activeHls.audioTrack = index;
+  }, []);
+
+  const selectHlsSubtitleTrack = useCallback((index: number) => {
+    const activeHls = hlsRef.current;
+    if (!activeHls) return;
+    if (index < 0 || index >= activeHls.subtitleTracks.length) {
+      activeHls.subtitleTrack = -1;
+      return;
+    }
+    activeHls.subtitleTrack = index;
   }, []);
 
   const failSource = useCallback((
@@ -602,6 +624,16 @@ export function usePlayerMediaLifecycle({
           setHlsAudioTracks(data.audioTracks.map((track, index) => ({
             id: String(track.id ?? index),
             label: track.name || track.lang || `Audio ${index + 1}`,
+            language: track.lang || "",
+            isDefault: track.default === true,
+            index,
+          })));
+        });
+        activeHls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_event, data) => {
+          if (hlsRef.current !== activeHls || dataEpisodeUrl.current !== url) return;
+          setHlsSubtitleTracks(data.subtitleTracks.map((track, index) => ({
+            id: String(track.id ?? index),
+            label: track.name || track.lang || `Subtitle ${index + 1}`,
             language: track.lang || "",
             isDefault: track.default === true,
             index,
@@ -1036,5 +1068,7 @@ export function usePlayerMediaLifecycle({
     reportExternalProgress,
     hlsAudioTracks,
     selectHlsAudioTrack,
+    hlsSubtitleTracks,
+    selectHlsSubtitleTrack,
   };
 }
