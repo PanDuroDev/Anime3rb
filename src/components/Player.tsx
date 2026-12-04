@@ -302,16 +302,16 @@ export default function Player({
     const refresh = () => setTrackListVersion((version) => version + 1);
     const textTracks = node.textTracks;
     const audioTracks = (node as HTMLVideoElement & { audioTracks?: NativeAudioTrackList }).audioTracks;
-    textTracks.addEventListener("addtrack", refresh);
-    textTracks.addEventListener("change", refresh);
-    audioTracks?.addEventListener("addtrack", refresh);
-    audioTracks?.addEventListener("change", refresh);
+    textTracks?.addEventListener?.("addtrack", refresh);
+    textTracks?.addEventListener?.("change", refresh);
+    audioTracks?.addEventListener?.("addtrack", refresh);
+    audioTracks?.addEventListener?.("change", refresh);
     node.addEventListener("loadedmetadata", refresh);
     return () => {
-      textTracks.removeEventListener("addtrack", refresh);
-      textTracks.removeEventListener("change", refresh);
-      audioTracks?.removeEventListener("addtrack", refresh);
-      audioTracks?.removeEventListener("change", refresh);
+      textTracks?.removeEventListener?.("addtrack", refresh);
+      textTracks?.removeEventListener?.("change", refresh);
+      audioTracks?.removeEventListener?.("addtrack", refresh);
+      audioTracks?.removeEventListener?.("change", refresh);
       node.removeEventListener("loadedmetadata", refresh);
     };
   }, [url, source, sourceRetryKey, isEmbeddedSource]);
