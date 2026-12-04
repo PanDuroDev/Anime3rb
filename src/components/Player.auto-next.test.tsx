@@ -14,6 +14,10 @@ const media = vi.hoisted(() => ({
   isCurrentEpisode: vi.fn(),
   isLoadedEpisode: vi.fn(),
   updateArtworkForEpisode: vi.fn(),
+    hlsAudioTracks: [],
+    selectHlsAudioTrack: vi.fn(),
+    hlsSubtitleTracks: [],
+    selectHlsSubtitleTrack: vi.fn(),
 }));
 
 vi.mock("../lib/use-player-media-lifecycle", () => ({
