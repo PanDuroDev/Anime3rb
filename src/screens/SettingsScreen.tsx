@@ -17,7 +17,7 @@ import {
   mergeBackups,
   parseBackup,
   summarizeBackup,
-  type BackupFile,
+  type ParsedBackupFile,
   type ImportPolicy,
 } from "../lib/backup";
 import { pickBackupFile, readBackupFile, writeBackupFile } from "../lib/backup-file";
@@ -62,7 +62,7 @@ export default function SettingsScreen({
   const [autoSkipOpening, setAutoSkipOpening] = useState(readAutoSkipOpeningPreference);
   const [autoSkipEnding, setAutoSkipEnding] = useState(readAutoSkipEndingPreference);
   const [busy, setBusy] = useState(false);
-  const [pendingBackup, setPendingBackup] = useState<BackupFile | null>(null);
+  const [pendingBackup, setPendingBackup] = useState<ParsedBackupFile | null>(null);
   const [policy, setPolicy] = useState<ImportPolicy>("merge");
   const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -166,7 +166,10 @@ export default function SettingsScreen({
         progress: readProgress(),
       };
       applyBackup(policy === "merge" ? mergeBackups(current, pendingBackup) : pendingBackup, localStorage);
-      setNotice("Backup imported. Reloading…");
+      const skipped = pendingBackup.importReport.skippedLibrary + pendingBackup.importReport.skippedProgress;
+      setNotice(skipped > 0
+        ? "Backup imported. Skipped " + skipped + " invalid record" + (skipped === 1 ? "" : "s") + ". Reloading…"
+        : "Backup imported. Reloading…");
       window.location.reload();
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "Could not import that backup.");
@@ -439,6 +442,16 @@ export default function SettingsScreen({
                       titles and {pendingSummary.progress} watch entries.
                     </p>
                   </div>
+                  {(pendingBackup.importReport.skippedLibrary > 0 ||
+                    pendingBackup.importReport.skippedProgress > 0) && (
+                    <p className="settings-note is-error" role="status">
+                      <span className="settings-note-mark" aria-hidden="true">!</span>
+                      <span>
+                        Invalid records will be skipped: {pendingBackup.importReport.skippedLibrary} saved-title
+                        and {pendingBackup.importReport.skippedProgress} watch-progress entries.
+                      </span>
+                    </p>
+                  )}
                   <div className="settings-import-choices" role="group" aria-label="Import mode">
                     <button
                       className="settings-action"
@@ -459,7 +472,7 @@ export default function SettingsScreen({
                   </div>
                   <p>
                     {policy === "merge"
-                      ? "Merge keeps your current titles and the furthest position for each episode. Preferences come from the backup."
+                      ? "Merge keeps provider-aware titles and the furthest position for each playback item. Preferences come from the backup."
                       : "Replace clears the titles and progress stored now and uses only this backup."}
                   </p>
                   <div className="settings-actions">
