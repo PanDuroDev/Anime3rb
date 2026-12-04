@@ -4,6 +4,7 @@ import { filterFreeSources } from "./quality-sources.js";
 import { readBackupConsistentValue } from "./backup-transaction.ts";
 import type { AudioTrack, MediaKind, PlaybackItem, ProviderEntry, ProviderHealth, SubtitleTrack, Transcript } from "./providers";
 import { cachedRequest } from "./request-cache";
+import { resolveProvider } from "./provider-selection";
 
 export type Card = {
   name: string;
@@ -139,20 +140,26 @@ export type Skips = {
 export const providerRegistry = () => invoke<ProviderEntry[]>("provider_registry");
 export const providerHealth = () => invoke<ProviderHealth[]>("provider_health");
 
-export const home = (provider?: string) =>
-  cachedRequest(provider ? `home:${provider}` : "home", 5 * 60 * 1000, () =>
-    invoke<Home>("home", provider ? { provider } : undefined)
+export const home = (provider?: string) => {
+  const providerId = resolveProvider(provider);
+  return cachedRequest(`home:${providerId}`, 5 * 60 * 1000, () =>
+    invoke<Home>("home", { provider: providerId })
   );
-export const search = (query: string, provider?: string) =>
-  cachedRequest(
-    `${provider ? `${provider}:` : ""}search:${query.trim().toLowerCase()}`,
+};
+export const search = (query: string, provider?: string) => {
+  const providerId = resolveProvider(provider);
+  return cachedRequest(
+    `${providerId}:search:${query.trim().toLowerCase()}`,
     5 * 60 * 1000,
-    () => invoke<Card[]>("search", provider ? { query, provider } : { query })
+    () => invoke<Card[]>("search", { query, provider: providerId })
   );
-export const browseFilters = (provider?: string) =>
-  cachedRequest(provider ? `browse-filters:${provider}` : "browse-filters", 60 * 60 * 1000, () =>
-    invoke<BrowseFilterOptions>("browse_filters", provider ? { provider } : undefined)
+};
+export const browseFilters = (provider?: string) => {
+  const providerId = resolveProvider(provider);
+  return cachedRequest(`browse-filters:${providerId}`, 60 * 60 * 1000, () =>
+    invoke<BrowseFilterOptions>("browse_filters", { provider: providerId })
   );
+};
 export const browse = (
   page: number,
   filters: BrowseSelection,
@@ -161,7 +168,8 @@ export const browse = (
   provider?: string,
 ) => {
   const { genre, catalogType } = filters;
-  const key = `${provider ? `${provider}:` : ""}browse:${page}:${genre ?? ""}:${catalogType ?? ""}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`;
+  const providerId = resolveProvider(provider);
+  const key = `${providerId}:browse:${page}:${genre ?? ""}:${catalogType ?? ""}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`;
   return cachedRequest(key, 15 * 60 * 1000, () =>
     invoke<BrowseResult>("browse", {
       page,
@@ -169,14 +177,14 @@ export const browse = (
       catalogType,
       sortValue,
       ascending,
-      ...(provider ? { provider } : {}),
+      provider: providerId,
     })
   );
 };
 export function anime(url: string, provider?: string): Promise<Anime> {
-  const key = provider ? `${provider}:anime:${url}` : `anime:${url}`;
-  return cachedRequest(key, 15 * 60 * 1000, () =>
-    invoke<Anime>("anime", provider ? { url, provider } : { url })
+  const providerId = resolveProvider(provider);
+  return cachedRequest(`${providerId}:anime:${url}`, 15 * 60 * 1000, () =>
+    invoke<Anime>("anime", { url, provider: providerId })
   );
 }
 const fillerCache = new Map<string, { data: Record<number, FillerInfo>; expiresAt: number }>();
@@ -244,11 +252,12 @@ export function fillerClassifications(
   return request;
 }
 export const episode = async (url: string, provider?: string): Promise<EpisodeData> => {
-  const data = await invoke<EpisodeData>("episode", provider ? { url, provider } : { url });
+  const providerId = resolveProvider(provider);
+  const data = await invoke<EpisodeData>("episode", { url, provider: providerId });
   // Enforce the product policy even if a native response contains Premium entries.
   const sources = filterFreeSources(data.sources).map((source) => ({
     ...source,
-    providerId: provider ?? source.providerId ?? "anime3rb",
+    providerId: providerId ?? source.providerId ?? "anime3rb",
   }));
   return { ...data, sources };
 };
@@ -258,7 +267,7 @@ export const loadSubtitleTrack = (track: SubtitleTrack, provider?: string): Prom
   invoke<string>("subtitle_track", {
     url: track.url,
     format: track.format ?? "vtt",
-    ...(provider ? { provider } : {}),
+    provider: resolveProvider(provider),
   });
 export const thumbnailInfo = (url: string, provider?: string) =>
   invoke<ThumbnailData>("thumbnail_info", provider ? { url, provider } : { url });
@@ -302,7 +311,7 @@ export const skips = (title: string, episode: number, length: number, provider?:
     title,
     episode,
     length,
-    ...(provider ? { provider } : {}),
+    provider: resolveProvider(provider),
   });
 
 export const formatTime = (seconds: number) => {

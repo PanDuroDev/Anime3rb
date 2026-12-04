@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import Hls from "hls.js";
+import { CnoPlaylistLoader } from "./cno-playlist-loader";
 import hlsWorkerUrl from "hls.js/dist/hls.worker.js?url";
 import {
   buildHlsRequest,
@@ -638,6 +639,7 @@ export function usePlayerMediaLifecycle({
         const activeHls = new Hls({
           workerPath: hlsWorkerUrl,
           progressive: true,
+          pLoader: CnoPlaylistLoader as any,
           fetchSetup: (context, initParams) => buildHlsRequest(context.url, initParams, sourceData),
         });
         activeHlsForCleanup = activeHls;

@@ -677,6 +677,11 @@ mod contract_tests {
 }
 
 #[tauri::command]
+pub async fn cno_playlist(url: String) -> Result<String, String> {
+    cno::playlist_text(&url).await
+}
+
+#[tauri::command]
 pub async fn provider_health() -> Vec<ProviderHealth> {
     let mut health = Vec::new();
     for provider in registry().entries() {

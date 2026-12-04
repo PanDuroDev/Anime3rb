@@ -29,6 +29,7 @@ pub const CNO_PROVIDER_ID: &str = "cno";
 const BASE: &str = "https://cno.to";
 const TMDB_IMAGE_BASE: &str = "https://image.tmdb.org/t/p/w500";
 const MAX_PAYLOAD_BYTES: usize = 8 * 1024 * 1024;
+const MAX_PLAYLIST_BYTES: usize = 2 * 1024 * 1024;
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
@@ -113,6 +114,62 @@ async fn get_json_inner(path: &str) -> Result<Value, String> {
         return Err(format!("CNo request failed with HTTP {status}"));
     }
     serde_json::from_slice(&bytes).map_err(|error| format!("CNo returned invalid JSON: {error}"))
+}
+
+fn is_allowed_playlist_url(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("cno.to")
+        && url.port().is_none_or(|port| port == 443)
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.fragment().is_none()
+}
+
+/// The CNo API origin sends no CORS header, so the WebView cannot fetch its HLS
+/// master playlist directly. Proxy only that playlist; variant playlists and
+/// segments live on the CDN, which does allow cross-origin requests.
+pub(crate) async fn playlist_text(url: &str) -> Result<String, String> {
+    let parsed = reqwest::Url::parse(url).map_err(|_| "Invalid CNo playlist URL".to_owned())?;
+    if !is_allowed_playlist_url(&parsed) {
+        return Err("Only CNo HTTPS playlists can be proxied".to_owned());
+    }
+    let result = playlist_text_inner(parsed).await;
+    match &result {
+        Ok(_) => crate::provider_reliability::record_success(CNO_PROVIDER_ID),
+        Err(error) => crate::provider_reliability::record_failure(CNO_PROVIDER_ID, error),
+    }
+    result
+}
+
+async fn playlist_text_inner(url: reqwest::Url) -> Result<String, String> {
+    let response = client()?
+        .get(url)
+        .header("accept", "application/vnd.apple.mpegurl,application/x-mpegurl,*/*")
+        .send()
+        .await
+        .map_err(|error| format!("CNo playlist request failed: {error}"))?;
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_PLAYLIST_BYTES as u64)
+    {
+        return Err("CNo playlist exceeds the 2 MiB limit".to_owned());
+    }
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| format!("CNo playlist could not be read: {error}"))?;
+    if bytes.len() > MAX_PLAYLIST_BYTES {
+        return Err("CNo playlist exceeds the 2 MiB limit".to_owned());
+    }
+    if is_challenge(status, &headers, &bytes) {
+        return Err(CHALLENGE_MESSAGE.to_owned());
+    }
+    if !status.is_success() {
+        return Err(format!("CNo playlist failed with HTTP {status}"));
+    }
+    String::from_utf8(bytes.to_vec()).map_err(|_| "CNo playlist is not valid UTF-8".to_owned())
 }
 
 /// CNo is experimental until its JS-gated HLS playback can be served through a
@@ -1068,5 +1125,25 @@ mod tests {
         ]))
         .unwrap();
         assert!(parse_sources(entries).is_empty());
+    }
+
+    #[test]
+    fn only_cno_https_playlists_are_proxyable() {
+        for allowed in [
+            "https://cno.to/api/s/21/movie/969681?v=3",
+            "https://cno.to:443/api/s/21/tv/1399/1/1?v=3",
+        ] {
+            assert!(is_allowed_playlist_url(&reqwest::Url::parse(allowed).unwrap()));
+        }
+        for blocked in [
+            "http://cno.to/api/s/21/movie/1?v=3",
+            "https://cno.to.evil.example/api/s/21/movie/1?v=3",
+            "https://evil.example/cno.to",
+            "https://user:pass@cno.to/api/s/21/movie/1",
+            "https://cno.to:8443/api/s/21/movie/1",
+            "https://cno.to/api/s/21/movie/1#fragment",
+        ] {
+            assert!(!is_allowed_playlist_url(&reqwest::Url::parse(blocked).unwrap()), "{blocked}");
+        }
     }
 }
