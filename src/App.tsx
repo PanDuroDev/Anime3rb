@@ -260,7 +260,7 @@ export default function App() {
     : view.kind === "watch-media"
       ? `watch-media:${view.providerId ?? ""}:${view.mediaId}`
       : view.kind === "anime"
-      ? `anime:${view.url}`
+      ? `anime:${view.providerId ?? ""}:${view.mediaId ?? view.url}`
       : view.kind === "search"
         ? `search:${view.query}`
         : view.kind === "browse"
@@ -864,12 +864,18 @@ export default function App() {
               mediaId,
               ...(view.providerId ? { providerId: view.providerId } : {}),
             })}
-            onSelectRelatedAnime={(relatedUrl) => go({
-              kind: "anime",
-              url: relatedUrl,
-              episodeQuery: "",
-              episodePage: 1,
-            })}
+            onSelectRelatedAnime={(relatedUrl) => {
+              const identity = mediaIdentityFromUrl(relatedUrl);
+              go({
+                kind: "anime",
+                url: relatedUrl,
+                episodeQuery: "",
+                episodePage: 1,
+                providerId: identity.providerId,
+                mediaId: identity.mediaId,
+                mediaKind: "anime",
+              });
+            }}
           />
         )}
         {view.kind === "watch" && (
