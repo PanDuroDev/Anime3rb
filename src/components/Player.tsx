@@ -363,7 +363,7 @@ export default function Player({
         .map((cue) => ({
           start: cue.startTime,
           end: cue.endTime,
-          text: cue.text.replace(/<[^>]*>/g, "").trim(),
+          text: ("text" in cue ? String(cue.text ?? "") : "").replace(/<[^>]*>/g, "").trim(),
         }))
         .filter((cue) => Number.isFinite(cue.start) && cue.end > cue.start && cue.text)
         .sort((left, right) => left.start - right.start) : [];
