@@ -43,7 +43,9 @@ assertExactSources(production, "connect-src", [
   "https://anime3rb.com",
   "https://*.anime3rb.com",
   "https://vid3rb.com",
-  "https://*.vid3rb.com"
+  "https://*.vid3rb.com",
+  "https://cno.to",
+  "https://v.lumenbox.top"
 ]);
 assert.ok(!sources(production, "connect-src").has("https:"), "Connect sources must name explicit hosts");
 assert.ok(!sources(production, "connect-src").has("http:"), "Network requests must not allow plain HTTP");
@@ -87,7 +89,9 @@ assertExactSources(development, "connect-src", [
   "https://anime3rb.com",
   "https://*.anime3rb.com",
   "https://vid3rb.com",
-  "https://*.vid3rb.com"
+  "https://*.vid3rb.com",
+  "https://cno.to",
+  "https://v.lumenbox.top"
 ]);
 assert.ok(!sources(development, "connect-src").has("https:"), "Connect sources must name explicit hosts");
 assert.ok(!sources(development, "connect-src").has("http:"), "Network requests must not allow plain HTTP");
