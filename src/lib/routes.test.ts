@@ -63,6 +63,42 @@ describe("parseRoute", () => {
     ["anime3rb://watchlist", { kind: "watchlist" }],
     ["anime3rb://schedule", { kind: "schedule" }],
     ["anime3rb://favorites", { kind: "favorites" }],
+    ["anime3rb://movie/spirited-away/watch", {
+      kind: "watch-media",
+      url: "https://anime3rb.com/titles/spirited-away",
+      mediaId: "anime3rb:spirited-away",
+    }],
+    ["/provider/anime3rb/anime/anime3rb%3Aone-piece", {
+      kind: "provider-work",
+      providerId: "anime3rb",
+      mediaKind: "anime",
+      mediaId: "anime3rb:one-piece",
+    }],
+    ["/provider/anime3rb/movie/anime3rb%3Aspirited-away", {
+      kind: "provider-work",
+      providerId: "anime3rb",
+      mediaKind: "movie",
+      mediaId: "anime3rb:spirited-away",
+    }],
+    ["/provider/anime3rb/series/anime3rb%3Aexample-series", {
+      kind: "provider-work",
+      providerId: "anime3rb",
+      mediaKind: "series",
+      mediaId: "anime3rb:example-series",
+    }],
+    ["/provider/anime3rb/episode/anime3rb%3Aone-piece/24?season=2", {
+      kind: "provider-episode",
+      providerId: "anime3rb",
+      mediaId: "anime3rb:one-piece",
+      number: 24,
+      seasonNumber: 2,
+    }],
+    ["anime3rb://provider/anime3rb/anime/anime3rb%3Aone-piece", {
+      kind: "provider-work",
+      providerId: "anime3rb",
+      mediaKind: "anime",
+      mediaId: "anime3rb:one-piece",
+    }],
   ] as const)("parses %s", (input, expected) => {
     expect(parseRoute(input)).toEqual(expected);
   });
@@ -101,8 +137,22 @@ describe("parseRoute", () => {
     "https://anime3rb.com/titles/one-piece?redirect=https://example.com",
     "anime3rb://watch/one-piece/not-a-number",
     "anime3rb://unknown/one-piece",
+    "/provider/anime3rb/episode/anime3rb%3Aone-piece/0",
+    "/provider/anime3rb/anime/",
+    "/provider/anime3rb/movie/anime3rb%3Aone-piece?unexpected=1",
+    "/provider/anime3rb/anime/anime3rb%3Aone%2Fpiece",
   ])("rejects invalid or unsupported route %s", (input) => {
     expect(parseRoute(input).kind).toBe("not-found");
+  });
+
+  it("preserves a valid route for a provider that is not registered", () => {
+    const route = parseRoute("/provider/other-source/movie/other-source%3Afilm");
+    expect(route).toEqual({
+      kind: "provider-not-found",
+      providerId: "other-source",
+      path: "/provider/other-source/movie/other-source%3Afilm",
+    });
+    expect(serializeRoute(route)).toBe("/provider/other-source/movie/other-source%3Afilm");
   });
 
   it("rejects search text beyond the configured limit", () => {
@@ -144,6 +194,19 @@ describe("serializeRoute", () => {
       url: "https://anime3rb.com/titles/movie-example",
       mediaId: "anime3rb:movie-example",
     }, "/movie/movie-example/watch"],
+    [{
+      kind: "provider-work",
+      providerId: "anime3rb",
+      mediaKind: "series",
+      mediaId: "anime3rb:example-series",
+    }, "/provider/anime3rb/series/anime3rb%3Aexample-series"],
+    [{
+      kind: "provider-episode",
+      providerId: "anime3rb",
+      mediaId: "anime3rb:one-piece",
+      number: 24,
+      seasonNumber: 2,
+    }, "/provider/anime3rb/episode/anime3rb%3Aone-piece/24?season=2"],
   ] as const)("serializes %j", (route, expected) => {
     expect(serializeRoute(route)).toBe(expected);
   });
