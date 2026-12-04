@@ -51,10 +51,34 @@ export type PlaybackItem = {
   url: string;
 };
 
+export type SubtitleFormat = "vtt" | "srt";
+
 export type SubtitleTrack = {
+  id: string;
   label: string;
   language: string;
   url: string;
+  format?: SubtitleFormat;
+  isDefault?: boolean;
+};
+
+export type AudioTrack = {
+  id: string;
+  label: string;
+  language: string;
+  isDefault?: boolean;
+};
+
+export type TranscriptCue = {
+  start: number;
+  end: number;
+  text: string;
+};
+
+export type Transcript = {
+  label: string;
+  language: string;
+  cues: TranscriptCue[];
 };
 
 export type PlaybackOffer = {
@@ -67,6 +91,8 @@ export type PlaybackOffer = {
   server: string | null;
   embed: boolean;
   subtitles: SubtitleTrack[];
+  audioTracks?: AudioTrack[];
+  transcript?: Transcript | null;
 };
 
 export function supportsCapability(
@@ -87,7 +113,6 @@ export function findProvider(
 ): ProviderEntry | undefined {
   return entries.find((entry) => entry.id === id);
 }
-
 
 export type ProviderHealthStatus = "unknown" | "healthy" | "degraded" | "unavailable";
 
