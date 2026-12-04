@@ -1456,11 +1456,22 @@ fn csrf_token(document: &Document) -> Option<String> {
 
 fn livewire_endpoint(document: &Document) -> Option<String> {
     let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update").ok()?;
-    document.select("script").iter().find_map(|script| {
-        endpoint
-            .find(&script.text().to_string())
-            .map(|matched| matched.as_str().to_string())
-    })
+    document
+        .select("script[src]")
+        .iter()
+        .find_map(|script| {
+            let source = script.attr("src")?.to_string();
+            endpoint
+                .find(&source)
+                .map(|matched| matched.as_str().to_string())
+        })
+        .or_else(|| {
+            document.select("script").iter().find_map(|script| {
+                endpoint
+                    .find(&script.text().to_string())
+                    .map(|matched| matched.as_str().to_string())
+            })
+        })
 }
 
 fn supports_catalog_sort_value(controls: &CatalogSortControls, value: &str) -> bool {
@@ -3519,6 +3530,19 @@ mod catalog_sorting_tests {
         assert!(!supports_catalog_sort_value(&controls, "popularity"));
     }
 
+
+    #[test]
+    fn locates_search_component_by_livewire_memo_name() {
+        let html = r#"
+            <div wire:snapshot='{"data":{"query":"","ready":false},"memo":{"name":"search"}}'></div>
+        "#;
+        let snapshot = find_livewire_component_snapshot(html, "search")
+            .expect("search component should be found by memo name");
+        assert_eq!(
+            snapshot.1.pointer("/memo/name").and_then(serde_json::Value::as_str),
+            Some("search")
+        );
+    }
 
     #[test]
     fn sort_controls_do_not_depend_on_localized_headings_or_label_position() {
