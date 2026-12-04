@@ -327,18 +327,25 @@ export function createPersonalLibraryStore(
 
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       const stored = parsed as Record<string, unknown>;
-      if (typeof stored.version === "number" && stored.version > PERSONAL_LIBRARY_VERSION) {
+      const version = stored.version;
+      // Any envelope we cannot prove we understand stays byte-for-byte intact:
+      // writing an empty v2 store over it would destroy the user's data.
+      if (
+        typeof version !== "number" ||
+        ![0, 1, PERSONAL_LIBRARY_VERSION].includes(version) ||
+        (version === PERSONAL_LIBRARY_VERSION && !Array.isArray(stored.records))
+      ) {
         readOnly = true;
         records = [];
         return records;
       }
 
-      if (stored.version === PERSONAL_LIBRARY_VERSION && Array.isArray(stored.records)) {
-        records = normalizeStoredRecords(stored.records, now());
+      if (version === PERSONAL_LIBRARY_VERSION) {
+        records = normalizeStoredRecords(stored.records as unknown[], now());
         return records;
       }
 
-      if (stored.version === 1) {
+      if (version === 1) {
         let legacyRecords: unknown[] = [];
         if (Array.isArray(stored.records)) legacyRecords = stored.records;
         else if (Array.isArray(stored.entries)) {
@@ -357,7 +364,7 @@ export function createPersonalLibraryStore(
         return records;
       }
 
-      if (stored.version === 0) {
+      if (version === 0) {
         const legacy = stored as unknown as LegacyLibraryV0;
         const items = Array.isArray(legacy.items) ? legacy.items : Array.isArray(legacy.records) ? legacy.records : [];
         records = normalizeStoredRecords(

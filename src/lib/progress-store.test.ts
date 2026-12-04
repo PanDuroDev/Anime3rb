@@ -142,13 +142,19 @@ describe("provider-aware progress storage", () => {
     expect(store.read()[0].providerId).toBe("removed-provider");
   });
 
-  it("does not overwrite a future schema", () => {
-    const future = JSON.stringify({ version: 3, records: [{ preserved: true }] });
-    const { storage, readRaw } = memoryStorage(future);
-    const store = createProgressStore(storage);
-    expect(store.read()).toEqual([]);
-    expect(() => store.save(progress)).toThrow(/newer app version/);
-    expect(readRaw()).toBe(future);
-    expect(storage.setItem).not.toHaveBeenCalled();
+  it("does not overwrite future or unrecognized envelopes", () => {
+    for (const raw of [
+      JSON.stringify({ version: 3, records: [{ preserved: true }] }),
+      JSON.stringify({ records: [progress] }),
+      JSON.stringify({ version: 2 }),
+      JSON.stringify({ version: "2", records: [progress] }),
+    ]) {
+      const { storage, readRaw } = memoryStorage(raw);
+      const store = createProgressStore(storage);
+      expect(store.read()).toEqual([]);
+      expect(() => store.save(progress)).toThrow(/read-only/);
+      expect(readRaw()).toBe(raw);
+      expect(storage.setItem).not.toHaveBeenCalled();
+    }
   });
 });

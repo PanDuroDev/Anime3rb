@@ -45,6 +45,33 @@ export function progressWorkIdentityKey(entry: Pick<Progress, "url" | "providerI
   return mediaIdentityKey(entry, entry.url);
 }
 
+function providerWorkKey(entry: Pick<Progress, "url" | "providerId" | "mediaId">): string {
+  return mediaIdentityKey({ ...entry, canonicalWorkId: undefined }, entry.url);
+}
+
+/**
+ * Older rows carry only provider identity while newer rows for the same work
+ * also carry a trusted canonical id. Learn each provider work's canonical id so
+ * mixed rows still group together instead of splitting one show in two.
+ */
+function canonicalWorkLookup(entries: readonly Progress[]): Map<string, string> {
+  const lookup = new Map<string, string>();
+  for (const entry of entries) {
+    const canonicalWorkId = normalizeMediaIdentity(entry, entry.url).canonicalWorkId;
+    const key = providerWorkKey(entry);
+    if (canonicalWorkId && !lookup.has(key)) lookup.set(key, canonicalWorkId);
+  }
+  return lookup;
+}
+
+function resolveWorkKey(entry: Progress, lookup: Map<string, string>): string {
+  const canonicalWorkId = normalizeMediaIdentity(entry, entry.url).canonicalWorkId
+    ?? lookup.get(providerWorkKey(entry));
+  return canonicalWorkId
+    ? JSON.stringify(["canonical-work", canonicalWorkId])
+    : providerWorkKey(entry);
+}
+
 /**
  * Find every saved playback item represented by one work. Canonical external
  * IDs merge providers only when both records carry the same trusted identity.
@@ -61,10 +88,13 @@ export function progressEntriesForAnime(
     anchor ?? mediaIdentityFromUrl(targetUrl),
     targetUrl,
   );
-  const key = mediaIdentityKey(identity, targetUrl);
-  return entries.filter((entry) =>
-    mediaIdentityKey(entry, entry.url) === key
-  );
+  const lookup = canonicalWorkLookup(entries);
+  const canonicalWorkId = identity.canonicalWorkId
+    ?? lookup.get(providerWorkKey({ ...identity, url: targetUrl }));
+  const key = canonicalWorkId
+    ? JSON.stringify(["canonical-work", canonicalWorkId])
+    : mediaIdentityKey(identity, targetUrl);
+  return entries.filter((entry) => resolveWorkKey(entry, lookup) === key);
 }
 
 /**
@@ -74,9 +104,10 @@ export function progressEntriesForAnime(
  */
 export function latestContinueWatchingProgress(entries: readonly Progress[]): Progress[] {
   const latestByWork = new Map<string, { entry: Progress; index: number }>();
+  const lookup = canonicalWorkLookup(entries);
 
   entries.forEach((entry, index) => {
-    const key = progressWorkIdentityKey(entry);
+    const key = resolveWorkKey(entry, lookup);
     const current = latestByWork.get(key);
     if (!current || entry.at > current.entry.at) {
       latestByWork.set(key, { entry, index });

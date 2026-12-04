@@ -69,6 +69,16 @@ test("merges continue-watching rows across providers only with a trusted shared 
   assert.deepEqual(progressEntriesForAnime([providerA, providerB], providerA), [providerA, providerB]);
 });
 
+test("groups older rows without a canonical id with newer rows for the same provider work", () => {
+  const migrated = progress("https://anime3rb.com/episode/one-piece/100", 100, 120, 1200, "One Piece");
+  const fresh = progress("https://anime3rb.com/episode/one-piece/101", 200, 120, 1200, "One Piece", undefined, {
+    canonicalWorkId: "kitsu:1",
+  });
+  assert.deepEqual(latestContinueWatchingProgress([migrated, fresh]), [fresh]);
+  assert.deepEqual(progressEntriesForAnime([migrated, fresh], migrated.url), [migrated, fresh]);
+  assert.deepEqual(progressEntriesForAnime([migrated, fresh], fresh.url), [migrated, fresh]);
+});
+
 test("does not merge providers based on a matching title without a canonical id", () => {
   const providerA = progress("https://a.example.test/watch/12", 100, 120, 1200, "Same title", undefined, {
     providerId: "provider-a",

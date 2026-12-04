@@ -139,18 +139,17 @@ export function createProgressStore(
       needsMigration = true;
     } else if (typeof parsed === "object" && parsed !== null) {
       const envelope = parsed as Record<string, unknown>;
-      if (typeof envelope.version === "number" && envelope.version > PROGRESS_STORAGE_VERSION) {
+      // Only the current envelope is understood. Anything else stays byte-for-byte
+      // intact so a newer or malformed writer never gets replaced by empty data.
+      if (
+        envelope.version !== PROGRESS_STORAGE_VERSION ||
+        !Array.isArray(envelope.records)
+      ) {
         readOnly = true;
         records = [];
         return records;
       }
-      if (Array.isArray(envelope.records)) {
-        rows = envelope.records;
-        needsMigration = envelope.version !== PROGRESS_STORAGE_VERSION;
-      } else {
-        records = [];
-        return records;
-      }
+      rows = envelope.records;
     }
 
     const normalized = rows

@@ -269,5 +269,19 @@ describe("provider-aware personal library", () => {
     expect(() => store.add(anime)).toThrow(/newer app version/);
     expect(newer.readRaw()).toBe(future);
     expect(newer.storage.setItem).not.toHaveBeenCalled();
+
+    // Envelopes we cannot prove we understand must stay byte-for-byte intact
+    // instead of being overwritten with an empty store.
+    for (const raw of [
+      JSON.stringify({ records: [] }),
+      JSON.stringify({ version: 2 }),
+      JSON.stringify({ version: "2", records: [] }),
+    ]) {
+      const unknown = createMemoryStorage(raw);
+      const unknownStore = createPersonalLibraryStore(unknown.storage);
+      expect(unknownStore.read()).toEqual([]);
+      expect(() => unknownStore.add(anime)).toThrow(/read-only/);
+      expect(unknown.readRaw()).toBe(raw);
+    }
   });
 });
