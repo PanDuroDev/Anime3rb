@@ -11,6 +11,26 @@ The current allowlist contains only these HTTPS hosts:
 - topcinema.media
 - web.topcinema.cam
 - web10.topcinema.cam
+- anafast.org
+- bysejikuar.com
+- dsvplay.com
+- hgcloud.to
+- luluvdo.com
+- mixdrop.top
+- mp4plus.org
+- mp5.okhd.site
+- play.abyssplayer.com
+- rty1.film77.xyz
+- streamhls.to
+- upzur.com
+- vidara.to
+- vidmoly.net
+- vidoba.org
+- vidspeed.org
+- voe.sx
+
+The last group is the set of third-party hosts TopCinema uses for its
+`li[data-watch]` servers. They are mapped to the `topcinema` provider.
 
 Matching is exact. A subdomain, lookalike suffix, non-HTTPS URL, credentialed
 URL, non-default port or URL fragment is rejected. The Rust parser marks an

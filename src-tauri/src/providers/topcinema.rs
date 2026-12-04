@@ -585,23 +585,22 @@ fn parse_servers(html: &str) -> Result<Vec<Source>, String> {
     }
 
     let mut sources: Vec<Source> = Vec::new();
-    for (index, item) in document.select("li[data-watch]").iter().enumerate() {
+    let mut skipped: Vec<String> = Vec::new();
+    for item in document.select("li[data-watch]").iter() {
         let Some(raw) = item.attr("data-watch") else {
             continue;
         };
         let Some(url) = embed_url(&raw) else {
-            return Err(format!(
-                "TopCinema playback server #{} is not a valid HTTPS embed URL.",
-                index + 1
-            ));
+            skipped.push("invalid embed URL".to_owned());
+            continue;
         };
         if crate::scrape::parsing::urls::embedded_player_provider(url.as_str())
             != Some(TOPCINEMA_PROVIDER_ID)
         {
-            return Err(format!(
-                "TopCinema playback server host '{}' is not on the embedded-player allowlist.",
-                url.host_str().unwrap_or_default()
-            ));
+            // The site rotates third-party hosts; an unreviewed host must never
+            // reach the iframe. Keep the reviewed servers and report the rest.
+            skipped.push(url.host_str().unwrap_or_default().to_owned());
+            continue;
         }
         let host = url.host_str().unwrap_or_default().to_owned();
         let label = item
@@ -633,10 +632,14 @@ fn parse_servers(html: &str) -> Result<Vec<Source>, String> {
     }
 
     if sources.is_empty() {
-        return Err(layout_changed(
-            "playback",
-            "at least one valid HTTPS li[data-watch] server",
-        ));
+        return Err(if skipped.is_empty() {
+            layout_changed("playback", "at least one valid HTTPS li[data-watch] server")
+        } else {
+            format!(
+                "TopCinema playback exposed no allowlisted HTTPS embed servers; skipped: {}.",
+                skipped.join(", ")
+            )
+        });
     }
     Ok(sources)
 }
@@ -1004,6 +1007,20 @@ mod tests {
     }
 
     #[test]
+    fn movie_pages_expose_their_servers_too() {
+        let sources = parse_servers(MOVIE).expect("movie servers parse");
+        assert_eq!(sources.len(), 3);
+        assert_eq!(sources[0].label, "mp5.okhd.site");
+        assert_eq!(
+            sources[0].src,
+            "https://mp5.okhd.site/embed-ycxtu8po3gl3.html"
+        );
+        let offers = offers_from_sources(sources);
+        assert!(offers.iter().all(|offer| offer.embed));
+        assert_eq!(offers.len(), 3);
+    }
+
+    #[test]
     fn offers_never_claim_direct_playback() {
         let offers = offers_from_sources(parse_servers(EPISODE).expect("servers parse"));
         assert_eq!(offers.len(), 16);
@@ -1023,14 +1040,28 @@ mod tests {
         let error = parse_servers(
             r#"<div class="WatchServers"><ul><li data-watch="http://insecure.example/e/1"><span class="wc-server-name">Bad</span></li></ul></div>"#,
         )
-        .expect_err("non-HTTPS embed must fail");
-        assert!(error.contains("not a valid HTTPS embed URL"), "{error}");
+        .expect_err("no valid embed must fail");
+        assert!(error.contains("no allowlisted HTTPS embed servers"), "{error}");
 
         let error = parse_servers(
             r#"<div class="WatchServers"><ul><li data-watch="https://attacker.example/e/1"><span class="wc-server-name">Unknown</span></li></ul></div>"#,
         )
-        .expect_err("hosts outside the allowlist must fail");
-        assert!(error.contains("embedded-player allowlist"), "{error}");
+        .expect_err("only unknown hosts must fail");
+        assert!(error.contains("skipped: attacker.example"), "{error}");
+    }
+
+    #[test]
+    fn unreviewed_hosts_are_skipped_but_reviewed_servers_still_play() {
+        let sources = parse_servers(
+            r#"<div class="WatchServers"><ul>
+                <li data-watch="https://attacker.example/e/1"><span class="wc-server-name">Unknown</span></li>
+                <li data-watch="https://voe.sx/e/known"><span class="wc-server-name">Voe</span></li>
+            </ul></div>"#,
+        )
+        .expect("reviewed server survives");
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0].label, "Voe");
+        assert_eq!(sources[0].src, "https://voe.sx/e/known");
     }
 
     #[test]
@@ -1132,6 +1163,44 @@ mod tests {
         assert!(!entry.capabilities.subtitles);
         assert!(entry.capabilities.servers);
         assert!(entry.capabilities.embeds);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires live topcinema.guru; run manually or from the live smoke workflow"]
+    async fn live_pages_still_match_the_parsers() {
+        let home = fetch_home().await.expect("live home parses");
+        let movies = &home.rails[0].items;
+        assert!(!movies.is_empty());
+        let movie = fetch_detail(&movies[0].url).await.expect("live movie parses");
+        assert_eq!(movie.work.kind, MediaKind::Movie);
+        assert!(movie.playback_item.is_some());
+        let movie_servers = fetch_episode(&movies[0].url)
+            .await
+            .expect("live movie servers parse");
+        assert!(!movie_servers.sources.is_empty());
+
+        let series_card = &home
+            .rails
+            .iter()
+            .find(|rail| rail.title == "Series")
+            .expect("live home has a Series rail")
+            .items[0];
+        let series = fetch_detail(&series_card.url)
+            .await
+            .expect("live episode detail parses");
+        assert_eq!(series.work.kind, MediaKind::Series);
+        assert!(!series.episodes.is_empty());
+        let episode = fetch_episode(&series.episodes[0].url)
+            .await
+            .expect("live episode servers parse");
+        assert!(!episode.sources.is_empty());
+
+        assert!(!fetch_search("death").await.expect("live search parses").is_empty());
+        assert!(!fetch_browse(2, None, Some("movies".to_owned()))
+            .await
+            .expect("live page 2 parses")
+            .items
+            .is_empty());
     }
 
     #[test]
