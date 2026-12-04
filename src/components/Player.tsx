@@ -1856,7 +1856,6 @@ export default function Player({
                         key={`${cue.start}:${index}`}
                         className={`option transcript-cue${time >= cue.start && time < cue.end ? " is-selected" : ""}`}
                         type="button"
-                        role="listitem"
                         onClick={() => {
                           const node = video.current;
                           if (!node || !Number.isFinite(cue.start)) return;
