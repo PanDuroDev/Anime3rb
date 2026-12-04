@@ -14,7 +14,13 @@ import { hasBufferAdvanced, shouldFailStalledSource, MEDIA_STALL_TIMEOUT_MS } fr
 import { shouldResumeEpisode } from "./episode-progress.js";
 import type { ProgressIdentityFields } from "./media-identity";
 import { ProgressCheckpoint } from "./progress-checkpoint";
-import { preferredSourceOrder } from "./source-quality";
+import {
+  ANIME3RB_PROVIDER_ID,
+  playbackServerIdentity,
+  preferredSourceOrderForServer,
+  readPreferredPlaybackServer,
+  writePreferredPlaybackServer,
+} from "./source-servers";
 import {
   hasFreshSourceUrls,
   isRetryableMediaFailure,
@@ -302,7 +308,15 @@ export function usePlayerMediaLifecycle({
           setError("No free video sources are available for this episode.");
           return;
         }
-        const order = preferredSourceOrder(result.sources, /Android/i.test(navigator.userAgent || ""));
+        const preferenceProviderId = providerIdRef.current || ANIME3RB_PROVIDER_ID;
+        const preferenceContentId = progressIdentityRef.current?.mediaId ?? progressIdentityRef.current?.mediaUrl ?? url;
+        const preferredServerId = readPreferredPlaybackServer(preferenceProviderId, preferenceContentId);
+        const order = preferredSourceOrderForServer(
+          result.sources,
+          preferredServerId,
+          /Android/i.test(navigator.userAgent || ""),
+          preferenceProviderId,
+        );
         sourceOrderRef.current = order;
         const best = order[0] ?? 0;
         activeSourceRef.current = best;
@@ -372,7 +386,7 @@ export function usePlayerMediaLifecycle({
 
     const nextIndex = sourceOrderRef.current.find((index) => !failed.has(index));
     if (nextIndex !== undefined) {
-      setPlaybackMessage("This source failed. Trying another quality…");
+      setPlaybackMessage("This source failed. Trying another server or quality…");
       setBuffering(true);
       setSource(nextIndex);
       return;
@@ -458,9 +472,14 @@ export function usePlayerMediaLifecycle({
         return;
       }
 
-      const refreshedFallbackOrder = preferredSourceOrder(
+      const preferenceProviderId = providerIdRef.current || ANIME3RB_PROVIDER_ID;
+      const preferenceContentId = progressIdentityRef.current?.mediaId ?? progressIdentityRef.current?.mediaUrl ?? episodeUrl;
+      const preferredServerId = readPreferredPlaybackServer(preferenceProviderId, preferenceContentId);
+      const refreshedFallbackOrder = preferredSourceOrderForServer(
         refreshed.sources,
+        preferredServerId,
         /Android/i.test(navigator.userAgent || ""),
+        preferenceProviderId,
       );
       const refreshedOrder = preserveSourceOrder(
         previousData.sources,
@@ -986,9 +1005,20 @@ export function usePlayerMediaLifecycle({
     failed.delete(index);
     failedSourcesRef.current = failed;
     setFailedSources(Array.from(failed));
+    const preferenceProviderId = providerIdRef.current || ANIME3RB_PROVIDER_ID;
+    const preferenceContentId = progressIdentityRef.current?.mediaId ?? progressIdentityRef.current?.mediaUrl ?? url;
+    const selectedServer = playbackServerIdentity(data.sources[index], preferenceProviderId);
+    if (selectedServer) {
+      writePreferredPlaybackServer(selectedServer.providerId, preferenceContentId, selectedServer.serverId);
+    }
     const fallbackOrder = [
       ...preferredFallbackIndices,
-      ...preferredSourceOrder(data.sources, /Android/i.test(navigator.userAgent || "")),
+      ...preferredSourceOrderForServer(
+        data.sources,
+        selectedServer?.serverId ?? readPreferredPlaybackServer(preferenceProviderId, preferenceContentId),
+        /Android/i.test(navigator.userAgent || ""),
+        selectedServer?.providerId ?? preferenceProviderId,
+      ),
     ];
     const orderedSources = [index];
     const seenSources = new Set(orderedSources);

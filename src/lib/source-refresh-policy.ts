@@ -38,6 +38,8 @@ export type SourceDescriptor = {
   res?: string | number | null;
   premium?: boolean;
   src?: string;
+  providerId?: string;
+  serverId?: string;
 };
 
 function normalizedResolution(value: SourceDescriptor["res"]): number | null {
@@ -74,6 +76,13 @@ function sourceHost(source: SourceDescriptor): string | null {
 
 function sameSource(left: SourceDescriptor, right: SourceDescriptor): boolean {
   if (!sameQuality(left, right)) return false;
+  const leftServer = typeof left.serverId === "string" ? left.serverId.trim().toLowerCase() : "";
+  const rightServer = typeof right.serverId === "string" ? right.serverId.trim().toLowerCase() : "";
+  if (leftServer && rightServer) {
+    const leftProvider = typeof left.providerId === "string" ? left.providerId.trim().toLowerCase() : "";
+    const rightProvider = typeof right.providerId === "string" ? right.providerId.trim().toLowerCase() : "";
+    return leftServer === rightServer && leftProvider === rightProvider;
+  }
   const leftHost = sourceHost(left);
   const rightHost = sourceHost(right);
   return !leftHost || !rightHost || leftHost === rightHost;

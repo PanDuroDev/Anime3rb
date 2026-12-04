@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { episode, progressEntryFor, progressFor, saveProgress } from "./api";
 import { act, render, screen, waitFor } from "../test/test-utils";
 import { usePlayerMediaLifecycle } from "./use-player-media-lifecycle";
+import { readPreferredPlaybackServer } from "./source-servers";
 
 vi.mock("./api", () => ({
   episode: vi.fn(),
@@ -85,6 +86,66 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+function ServerPreferenceHarness({ url = "https://anime3rb.com/episode/example/1" }: { url?: string }) {
+  const video = useRef<HTMLVideoElement | null>(null);
+  const media = usePlayerMediaLifecycle({
+    video,
+    url,
+    providerId: "anime3rb",
+    progressIdentity: {
+      providerId: "anime3rb",
+      mediaId: "anime3rb:example",
+      mediaUrl: "https://anime3rb.com/titles/example",
+    },
+    animeName: "Example",
+    animeImage: "",
+    episodeNumber: url.endsWith("/2") ? 2 : 1,
+    onProgressSaved: noopProgressSaved,
+  });
+  return (
+    <>
+      <video key={url + ":" + media.source + ":" + media.sourceRetryKey} ref={video} data-testid="server-player-video" />
+      <button type="button" onClick={() => media.selectSource(1)}>Choose second server</button>
+      <output data-testid="server-selected-source">{media.current?.src ?? ""}</output>
+    </>
+  );
+}
+
+it("persists the chosen provider server across episodes before applying quality fallback", async () => {
+  localStorage.clear();
+  const firstEpisode = "https://anime3rb.com/episode/example/1";
+  const nextEpisode = "https://anime3rb.com/episode/example/2";
+  const firstServer = "https://cdn-a.example.test/episode-1.mp4";
+  const secondServer = "https://cdn-b.example.test/episode-1.mp4";
+  const nextFirstServer = "https://cdn-a.example.test/episode-2.mp4";
+  const nextSecondServer = "https://cdn-b.example.test/episode-2.mp4";
+
+  vi.mocked(episode).mockImplementation((requestedUrl) => Promise.resolve({
+    sources: requestedUrl === nextEpisode
+      ? [
+          { label: "1080p", res: 1080, premium: false, src: nextFirstServer, providerId: "anime3rb", serverId: "cdn-a.example.test", serverName: "CDN A" },
+          { label: "360p", res: 360, premium: false, src: nextSecondServer, providerId: "anime3rb", serverId: "cdn-b.example.test", serverName: "CDN B" },
+        ]
+      : [
+          { label: "1080p", res: 1080, premium: false, src: firstServer, providerId: "anime3rb", serverId: "cdn-a.example.test", serverName: "CDN A" },
+          { label: "720p", res: 720, premium: false, src: secondServer, providerId: "anime3rb", serverId: "cdn-b.example.test", serverName: "CDN B" },
+        ],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  }));
+
+  const view = render(<ServerPreferenceHarness url={firstEpisode} />);
+  await waitFor(() => expect(screen.getByTestId("server-selected-source").textContent).toBe(firstServer));
+  fireEvent.click(screen.getByRole("button", { name: "Choose second server" }));
+  await waitFor(() => expect(screen.getByTestId("server-selected-source").textContent).toBe(secondServer));
+  expect(readPreferredPlaybackServer("anime3rb", "anime3rb:example")).toBe("cdn-b.example.test");
+
+  view.rerender(<ServerPreferenceHarness url={nextEpisode} />);
+  await waitFor(() => expect(screen.getByTestId("server-selected-source").textContent).toBe(nextSecondServer));
+  view.unmount();
 });
 
 it("tracks embedded progress without loading the iframe URL as a video or marking it failed", async () => {
