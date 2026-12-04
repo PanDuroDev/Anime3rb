@@ -1,4 +1,5 @@
 import type { Source } from "./api";
+import { isAllowedMediaHost } from "./media-hosts";
 
 export type PlaybackSourceKind = "hls" | "dash" | "matroska" | "native";
 export type PlaybackRequestSource = Pick<Source, "src" | "mime" | "headers" | "referer">;
@@ -65,6 +66,7 @@ function safePlaybackUrl(value: string): URL | undefined {
       !host.includes(".") ||
       isIpLiteral ||
       localHost ||
+      !isAllowedMediaHost(host) ||
       url.username ||
       url.password ||
       url.hash
