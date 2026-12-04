@@ -155,7 +155,7 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
       src={target.url}
       title={title}
       sandbox="allow-scripts allow-forms allow-presentation"
-      allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+      allow="autoplay; encrypted-media; fullscreen"
       allowFullScreen
       referrerPolicy="no-referrer"
       loading="eager"

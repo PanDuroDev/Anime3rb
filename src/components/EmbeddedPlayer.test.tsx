@@ -32,6 +32,7 @@ describe("EmbeddedPlayer", () => {
     expect(frame.getAttribute("sandbox")).not.toContain("allow-same-origin");
     expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(frame.getAttribute("allow")).toContain("encrypted-media");
+    expect(frame.getAttribute("allow")).not.toContain("picture-in-picture");
     expect(frame.src).toBe(target.url);
   });
 

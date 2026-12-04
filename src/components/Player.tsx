@@ -147,6 +147,9 @@ export default function Player({
   const cueLoadingFor = useRef<string | null>(null);
   const cueRetryAt = useRef(0);
   const cinemaFullscreenSnapshot = useRef<CinemaFullscreenSnapshot | null>(null);
+  const pipActiveRef = useRef(false);
+  const pipRestorePendingRef = useRef(false);
+  const pipEpisodeUrlRef = useRef(url);
 
   const [menu, setMenu] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(DEFAULT_PLAYBACK_RATE);
@@ -162,6 +165,7 @@ export default function Player({
   const [cursorHidden, setCursorHidden] = useState(false);
   const [locked, setLocked] = useState(false);
   const [pipSupported, setPipSupported] = useState(false);
+  const [pipActive, setPipActive] = useState(false);
   const [theater, setTheater] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState("");
@@ -224,6 +228,12 @@ export default function Player({
     selectHlsSubtitleTrack,
   } = media;
   const isEmbeddedSource = current?.target?.type === "embed";
+  const pipPlatformSupported = IS_DESKTOP && !window.Anime3rbAndroid;
+  const pipUnavailableReason = isEmbeddedSource
+    ? "Picture-in-picture is unavailable for embedded players"
+    : !pipPlatformSupported
+      ? "Picture-in-picture is unavailable on this platform"
+      : "Picture-in-picture is unavailable in this environment";
   const playerTrackProviderId = progressIdentity?.providerId ?? "anime3rb";
   const serverOptions = useMemo(
     () => playbackServersForSources(data?.sources ?? [], playerTrackProviderId),
@@ -479,8 +489,7 @@ export default function Player({
     };
   }, [url, source, sourceRetryKey, isCurrentEpisode, isLoadedEpisode]);
 
-  // Playback speed is scoped to this Player session. Keep it when the keyed
-  // video element changes for a quality/source switch, but reset for a new episode.
+  // Playback speed is scoped to this Player session and resets only for a new episode.
   useEffect(() => {
     setPlaybackRate(DEFAULT_PLAYBACK_RATE);
     setPlaybackSpeedError("");
@@ -815,12 +824,91 @@ export default function Player({
 
   useEffect(() => {
     const node = video.current;
-    setPipSupported(Boolean(
+    const episodeChanged = pipEpisodeUrlRef.current !== url;
+    if (episodeChanged) {
+      pipEpisodeUrlRef.current = url;
+      pipRestorePendingRef.current = false;
+      pipActiveRef.current = false;
+      setPipActive(false);
+    }
+
+    if (!node || !current || isEmbeddedSource || !pipPlatformSupported) {
+      pipRestorePendingRef.current = false;
+      pipActiveRef.current = false;
+      setPipSupported(false);
+      setPipActive(false);
+      return;
+    }
+
+    const supported = Boolean(
       document.pictureInPictureEnabled &&
-      node &&
       typeof node.requestPictureInPicture === "function"
-    ));
-  }, []);
+    );
+    setPipSupported(supported);
+    if (!supported) {
+      pipRestorePendingRef.current = false;
+      pipActiveRef.current = false;
+      setPipActive(false);
+      return;
+    }
+
+    // Some engines keep PiP attached to the same video element during a
+    // source reload; others leave PiP and need a best-effort restore once the
+    // replacement source has metadata. Keep the intent scoped to this episode.
+    const wasActive = !episodeChanged && (
+      pipActiveRef.current ||
+      document.pictureInPictureElement === node ||
+      pipRestorePendingRef.current
+    );
+    const isActive = document.pictureInPictureElement === node;
+    if (wasActive && !isActive) pipRestorePendingRef.current = true;
+    pipActiveRef.current = isActive;
+    setPipActive(isActive);
+
+    const onEnter = () => {
+      pipRestorePendingRef.current = false;
+      pipActiveRef.current = true;
+      setPipActive(true);
+    };
+    const onLeave = () => {
+      pipActiveRef.current = false;
+      setPipActive(false);
+    };
+    const restorePictureInPicture = () => {
+      if (!pipRestorePendingRef.current || video.current !== node) return;
+      if (document.pictureInPictureElement === node) {
+        pipRestorePendingRef.current = false;
+        pipActiveRef.current = true;
+        setPipActive(true);
+        return;
+      }
+
+      void node.requestPictureInPicture().then(() => {
+        if (video.current !== node) return;
+        pipRestorePendingRef.current = false;
+        pipActiveRef.current = true;
+        setPipActive(true);
+      }).catch(() => {
+        // Re-requesting can be rejected when the platform requires a fresh
+        // user gesture. Keep playback running and let the user enter PiP again.
+        pipRestorePendingRef.current = false;
+        pipActiveRef.current = false;
+        setPipActive(false);
+      });
+    };
+
+    node.addEventListener("enterpictureinpicture", onEnter);
+    node.addEventListener("leavepictureinpicture", onLeave);
+    if (pipRestorePendingRef.current) {
+      node.addEventListener("loadedmetadata", restorePictureInPicture, { once: true });
+    }
+
+    return () => {
+      node.removeEventListener("enterpictureinpicture", onEnter);
+      node.removeEventListener("leavepictureinpicture", onLeave);
+      node.removeEventListener("loadedmetadata", restorePictureInPicture);
+    };
+  }, [url, source, sourceRetryKey, current?.src, isEmbeddedSource, pipPlatformSupported]);
 
   // Next is based on the actual media duration, never on external AniSkip ED metadata.
   const nextAt = Math.max(0, duration - 20);
@@ -1372,7 +1460,9 @@ export default function Player({
         />
       ) : (
         <video
-          key={`${url}:${source}:${sourceRetryKey}`}
+          // PiP belongs to the media element. Keep it stable across source
+          // changes and remount only when the episode itself changes.
+          key={url}
           ref={video}
           playsInline
           poster={data?.poster}
@@ -1592,21 +1682,31 @@ export default function Player({
             className="btn"
             type="button"
             disabled={!pipSupported}
-            title={pipSupported ? "Picture in picture" : "Picture-in-picture is unavailable"}
+            title={!pipSupported
+              ? pipUnavailableReason
+              : pipActive ? "Exit picture in picture" : "Picture in picture"}
+            aria-describedby={!pipSupported ? "player-pip-unavailable" : undefined}
             onClick={async () => {
               const node = video.current;
-              if (!node || !pipSupported) return;
+              if (!node || !pipSupported || isEmbeddedSource) return;
+              pipRestorePendingRef.current = false;
               try {
-                if (document.pictureInPictureElement) await document.exitPictureInPicture();
+                if (document.pictureInPictureElement === node) await document.exitPictureInPicture();
                 else await node.requestPictureInPicture();
               } catch {
+                pipActiveRef.current = document.pictureInPictureElement === node;
+                setPipActive(pipActiveRef.current);
                 setMenu(false);
               }
             }}
             aria-label="Picture in picture"
+            aria-pressed={pipActive}
           >
             <Icon name="pip" />
           </button>
+          {!pipSupported && (
+            <span id="player-pip-unavailable" className="sr-only">{pipUnavailableReason}</span>
+          )}
           <div className="settings" ref={settingsRoot}>
             <button
               ref={settingsButton}
