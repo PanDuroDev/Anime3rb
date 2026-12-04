@@ -12,7 +12,6 @@ export interface BackupTransactionStorage {
 }
 
 type StoredValues = Record<string, string | null>;
-type NewValues = Record<string, string>;
 
 interface BackupTransactionJournal {
   format: typeof TRANSACTION_FORMAT;
@@ -39,19 +38,13 @@ function parseJournal(raw: string | null): BackupTransactionJournal | null {
     value.format !== TRANSACTION_FORMAT ||
     value.version !== 1 ||
     (value.phase !== "prepared" && value.phase !== "committed") ||
-    !isRecord(value.before) ||
-    !isRecord(value.after)
+    !isRecord(value.before)
   ) {
     throw new Error("Backup recovery data is invalid; stored data was left untouched.");
   }
   for (const [key, stored] of Object.entries(value.before)) {
     if ((typeof stored !== "string" && stored !== null) || key === BACKUP_TRANSACTION_STORAGE_KEY) {
       throw new Error("Backup recovery snapshot is invalid; stored data was left untouched.");
-    }
-  }
-  for (const [key, stored] of Object.entries(value.after)) {
-    if (typeof stored !== "string" || key === BACKUP_TRANSACTION_STORAGE_KEY) {
-      throw new Error("Backup recovery payload is invalid; stored data was left untouched.");
     }
   }
   return value as unknown as BackupTransactionJournal;
@@ -64,10 +57,10 @@ export function readBackupConsistentValue(
 ): string | null {
   const journal = parseJournal(storage.getItem(BACKUP_TRANSACTION_STORAGE_KEY));
   if (!journal) return storage.getItem(key);
-  const snapshot = journal.phase === "prepared" ? journal.before : journal.after;
-  return Object.prototype.hasOwnProperty.call(snapshot, key)
-    ? snapshot[key]
-    : storage.getItem(key);
+  if (journal.phase === "prepared" && Object.prototype.hasOwnProperty.call(journal.before, key)) {
+    return journal.before[key];
+  }
+  return storage.getItem(key);
 }
 
 function writeAndVerify(storage: BackupTransactionStorage, key: string, value: string | null): void {
@@ -84,8 +77,7 @@ function recoverInterruptedTransaction(storage: BackupTransactionStorage): void 
   const journal = parseJournal(storage.getItem(BACKUP_TRANSACTION_STORAGE_KEY));
   if (!journal) return;
   try {
-    const snapshot = journal.phase === "prepared" ? journal.before : journal.after;
-    for (const [key, value] of Object.entries(snapshot)) writeAndVerify(storage, key, value);
+    if (journal.phase === "prepared") restoreSnapshot(storage, journal.before);
     storage.removeItem(BACKUP_TRANSACTION_STORAGE_KEY);
   } catch {
     throw new Error(
@@ -103,17 +95,17 @@ export function applyBackupStorageTransaction(
   storage: BackupTransactionStorage,
 ): void {
   if (writes.length === 0) return;
-  const after: NewValues = {};
-  for (const [key, value] of writes) {
-    if (key === BACKUP_TRANSACTION_STORAGE_KEY || Object.prototype.hasOwnProperty.call(after, key)) {
+  const keys = new Set<string>();
+  for (const [key] of writes) {
+    if (key === BACKUP_TRANSACTION_STORAGE_KEY || keys.has(key)) {
       throw new Error("Backup transaction contains a duplicate or reserved storage key.");
     }
-    after[key] = value;
+    keys.add(key);
   }
 
   recoverInterruptedTransaction(storage);
   const before: StoredValues = {};
-  for (const key of Object.keys(after)) before[key] = storage.getItem(key);
+  for (const key of keys) before[key] = storage.getItem(key);
 
   const prepared: BackupTransactionJournal = {
     format: TRANSACTION_FORMAT,
@@ -125,10 +117,12 @@ export function applyBackupStorageTransaction(
   storage.setItem(BACKUP_TRANSACTION_STORAGE_KEY, JSON.stringify(prepared));
 
   try {
-    for (const [key, value] of Object.entries(after)) writeAndVerify(storage, key, value);
+    for (const [key, value] of writes) writeAndVerify(storage, key, value);
+    // The marker is deliberately compact: the new values are already in their
+    // normal keys, so committing does not duplicate the whole new backup in storage.
     storage.setItem(
       BACKUP_TRANSACTION_STORAGE_KEY,
-      JSON.stringify({ ...prepared, phase: "committed" } satisfies BackupTransactionJournal),
+      JSON.stringify({ ...prepared, phase: "committed", before: {} } satisfies BackupTransactionJournal),
     );
   } catch (error) {
     try {
