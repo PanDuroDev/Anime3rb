@@ -73,7 +73,7 @@ fn retry_delay(attempt: usize) -> Duration {
     Duration::from_millis(base + jitter)
 }
 
-fn admit_request(provider_id: &str) -> Result<(), String> {
+fn admit_request(provider_id: &str) -> Result<bool, String> {
     let now = now_ms();
     let mut states = providers()
         .lock()
@@ -92,9 +92,41 @@ fn admit_request(provider_id: &str) -> Result<(), String> {
             ));
         }
         state.recovery_probe_in_flight = true;
+        return Ok(true);
     }
 
-    Ok(())
+    Ok(false)
+}
+
+struct RecoveryProbeGuard {
+    provider_id: String,
+    armed: bool,
+}
+
+impl RecoveryProbeGuard {
+    fn new(provider_id: &str, is_probe: bool) -> Self {
+        Self {
+            provider_id: provider_id.to_owned(),
+            armed: is_probe,
+        }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for RecoveryProbeGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        if let Ok(mut states) = providers().lock() {
+            if let Some(state) = states.get_mut(&self.provider_id) {
+                state.recovery_probe_in_flight = false;
+            }
+        }
+    }
 }
 
 fn record_success(provider_id: &str) {
@@ -134,13 +166,15 @@ where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<T, String>>,
 {
-    admit_request(provider_id)?;
+    let is_recovery_probe = admit_request(provider_id)?;
+    let mut recovery_probe = RecoveryProbeGuard::new(provider_id, is_recovery_probe);
     let total_attempts = attempts.max(1);
     let mut last_error = None;
 
     for attempt in 0..total_attempts {
         match operation().await {
             Ok(value) => {
+                recovery_probe.disarm();
                 record_success(provider_id);
                 return Ok(value);
             }
@@ -154,6 +188,7 @@ where
     }
 
     let error = last_error.unwrap_or_else(|| "Provider request failed".to_owned());
+    recovery_probe.disarm();
     record_failure(provider_id, &error);
     Err(error)
 }
@@ -270,6 +305,45 @@ mod tests {
         );
         assert_eq!(
             health_snapshot("test-isolated-healthy", "Healthy").status,
+            ProviderHealthState::Healthy
+        );
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_half_open_probe_releases_the_recovery_slot() {
+        let provider_id = "test-cancelled-recovery-probe";
+        {
+            let mut states = super::providers().lock().unwrap();
+            let state = states.entry(provider_id.to_owned()).or_default();
+            state.consecutive_failures = 3;
+            state.circuit_open_until = Some(super::now_ms().saturating_sub(1));
+            state.recovery_probe_in_flight = false;
+        }
+
+        let task_provider = provider_id.to_owned();
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let mut started = Some(started_tx);
+            super::request_with_retry(&task_provider, 1, || {
+                if let Some(started) = started.take() {
+                    let _ = started.send(());
+                }
+                std::future::pending::<Result<(), String>>()
+            })
+            .await
+        });
+
+        started_rx.await.expect("the recovery probe started");
+        task.abort();
+        let _ = task.await;
+
+        let recovered = super::request_with_retry(provider_id, 1, || async {
+            Ok::<_, String>("recovered")
+        })
+        .await;
+        assert_eq!(recovered.unwrap(), "recovered");
+        assert_eq!(
+            super::health_snapshot(provider_id, "Test").status,
             ProviderHealthState::Healthy
         );
     }

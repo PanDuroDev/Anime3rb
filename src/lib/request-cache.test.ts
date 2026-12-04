@@ -71,3 +71,23 @@ it("stops serving stale data after its grace period expires", async () => {
     throw new Error("provider unavailable");
   })).rejects.toThrow("provider unavailable");
 });
+
+
+it("never extends stale data beyond its maximum stale deadline after a failed refresh", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-04T00:00:00.000Z"));
+
+  const key = "anime3rb:catalog:stale-deadline";
+  await cachedRequest(key, 1_000, async () => ["old catalogue"]);
+  // Stop just before the one-hour stale grace period expires.
+  await vi.advanceTimersByTimeAsync(60 * 60 * 1_000 + 1_000 - 10);
+
+  const failingRefresh = vi.fn().mockRejectedValue(new Error("provider unavailable"));
+  await expect(cachedRequest(key, 1_000, failingRefresh)).resolves.toEqual(["old catalogue"]);
+
+  // Cross staleUntil, but remain inside the 30-second retry throttle.
+  await vi.advanceTimersByTimeAsync(11);
+  const nextFailure = vi.fn().mockRejectedValue(new Error("provider unavailable"));
+  await expect(cachedRequest(key, 1_000, nextFailure)).rejects.toThrow("provider unavailable");
+  expect(nextFailure).toHaveBeenCalledTimes(1);
+});

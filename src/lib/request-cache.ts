@@ -50,7 +50,7 @@ export function cachedRequest<T>(key: string, ttl: number, load: () => Promise<T
       if (stale && stale.staleUntil > Date.now()) {
         requestCache.set(key, {
           ...stale,
-          expiresAt: Date.now() + ERROR_RETRY_DELAY,
+          expiresAt: Math.min(Date.now() + ERROR_RETRY_DELAY, stale.staleUntil),
         });
         return stale.value as T;
       }
