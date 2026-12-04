@@ -20,6 +20,9 @@ pub struct Source {
     pub res: Option<u32>,
     pub premium: bool,
     pub src: String,
+    pub provider_id: String,
+    pub server_id: String,
+    pub server_name: String,
     pub target: PlaybackTarget,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mime: Option<String>,
@@ -287,6 +290,48 @@ fn normalize_transcript(value: Option<&Value>) -> Option<Transcript> {
     })
 }
 
+fn normalized_source_server_id(item: &Value, src: &str) -> Option<String> {
+    let explicit = item.get("serverId")
+        .or_else(|| item.get("server_id"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty() && value.len() <= 160
+            && !value.chars().any(char::is_control))
+        .map(str::to_ascii_lowercase);
+    if explicit.is_some() {
+        return explicit;
+    }
+
+    let url = reqwest::Url::parse(src).ok()?;
+    let host = url.host_str()?.trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty() {
+        return None;
+    }
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host,
+    })
+}
+
+fn normalized_source_server_name(item: &Value, fallback: &str) -> String {
+    let raw = item.get("serverName")
+        .or_else(|| item.get("server_name"))
+        .or_else(|| item.get("server"))
+        .and_then(|value| match value {
+            Value::String(text) => Some(text.as_str().to_owned()),
+            Value::Number(number) => Some(number.to_string()),
+            _ => None,
+        })
+        .unwrap_or_default();
+    let cleaned = raw.chars()
+        .filter(|character| !character.is_control())
+        .take(120)
+        .collect::<String>()
+        .trim()
+        .to_owned();
+    if cleaned.is_empty() { fallback.to_owned() } else { cleaned }
+}
+
 pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
     let src = s(item.get("src"));
     if src.is_empty() {
@@ -294,6 +339,8 @@ pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
     }
 
     let resolution = source_resolution(item.get("res"));
+    let server_id = normalized_source_server_id(item, &src)?;
+    let server_name = normalized_source_server_name(item, &server_id);
     let target = if let Some(provider) = embedded_player_provider(&src) {
         PlaybackTarget::Embed { url: src.clone(), provider: provider.to_owned() }
     } else if source_declares_embed(item) {
@@ -307,6 +354,9 @@ pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
         res: resolution,
         premium: item.get("premium").and_then(Value::as_bool).unwrap_or(false),
         src,
+        provider_id: "anime3rb".to_owned(),
+        server_id,
+        server_name,
         target,
         mime: normalize_source_mime(item.get("mime")),
         headers: normalize_source_headers(item.get("headers")),
@@ -576,6 +626,28 @@ mod tests {
         assert!(parsed.transcript.is_none());
     }
 
+
+    #[test]
+    fn preserves_explicit_server_identity_and_normalizes_server_names() {
+        let parsed = normalize_source(&json!({
+            "src": "https://cdn.example.test:8443/video.m3u8",
+            "serverId": "Primary-Edge",
+            "serverName": "  Primary CDN  "
+        })).expect("valid source survives");
+        assert_eq!(parsed.provider_id, "anime3rb");
+        assert_eq!(parsed.server_id, "primary-edge");
+        assert_eq!(parsed.server_name, "Primary CDN");
+    }
+
+    #[test]
+    fn derives_server_identity_from_the_full_https_host_and_port() {
+        let parsed = normalize_source(&json!({
+            "src": "https://cdn.example.test:8443/video.m3u8"
+        })).expect("valid source survives");
+        assert_eq!(parsed.server_id, "cdn.example.test:8443");
+        assert_eq!(parsed.server_name, "cdn.example.test:8443");
+    }
+
     #[test]
     fn preserves_the_existing_serialized_frontend_source_shape() {
         let body = r#"[{"label":"720p","res":"720","premium":false,"src":"https://video.example/720.m3u8"}]"#;
@@ -587,6 +659,9 @@ mod tests {
                 "res": 720,
                 "premium": false,
                 "src": "https://video.example/720.m3u8",
+                "providerId": "anime3rb",
+                "serverId": "video.example",
+                "serverName": "video.example",
                 "target": {
                     "type": "direct",
                     "url": "https://video.example/720.m3u8"

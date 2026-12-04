@@ -100,6 +100,10 @@ export type Source = {
   premium: boolean;
   /** Legacy alias retained for existing callers and persisted fixtures. */
   src: string;
+  /** Provider/server identity for an individual playback offer. Optional for legacy payloads. */
+  providerId?: string;
+  serverId?: string;
+  serverName?: string;
   /** Absent on older responses; those sources are treated as direct media. */
   target?: PlaybackTarget;
   mime?: string | null;

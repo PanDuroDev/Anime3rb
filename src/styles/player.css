@@ -933,3 +933,16 @@ html[data-anime3rb-cinema="true"] .watch-bar {
 .settings-navigation .settings-value + svg {
   margin-inline-start: 0;
 }
+
+
+.playback-server-group + .playback-server-group {
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--line);
+}
+.playback-server-group-title {
+  padding: var(--space-2) 10px var(--space-1);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
