@@ -120,6 +120,7 @@ fn is_same_or_nested(parent: &Path, child: &Path) -> bool {
     child == parent || child.starts_with(&format!("{parent}\\"))
 }
 
+#[cfg_attr(not(windows), allow(unused_variables))]
 fn no_window(command: &mut Command) {
     #[cfg(windows)]
     {

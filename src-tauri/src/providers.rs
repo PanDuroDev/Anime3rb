@@ -125,6 +125,12 @@ pub struct PlaybackOffer {
     pub label: String,
     pub resolution: Option<u32>,
     pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub referer: Option<String>,
     pub server: Option<String>,
     pub embed: bool,
     pub subtitles: Vec<SubtitleTrack>,
@@ -346,6 +352,38 @@ mod contract_tests {
         }
     }
 
+
+    #[test]
+    fn playback_offer_metadata_is_optional_and_serializes_with_the_shared_contract() {
+        let legacy: PlaybackOffer = serde_json::from_value(serde_json::json!({
+            "label": "720p",
+            "resolution": 720,
+            "url": "https://cdn.example/stream.m3u8",
+            "server": null,
+            "embed": false,
+            "subtitles": []
+        })).expect("legacy offers remain readable");
+        assert_eq!(legacy.mime, None);
+        assert!(legacy.headers.is_empty());
+        assert_eq!(legacy.referer, None);
+
+        let offer = PlaybackOffer {
+            label: "1080p".to_owned(),
+            resolution: Some(1080),
+            url: "https://cdn.example/master.m3u8".to_owned(),
+            mime: Some("application/vnd.apple.mpegurl".to_owned()),
+            headers: BTreeMap::from([("authorization".to_owned(), "Bearer token".to_owned())]),
+            referer: Some("https://provider.example/watch".to_owned()),
+            server: None,
+            embed: false,
+            subtitles: Vec::new(),
+        };
+        let value = serde_json::to_value(offer).expect("offer serializes");
+        assert_eq!(value["mime"], "application/vnd.apple.mpegurl");
+        assert_eq!(value["headers"]["authorization"], "Bearer token");
+        assert_eq!(value["referer"], "https://provider.example/watch");
+    }
+
     fn assert_no_provider_specific_keys(value: &Value) {
         const FORBIDDEN: &[&str] = &[
             "animeUrl",
@@ -503,6 +541,9 @@ mod contract_tests {
             label: "1080p".to_owned(),
             resolution: Some(1080),
             url: "https://cdn.example.test/1080.m3u8".to_owned(),
+            mime: None,
+            headers: BTreeMap::new(),
+            referer: None,
             server: Some("cdn-a".to_owned()),
             embed: false,
             subtitles: vec![SubtitleTrack {

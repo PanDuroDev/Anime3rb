@@ -61,6 +61,9 @@ export type PlaybackOffer = {
   label: string;
   resolution: number | null;
   url: string;
+  mime?: string | null;
+  headers?: Record<string, string>;
+  referer?: string | null;
   server: string | null;
   embed: boolean;
   subtitles: SubtitleTrack[];

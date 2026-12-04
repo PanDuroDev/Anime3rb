@@ -27,12 +27,21 @@ assertExactSources(production, "script-src", ["'self'"]);
 assertExactSources(production, "style-src", ["'self'"]);
 assertExactSources(production, "style-src-attr", ["'unsafe-inline'"]);
 assertExactSources(production, "font-src", ["'self'", "data:"]);
+// HLS.js fetches playlists and media segments through connect-src. Keep an
+// explicit host list; providers that serve media from another CDN must be
+// added here and to src/lib/media-hosts.ts.
 assertExactSources(production, "connect-src", [
   "'self'",
   "ipc:",
   "http://ipc.localhost",
-  "https://api.github.com"
+  "https://api.github.com",
+  "https://anime3rb.com",
+  "https://*.anime3rb.com",
+  "https://vid3rb.com",
+  "https://*.vid3rb.com"
 ]);
+assert.ok(!sources(production, "connect-src").has("https:"), "Connect sources must name explicit hosts");
+assert.ok(!sources(production, "connect-src").has("http:"), "Network requests must not allow plain HTTP");
 assertExactSources(production, "img-src", [
   "'self'",
   "data:",
@@ -66,8 +75,14 @@ assertExactSources(development, "connect-src", [
   "ipc:",
   "http://ipc.localhost",
   "ws:",
-  "https://api.github.com"
+  "https://api.github.com",
+  "https://anime3rb.com",
+  "https://*.anime3rb.com",
+  "https://vid3rb.com",
+  "https://*.vid3rb.com"
 ]);
+assert.ok(!sources(development, "connect-src").has("https:"), "Connect sources must name explicit hosts");
+assert.ok(!sources(development, "connect-src").has("http:"), "Network requests must not allow plain HTTP");
 assertExactSources(development, "style-src", ["'self'", "'unsafe-inline'"]);
 assertExactSources(development, "script-src", ["'self'"]);
 assertExactSources(development, "media-src", ["'self'", "https:"]);
