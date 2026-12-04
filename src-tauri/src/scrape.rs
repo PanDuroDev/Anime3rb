@@ -3146,7 +3146,10 @@ mod live_provider_smoke_tests {
             });
             let sources = super::extract_video_sources_from_page(&player_page).unwrap_or_else(|| {
                 panic!(
-                    "[{}] Player page {} no longer exposes a parseable video_sources assignment.                      The interactive WebView capture fallback is not exercised by this headless smoke test.",
+                    concat!(
+                        "[{}] Player page {} no longer exposes a parseable video_sources assignment. ",
+                        "The interactive WebView capture fallback is not exercised by this headless smoke test."
+                    ),
                     case.provider_id, player_url
                 )
             });
