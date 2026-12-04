@@ -1682,19 +1682,22 @@ async fn browse_page(
             ).to_string());
         }
 
-        let document = Document::from(html.as_str());
-        let csrf = csrf_token(&document).ok_or_else(|| {
-            ProviderError::layout_changed(
-                "browse sorting",
-                "a meta[name='csrf-token'] value",
-            ).to_string()
-        })?;
-        let endpoint = livewire_endpoint(&document).ok_or_else(|| {
-            ProviderError::layout_changed(
-                "browse sorting",
-                "a Livewire update endpoint in a script element",
-            ).to_string()
-        })?;
+        let (csrf, endpoint) = {
+            let document = Document::from(html.as_str());
+            let csrf = csrf_token(&document).ok_or_else(|| {
+                ProviderError::layout_changed(
+                    "browse sorting",
+                    "a meta[name='csrf-token'] value",
+                ).to_string()
+            })?;
+            let endpoint = livewire_endpoint(&document).ok_or_else(|| {
+                ProviderError::layout_changed(
+                    "browse sorting",
+                    "a Livewire update endpoint in a script element",
+                ).to_string()
+            })?;
+            (csrf, endpoint)
+        };
 
         let mut updates = serde_json::Map::new();
         if let Some(value) = sort_value.as_ref() {
@@ -1773,10 +1776,19 @@ async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
     }
 
     let html = response.text().await.map_err(|error| error.to_string())?;
-    let document = Document::from(html.as_str());
-    let csrf = csrf_token(&document).ok_or_else(|| {
-        ProviderError::layout_changed("search", "a meta[name='csrf-token'] value").to_string()
-    })?;
+    let (csrf, endpoint) = {
+        let document = Document::from(html.as_str());
+        let csrf = csrf_token(&document).ok_or_else(|| {
+            ProviderError::layout_changed("search", "a meta[name='csrf-token'] value").to_string()
+        })?;
+        let endpoint = livewire_endpoint(&document).ok_or_else(|| {
+            ProviderError::layout_changed(
+                "search",
+                "a Livewire update endpoint in a script element",
+            ).to_string()
+        })?;
+        (csrf, endpoint)
+    };
     let snapshot = find_livewire_component_snapshot(&html, "search")
         .map(|(raw, _)| raw)
         .ok_or_else(|| {
@@ -1785,12 +1797,6 @@ async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
                 "a Livewire component snapshot containing the search state",
             ).to_string()
         })?;
-    let endpoint = livewire_endpoint(&document).ok_or_else(|| {
-        ProviderError::layout_changed(
-            "search",
-            "a Livewire update endpoint in a script element",
-        ).to_string()
-    })?;
 
     let payload = serde_json::json!({
         "_token": csrf,
