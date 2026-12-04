@@ -124,7 +124,7 @@ it("lists provider tracks, persists an explicit choice, and seeks from the trans
   Object.defineProperty(video, "audioTracks", {
     configurable: true,
     value: [
-      { id: "ja", label: "Japanese", language: "ja", enabled: false },
+      { id: "ja", label: "Japanese", language: "ja", enabled: true },
       { id: "en-audio", label: "English audio", language: "en", enabled: false },
     ],
   });
@@ -137,6 +137,7 @@ it("lists provider tracks, persists an explicit choice, and seeks from the trans
   const english = screen.getByRole("radio", { name: "English" });
   const englishAudio = screen.getByRole("radio", { name: "English audio" });
   expect(arabic.getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("radio", { name: "Japanese" }).getAttribute("aria-checked")).toBe("true");
 
   await user.click(english);
   await user.click(englishAudio);

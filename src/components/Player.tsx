@@ -283,7 +283,7 @@ export default function Player({
       id: "audio:native:" + (track.id || String(index)),
       label: track.label || track.language || `Audio ${index + 1}`,
       language: track.language || "",
-      isDefault: false,
+      isDefault: track.enabled,
       index,
       source: "native" as const,
     }));
