@@ -41,7 +41,9 @@ const embeddedPlayerOrigins = [
   "https://vidmoly.net",
   "https://vidoba.org",
   "https://vidspeed.org",
-  "https://voe.sx"
+  "https://voe.sx",
+  "https://vidfast.vc",
+  "https://cinesrc.st"
 ];
 assertExactSources(production, "frame-src", embeddedPlayerOrigins);
 assert.ok(!sources(production, "frame-src").has("https:"), "Frame sources must name explicit hosts");

@@ -23,6 +23,7 @@ export const EMBEDDED_PLAYER_HOSTS = {
     "vidspeed.org",
     "voe.sx",
   ],
+  cno: ["vidfast.vc", "cinesrc.st"],
 } as const;
 
 export type EmbeddedPlaybackTarget = Extract<PlaybackTarget, { type: "embed" }>;
@@ -36,7 +37,7 @@ export function isAllowedEmbeddedPlayerTarget(target: EmbeddedPlaybackTarget): b
     const hostname = url.hostname.toLowerCase();
     return (
       url.protocol === "https:" &&
-      hosts.includes(hostname as (typeof EMBEDDED_PLAYER_HOSTS.topcinema)[number]) &&
+      (hosts as readonly string[]).includes(hostname) &&
       !url.username &&
       !url.password &&
       !url.port &&

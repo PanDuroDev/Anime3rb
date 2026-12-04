@@ -29,6 +29,23 @@ describe("embedded player allowlist", () => {
     }
   });
 
+  it("accepts only the exact HTTPS CNo hosts", () => {
+    for (const url of [
+      "https://vidfast.vc/movie/969681?autoPlay=true",
+      "https://cinesrc.st/embed/movie/969681?autoplay=true",
+    ]) {
+      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "cno", url })).toBe(true);
+    }
+    for (const url of [
+      "http://vidfast.vc/movie/1",
+      "https://vidfast.vc.attacker.example/movie/1",
+      "https://attacker.cinesrc.st/embed/1",
+      "https://vidfast.vc:8443/movie/1",
+    ]) {
+      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "cno", url })).toBe(false);
+    }
+  });
+
   it("rejects lookalikes, subdomains, non-HTTPS URLs and unsafe URL authorities", () => {
     for (const url of [
       "http://topcinema.media/embed/1",
