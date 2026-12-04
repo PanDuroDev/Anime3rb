@@ -38,7 +38,7 @@ export function canonicalAnimeUrlFromEpisode(episodeUrl: string): string | null 
     Number(segments[3]) > 0xffff_ffff
   ) return null;
 
-  return \`https://anime3rb.com/titles/\${segments[2].toLowerCase()}\`;
+  return `https://anime3rb.com/titles/${segments[2].toLowerCase()}`;
 }
 
 export function progressWorkIdentityKey(entry: Pick<Progress, "url" | "providerId" | "mediaId" | "canonicalWorkId">): string {
