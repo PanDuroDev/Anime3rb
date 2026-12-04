@@ -472,6 +472,9 @@ mod contract_tests {
             label: "1080p".to_owned(),
             resolution: Some(1080),
             url: "https://cdn.example.test/1080.m3u8".to_owned(),
+            mime: None,
+            headers: BTreeMap::new(),
+            referer: None,
             server: Some("cdn-a".to_owned()),
             embed: false,
             subtitles: vec![SubtitleTrack {
