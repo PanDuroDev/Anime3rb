@@ -56,6 +56,7 @@ pub fn run() {
             scrape::episode_catalog_thumbnail,
             scrape::thumbnail_info,
             scrape::thumbnail_vtt,
+            scrape::subtitle_track,
             scrape::image,
             providers::provider_registry,
             skips::skips,

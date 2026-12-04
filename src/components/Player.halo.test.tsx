@@ -6,6 +6,10 @@ import Player from "./Player";
 
 const media = vi.hoisted(() => ({
   current: null as EpisodeData["sources"][number] | null,
+  hlsAudioTracks: [],
+  selectHlsAudioTrack: vi.fn(),
+  hlsSubtitleTracks: [],
+  selectHlsSubtitleTrack: vi.fn(),
 }));
 
 vi.mock("../lib/use-player-media-lifecycle", () => ({
@@ -32,6 +36,10 @@ vi.mock("../lib/use-player-media-lifecycle", () => ({
     isCurrentEpisode: vi.fn(() => true),
     isLoadedEpisode: vi.fn(() => true),
     updateArtworkForEpisode: vi.fn(),
+    hlsAudioTracks: media.hlsAudioTracks,
+    selectHlsAudioTrack: media.selectHlsAudioTrack,
+    hlsSubtitleTracks: media.hlsSubtitleTracks,
+    selectHlsSubtitleTrack: media.selectHlsSubtitleTrack,
     reportExternalProgress: vi.fn(),
   }),
 }));
