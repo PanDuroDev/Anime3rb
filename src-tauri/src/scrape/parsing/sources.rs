@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::super::s;
@@ -10,6 +11,12 @@ pub struct Source {
     pub res: Option<u32>,
     pub premium: bool,
     pub src: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mime: Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub referer: Option<String>,
 }
 
 
@@ -78,6 +85,62 @@ pub(crate) fn source_label(value: Option<&Value>, resolution: Option<u32>) -> St
         .unwrap_or_else(|| "Unknown quality".to_string())
 }
 
+
+fn normalize_source_mime(value: Option<&Value>) -> Option<String> {
+    let raw = value?.as_str()?.trim();
+    if raw.is_empty() || raw.len() > 128 {
+        return None;
+    }
+    let mime = raw.split(';').next()?.trim().to_ascii_lowercase();
+    let (kind, subtype) = mime.split_once('/')?;
+    let valid_token = |part: &str| {
+        !part.is_empty()
+            && part.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&byte)
+            })
+    };
+    (mime.matches('/').count() == 1 && valid_token(kind) && valid_token(subtype))
+        .then_some(mime)
+}
+
+fn normalize_source_headers(value: Option<&Value>) -> BTreeMap<String, String> {
+    const ALLOWED: &[&str] = &[
+        "accept",
+        "accept-language",
+        "authorization",
+        "x-requested-with",
+    ];
+    let mut headers = BTreeMap::new();
+    let Some(values) = value.and_then(Value::as_object) else {
+        return headers;
+    };
+
+    for (name, raw_value) in values {
+        let normalized_name = name.to_ascii_lowercase();
+        if !ALLOWED.contains(&normalized_name.as_str()) {
+            continue;
+        }
+        let Some(value) = raw_value.as_str().map(str::trim) else {
+            continue;
+        };
+        if value.is_empty()
+            || value.len() > 2048
+            || !value.is_ascii()
+            || value.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
+        {
+            continue;
+        }
+        headers.insert(normalized_name, value.to_owned());
+    }
+    headers
+}
+
+fn normalize_source_referer(value: Option<&Value>) -> Option<String> {
+    let referer = value?.as_str()?.trim();
+    (!referer.is_empty() && referer.len() <= 2048 && valid_video_source_url(referer))
+        .then(|| referer.to_owned())
+}
+
 pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
     let src = s(item.get("src"));
     if src.is_empty() {
@@ -90,6 +153,9 @@ pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
         res: resolution,
         premium: item.get("premium").and_then(Value::as_bool).unwrap_or(false),
         src,
+        mime: normalize_source_mime(item.get("mime")),
+        headers: normalize_source_headers(item.get("headers")),
+        referer: normalize_source_referer(item.get("referer")),
     })
 }
 
@@ -226,6 +292,49 @@ mod tests {
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].label, "Unknown quality");
         assert_eq!(parsed[0].res, None);
+    }
+
+
+    #[test]
+    fn source_metadata_is_normalized_and_only_allowlisted_headers_survive() {
+        let item = json!({
+            "src": "https://cdn.provider.example/stream.m3u8",
+            "mime": " Application/Vnd.Apple.Mpegurl; charset=utf-8 ",
+            "headers": {
+                "Accept": "application/vnd.apple.mpegurl",
+                "Authorization": "Bearer token",
+                "X-Requested-With": "XMLHttpRequest",
+                "Host": "attacker.example",
+                "Cookie": "session=secret",
+                "X-Injected": "not-allowed",
+                "Accept-Language": "en\r\nHost: attacker.example"
+            },
+            "referer": "https://anime3rb.com/watch"
+        });
+        let parsed = normalize_source(&item).expect("valid source survives");
+        assert_eq!(parsed.mime.as_deref(), Some("application/vnd.apple.mpegurl"));
+        assert_eq!(parsed.referer.as_deref(), Some("https://anime3rb.com/watch"));
+        assert_eq!(parsed.headers.len(), 3);
+        assert_eq!(parsed.headers.get("accept").map(String::as_str), Some("application/vnd.apple.mpegurl"));
+        assert_eq!(parsed.headers.get("authorization").map(String::as_str), Some("Bearer token"));
+        assert_eq!(parsed.headers.get("x-requested-with").map(String::as_str), Some("XMLHttpRequest"));
+        assert!(!parsed.headers.contains_key("host"));
+        assert!(!parsed.headers.contains_key("cookie"));
+        assert!(!parsed.headers.contains_key("x-injected"));
+    }
+
+    #[test]
+    fn source_metadata_rejects_invalid_mime_and_non_https_referer() {
+        let item = json!({
+            "src": "https://cdn.provider.example/stream.m3u8",
+            "mime": "application/vnd.apple.mpegurl\r\ncontent-type: text/html",
+            "headers": {"Authorization": "Bearer\nInjected: yes"},
+            "referer": "http://localhost/private"
+        });
+        let parsed = normalize_source(&item).expect("valid source survives");
+        assert_eq!(parsed.mime, None);
+        assert!(parsed.headers.is_empty());
+        assert_eq!(parsed.referer, None);
     }
 
     #[test]

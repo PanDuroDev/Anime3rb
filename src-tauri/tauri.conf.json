@@ -34,7 +34,7 @@
         "font-src": "'self' data:",
         "img-src": "'self' data: https://media.kitsu.app https://media.kitsu.io https://artworks.thetvdb.com https://image.tmdb.org https://cdn.anidb.net https://cdn.nogitsu.com https://thumbnails.vid3rb.com",
         "media-src": "'self' https:",
-        "connect-src": "'self' ipc: http://ipc.localhost https://api.github.com"
+        "connect-src": "'self' ipc: http://ipc.localhost https://api.github.com https:"
       },
       "devCsp": {
         "default-src": "'self'",
@@ -48,7 +48,7 @@
         "font-src": "'self' data:",
         "img-src": "'self' data: https://media.kitsu.app https://media.kitsu.io https://artworks.thetvdb.com https://image.tmdb.org https://cdn.anidb.net https://cdn.nogitsu.com https://thumbnails.vid3rb.com",
         "media-src": "'self' https:",
-        "connect-src": "'self' ipc: http://ipc.localhost ws: https://api.github.com"
+        "connect-src": "'self' ipc: http://ipc.localhost ws: https://api.github.com https:"
       }
     }
   },

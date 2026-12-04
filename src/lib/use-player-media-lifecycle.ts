@@ -1,4 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import Hls from "hls.js";
+import hlsWorkerUrl from "hls.js/dist/hls.worker.js?url";
+import {
+  buildHlsRequest,
+  classifyPlaybackSource,
+  hasPlaybackRequestOverrides,
+} from "./playback-source";
 import { episode as fetchEpisode, progressEntryFor, progressFor, saveProgress } from "./api";
 import type { EpisodeData, Progress, ThumbnailData } from "./api";
 import { isCurrentMediaSourceEvent, isFatalMediaError } from "./media-source-guard";
@@ -66,6 +73,7 @@ export function usePlayerMediaLifecycle({
   const autoplayEpisodeRef = useRef(false);
   const activeSourceRef = useRef(0);
   const activeSourceUrlRef = useRef("");
+  const hlsRef = useRef<Hls | null>(null);
   const sourceOrderRef = useRef<number[]>([]);
   const failedSourcesRef = useRef(new Set<number>());
   const sourceFailureKindsRef = useRef(new Map<number, "network" | "other">());
@@ -182,6 +190,10 @@ export function usePlayerMediaLifecycle({
     playbackIntentRef.current = autoplayEpisodeRef.current;
     resumeAfterSourceSwitchRef.current = false;
     clearStalledTimer();
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
     if (videoNode && pendingSourceResumeRef.current) {
       videoNode.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
       pendingSourceResumeRef.current = null;
@@ -392,6 +404,7 @@ export function usePlayerMediaLifecycle({
     const node = video.current;
     if (!node) return;
 
+    const sourceData = current;
     const episodeChanged = videoEpisodeUrl.current !== url;
     const wasPlaying = episodeChanged
       ? autoplayEpisodeRef.current
@@ -410,6 +423,10 @@ export function usePlayerMediaLifecycle({
       node.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
       pendingSourceResumeRef.current = null;
     }
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
 
     activeSourceUrlRef.current = "";
     if (episodeChanged) {
@@ -419,26 +436,101 @@ export function usePlayerMediaLifecycle({
       videoEpisodeUrl.current = url;
     } else {
       node.pause();
+      node.removeAttribute("src");
+      node.load();
     }
 
-    node.src = current.src;
-    activeSourceUrlRef.current = node.src;
+    const kind = classifyPlaybackSource(sourceData);
+    const hasRequestOverrides = hasPlaybackRequestOverrides(sourceData);
+    if (kind === "dash") {
+      setBuffering(false);
+      setPlaybackMessage("DASH playback is not configured for the current provider. Select another source format.");
+      return;
+    }
+    if (kind === "matroska") {
+      setBuffering(false);
+      setPlaybackMessage("This WebView cannot decode Matroska (.mkv) sources. The provider must offer HLS or a browser-supported MP4/WebM stream.");
+      return;
+    }
+    if (kind !== "hls" && hasRequestOverrides) {
+      setBuffering(false);
+      setPlaybackMessage("This direct video source requires request headers that the native video loader cannot apply. Select an HLS source instead.");
+      return;
+    }
+
+    const resumeSource = () => {
+      pendingSourceResumeRef.current = null;
+      if (at > 0) node.currentTime = at;
+      progressCheckpoint.current.reset(node.currentTime);
+      if (wasPlaying) requestPlay(node);
+    };
     if (at > 0 || wasPlaying) {
-      const resumeSource = () => {
-        pendingSourceResumeRef.current = null;
-        if (at > 0) node.currentTime = at;
-        progressCheckpoint.current.reset(node.currentTime);
-        if (wasPlaying) requestPlay(node);
-      };
       pendingSourceResumeRef.current = resumeSource;
       node.addEventListener("loadedmetadata", resumeSource, { once: true });
     }
-    node.load();
+
+    let activeHlsForCleanup: Hls | null = null;
+    if (kind === "hls") {
+      const fetchLoaderSupported =
+        typeof fetch === "function" &&
+        typeof Request === "function" &&
+        typeof AbortController === "function" &&
+        typeof ReadableStream === "function";
+      if (Hls.isSupported() && fetchLoaderSupported) {
+        const activeHls = new Hls({
+          workerPath: hlsWorkerUrl,
+          progressive: true,
+          fetchSetup: (context, initParams) => buildHlsRequest(context.url, initParams, sourceData),
+        });
+        activeHlsForCleanup = activeHls;
+        hlsRef.current = activeHls;
+        activeHls.on(Hls.Events.MEDIA_ATTACHED, () => {
+          if (hlsRef.current !== activeHls || dataEpisodeUrl.current !== url) return;
+          activeSourceUrlRef.current = node.src;
+          activeHls.loadSource(sourceData.src);
+        });
+        activeHls.on(Hls.Events.ERROR, (_event, data) => {
+          if (hlsRef.current !== activeHls || dataEpisodeUrl.current !== url || !data.fatal) return;
+          const failedIndex = activeSourceRef.current;
+          const hasAlternative = sourceOrderRef.current.some(
+            (index) => index !== failedIndex && !failedSourcesRef.current.has(index),
+          );
+          failSource(failedIndex, data.type === Hls.ErrorTypes.NETWORK_ERROR ? "network" : "other");
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !hasAlternative) {
+            setPlaybackMessage("This HLS stream uses a codec or container that this WebView cannot decode.");
+          }
+        });
+        activeHls.attachMedia(node);
+      } else if (
+        !hasRequestOverrides &&
+        Boolean(node.canPlayType("application/vnd.apple.mpegurl"))
+      ) {
+        // Native HLS is the fallback for WebViews with no MediaSource Extensions.
+        node.src = sourceData.src;
+        activeSourceUrlRef.current = node.src;
+        node.load();
+      } else {
+        if (pendingSourceResumeRef.current) {
+          node.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
+          pendingSourceResumeRef.current = null;
+        }
+        setBuffering(false);
+        setPlaybackMessage(
+          hasRequestOverrides
+            ? "This WebView cannot apply the required HLS request headers. Its HLS engine does not support the required media loader."
+            : "This WebView cannot play this HLS stream. It has no compatible HLS or MediaSource support.",
+        );
+        return;
+      }
+    } else {
+      node.src = sourceData.src;
+      activeSourceUrlRef.current = node.src;
+      node.load();
+    }
     setBuffering(true);
 
     return () => {
-      // The resume callback belongs to this specific media node. Remove it here,
-      // before a keyed source change replaces the element and its ref points elsewhere.
+      // The resume callback belongs to this specific media node.
       if (pendingSourceResumeRef.current) {
         node.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
         pendingSourceResumeRef.current = null;
@@ -446,8 +538,12 @@ export function usePlayerMediaLifecycle({
       if (videoEpisodeUrl.current === url) {
         sourceSwitchTimeRef.current = node.currentTime;
       }
+      if (hlsRef.current && activeHlsForCleanup !== null && hlsRef.current === activeHlsForCleanup) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
+      }
     };
-  }, [current, source, url, sourceRetryKey, requestPlay, clearStalledTimer, video]);
+  }, [current, source, url, sourceRetryKey, requestPlay, clearStalledTimer, video, failSource]);
 
   useEffect(() => {
     const node = video.current;
@@ -763,6 +859,10 @@ export function usePlayerMediaLifecycle({
     if (node && pendingSourceResumeRef.current) {
       node.removeEventListener("loadedmetadata", pendingSourceResumeRef.current);
       pendingSourceResumeRef.current = null;
+    }
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
     }
   }, [clearStalledTimer, video]);
 
