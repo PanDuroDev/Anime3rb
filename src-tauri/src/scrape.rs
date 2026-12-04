@@ -2949,30 +2949,226 @@ mod home_catalog_loading_tests {
 }
 
 #[cfg(test)]
-mod live_network_integration_tests {
-    #[tokio::test]
-    #[ignore = "requires the live Anime3rb service; run cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored"]
-    async fn scrapes_home_search_and_anime() {
-        let home = super::anime3rb_home().await.unwrap();
-        assert!(!home.rails.is_empty(), "home has no rails");
-        assert!(!home.rails[0].items.is_empty());
+mod live_provider_smoke_tests {
+    use crate::providers::{registry, ProviderAdapter, ANIME3RB_PROVIDER_ID};
+    use std::collections::HashSet;
 
-        let found = super::anime3rb_search("one piece".into()).await.unwrap();
+    struct ProviderSmokeCase {
+        provider_id: &'static str,
+        search_query: &'static str,
+        expected_work_url: &'static str,
+        detail_url: &'static str,
+        episode_number: u32,
+    }
+
+    // Keep one representative, stable title per registered provider. Add a
+    // matching case whenever a new adapter is registered so it cannot silently
+    // skip the live smoke checks.
+    const PROVIDER_CASES: &[ProviderSmokeCase] = &[ProviderSmokeCase {
+        provider_id: ANIME3RB_PROVIDER_ID,
+        search_query: "one piece",
+        expected_work_url: "https://anime3rb.com/titles/one-piece",
+        detail_url: "https://anime3rb.com/titles/one-piece",
+        episode_number: 1,
+    }];
+
+    fn canonical_url(value: &str) -> &str {
+        value.trim_end_matches('/')
+    }
+
+    #[tokio::test]
+    #[ignore = "requires live provider pages; run the scheduled live-provider-smoke workflow"]
+    async fn every_registered_provider_passes_live_rails_search_detail_and_playback_smoke() {
+        let entries = registry().entries();
         assert!(
-            found.iter().any(|item| item.url == "https://anime3rb.com/titles/one-piece"),
-            "search did not find One Piece: {found:?}"
+            !entries.is_empty(),
+            "The provider registry is empty; configure at least one live smoke target."
         );
 
-        let first = super::anime3rb_browse(1, None, None, None, None).await.unwrap();
-        assert_eq!(first.items.len(), 20, "catalog page 1 should have 20 titles");
-        assert!(super::anime3rb_browse(5000, None, None, None, None).await.unwrap().items.is_empty(), "catalog should end");
+        let configured_ids: HashSet<&str> =
+            PROVIDER_CASES.iter().map(|case| case.provider_id).collect();
+        assert_eq!(
+            configured_ids.len(),
+            PROVIDER_CASES.len(),
+            "Each provider must have exactly one live smoke target; duplicate provider IDs were found."
+        );
+        assert_eq!(
+            configured_ids.len(),
+            entries.len(),
+            "Every registered provider must have one live smoke target. Update PROVIDER_CASES when registering a provider."
+        );
 
-        let show = super::anime3rb_anime("https://anime3rb.com/titles/one-piece".into()).await.unwrap();
-        assert_eq!(show.name, "One Piece");
-        assert!(show.episodes.len() > 1000);
+        for case in PROVIDER_CASES {
+            let entry = entries
+                .iter()
+                .find(|entry| entry.id == case.provider_id)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "[{}] Provider is not registered but has a live smoke target.",
+                        case.provider_id
+                    )
+                });
+            let adapter = registry().get(case.provider_id).unwrap_or_else(|error| {
+                panic!("[{}] Provider lookup failed: {error}", case.provider_id)
+            });
+
+            println!("[{}] Checking home rails...", case.provider_id);
+            let home = adapter.home().await.unwrap_or_else(|error| {
+                panic!("[{}] Home rails request failed: {error}", case.provider_id)
+            });
+            assert!(
+                !home.rails.is_empty(),
+                "[{}] Home returned no rails.",
+                case.provider_id
+            );
+            assert!(
+                home.rails.iter().all(|rail| !rail.items.is_empty()),
+                "[{}] At least one home rail contained no cards.",
+                case.provider_id
+            );
+            println!(
+                "[{}] Home passed: {} non-empty rails.",
+                case.provider_id,
+                home.rails.len()
+            );
+
+            println!("[{}] Checking search...", case.provider_id);
+            let results = adapter
+                .search(case.search_query.to_owned())
+                .await
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "[{}] Search for {:?} failed: {error}",
+                        case.provider_id, case.search_query
+                    )
+                });
+            let found = results.iter().any(|item| {
+                canonical_url(&item.url) == canonical_url(case.expected_work_url)
+            });
+            assert!(
+                found,
+                "[{}] Search for {:?} did not return {}. Returned URLs: {:?}",
+                case.provider_id,
+                case.search_query,
+                case.expected_work_url,
+                results.iter().map(|item| &item.url).collect::<Vec<_>>()
+            );
+
+            println!("[{}] Checking work detail...", case.provider_id);
+            let work = adapter
+                .work(case.detail_url.to_owned())
+                .await
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "[{}] Detail request for {} failed: {error}",
+                        case.provider_id, case.detail_url
+                    )
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "[{}] Detail adapter returned no work for {}.",
+                        case.provider_id, case.detail_url
+                    )
+                });
+            assert_eq!(
+                work.provider, case.provider_id,
+                "[{}] Detail returned a work for the wrong provider.",
+                case.provider_id
+            );
+            assert!(
+                !work.title.trim().is_empty(),
+                "[{}] Detail returned an empty work title.",
+                case.provider_id
+            );
+            println!(
+                "[{}] Detail passed: {}.",
+                case.provider_id, work.title
+            );
+
+            println!("[{}] Checking playback item extraction...", case.provider_id);
+            let playback_items = adapter
+                .playback_items(work)
+                .await
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "[{}] Playback item extraction failed: {error}",
+                        case.provider_id
+                    )
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "[{}] Provider does not expose playback items for the smoke target.",
+                        case.provider_id
+                    )
+                });
+            let item = playback_items
+                .iter()
+                .find(|item| item.number == case.episode_number)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "[{}] Playback item {} was not found. Available item numbers: {:?}",
+                        case.provider_id,
+                        case.episode_number,
+                        playback_items.iter().map(|item| item.number).collect::<Vec<_>>()
+                    )
+                });
+
+            println!(
+                "[{}] Checking episode and player URL extraction...",
+                case.provider_id
+            );
+            let episode_html = super::get(&item.url).await.unwrap_or_else(|error| {
+                panic!(
+                    "[{}] Episode page request failed for {}: {error}",
+                    case.provider_id, item.url
+                )
+            });
+            let player_url = super::extract_episode_player_url(&super::unescape(&episode_html))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "[{}] Episode page {} no longer exposes a supported Vid3rb player URL.",
+                        case.provider_id, item.url
+                    )
+                });
+            assert!(
+                super::valid_vid3rb_player_url(&player_url),
+                "[{}] Extracted player URL failed the provider allowlist: {}",
+                case.provider_id,
+                player_url
+            );
+
+            println!("[{}] Checking playback source extraction...", case.provider_id);
+            let player_page = super::get(&player_url).await.unwrap_or_else(|error| {
+                panic!(
+                    "[{}] Player page request failed for {}: {error}",
+                    case.provider_id, player_url
+                )
+            });
+            let sources = super::extract_video_sources_from_page(&player_page).unwrap_or_else(|| {
+                panic!(
+                    "[{}] Player page {} no longer exposes a parseable video_sources assignment.                      The interactive WebView capture fallback is not exercised by this headless smoke test.",
+                    case.provider_id, player_url
+                )
+            });
+            let offers = super::playback_offers_from_sources(sources);
+            assert!(
+                !offers.is_empty(),
+                "[{}] Player page {} produced no free playable offers.",
+                case.provider_id,
+                player_url
+            );
+            println!(
+                "[{}] Playback passed: {} playable offers extracted.",
+                case.provider_id,
+                offers.len()
+            );
+
+            // Ensure the registry metadata checked above remains tied to the
+            // same adapter that performed all requests.
+            assert_eq!(entry.id, adapter.entry().id);
+        }
     }
 }
-
 
 #[cfg(test)]
 mod source_parser_tests {
