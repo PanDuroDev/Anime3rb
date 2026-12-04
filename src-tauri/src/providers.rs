@@ -114,9 +114,42 @@ pub struct PlaybackItem {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SubtitleTrack {
+    #[serde(default)]
+    pub id: String,
     pub label: String,
     pub language: String,
     pub url: String,
+    #[serde(default)]
+    pub format: String,
+    #[serde(default)]
+    pub is_default: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioTrack {
+    #[serde(default)]
+    pub id: String,
+    pub label: String,
+    pub language: String,
+    #[serde(default)]
+    pub is_default: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptCue {
+    pub start: f64,
+    pub end: f64,
+    pub text: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Transcript {
+    pub label: String,
+    pub language: String,
+    pub cues: Vec<TranscriptCue>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -134,6 +167,10 @@ pub struct PlaybackOffer {
     pub server: Option<String>,
     pub embed: bool,
     pub subtitles: Vec<SubtitleTrack>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audio_tracks: Vec<AudioTrack>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<Transcript>,
 }
 
 /// Adapter contract for every content operation. The Tauri commands only
@@ -377,6 +414,8 @@ mod contract_tests {
             server: None,
             embed: false,
             subtitles: Vec::new(),
+            audio_tracks: Vec::new(),
+            transcript: None,
         };
         let value = serde_json::to_value(offer).expect("offer serializes");
         assert_eq!(value["mime"], "application/vnd.apple.mpegurl");
