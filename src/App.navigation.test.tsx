@@ -146,7 +146,7 @@ it("moves focus to the main landmark after card navigation", async () => {
   render(<App />);
   await screen.findByRole("heading", { name: "Latest Episodes" });
 
-  await user.click(screen.getByRole("button", { name: "Navigation Fixture" }));
+  await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
   await screen.findByRole("heading", { name: "Navigation Fixture" });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 });
@@ -170,7 +170,7 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
     await screen.findByRole("button", { name: "Navigation Fixture" });
 
     await screen.findByRole("button", { name: "Navigation Fixture" });
-    await user.click(screen.getByRole("button", { name: "Navigation Fixture" }));
+    await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
     expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
 
     const episodeSearch = screen.getByRole("searchbox", {
@@ -243,7 +243,7 @@ it("restores the Browse page after opening an anime", async () => {
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(await screen.findByText("Page 2")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Navigation Fixture" }));
+    await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
     expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
 
     await act(async () => android.getHandler()?.({ canGoBack: false }));
@@ -514,7 +514,7 @@ it("hides global search on Settings, Anime details, and Watch while keeping it o
 
   await selectMenuDestination(user, "Home");
   expect(await screen.findByRole("search", { name: "Anime search" })).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: "Navigation Fixture" }));
+  await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
   expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
   expect(screen.queryByRole("search", { name: "Anime search" })).toBeNull();
 

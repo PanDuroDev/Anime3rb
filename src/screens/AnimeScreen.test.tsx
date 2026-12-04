@@ -291,7 +291,7 @@ it("renders provider-related anime and opens the selected title", async () => {
 
   expect(await screen.findByRole("heading", { name: "Related anime" })).toBeTruthy();
   expect(screen.getByText(/Suggestions from Anime3rb/)).toBeTruthy();
-  await userEvent.click(screen.getByRole("button", { name: "Related Anime" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Related Anime" }));
   expect(onSelectRelatedAnime).toHaveBeenCalledWith(related.url);
 });
 
