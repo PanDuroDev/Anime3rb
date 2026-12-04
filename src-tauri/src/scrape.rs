@@ -1224,6 +1224,52 @@ async fn anime3rb_thumbnail_vtt(url: String) -> Result<String, String> {
     get(&url).await
 }
 
+async fn anime3rb_subtitle_track(url: String, format: String) -> Result<String, String> {
+    if !valid_video_source_url(&url) {
+        return Err("Unsupported subtitle URL".to_owned());
+    }
+
+    let format = format.trim().to_ascii_lowercase();
+    if !matches!(format.as_str(), "vtt" | "srt" | "text/vtt" | "subrip" | "application/x-subrip") {
+        return Err("Unsupported subtitle format; expected VTT or SRT".to_owned());
+    }
+
+    let response = network::scraper_client()
+        .map_err(|error| error.to_string())?
+        .get(&url)
+        .header("accept", "text/vtt, text/plain, application/x-subrip, application/octet-stream")
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("Subtitle request failed with HTTP {}", response.status()));
+    }
+    if response.content_length().is_some_and(|length| length > 2 * 1024 * 1024) {
+        return Err("Subtitle file exceeds the 2 MiB size limit".to_owned());
+    }
+
+    let content_type = response.headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !(content_type.contains("text/vtt")
+        || content_type.contains("text/plain")
+        || content_type.contains("application/x-subrip")
+        || content_type.contains("application/octet-stream"))
+    {
+        return Err("The provider returned an unsupported subtitle content type".to_owned());
+    }
+
+    let bytes = response.bytes().await.map_err(|error| error.to_string())?;
+    if bytes.len() > 2 * 1024 * 1024 {
+        return Err("Subtitle file exceeds the 2 MiB size limit".to_owned());
+    }
+    let body = std::str::from_utf8(&bytes)
+        .map_err(|_| "Subtitle file is not valid UTF-8".to_owned())?;
+    parsing::tracks::normalize_subtitle_payload(body, &format)
+}
+
 fn validate_image_content_length(content_length: Option<u64>) -> Result<(), String> {
     if content_length.is_some_and(|length| length > IMAGE_MAX_BYTES as u64) {
         return Err(format!(
@@ -2321,6 +2367,10 @@ impl ProviderAdapter for Anime3rbAdapter {
     fn thumbnail_vtt(&self, url: String) -> AdapterFuture<'_, String> {
         Box::pin(anime3rb_thumbnail_vtt(url))
     }
+    
+    fn subtitle_track(&self, url: String, format: String) -> AdapterFuture<'_, String> {
+        Box::pin(anime3rb_subtitle_track(url, format))
+    }
 
     fn image(&self, url: String) -> AdapterFuture<'_, String> {
         Box::pin(anime3rb_image(url))
@@ -2443,51 +2493,7 @@ pub async fn subtitle_track(
     format: String,
     provider: Option<String>,
 ) -> Result<String, String> {
-    // Resolve the provider before accepting a request from the shared track loader.
-    let _adapter = providers::resolve(provider.as_deref())?;
-    if !valid_video_source_url(&url) {
-        return Err("Unsupported subtitle URL".to_owned());
-    }
-
-    let format = format.trim().to_ascii_lowercase();
-    if !matches!(format.as_str(), "vtt" | "srt" | "text/vtt" | "subrip" | "application/x-subrip") {
-        return Err("Unsupported subtitle format; expected VTT or SRT".to_owned());
-    }
-
-    let response = network::scraper_client()
-        .map_err(|error| error.to_string())?
-        .get(&url)
-        .header("accept", "text/vtt, text/plain, application/x-subrip, application/octet-stream")
-        .send()
-        .await
-        .map_err(|error| error.to_string())?;
-    if !response.status().is_success() {
-        return Err(format!("Subtitle request failed with HTTP {}", response.status()));
-    }
-    if response.content_length().is_some_and(|length| length > 2 * 1024 * 1024) {
-        return Err("Subtitle file exceeds the 2 MiB size limit".to_owned());
-    }
-
-    let content_type = response.headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if !(content_type.contains("text/vtt")
-        || content_type.contains("text/plain")
-        || content_type.contains("application/x-subrip")
-        || content_type.contains("application/octet-stream"))
-    {
-        return Err("The provider returned an unsupported subtitle content type".to_owned());
-    }
-
-    let bytes = response.bytes().await.map_err(|error| error.to_string())?;
-    if bytes.len() > 2 * 1024 * 1024 {
-        return Err("Subtitle file exceeds the 2 MiB size limit".to_owned());
-    }
-    let body = std::str::from_utf8(&bytes)
-        .map_err(|_| "Subtitle file is not valid UTF-8".to_owned())?;
-    parsing::tracks::normalize_subtitle_payload(body, &format)
+    providers::resolve(provider.as_deref())?.subtitle_track(url, format).await
 }
 
 #[tauri::command]
