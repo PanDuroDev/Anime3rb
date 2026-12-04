@@ -1869,7 +1869,7 @@ export default function Player({
                     </button>
                     <span className="panel-title">{providerTranscript?.label || "Transcript"}</span>
                   </div>
-                  <div className="transcript-cues" role="list" aria-label="Transcript cues">
+                  <div className="transcript-cues" role="group" aria-label="Transcript cues">
                     {transcriptCues.map((cue, index) => (
                       <button
                         key={`${cue.start}:${index}`}
