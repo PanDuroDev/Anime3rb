@@ -6,6 +6,7 @@ import {
   classifyPlaybackSource,
   hasPlaybackRequestOverrides,
 } from "./playback-source";
+import { resolvePlaybackTarget } from "./embedded-player";
 import { episode as fetchEpisode, progressEntryFor, progressFor, saveProgress } from "./api";
 import type { EpisodeData, Progress, ThumbnailData } from "./api";
 import { isCurrentMediaSourceEvent, isFatalMediaError } from "./media-source-guard";
@@ -54,6 +55,7 @@ export type PlayerMediaLifecycle = {
   isCurrentEpisode: (episodeUrl: string) => boolean;
   isLoadedEpisode: (episodeUrl: string) => boolean;
   updateArtworkForEpisode: (episodeUrl: string, artwork: Pick<ThumbnailData, "poster" | "thumbs">) => void;
+  reportExternalProgress: (position: number, duration: number, forceSave?: boolean) => void;
 };
 
 /**
@@ -137,6 +139,41 @@ export function usePlayerMediaLifecycle({
     });
     onProgressSaved();
   }, [url, animeName, animeImage, episodeNumber, progressName, onProgressSaved]);
+
+  const reportExternalProgress = useCallback((
+    position: number,
+    total: number,
+    forceSave = false,
+  ) => {
+    const episodeUrl = activeEpisodeUrl.current;
+    const activeSource = data?.sources[activeSourceRef.current];
+    if (
+      dataEpisodeUrl.current !== episodeUrl ||
+      episodeUrl !== url ||
+      !activeSource ||
+      resolvePlaybackTarget(activeSource)?.type !== "embed" ||
+      !Number.isFinite(position) ||
+      !Number.isFinite(total) ||
+      position < 0 ||
+      total <= 0
+    ) return;
+
+    const currentTime = Math.min(position, total);
+    setTime(currentTime);
+    setDuration(total);
+    if (forceSave || progressCheckpoint.current.shouldSave(currentTime, false)) {
+      progressCheckpoint.current.markSaved(currentTime);
+      save({
+        url: episodeUrl,
+        name: "",
+        anime: "",
+        image: "",
+        time: currentTime,
+        duration: total,
+        at: Date.now(),
+      });
+    }
+  }, [data, url, save]);
 
   const isCurrentEpisode = useCallback((episodeUrl: string) => (
     activeEpisodeUrl.current === episodeUrl
@@ -403,6 +440,33 @@ export function usePlayerMediaLifecycle({
 
   useEffect(() => {
     if (!current || dataEpisodeUrl.current !== url) return;
+
+    const playbackTarget = resolvePlaybackTarget(current);
+    if (current.target?.type === "embed") {
+      activeSourceRef.current = source;
+      activeSourceUrlRef.current = current.src;
+      clearStalledTimer();
+      sourceSwitchTimeRef.current = 0;
+      pendingRefreshPositionRef.current = null;
+      videoEpisodeUrl.current = "";
+      lastUiTimeSecond.current = -1;
+      progressCheckpoint.current.reset(0);
+      playbackIntentRef.current = false;
+      resumeAfterSourceSwitchRef.current = false;
+      setTime(0);
+      setDuration(0);
+      setPlaying(false);
+      setBuffering(false);
+      setBuffered(0);
+      setPlaybackMessage("");
+      return;
+    }
+    if (!playbackTarget || playbackTarget.type !== "direct") {
+      setBuffering(false);
+      setPlaybackMessage("This video source is invalid. Select another source.");
+      return;
+    }
+
     const node = video.current;
     if (!node) return;
 
@@ -891,5 +955,6 @@ export function usePlayerMediaLifecycle({
     isCurrentEpisode,
     isLoadedEpisode,
     updateArtworkForEpisode,
+    reportExternalProgress,
   };
 }

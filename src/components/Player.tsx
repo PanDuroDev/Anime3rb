@@ -22,6 +22,8 @@ import {
   type PlaybackRate,
 } from "../lib/playback-speed";
 import { usePlayerMediaLifecycle } from "../lib/use-player-media-lifecycle";
+import { EmbeddedPlayer } from "./EmbeddedPlayer";
+
 import {
   IS_DESKTOP,
   readAmbientPreference,
@@ -167,6 +169,8 @@ export default function Player({
     () => sourceMirrorOptionsForSource(data?.sources ?? [], source),
     [data?.sources, source],
   );
+  const isEmbeddedSource = current?.target?.type === "embed";
+
 
   // Advance only for a genuine ended event from this episode's active media element.
   useEffect(() => {
@@ -1071,7 +1075,7 @@ export default function Player({
       {glowCanvas && createPortal(glowCanvas, glowPortalTarget)}
       <div
       ref={wrap}
-      className={`player${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${fullscreen && !theater && (IS_DESKTOP || window.Anime3rbAndroid) ? " is-native-fullscreen" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
+      className={`player${isEmbeddedSource ? " is-embedded" : ""}${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${fullscreen && !theater && (IS_DESKTOP || window.Anime3rbAndroid) ? " is-native-fullscreen" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
       role="region"
       aria-label={isMediaOnly ? `Video player: ${animeName}` : `Video player: ${animeName}, episode ${episode.number}`}
       tabIndex={-1}
@@ -1081,16 +1085,25 @@ export default function Player({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
     >
-      <video
-        key={`${url}:${source}:${sourceRetryKey}`}
-        ref={video}
-        playsInline
-        poster={data?.poster}
-        aria-label={isMediaOnly ? animeName : `${animeName}, episode ${episode.number}`}
-        onClick={() => {
-          if (!latestLocked.current && pointerType.current !== "touch") toggle();
-        }}
-      />
+      {isEmbeddedSource && current?.target?.type === "embed" ? (
+        <EmbeddedPlayer
+          key={`${url}:${source}:${sourceRetryKey}`}
+          target={current.target}
+          title={isMediaOnly ? animeName : `${animeName}, episode ${episode.number}`}
+          onProgress={(position, total, forceSave) => media.reportExternalProgress(position, total, forceSave)}
+        />
+      ) : (
+        <video
+          key={`${url}:${source}:${sourceRetryKey}`}
+          ref={video}
+          playsInline
+          poster={data?.poster}
+          aria-label={isMediaOnly ? animeName : `${animeName}, episode ${episode.number}`}
+          onClick={() => {
+            if (!latestLocked.current && pointerType.current !== "touch") toggle();
+          }}
+        />
+      )}
 
       {error && <div className="player-error" role="alert">{error}</div>}
       {playbackMessage && <div className="player-error player-message" role="status">{playbackMessage}</div>}
@@ -1373,17 +1386,19 @@ export default function Player({
                       </span>
                     </button>
                   )}
-                  <button
-                    className="option settings-navigation"
-                    type="button"
-                    onClick={() => setSettingsPage("speed")}
-                    aria-label="Open playback speed settings"
-                  >
-                    <span>Playback speed</span>
-                    <span className="settings-value">{formatPlaybackRate(playbackRate)}</span>
-                    <Icon name="arrowRight" size={16} />
-                  </button>
-                  {mirrorOptions.length > 1 && (
+                  {!isEmbeddedSource && (
+                                      <button
+                                        className="option settings-navigation"
+                                        type="button"
+                                        onClick={() => setSettingsPage("speed")}
+                                        aria-label="Open playback speed settings"
+                                      >
+                                        <span>Playback speed</span>
+                                        <span className="settings-value">{formatPlaybackRate(playbackRate)}</span>
+                                        <Icon name="arrowRight" size={16} />
+                                      </button>
+                  )}
+                  {!isEmbeddedSource && mirrorOptions.length > 1 && (
                     <button
                       className="option settings-navigation"
                       type="button"

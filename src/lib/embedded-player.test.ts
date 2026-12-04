@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import type { Source } from "./api";
+import {
+  isAllowedEmbeddedPlayerTarget,
+  resolvePlaybackTarget,
+} from "./embedded-player";
+
+const directSource: Source = {
+  label: "720p",
+  res: 720,
+  premium: false,
+  src: "https://cdn.example.test/video.mp4",
+};
+
+describe("embedded player allowlist", () => {
+  it("accepts only the exact HTTPS TopCinema hosts", () => {
+    for (const url of [
+      "https://topcinema.media/embed/film/1",
+      "https://web.topcinema.cam/player?id=1",
+      "https://web10.topcinema.cam/embed/episode/2",
+    ]) {
+      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "topcinema", url })).toBe(true);
+    }
+  });
+
+  it("rejects lookalikes, subdomains, non-HTTPS URLs and unsafe URL authorities", () => {
+    for (const url of [
+      "http://topcinema.media/embed/1",
+      "https://topcinema.media.attacker.example/embed/1",
+      "https://attacker.topcinema.media/embed/1",
+      "https://topcinema.media:8443/embed/1",
+      "https://user@topcinema.media/embed/1",
+      "https://topcinema.media/embed/1#fragment",
+    ]) {
+      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "topcinema", url })).toBe(false);
+    }
+  });
+
+  it("does not let an unrecognized provider reuse an approved hostname", () => {
+    expect(isAllowedEmbeddedPlayerTarget({
+      type: "embed",
+      provider: "unknown",
+      url: "https://topcinema.media/embed/1",
+    })).toBe(false);
+  });
+
+  it("keeps legacy direct sources on the direct-media path", () => {
+    expect(resolvePlaybackTarget(directSource)).toEqual({
+      type: "direct",
+      url: directSource.src,
+    });
+  });
+
+  it("rejects embed targets whose URL differs from the source alias", () => {
+    expect(resolvePlaybackTarget({
+      ...directSource,
+      src: "https://attacker.example/embed/1",
+      target: { type: "embed", provider: "topcinema", url: "https://topcinema.media/embed/1" },
+    })).toBeNull();
+  });
+
+  it("rejects an embed marker for an unapproved host instead of reclassifying it as direct", () => {
+    expect(resolvePlaybackTarget({
+      ...directSource,
+      src: "https://attacker.example/embed/1",
+      target: { type: "embed", provider: "unsupported", url: "https://attacker.example/embed/1" },
+    })).toBeNull();
+  });
+});

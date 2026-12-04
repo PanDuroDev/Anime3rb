@@ -37,6 +37,9 @@ function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: str
       <button type="button" onClick={() => media.selectSource(1)}>Switch source</button>
       <button type="button" onClick={() => media.selectSource(0)}>Switch back</button>
       <output data-testid="selected-source">{media.current?.src ?? ""}</output>
+      <output data-testid="current-time">{media.time}</output>
+      <button type="button" onClick={() => media.reportExternalProgress(15, 100)}>Report embedded progress</button>
+
       <output data-testid="failed-sources">{media.failedSources.join(",")}</output>
     </>
   );
@@ -80,6 +83,38 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it("tracks embedded progress without loading the iframe URL as a video or marking it failed", async () => {
+  const embedUrl = "https://topcinema.media/embed/film/1";
+  vi.mocked(episode).mockResolvedValueOnce({
+    sources: [{
+      label: "TopCinema",
+      res: null,
+      premium: false,
+      src: embedUrl,
+      target: { type: "embed", provider: "topcinema", url: embedUrl },
+    }],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  });
+
+  render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(embedUrl));
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  expect(video.src).toBe("");
+  fireEvent.error(video);
+  expect(screen.getByTestId("failed-sources").textContent).toBe("");
+
+  fireEvent.click(screen.getByRole("button", { name: "Report embedded progress" }));
+  await waitFor(() => expect(screen.getByTestId("current-time").textContent).toBe("15"));
+  expect(vi.mocked(saveProgress)).toHaveBeenCalledWith(expect.objectContaining({
+    url: "https://anime3rb.com/episode/example/1",
+    time: 15,
+    duration: 100,
+  }));
+  expect(screen.getByTestId("failed-sources").textContent).toBe("");
 });
 
 it("resumes an automatically completed episode when it is manually marked unwatched", async () => {

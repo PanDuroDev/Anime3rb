@@ -207,6 +207,34 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   100% { opacity: 0; transform: translateY(-50%) scale(.94); }
 }
 
+.player .player-embed {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--black);
+}
+
+.player.is-embedded .center,
+.player.is-embedded .controls .pills,
+.player.is-embedded .controls .seek-wrap,
+.player.is-embedded .controls .row > .btn,
+.player.is-embedded .controls .row > .volume-wrap,
+.player.is-embedded .controls .row > .time,
+.player.is-embedded .controls .row > .grow {
+  display: none;
+}
+
+.player.is-embedded .controls .row {
+  justify-content: flex-end;
+}
+
+.player.is-embedded .controls .settings {
+  margin-inline-start: auto;
+}
+
 .controls {
   position: absolute;
   inset-inline: 0;
