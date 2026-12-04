@@ -1,3 +1,5 @@
+import { readBackupConsistentValue } from "./backup-transaction.ts";
+
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
@@ -112,7 +114,7 @@ function persistPreferences(preferences: AppPreferences): void {
 export function readPreferences(): AppPreferences {
   let serialized: string | null;
   try {
-    serialized = localStorage.getItem(PREFERENCES_STORAGE_KEY);
+    serialized = readBackupConsistentValue(localStorage, PREFERENCES_STORAGE_KEY);
   } catch {
     return defaults();
   }

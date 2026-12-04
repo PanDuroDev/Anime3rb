@@ -11,6 +11,7 @@ import {
 import { PREFERENCES_STORAGE_KEY } from "./preferences";
 import { PERSONAL_LIBRARY_STORAGE_KEY } from "./personal-library";
 import { PROGRESS_STORAGE_KEY } from "./api";
+import { readBackupConsistentValue } from "./backup-transaction";
 
 const data: BackupData = {
   preferences: {
@@ -82,9 +83,49 @@ describe("parseBackup", () => {
     expect(() => parseBackup(JSON.stringify({ format: "other" }))).toThrow(/not an Anime3rb backup/);
   });
 
+  it("exports provider-aware v2 identities", () => {
+    const file = createBackup(data);
+    expect(file.version).toBe(2);
+    expect(file.library[0]).toMatchObject({
+      providerId: "anime3rb",
+      mediaId: "anime3rb:one-piece",
+      sources: [{ providerId: "anime3rb", mediaId: "anime3rb:one-piece" }],
+    });
+    expect(file.progress[0]).toMatchObject({
+      providerId: "anime3rb",
+      mediaId: "anime3rb:one-piece",
+      playbackItemId: "anime3rb:one-piece:episode:1",
+    });
+  });
+
   it("rejects a backup from a newer app version", () => {
     const file = createBackup(data);
-    expect(() => parseBackup(JSON.stringify({ ...file, version: 2 }))).toThrow(/newer Anime3rb version/);
+    expect(() => parseBackup(JSON.stringify({ ...file, version: 3 }))).toThrow(/newer Anime3rb version/);
+  });
+
+  it("imports v1 rows and upgrades their inferred provider identities", () => {
+    const file = createBackup(data);
+    const v1 = {
+      ...file,
+      version: 1,
+      library: [{
+        url: data.library[0].url, name: data.library[0].name, image: data.library[0].image,
+        lists: data.library[0].lists, addedAt: data.library[0].addedAt, updatedAt: data.library[0].updatedAt,
+      }],
+      progress: [{
+        url: "https://anime3rb.com/episode/one-piece/1", name: data.progress[0].name,
+        anime: data.progress[0].anime, image: data.progress[0].image,
+        time: data.progress[0].time, duration: data.progress[0].duration, at: data.progress[0].at,
+      }],
+    };
+    const parsed = parseBackup(JSON.stringify(v1));
+    expect(parsed.version).toBe(1);
+    expect(parsed.importReport).toEqual({ skippedLibrary: 0, skippedProgress: 0, issues: [] });
+    expect(parsed.library[0]).toMatchObject({ providerId: "anime3rb", mediaId: "anime3rb:one-piece" });
+    expect(parsed.progress[0]).toMatchObject({
+      providerId: "anime3rb", mediaId: "anime3rb:one-piece",
+      playbackItemId: "anime3rb:one-piece:episode:unknown:1",
+    });
   });
 
   it("rejects an oversized file before parsing it", () => {
@@ -92,14 +133,37 @@ describe("parseBackup", () => {
     expect(() => parseBackup(huge)).toThrow(/too large/);
   });
 
-  it("rejects a malformed library or progress entry", () => {
+  it("skips corrupt rows and reports them while preserving valid provider-aware records", () => {
     const file = createBackup(data);
-    expect(() =>
-      parseBackup(JSON.stringify({ ...file, library: [{ name: "No URL" }] })),
-    ).toThrow(/invalid saved-title record/);
-    expect(() =>
-      parseBackup(JSON.stringify({ ...file, progress: [{ url: "x" }] })),
-    ).toThrow(/invalid watch-progress entry/);
+    const external = {
+      ...data.library[0],
+      url: "https://catalog.example.test/work/42",
+      providerId: "catalog-b",
+      mediaId: "catalog-b:42",
+      canonicalWorkId: "kitsu:42",
+      sources: [{
+        providerId: "catalog-b", mediaId: "catalog-b:42", canonicalWorkId: "kitsu:42",
+        url: "https://catalog.example.test/work/42",
+      }],
+      name: "Same display title from another provider",
+    };
+    const parsed = parseBackup(JSON.stringify({
+      ...file,
+      library: [...file.library, { name: "No URL" }, external],
+      progress: [...file.progress, { url: "x" }, { ...file.progress[0], time: "invalid" }],
+    }));
+    expect(parsed.library).toHaveLength(2);
+    expect(parsed.library[1]).toMatchObject({ providerId: "catalog-b", mediaId: "catalog-b:42", canonicalWorkId: "kitsu:42" });
+    expect(parsed.progress).toEqual(data.progress);
+    expect(parsed.importReport).toEqual({
+      skippedLibrary: 1,
+      skippedProgress: 2,
+      issues: [
+        { collection: "library", index: 1, reason: "The backup contains an invalid saved-title record." },
+        { collection: "progress", index: 1, reason: "The backup contains an invalid watch-progress entry." },
+        { collection: "progress", index: 2, reason: "The backup contains an invalid watch-progress entry." },
+      ],
+    });
   });
 });
 
@@ -119,6 +183,39 @@ describe("mergeBackups", () => {
     expect(merged.preferences).toEqual(data.preferences);
   });
 
+  it("does not merge different providers by a matching display title", () => {
+    const external = {
+      ...data.library[0],
+      url: "https://provider-b.example/work/one-piece",
+      providerId: "provider-b",
+      mediaId: "provider-b:one-piece",
+      sources: [{ providerId: "provider-b", mediaId: "provider-b:one-piece", url: "https://provider-b.example/work/one-piece" }],
+    };
+    const merged = mergeBackups(
+      { ...data, library: [data.library[0]], progress: [] },
+      { ...data, library: [external], progress: [] },
+    );
+    expect(merged.library).toHaveLength(2);
+    expect(merged.library.map((item) => item.providerId).sort()).toEqual(["anime3rb", "provider-b"]);
+  });
+
+  it("merges duplicate ties deterministically regardless of input order", () => {
+    const left = { ...data.library[0], name: "A title", lists: ["favorites"] as Array<"favorites" | "watchlist">, updatedAt: 50 };
+    const right = { ...data.library[0], name: "Z title", image: "https://example.test/z.jpg", lists: ["watchlist"] as Array<"favorites" | "watchlist">, updatedAt: 50 };
+    const progressLeft = { ...data.progress[0], name: "A episode", time: 500, at: 60 };
+    const progressRight = { ...data.progress[0], name: "Z episode", time: 500, at: 60 };
+    const merged = mergeBackups(
+      { ...data, library: [left], progress: [progressLeft] },
+      { ...data, library: [right], progress: [progressRight] },
+    );
+    const reversed = mergeBackups(
+      { ...data, library: [right], progress: [progressRight] },
+      { ...data, library: [left], progress: [progressLeft] },
+    );
+    expect(reversed).toEqual(merged);
+    expect(merged.library[0].lists).toEqual(["favorites", "watchlist"]);
+  });
+
   it("adds titles that only exist in the backup", () => {
     const merged = mergeBackups(
       { ...data, library: [], progress: [] },
@@ -129,6 +226,42 @@ describe("mergeBackups", () => {
 });
 
 describe("applyBackup", () => {
+  it("keeps the old logical snapshot visible while an import has not committed", () => {
+    const storage = memoryStorage();
+    const journal = {
+      format: "anime3rb-backup-transaction", version: 1, phase: "prepared",
+      before: {
+        [PREFERENCES_STORAGE_KEY]: "old-prefs",
+        [PERSONAL_LIBRARY_STORAGE_KEY]: "old-library",
+        [PROGRESS_STORAGE_KEY]: "old-progress",
+      },
+      after: {
+        [PREFERENCES_STORAGE_KEY]: "new-prefs",
+        [PERSONAL_LIBRARY_STORAGE_KEY]: "new-library",
+        [PROGRESS_STORAGE_KEY]: "new-progress",
+      },
+    };
+    storage.setItem("a3:backup-transaction", JSON.stringify(journal));
+    storage.setItem(PREFERENCES_STORAGE_KEY, "new-prefs");
+    expect(readBackupConsistentValue(storage, PREFERENCES_STORAGE_KEY)).toBe("old-prefs");
+    expect(readBackupConsistentValue(storage, PERSONAL_LIBRARY_STORAGE_KEY)).toBe("old-library");
+    expect(readBackupConsistentValue(storage, PROGRESS_STORAGE_KEY)).toBe("old-progress");
+  });
+
+  it("exposes the complete new snapshot after the atomic commit marker", () => {
+    const storage = memoryStorage();
+    storage.setItem(PREFERENCES_STORAGE_KEY, "new-prefs");
+    storage.setItem(PERSONAL_LIBRARY_STORAGE_KEY, "new-library");
+    storage.setItem(PROGRESS_STORAGE_KEY, "new-progress");
+    storage.setItem("a3:backup-transaction", JSON.stringify({
+      format: "anime3rb-backup-transaction", version: 1, phase: "committed",
+      before: {},
+    }));
+    expect(readBackupConsistentValue(storage, PREFERENCES_STORAGE_KEY)).toBe("new-prefs");
+    expect(readBackupConsistentValue(storage, PERSONAL_LIBRARY_STORAGE_KEY)).toBe("new-library");
+    expect(readBackupConsistentValue(storage, PROGRESS_STORAGE_KEY)).toBe("new-progress");
+  });
+
   it("replaces the stored data with versioned envelopes", () => {
     const storage = memoryStorage();
     applyBackup(data, storage);
@@ -156,7 +289,7 @@ describe("applyBackup", () => {
     const failing = {
       ...storage,
       setItem: (key: string, value: string) => {
-        if (key === PERSONAL_LIBRARY_STORAGE_KEY) throw new Error("disk full");
+        if (key === PERSONAL_LIBRARY_STORAGE_KEY && value !== "old-library") throw new Error("disk full");
         storage.setItem(key, value);
       },
     };
@@ -165,5 +298,25 @@ describe("applyBackup", () => {
     expect(storage.getItem(PREFERENCES_STORAGE_KEY)).toBe("old-preferences");
     expect(storage.getItem(PERSONAL_LIBRARY_STORAGE_KEY)).toBe("old-library");
     expect(storage.getItem(PROGRESS_STORAGE_KEY)).toBe("old-progress");
+    expect(storage.getItem("a3:backup-transaction")).toBeNull();
+  });
+
+  it("leaves a prepared journal when rollback itself fails so readers still see the old snapshot", () => {
+    const storage = memoryStorage();
+    storage.setItem(PREFERENCES_STORAGE_KEY, "old-preferences");
+    storage.setItem(PERSONAL_LIBRARY_STORAGE_KEY, "old-library");
+    storage.setItem(PROGRESS_STORAGE_KEY, "old-progress");
+    const failing = {
+      ...storage,
+      setItem: (key: string, value: string) => {
+        if (key === PERSONAL_LIBRARY_STORAGE_KEY) throw new Error("storage unavailable");
+        storage.setItem(key, value);
+      },
+    };
+    expect(() => applyBackup(data, failing)).toThrow(/rollback could not be completed/);
+    expect(readBackupConsistentValue(storage, PREFERENCES_STORAGE_KEY)).toBe("old-preferences");
+    expect(readBackupConsistentValue(storage, PERSONAL_LIBRARY_STORAGE_KEY)).toBe("old-library");
+    expect(readBackupConsistentValue(storage, PROGRESS_STORAGE_KEY)).toBe("old-progress");
+    expect(storage.getItem("a3:backup-transaction")).not.toBeNull();
   });
 });

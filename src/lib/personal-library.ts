@@ -1,3 +1,4 @@
+import { readBackupConsistentValue } from "./backup-transaction.ts";
 import {
   mediaIdentityKey,
   normalizeMediaIdentity,
@@ -467,7 +468,7 @@ export function createPersonalLibraryStore(
 const browserStorage: PersonalLibraryStorage = {
   getItem(key) {
     try {
-      return typeof globalThis.localStorage === "undefined" ? null : globalThis.localStorage.getItem(key);
+      return typeof globalThis.localStorage === "undefined" ? null : readBackupConsistentValue(globalThis.localStorage, key);
     } catch {
       return null;
     }
