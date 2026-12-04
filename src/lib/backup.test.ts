@@ -21,7 +21,8 @@ const data: BackupData = {
     theme: "dark",
     autoSkipOpening: false,
     autoSkipEnding: true,
-  locale: "en",
+    hideAdultContent: true,
+    locale: "en",
   },
   library: [
     {
@@ -96,6 +97,13 @@ describe("parseBackup", () => {
       mediaId: "anime3rb:one-piece",
       playbackItemId: "anime3rb:one-piece:episode:1",
     });
+  });
+
+  it("defaults the visibility preference when importing an older backup", () => {
+    const file = createBackup(data);
+    const { hideAdultContent: _hidden, ...olderPreferences } = file.preferences;
+    const parsed = parseBackup(JSON.stringify({ ...file, preferences: olderPreferences }));
+    expect(parsed.preferences.hideAdultContent).toBe(true);
   });
 
   it("rejects a backup from a newer app version", () => {

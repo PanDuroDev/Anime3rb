@@ -24,7 +24,7 @@ it("renders saved titles and removes them from the list immediately", async () =
   render(<FavoritesScreen open={() => undefined} />);
 
   expect(await screen.findByRole("button", { name: "Saved Fixture" })).toBeTruthy();
-  await userEvent.click(screen.getByRole("button", { name: "Remove Saved Fixture from Favorites" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Remove Saved Fixture from Favorites" }));
   expect(await screen.findByRole("heading", { name: "No favorites yet" })).toBeTruthy();
   expect(readPersonalLibrary().some((record) => record.url === savedAnime.url)).toBe(false);
 });
@@ -63,7 +63,7 @@ it("preserves the Watchlist membership when removing a Favorite", async () => {
   addPersonalLibraryRecord({ ...savedAnime, lists: ["favorites", "watchlist"] });
   render(<FavoritesScreen open={() => undefined} />);
 
-  await userEvent.click(screen.getByRole("button", { name: "Remove Saved Fixture from Favorites" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Remove Saved Fixture from Favorites" }));
   const saved = readPersonalLibrary().find((record) => record.url === savedAnime.url);
   expect(saved?.lists).toEqual(["watchlist"]);
 });

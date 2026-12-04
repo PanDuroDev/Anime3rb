@@ -11,7 +11,7 @@ use crate::providers::{self, AdapterFuture, Anime3rbAdapter, Capability, MediaKi
 
 pub(crate) mod parsing;
 mod metadata;
-pub use metadata::{AnimeMetadata, AnimeSchedule};
+pub use metadata::{AnimeMetadata, AnimeSchedule, MaturityRating};
 
 async fn anime3rb_anime_metadata(
     anime_url: String,

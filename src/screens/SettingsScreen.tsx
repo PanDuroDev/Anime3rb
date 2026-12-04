@@ -22,7 +22,7 @@ import {
 } from "../lib/backup";
 import { pickBackupFile, readBackupFile, writeBackupFile } from "../lib/backup-file";
 import { readPersonalLibrary } from "../lib/personal-library";
-import { readPreferences, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
+import { readPreferences, setPreference, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
 import {
   readAutoSkipEndingPreference,
   readAutoSkipOpeningPreference,
@@ -61,6 +61,7 @@ export default function SettingsScreen({
   const [autoNext, setAutoNext] = useState(readAutoNextPreference);
   const [autoSkipOpening, setAutoSkipOpening] = useState(readAutoSkipOpeningPreference);
   const [autoSkipEnding, setAutoSkipEnding] = useState(readAutoSkipEndingPreference);
+  const [hideAdultContent, setHideAdultContent] = useState(() => readPreferences().hideAdultContent);
   const [busy, setBusy] = useState(false);
   const [pendingBackup, setPendingBackup] = useState<ParsedBackupFile | null>(null);
   const [policy, setPolicy] = useState<ImportPolicy>("merge");
@@ -116,6 +117,12 @@ export default function SettingsScreen({
     const enabled = !autoSkipEnding;
     setAutoSkipEnding(enabled);
     writeAutoSkipEndingPreference(enabled);
+  };
+
+  const toggleHideAdultContent = () => {
+    const enabled = !hideAdultContent;
+    setHideAdultContent(enabled);
+    setPreference("hideAdultContent", enabled);
   };
 
   const resetBackupMessages = () => {
@@ -378,6 +385,35 @@ export default function SettingsScreen({
           </div>
         </div>
       </section>
+      <section className="settings-section" aria-labelledby="settings-content-visibility-title">
+        <div className="settings-section-heading">
+          <div>
+            <h2 id="settings-content-visibility-title">Content visibility</h2>
+            <p>Control the appearance of titles with explicit adult classifications.</p>
+          </div>
+        </div>
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Hide adult content</h3>
+              <p>Hide titles explicitly labelled as adult by their source. Titles without a rating remain visible rather than being guessed.</p>
+            </div>
+            <button
+              className="settings-switch"
+              type="button"
+              role="switch"
+              aria-label="Hide adult content"
+              aria-checked={hideAdultContent}
+              onClick={toggleHideAdultContent}
+            >
+              <span className={`toggle-switch${hideAdultContent ? " is-on" : ""}`} aria-hidden="true">
+                <span className="toggle-switch-thumb" />
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+
       <section className="settings-section" aria-labelledby="settings-updates-title">
         <div className="settings-section-heading">
           <div>
