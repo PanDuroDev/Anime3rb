@@ -1,3 +1,4 @@
+use dom_query::{Document, Selection};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -50,6 +51,44 @@ use parsing::urls::{
 use parsing::urls::{valid_episode_artwork_url, valid_kitsu_image_url, valid_video_source_url};
 
 const BASE: &str = "https://anime3rb.com";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ProviderError {
+    LayoutChanged { flow: &'static str, expected: &'static str },
+    InvalidPayload { flow: &'static str, expected: &'static str },
+    ClientInitialization { client: &'static str, reason: String },
+}
+
+impl ProviderError {
+    fn layout_changed(flow: &'static str, expected: &'static str) -> Self {
+        Self::LayoutChanged { flow, expected }
+    }
+
+    fn invalid_payload(flow: &'static str, expected: &'static str) -> Self {
+        Self::InvalidPayload { flow, expected }
+    }
+}
+
+impl std::fmt::Display for ProviderError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::LayoutChanged { flow, expected } => write!(
+                formatter,
+                "Anime3rb provider layout changed while parsing {flow}; expected {expected}."
+            ),
+            Self::InvalidPayload { flow, expected } => write!(
+                formatter,
+                "Anime3rb provider returned an invalid {flow} payload; expected {expected}."
+            ),
+            Self::ClientInitialization { client, reason } => write!(
+                formatter,
+                "Anime3rb {client} HTTP client could not be initialized: {reason}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ProviderError {}
 const IMAGE_MAX_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Serialize, Clone, Debug)]
@@ -694,12 +733,15 @@ fn unescape(s: &str) -> String {
         .replace("&amp;", "&")
 }
 
-/// Every page carries its content as schema.org JSON-LD, so no HTML parsing is needed.
+/// Read schema.org data from script elements using the parsed HTML tree.
 fn ld_nodes(html: &str) -> Vec<Value> {
-    let re = regex::Regex::new(r#"(?s)<script type="application/ld\+json">(.*?)</script>"#).unwrap();
+    let document = Document::from(html);
     let mut nodes = Vec::new();
-    for cap in re.captures_iter(html) {
-        let Ok(value) = serde_json::from_str::<Value>(&cap[1]) else { continue };
+    for script in document.select("script[type='application/ld+json']").iter() {
+        let raw = script.text().to_string();
+        let Ok(value) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
         match value.get("@graph") {
             Some(Value::Array(items)) => nodes.extend(items.iter().cloned()),
             _ => nodes.push(value),
@@ -764,48 +806,323 @@ fn list_items(node: &Value) -> Vec<Card> {
         .unwrap_or_default()
 }
 
-/// Home's latest-episode rail is the largest JSON-LD ItemList on the landing page.
-fn parse_home_episode_cards(html: &str) -> Vec<Card> {
-    ld_nodes(html)
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ProviderCardKind {
+    Catalog,
+    Episode,
+}
+
+fn resolve_provider_url(raw: &str) -> Option<reqwest::Url> {
+    let base = reqwest::Url::parse(BASE).ok()?;
+    let url = base.join(raw.trim()).ok()?;
+    let host = url.host_str()?;
+    if url.scheme() != "https"
+        || !matches!(host, "anime3rb.com" | "www.anime3rb.com")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port_or_known_default() != Some(443)
+    {
+        return None;
+    }
+    Some(url)
+}
+
+fn safe_provider_slug(value: &str) -> bool {
+    !value.is_empty()
+        && value.chars().all(|character| {
+            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+        })
+}
+
+fn canonical_card_url(raw: &str, kind: ProviderCardKind) -> Option<String> {
+    let mut url = resolve_provider_url(raw)?;
+    let segments: Vec<String> = url
+        .path_segments()?
+        .filter(|segment| !segment.is_empty())
+        .map(str::to_string)
+        .collect();
+
+    let valid = match (kind, segments.as_slice()) {
+        (ProviderCardKind::Catalog, [section, slug]) => {
+            section == "titles" && safe_provider_slug(slug)
+        }
+        (ProviderCardKind::Episode, [section, slug, number]) => {
+            section == "episode"
+                && safe_provider_slug(slug)
+                && number.parse::<u32>().is_ok_and(|number| number > 0)
+        }
+        _ => false,
+    };
+    if !valid {
+        return None;
+    }
+
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(format!("{BASE}/{}", segments.join("/")))
+}
+
+fn normalize_card_image(raw: &str) -> Option<String> {
+    let base = reqwest::Url::parse(BASE).ok()?;
+    let url = base.join(raw.trim()).ok()?;
+    if !matches!(url.scheme(), "https" | "http")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return None;
+    }
+    Some(url.to_string())
+}
+
+fn normalized_card_title(raw: &str, kind: ProviderCardKind) -> String {
+    let mut title = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if kind == ProviderCardKind::Episode {
+        if let Some(cut) = title.rfind("الحلقة") {
+            title.truncate(cut);
+            title = title.trim().to_string();
+        }
+    }
+    title
+}
+
+fn first_attribute(element: &Selection<'_>, names: &[&str]) -> Option<String> {
+    names.iter().find_map(|name| {
+        element
+            .attr(name)
+            .map(|value| value.to_string())
+            .filter(|value| !value.trim().is_empty())
+    })
+}
+
+fn first_srcset_url(value: &str) -> Option<String> {
+    value
+        .split(',')
+        .next()
+        .and_then(|candidate| candidate.split_whitespace().next())
+        .map(str::trim)
+        .filter(|candidate| !candidate.is_empty())
+        .map(str::to_string)
+}
+
+fn card_from_link(link: &Selection<'_>, kind: ProviderCardKind) -> Option<Card> {
+    let href = link.attr("href")?.to_string();
+    let url = canonical_card_url(&href, kind)?;
+
+    let image_element = link.select("img").iter().next();
+    let image_raw = image_element.as_ref().and_then(|image| {
+        first_attribute(
+            image,
+            &[
+                "data-lazy-src",
+                "data-src",
+                "data-original",
+                "data-original-src",
+                "src",
+            ],
+        )
+        .or_else(|| {
+            first_attribute(image, &["data-srcset", "srcset"])
+                .and_then(|value| first_srcset_url(&value))
+        })
+    });
+    let image = image_raw.as_deref().and_then(normalize_card_image)?;
+
+    let heading = link
+        .select("h1, h2, h3, h4, [data-title], .title-name, .title")
+        .iter()
+        .next()
+        .map(|element| element.text().to_string());
+    let name = heading
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| first_attribute(link, &["data-title", "aria-label", "title"]))
+        .or_else(|| {
+            image_element
+                .as_ref()
+                .and_then(|image| image.attr("alt").map(|value| value.to_string()))
+        })?;
+    let name = normalized_card_title(&name, kind);
+    if name.is_empty() || image.is_empty() {
+        return None;
+    }
+
+    Some(Card {
+        name,
+        url: url.clone(),
+        image,
+        episode: if kind == ProviderCardKind::Episode {
+            episode_number(&url)
+        } else {
+            None
+        },
+    })
+}
+
+fn json_type(node: &Value) -> &str {
+    node.get("@type").and_then(Value::as_str).unwrap_or_default()
+}
+
+fn jsonld_list_entries(list: &Value) -> Option<&Vec<Value>> {
+    list.get("itemListElement").and_then(Value::as_array)
+}
+
+fn cards_from_jsonld(
+    nodes: &[Value],
+    kind: ProviderCardKind,
+) -> (Option<Vec<Card>>, bool) {
+    let mut candidates: Vec<(usize, Vec<Card>)> = Vec::new();
+    let mut explicit_empty = false;
+
+    for node in nodes {
+        let list = match kind {
+            ProviderCardKind::Episode if json_type(node) == "ItemList" => Some(node),
+            ProviderCardKind::Catalog if json_type(node) == "CollectionPage" => {
+                node.get("mainEntity")
+            }
+            ProviderCardKind::Catalog if json_type(node) == "ItemList" => Some(node),
+            _ => None,
+        };
+        let Some(list) = list else { continue };
+        let Some(entries) = jsonld_list_entries(list) else { continue };
+        if entries.is_empty() {
+            explicit_empty = true;
+            continue;
+        }
+
+        let mut cards = Vec::new();
+        for entry in entries {
+            let item = entry.get("item").unwrap_or(entry);
+            let parsed = card(item);
+            let Some(url) = canonical_card_url(&parsed.url, kind) else {
+                continue;
+            };
+            let Some(image) = normalize_card_image(&parsed.image) else {
+                continue;
+            };
+            let name = normalized_card_title(&parsed.name, kind);
+            if name.is_empty() {
+                continue;
+            }
+            cards.push(Card {
+                name,
+                url: url.clone(),
+                image,
+                episode: if kind == ProviderCardKind::Episode {
+                    episode_number(&url)
+                } else {
+                    None
+                },
+            });
+        }
+        if !cards.is_empty() {
+            candidates.push((entries.len(), cards));
+        }
+    }
+
+    let selected = candidates
         .into_iter()
-        .filter(|node| node.get("@type").and_then(Value::as_str) == Some("ItemList"))
-        .max_by_key(|list| list_items(list).len())
-        .map(|list| list_items(&list))
-        .unwrap_or_default()
+        .max_by_key(|(count, _)| *count)
+        .map(|(_, cards)| cards);
+    (selected, explicit_empty)
+}
+
+fn has_explicit_empty_state(document: &Document) -> bool {
+    if document
+        .select(".empty-state, .empty-results, .no-results, [data-empty-state], [data-testid='empty-state']")
+        .exists()
+    {
+        return true;
+    }
+
+    let text = document.text().to_string().to_lowercase();
+    [
+        "no results",
+        "no matching titles",
+        "لا توجد نتائج",
+        "لم يتم العثور على نتائج",
+        "لا يوجد نتائج",
+    ]
+    .iter()
+    .any(|message| text.contains(&message.to_lowercase()))
+}
+
+fn parse_provider_cards(
+    html: &str,
+    kind: ProviderCardKind,
+    flow: &'static str,
+) -> Result<Vec<Card>, ProviderError> {
+    let document = Document::from(html);
+    let mut invalid_json_ld = false;
+    let mut nodes = Vec::new();
+
+    for script in document.select("script[type='application/ld+json']").iter() {
+        let raw = script.text().to_string();
+        match serde_json::from_str::<Value>(&raw) {
+            Ok(value) => match value.get("@graph") {
+                Some(Value::Array(items)) => nodes.extend(items.iter().cloned()),
+                _ => nodes.push(value),
+            },
+            Err(_) => invalid_json_ld = true,
+        }
+    }
+
+    let (jsonld_cards, explicit_jsonld_empty) = cards_from_jsonld(&nodes, kind);
+    if let Some(cards) = jsonld_cards {
+        return Ok(cards);
+    }
+
+    let mut seen = HashSet::new();
+    let cards: Vec<Card> = document
+        .select("a[href]")
+        .iter()
+        .filter_map(|link| card_from_link(&link, kind))
+        .filter(|item| seen.insert(item.url.clone()))
+        .collect();
+    if !cards.is_empty() {
+        return Ok(cards);
+    }
+
+    if explicit_jsonld_empty || has_explicit_empty_state(&document) {
+        return Ok(Vec::new());
+    }
+
+    if invalid_json_ld {
+        return Err(ProviderError::invalid_payload(
+            flow,
+            "valid schema.org JSON-LD or recognizable catalog card markup",
+        ));
+    }
+
+    Err(ProviderError::layout_changed(
+        flow,
+        "a schema.org catalog list, provider title/episode cards, or an explicit empty-state marker",
+    ))
+}
+
+/// One structural card parser serves the Home, Browse, and Search flows.
+fn parse_home_episode_cards(html: &str) -> Result<Vec<Card>, ProviderError> {
+    parse_provider_cards(html, ProviderCardKind::Episode, "home episodes")
+}
+
+fn extract_catalog_cards(html: &str) -> Result<Vec<Card>, ProviderError> {
+    parse_provider_cards(html, ProviderCardKind::Catalog, "browse")
+}
+
+fn extract_search_cards(html: &str) -> Result<Vec<Card>, ProviderError> {
+    parse_provider_cards(html, ProviderCardKind::Catalog, "search")
 }
 
 /// Parse the provider's initial Browse response without making a network request.
-fn parse_browse_page_html(html: &str) -> BrowseResult {
+fn parse_browse_page_html(html: &str) -> Result<BrowseResult, ProviderError> {
     let controls = parse_catalog_sort_controls(html);
-    let items = ld_nodes(html)
-        .into_iter()
-        .find(|node| node.get("@type").and_then(Value::as_str) == Some("CollectionPage"))
-        .and_then(|node| node.get("mainEntity").cloned())
-        .map(|list| list_items(&list))
-        .unwrap_or_default();
+    let items = extract_catalog_cards(html)?;
 
-    BrowseResult {
+    Ok(BrowseResult {
         items,
         sort_options: controls.as_ref().map(|value| value.options.clone()).unwrap_or_default(),
         selected_sort: controls.as_ref().and_then(|value| value.selected_sort.clone()),
         ascending: controls.and_then(|value| value.ascending),
-    }
-}
-
-/// Extract search cards from the Livewire-rendered result fragment.
-fn extract_search_cards(html: &str) -> Vec<Card> {
-    let card = regex::Regex::new(
-        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#,
-    ).unwrap();
-    card.captures_iter(html)
-        .map(|capture| Card {
-            name: unescape(&capture[3]).trim().to_string(),
-            url: format!("{BASE}/titles/{}", &capture[1]),
-            image: unescape(&capture[2]),
-            episode: None,
-        })
-        .filter(|item| !item.name.is_empty())
-        .collect()
+    })
 }
 
 /// Fetch the three independent catalog pages together. The fixed fan-out bounds concurrency to three requests.
@@ -864,7 +1181,7 @@ fn build_home(episodes: Vec<Card>, catalog: HomeCatalogLoad) -> Result<Home, Str
 
 async fn anime3rb_home() -> Result<Home, String> {
     let html = get(&format!("{BASE}/")).await?;
-    let mut episodes = parse_home_episode_cards(&html);
+    let mut episodes = parse_home_episode_cards(&html).map_err(|error| error.to_string())?;
     episodes.truncate(30);
     let catalog = load_home_catalog_pages(browse_home_page).await;
     build_home(episodes, catalog)
