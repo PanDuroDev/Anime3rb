@@ -291,6 +291,24 @@ it("does not issue duplicate exits for repeated root Back presses", async () => 
 });
 
 
+it("shows an in-app error for an unregistered provider deep link", async () => {
+  window.history.replaceState(null, "", "/provider/missing-source/movie/missing-source%3Afilm");
+  render(<App />);
+
+  expect(await screen.findByRole("heading", { name: "Provider unavailable" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("missing-source");
+  expect(window.location.pathname).toBe("/provider/missing-source/movie/missing-source%3Afilm");
+});
+
+it("opens a provider-aware anime route and retains its canonical URL", async () => {
+  configureRequests();
+  window.history.replaceState(null, "", "/provider/anime3rb/anime/anime3rb%3Anavigation-fixture");
+  render(<App />);
+
+  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/provider/anime3rb/anime/anime3rb%3Anavigation-fixture");
+});
+
 it("opens direct Anime URLs and synchronizes browser Back and Forward", async () => {
   configureRequests();
   const user = userEvent.setup();

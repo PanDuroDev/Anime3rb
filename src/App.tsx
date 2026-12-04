@@ -16,7 +16,9 @@ import {
   replaceNavigation,
   type NavigationHistory,
 } from "./lib/navigation-history";
-import { parseRoute, serializeRoute, type AppRoute } from "./lib/routes";
+import { parseRoute, providerUrlFromMediaId, serializeRoute, type AppRoute } from "./lib/routes";
+import { mediaIdentityFromUrl } from "./lib/media-identity";
+import type { MediaKind } from "./lib/providers";
 import HomeScreen from "./screens/HomeScreen";
 import SearchScreen from "./screens/SearchScreen";
 import BrowseScreen from "./screens/BrowseScreen";
@@ -33,9 +35,10 @@ type View =
   | { kind: "home" }
   | { kind: "search"; query: string; draft: string }
   | { kind: "browse"; page: number; genre: string | null; catalogType: string | null }
-  | { kind: "anime"; url: string; episodeQuery: string; episodePage: number }
-  | { kind: "watch"; url: string; number: number; seasonNumber?: number }
-  | { kind: "watch-media"; url: string; mediaId: string }
+  | { kind: "anime"; url: string; episodeQuery: string; episodePage: number; providerId?: string; mediaId?: string; mediaKind?: MediaKind }
+  | { kind: "watch"; url: string; number: number; seasonNumber?: number; providerId?: string; mediaId?: string }
+  | { kind: "watch-media"; url: string; mediaId: string; providerId?: string }
+  | { kind: "provider-not-found"; providerId: string; path: string }
   | { kind: "history" }
   | { kind: "watchlist" }
   | { kind: "schedule" }
@@ -68,17 +71,80 @@ function viewFromRoute(route: AppRoute): View {
       return { kind: "favorites" };
     case "settings":
       return { kind: "settings" };
-    case "anime":
-      return { kind: "anime", url: route.url, episodeQuery: "", episodePage: 1 };
-    case "watch":
+    case "anime": {
+      const identity = mediaIdentityFromUrl(route.url);
+      return {
+        kind: "anime",
+        url: route.url,
+        episodeQuery: "",
+        episodePage: 1,
+        providerId: identity.providerId,
+        mediaId: identity.mediaId,
+        mediaKind: "anime",
+      };
+    }
+    case "watch": {
+      const identity = mediaIdentityFromUrl(route.url);
       return {
         kind: "watch",
         url: route.url,
         number: route.number,
+        providerId: identity.providerId,
+        mediaId: identity.mediaId,
         ...(route.seasonNumber !== undefined ? { seasonNumber: route.seasonNumber } : {}),
       };
-    case "watch-media":
-      return { kind: "watch-media", url: route.url, mediaId: route.mediaId };
+    }
+    case "watch-media": {
+      const identity = mediaIdentityFromUrl(route.url);
+      return {
+        kind: "watch-media",
+        url: route.url,
+        mediaId: route.mediaId,
+        providerId: identity.providerId,
+      };
+    }
+    case "provider-work": {
+      const url = providerUrlFromMediaId(route.providerId, route.mediaId);
+      if (!url) {
+        return {
+          kind: "provider-not-found",
+          providerId: route.providerId,
+          path: serializeRoute(route) ?? "/",
+        };
+      }
+      if (route.mediaKind === "movie") {
+        return { kind: "watch-media", url, mediaId: route.mediaId, providerId: route.providerId };
+      }
+      return {
+        kind: "anime",
+        url,
+        episodeQuery: "",
+        episodePage: 1,
+        providerId: route.providerId,
+        mediaId: route.mediaId,
+        mediaKind: route.mediaKind,
+      };
+    }
+    case "provider-episode": {
+      const url = providerUrlFromMediaId(route.providerId, route.mediaId);
+      if (!url) {
+        return {
+          kind: "provider-not-found",
+          providerId: route.providerId,
+          path: serializeRoute(route) ?? "/",
+        };
+      }
+      return {
+        kind: "watch",
+        url,
+        number: route.number,
+        providerId: route.providerId,
+        mediaId: route.mediaId,
+        ...(route.seasonNumber !== undefined ? { seasonNumber: route.seasonNumber } : {}),
+      };
+    }
+    case "provider-not-found":
+      return route;
     case "not-found":
       return route;
   }
@@ -108,16 +174,40 @@ function routeFromView(view: View): AppRoute {
     case "settings":
       return { kind: "settings" };
     case "anime":
-      return { kind: "anime", url: view.url };
+      return view.providerId && view.mediaId
+        ? {
+            kind: "provider-work",
+            providerId: view.providerId,
+            mediaKind: view.mediaKind ?? "anime",
+            mediaId: view.mediaId,
+          }
+        : { kind: "anime", url: view.url };
     case "watch":
-      return {
-        kind: "watch",
-        url: view.url,
-        number: view.number,
-        ...(view.seasonNumber !== undefined ? { seasonNumber: view.seasonNumber } : {}),
-      };
+      return view.providerId && view.mediaId
+        ? {
+            kind: "provider-episode",
+            providerId: view.providerId,
+            mediaId: view.mediaId,
+            number: view.number,
+            ...(view.seasonNumber !== undefined ? { seasonNumber: view.seasonNumber } : {}),
+          }
+        : {
+            kind: "watch",
+            url: view.url,
+            number: view.number,
+            ...(view.seasonNumber !== undefined ? { seasonNumber: view.seasonNumber } : {}),
+          };
     case "watch-media":
-      return { kind: "watch-media", url: view.url, mediaId: view.mediaId };
+      return view.providerId
+        ? {
+            kind: "provider-work",
+            providerId: view.providerId,
+            mediaKind: "movie",
+            mediaId: view.mediaId,
+          }
+        : { kind: "watch-media", url: view.url, mediaId: view.mediaId };
+    case "provider-not-found":
+      return view;
     case "not-found":
       return view;
   }
@@ -166,9 +256,9 @@ export default function App() {
       : view.kind === "favorites"
       ? "favorites"
       : view.kind === "watch"
-    ? `watch:${view.url}:${view.number}:${view.seasonNumber ?? ""}`
+    ? `watch:${view.providerId ?? ""}:${view.mediaId ?? view.url}:${view.number}:${view.seasonNumber ?? ""}`
     : view.kind === "watch-media"
-      ? `watch-media:${view.mediaId}`
+      ? `watch-media:${view.providerId ?? ""}:${view.mediaId}`
       : view.kind === "anime"
       ? `anime:${view.url}`
       : view.kind === "search"
@@ -179,9 +269,11 @@ export default function App() {
             ? "history"
             : view.kind === "settings"
               ? "settings"
-              : view.kind === "not-found"
-                ? `not-found:${view.path}`
-                : "home";
+              : view.kind === "provider-not-found"
+                ? `provider-not-found:${view.providerId}:${view.path}`
+                : view.kind === "not-found"
+                  ? `not-found:${view.path}`
+                  : "home";
   const previousViewKey = useRef(activeViewKey);
 
   useEffect(() => {
@@ -316,6 +408,9 @@ export default function App() {
         url: active.url,
         episodeQuery: "",
         episodePage: 1,
+        ...(active.providerId ? { providerId: active.providerId } : {}),
+        ...(active.mediaId ? { mediaId: active.mediaId } : {}),
+        mediaKind: "anime",
       };
       const updated = replaceNavigation(current, animeView);
       const targetId = entryIdsRef.current[current.index] ?? nextEntryIdRef.current++;
@@ -491,10 +586,25 @@ export default function App() {
 
   // Home rails mix episodes and titles: episode cards can open Watch directly.
   const openCard = (url: string) => {
+    const identity = mediaIdentityFromUrl(url);
     if (url.includes("/episode/")) {
-      go({ kind: "watch", url: animeUrlFor(url), number: episodeNumber(url) });
+      go({
+        kind: "watch",
+        url: animeUrlFor(url),
+        number: episodeNumber(url),
+        providerId: identity.providerId,
+        mediaId: identity.mediaId,
+      });
     } else {
-      go({ kind: "anime", url, episodeQuery: "", episodePage: 1 });
+      go({
+        kind: "anime",
+        url,
+        episodeQuery: "",
+        episodePage: 1,
+        providerId: identity.providerId,
+        mediaId: identity.mediaId,
+        mediaKind: "anime",
+      });
     }
   };
 
@@ -650,6 +760,17 @@ export default function App() {
       )}
 
       <main id="main-content" ref={mainRef} tabIndex={-1}>
+        {view.kind === "provider-not-found" && (
+          <section className="empty-state state-error" role="alert">
+            <h1>Provider unavailable</h1>
+            <p>
+              This link uses the provider "{view.providerId}", which is not registered in this version of Anime3rb.
+            </p>
+            <button className="primary" type="button" onClick={() => go({ kind: "home" })}>
+              Go home
+            </button>
+          </section>
+        )}
         {view.kind === "not-found" && (
           <section className="empty-state state-error" role="alert">
             <h1>Page not found</h1>
@@ -662,12 +783,30 @@ export default function App() {
         {view.kind === "home" && (
           <HomeScreen
             open={openCard}
-            resume={(url, play) => go({ kind: "watch", url, number: play })}
+            resume={(url, play) => {
+              const identity = mediaIdentityFromUrl(url);
+              go({
+                kind: "watch",
+                url,
+                number: play,
+                providerId: identity.providerId,
+                mediaId: identity.mediaId,
+              });
+            }}
           />
         )}
         {view.kind === "history" && (
           <HistoryScreen
-            onOpenEpisode={(url, number) => go({ kind: "watch", url, number })}
+            onOpenEpisode={(url, number) => {
+              const identity = mediaIdentityFromUrl(url);
+              go({
+                kind: "watch",
+                url,
+                number,
+                providerId: identity.providerId,
+                mediaId: identity.mediaId,
+              });
+            }}
           />
         )}
         {view.kind === "favorites" && <FavoritesScreen open={openCard} />}
@@ -715,9 +854,16 @@ export default function App() {
               kind: "watch",
               url: view.url,
               number,
+              ...(view.providerId ? { providerId: view.providerId } : {}),
+              ...(view.mediaId ? { mediaId: view.mediaId } : {}),
               ...(seasonNumber !== undefined ? { seasonNumber } : {}),
             })}
-            onSelectMovie={(mediaId) => go({ kind: "watch-media", url: view.url, mediaId })}
+            onSelectMovie={(mediaId) => go({
+              kind: "watch-media",
+              url: view.url,
+              mediaId,
+              ...(view.providerId ? { providerId: view.providerId } : {}),
+            })}
             onSelectRelatedAnime={(relatedUrl) => go({
               kind: "anime",
               url: relatedUrl,
@@ -735,6 +881,8 @@ export default function App() {
               kind: "watch",
               url: view.url,
               number,
+              ...(view.providerId ? { providerId: view.providerId } : {}),
+              ...(view.mediaId ? { mediaId: view.mediaId } : {}),
               ...(seasonNumber !== undefined ? { seasonNumber } : {}),
             }, "replace")}
             onBack={back}
