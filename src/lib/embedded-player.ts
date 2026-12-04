@@ -1,7 +1,28 @@
 import type { PlaybackTarget, Source } from "./api";
 
 export const EMBEDDED_PLAYER_HOSTS = {
-  topcinema: ["topcinema.media", "web.topcinema.cam", "web10.topcinema.cam"],
+  topcinema: [
+    "topcinema.media",
+    "web.topcinema.cam",
+    "web10.topcinema.cam",
+    "anafast.org",
+    "bysejikuar.com",
+    "dsvplay.com",
+    "hgcloud.to",
+    "luluvdo.com",
+    "mixdrop.top",
+    "mp4plus.org",
+    "mp5.okhd.site",
+    "play.abyssplayer.com",
+    "rty1.film77.xyz",
+    "streamhls.to",
+    "upzur.com",
+    "vidara.to",
+    "vidmoly.net",
+    "vidoba.org",
+    "vidspeed.org",
+    "voe.sx",
+  ],
 } as const;
 
 export type EmbeddedPlaybackTarget = Extract<PlaybackTarget, { type: "embed" }>;

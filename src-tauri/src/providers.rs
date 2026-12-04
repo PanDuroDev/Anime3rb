@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use tauri::AppHandle;
 
 mod cno;
+mod topcinema;
 
 pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
@@ -70,6 +71,19 @@ impl Capabilities {
             series: true,
             anime: false,
             subtitles: true,
+            servers: true,
+            embeds: true,
+        }
+    }
+
+    /// TopCinema covers movies and series and exposes iframe embeds only; it
+    /// never serves a direct HLS/MP4 URL or provider subtitle tracks.
+    pub const fn topcinema() -> Self {
+        Self {
+            movies: true,
+            series: true,
+            anime: false,
+            subtitles: false,
             servers: true,
             embeds: true,
         }
@@ -345,6 +359,11 @@ pub fn registry() -> &'static ProviderRegistry {
             registry
                 .register(Box::new(cno::CnoAdapter))
                 .expect("the CNo adapter is registered exactly once");
+        }
+        if topcinema::provider_enabled() {
+            registry
+                .register(Box::new(topcinema::TopCinemaAdapter))
+                .expect("the TopCinema adapter is registered exactly once");
         }
         registry
     })
@@ -623,6 +642,22 @@ mod contract_tests {
     #[tokio::test]
     async fn cno_adapter_passes_the_shared_contract_suite() {
         assert_provider_contract(&cno::CnoAdapter).await;
+    }
+
+    #[test]
+    fn topcinema_capabilities_match_its_catalog() {
+        let capabilities = Capabilities::topcinema();
+        assert!(capabilities.movies);
+        assert!(capabilities.series);
+        assert!(!capabilities.anime);
+        assert!(!capabilities.subtitles);
+        assert!(capabilities.servers);
+        assert!(capabilities.embeds);
+    }
+
+    #[tokio::test]
+    async fn topcinema_adapter_passes_the_shared_contract_suite() {
+        assert_provider_contract(&topcinema::TopCinemaAdapter).await;
     }
 
     #[test]

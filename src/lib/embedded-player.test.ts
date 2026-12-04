@@ -18,6 +18,12 @@ describe("embedded player allowlist", () => {
       "https://topcinema.media/embed/film/1",
       "https://web.topcinema.cam/player?id=1",
       "https://web10.topcinema.cam/embed/episode/2",
+      "https://mp5.okhd.site/embed-6vmsvu62usaz.html",
+      "https://rty1.film77.xyz/embed-evxm4nwfuabh.html",
+      "https://vidoba.org/embed/1",
+      "https://mp4plus.org/embed-0bwbsp7wkdo2.html",
+      "https://voe.sx/e/1",
+      "https://play.abyssplayer.com/embed/1",
     ]) {
       expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "topcinema", url })).toBe(true);
     }
@@ -32,6 +38,13 @@ describe("embedded player allowlist", () => {
       "https://user@topcinema.media/embed/1",
       "https://topcinema.media/embed/1#fragment",
       "https://topcinema.media./embed/1",
+      "http://mp5.okhd.site/embed-1.html",
+      "https://mp5.okhd.site.attacker.example/embed-1.html",
+      "https://attacker.mp5.okhd.site/embed-1.html",
+      "https://mp5.okhd.site:8443/embed-1.html",
+      "https://user@voe.sx/e/1",
+      "https://voe.sx/e/1#fragment",
+      "https://voe.sx./e/1",
     ]) {
       expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "topcinema", url })).toBe(false);
     }
