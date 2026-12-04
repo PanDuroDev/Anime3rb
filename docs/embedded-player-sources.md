@@ -1,0 +1,52 @@
+# Embedded player sources
+
+Anime3rb treats embedded player pages as a separate playback target. The normal
+HTML media element is reserved for direct video, HLS and other supported media
+sources; an iframe URL is never assigned to video.src.
+
+## Approved providers
+
+The current allowlist contains only these HTTPS hosts:
+
+- topcinema.media
+- web.topcinema.cam
+- web10.topcinema.cam
+
+Matching is exact. A subdomain, lookalike suffix, non-HTTPS URL, credentialed
+URL, non-default port or URL fragment is rejected. The Rust parser marks an
+explicitly tagged embed from any other host as unsupported, so it cannot fall
+back to direct playback. The frontend repeats the check before rendering an
+iframe, and Tauri production and development frame-src policies contain only
+the same origins.
+
+Add a provider only after its exact host has been reviewed and added in all
+three places: the Rust URL validator, the frontend provider allowlist and both
+Tauri CSP policies. Add matching tests in the URL and embedded-player suites.
+
+## Iframe restrictions
+
+Embedded pages use a sandbox with scripts, forms and presentation only. The
+sandbox deliberately omits allow-same-origin, popups and top-level navigation.
+The iframe also uses referrerPolicy no-referrer; it receives no parent
+application token, session data or privileged bridge. The provider's own
+controls are responsible for play, pause, seeking, volume and fullscreen.
+Anime3rb's native media controls are hidden except for the source/settings menu,
+so a user can switch away from a rejected or broken embed.
+
+## Progress reporting and limitations
+
+For providers implementing the Player.js timeupdate event, Anime3rb stores
+the reported position as a local progress checkpoint. A sandboxed document
+has an opaque null origin, so the message handler checks both that origin and
+the exact iframe WindowProxy. The parent sends only a Player.js event-listener
+subscription to that window.
+
+This is best-effort progress, not a trusted playback signal. The embedded page
+controls the reported time and can spoof it; the message channel is not used
+for commands, authentication or any privileged action. Providers that do not
+implement the expected Player.js events do not report progress. Playback
+controls, seeking, auto-next and detailed buffering state are not available
+through this integration; the provider's own player remains in control.
+
+The existing Anime3rb-to-Vid3rb hidden-WebView source capture path is unchanged.
+Direct media and HLS sources continue through the existing native player path.

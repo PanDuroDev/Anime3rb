@@ -3,7 +3,14 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::super::s;
-use super::urls::{valid_video_source_url, valid_vid3rb_player_url};
+use super::urls::{embedded_player_provider, valid_video_source_url, valid_vid3rb_player_url};
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum PlaybackTarget {
+    Direct { url: String },
+    Embed { url: String, provider: String },
+}
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Source {
@@ -11,6 +18,7 @@ pub struct Source {
     pub res: Option<u32>,
     pub premium: bool,
     pub src: String,
+    pub target: PlaybackTarget,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mime: Option<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -141,6 +149,20 @@ fn normalize_source_referer(value: Option<&Value>) -> Option<String> {
         .then(|| referer.to_owned())
 }
 
+fn source_declares_embed(item: &Value) -> bool {
+    let is_embed_value = |value: Option<&Value>| {
+        value.and_then(Value::as_str).is_some_and(|kind| {
+            matches!(kind.trim().to_ascii_lowercase().as_str(), "embed" | "iframe" | "embedded")
+        })
+    };
+
+    item.get("embed").and_then(Value::as_bool) == Some(true)
+        || item.get("is_embed").and_then(Value::as_bool) == Some(true)
+        || is_embed_value(item.get("type"))
+        || is_embed_value(item.get("kind"))
+        || is_embed_value(item.pointer("/target/type"))
+}
+
 pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
     let src = s(item.get("src"));
     if src.is_empty() {
@@ -148,11 +170,20 @@ pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
     }
 
     let resolution = source_resolution(item.get("res"));
+    let target = if let Some(provider) = embedded_player_provider(&src) {
+        PlaybackTarget::Embed { url: src.clone(), provider: provider.to_owned() }
+    } else if source_declares_embed(item) {
+        // Explicitly tagged but unknown embeds must not fall back to native video playback.
+        PlaybackTarget::Embed { url: src.clone(), provider: "unsupported".to_owned() }
+    } else {
+        PlaybackTarget::Direct { url: src.clone() }
+    };
     Some(Source {
         label: source_label(item.get("label"), resolution),
         res: resolution,
         premium: item.get("premium").and_then(Value::as_bool).unwrap_or(false),
         src,
+        target,
         mime: normalize_source_mime(item.get("mime")),
         headers: normalize_source_headers(item.get("headers")),
         referer: normalize_source_referer(item.get("referer")),
@@ -338,6 +369,43 @@ mod tests {
     }
 
     #[test]
+    fn marks_only_allowlisted_player_urls_as_embeds() {
+        let body = json!([
+            { "label": "TopCinema", "src": "https://web.topcinema.cam/embed/film/1" },
+            { "label": "720p", "src": "https://cdn.example.test/720.mp4" }
+        ]).to_string();
+        let parsed = parse_video_sources(&body).unwrap();
+        assert_eq!(
+            parsed[0].target,
+            PlaybackTarget::Embed {
+                url: "https://web.topcinema.cam/embed/film/1".to_owned(),
+                provider: "topcinema".to_owned(),
+            }
+        );
+        assert_eq!(
+            parsed[1].target,
+            PlaybackTarget::Direct {
+                url: "https://cdn.example.test/720.mp4".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn an_unapproved_explicit_embed_is_tagged_as_unsupported_not_direct() {
+        let body = json!([
+            { "type": "embed", "src": "https://attacker.example/embed/1" }
+        ]).to_string();
+        let parsed = parse_video_sources(&body).unwrap();
+        assert_eq!(
+            parsed[0].target,
+            PlaybackTarget::Embed {
+                url: "https://attacker.example/embed/1".to_owned(),
+                provider: "unsupported".to_owned(),
+            }
+        );
+    }
+
+    #[test]
     fn preserves_the_existing_serialized_frontend_source_shape() {
         let body = r#"[{"label":"720p","res":"720","premium":false,"src":"https://video.example/720.m3u8"}]"#;
         let parsed = parse_video_sources(body).unwrap();
@@ -347,7 +415,11 @@ mod tests {
                 "label": "720p",
                 "res": 720,
                 "premium": false,
-                "src": "https://video.example/720.m3u8"
+                "src": "https://video.example/720.m3u8",
+                "target": {
+                    "type": "direct",
+                    "url": "https://video.example/720.m3u8"
+                }
             })
         );
     }

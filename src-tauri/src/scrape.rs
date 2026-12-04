@@ -38,7 +38,7 @@ use parsing::filler::{
     combine_filler_records, json_id, json_records, normalized_filler_status, FillerSourceRecord,
 };
 use parsing::sources::{
-    extract_episode_player_url, extract_video_sources_from_page, parse_video_sources, Source,
+    extract_episode_player_url, extract_video_sources_from_page, parse_video_sources, PlaybackTarget, Source,
 };
 #[cfg(test)]
 use parsing::sources::{is_premium_source, normalize_source, source_label, source_resolution};
@@ -2213,6 +2213,7 @@ fn playback_offers_from_sources(sources: Vec<Source>) -> Vec<PlaybackOffer> {
     sources.into_iter().filter(|source| !source.premium).map(|source| {
         let server = reqwest::Url::parse(&source.src).ok()
             .and_then(|url| url.host_str().map(str::to_owned));
+        let embed = matches!(&source.target, PlaybackTarget::Embed { .. });
         PlaybackOffer {
             label: source.label,
             resolution: source.res,
@@ -2221,7 +2222,7 @@ fn playback_offers_from_sources(sources: Vec<Source>) -> Vec<PlaybackOffer> {
             headers: source.headers,
             referer: source.referer,
             server,
-            embed: false,
+            embed,
             subtitles: Vec::<SubtitleTrack>::new(),
         }
     }).collect()

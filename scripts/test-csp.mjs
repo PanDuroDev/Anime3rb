@@ -21,7 +21,12 @@ assert.ok(production && typeof production === "object", "Production CSP must be 
 assertExactSources(production, "default-src", ["'self'"]);
 assertExactSources(production, "base-uri", ["'self'"]);
 assertExactSources(production, "object-src", ["'none'"]);
-assertExactSources(production, "frame-src", ["'none'"]);
+const embeddedPlayerOrigins = [
+  "https://topcinema.media",
+  "https://web.topcinema.cam",
+  "https://web10.topcinema.cam"
+];
+assertExactSources(production, "frame-src", embeddedPlayerOrigins);
 assertExactSources(production, "form-action", ["'self'"]);
 assertExactSources(production, "script-src", ["'self'"]);
 assertExactSources(production, "style-src", ["'self'"]);
@@ -70,6 +75,9 @@ for (const [directive, policy] of Object.entries(production)) {
 
 const development = security.devCsp;
 assert.ok(development && typeof development === "object", "Development CSP must be explicit");
+assertExactSources(development, "frame-src", embeddedPlayerOrigins);
+assert.ok(!sources(development, "frame-src").has("*"), "Development frames must use an explicit host allowlist");
+
 assertExactSources(development, "connect-src", [
   "'self'",
   "ipc:",

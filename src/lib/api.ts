@@ -88,11 +88,18 @@ export type Anime = {
   metadata?: AnimeMetadata | null;
   related?: Card[];
 };
+export type PlaybackTarget =
+  | { type: "direct"; url: string }
+  | { type: "embed"; url: string; provider: string };
+
 export type Source = {
   label: string;
   res: number | null;
   premium: boolean;
+  /** Legacy alias retained for existing callers and persisted fixtures. */
   src: string;
+  /** Absent on older responses; those sources are treated as direct media. */
+  target?: PlaybackTarget;
   mime?: string | null;
   headers?: Record<string, string>;
   referer?: string | null;

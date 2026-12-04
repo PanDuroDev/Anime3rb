@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  isAllowedEmbeddedPlayerTarget,
+  type EmbeddedPlaybackTarget,
+} from "../lib/embedded-player";
+
+type PlayerJsMessage = {
+  context?: unknown;
+  event?: unknown;
+  listener?: unknown;
+  value?: unknown;
+};
+
+type Props = {
+  target: EmbeddedPlaybackTarget;
+  title: string;
+  episodeUrl: string;
+  onProgress?: (
+    position: number,
+    duration: number,
+    forceSave?: boolean,
+    episodeUrl?: string,
+  ) => void;
+};
+
+const PLAYER_JS_VERSION = "0.0.11";
+const PROGRESS_LISTENER = "anime3rb-progress";
+const PROGRESS_EVENTS = ["timeupdate", "error"];
+
+function asPlayerJsMessage(value: unknown): PlayerJsMessage | null {
+  let candidate = value;
+  if (typeof candidate === "string") {
+    try {
+      candidate = JSON.parse(candidate) as unknown;
+    } catch {
+      return null;
+    }
+  }
+  return typeof candidate === "object" && candidate !== null
+    ? candidate as PlayerJsMessage
+    : null;
+}
+
+export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const onProgressRef = useRef(onProgress);
+  const lastProgress = useRef<{ position: number; duration: number } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  onProgressRef.current = onProgress;
+
+  const flushProgress = useCallback(() => {
+    const progress = lastProgress.current;
+    if (!progress) return;
+    onProgressRef.current?.(progress.position, progress.duration, true, episodeUrl);
+  }, [episodeUrl]);
+
+  const handleFrameFailure = useCallback(() => {
+    flushProgress();
+    lastProgress.current = null;
+    setLoadFailed(true);
+  }, [flushProgress]);
+
+  useEffect(() => {
+    setLoadFailed(false);
+    lastProgress.current = null;
+    if (!isAllowedEmbeddedPlayerTarget(target)) return;
+
+    const onMessage = (event: MessageEvent<unknown>) => {
+      const node = frame.current;
+      // allow-same-origin is intentionally absent. Sandboxed documents have
+      // an opaque "null" origin, so bind messages to the exact frame window.
+      if (!node?.contentWindow || event.source !== node.contentWindow || event.origin !== "null") return;
+
+      const message = asPlayerJsMessage(event.data);
+      if (message?.context !== "player.js") return;
+
+      if (message.event === "error") {
+        handleFrameFailure();
+        return;
+      }
+
+      if (message.event === "ready") {
+        // Player.js commands are JSON strings. Opaque origins cannot be named
+        // as a postMessage targetOrigin, so post to the exact frame window.
+        for (const name of PROGRESS_EVENTS) {
+          node.contentWindow?.postMessage(JSON.stringify({
+            context: "player.js",
+            version: PLAYER_JS_VERSION,
+            method: "addEventListener",
+            value: name,
+            listener: PROGRESS_LISTENER,
+          }), "*");
+        }
+        return;
+      }
+
+      if (message.event !== "timeupdate" || message.listener !== PROGRESS_LISTENER) return;
+      if (typeof message.value !== "object" || message.value === null) return;
+
+      const value = message.value as Record<string, unknown>;
+      const position = value.seconds;
+      const duration = value.duration;
+      if (
+        typeof position !== "number" ||
+        typeof duration !== "number" ||
+        !Number.isFinite(position) ||
+        !Number.isFinite(duration) ||
+        position < 0 ||
+        duration <= 0
+      ) return;
+
+      const progress = { position: Math.min(position, duration), duration };
+      lastProgress.current = progress;
+      onProgressRef.current?.(progress.position, progress.duration);
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) flushProgress();
+    };
+
+    window.addEventListener("message", onMessage);
+    window.addEventListener("popstate", flushProgress);
+    window.addEventListener("pagehide", flushProgress);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("popstate", flushProgress);
+      window.removeEventListener("pagehide", flushProgress);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flushProgress();
+      lastProgress.current = null;
+    };
+  }, [target.url, target.provider, handleFrameFailure, flushProgress]);
+
+  if (!isAllowedEmbeddedPlayerTarget(target)) {
+    return (
+      <div className="player-error" role="alert">
+        This embedded player host is not allowed. Select another source.
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="player-error" role="alert">
+        The embedded player could not be loaded. Check the connection or select another source.
+      </div>
+    );
+  }
+
+  return (
+    <iframe
+      ref={frame}
+      className="player-embed"
+      src={target.url}
+      title={title}
+      sandbox="allow-scripts allow-forms allow-presentation"
+      allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+      allowFullScreen
+      referrerPolicy="no-referrer"
+      loading="eager"
+      onError={handleFrameFailure}
+    />
+  );
+}

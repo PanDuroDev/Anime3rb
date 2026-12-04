@@ -153,6 +153,55 @@ pub(crate) fn valid_video_source_url(value: &str) -> bool {
         && host.split('.').count() >= 2
 }
 
+/// Resolve an embedded player only for providers explicitly approved by the app.
+/// Host matching is exact: subdomains and lookalike suffixes are not trusted.
+pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
+    let url = reqwest::Url::parse(value).ok()?;
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port_or_known_default() != Some(443)
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+
+    match url.host_str()? {
+        "topcinema.media" | "web.topcinema.cam" | "web10.topcinema.cam" => Some("topcinema"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod embedded_player_tests {
+    use super::embedded_player_provider;
+
+    #[test]
+    fn accepts_only_the_exact_https_topcinema_hosts() {
+        for url in [
+            "https://topcinema.media/embed/film/1",
+            "https://web.topcinema.cam/player?id=1",
+            "https://web10.topcinema.cam/embed/episode/2",
+        ] {
+            assert_eq!(embedded_player_provider(url), Some("topcinema"));
+        }
+    }
+
+    #[test]
+    fn rejects_lookalikes_and_unsafe_url_authorities() {
+        for url in [
+            "http://topcinema.media/embed/1",
+            "https://topcinema.media.attacker.example/embed/1",
+            "https://attacker.topcinema.media/embed/1",
+            "https://topcinema.media:8443/embed/1",
+            "https://user@topcinema.media/embed/1",
+            "https://topcinema.media/embed/1#fragment",
+        ] {
+            assert_eq!(embedded_player_provider(url), None, "unexpectedly accepted {url}");
+        }
+    }
+}
+
 pub(crate) fn valid_episode_artwork_url(value: &str) -> bool {
     let Ok(url) = reqwest::Url::parse(value) else {
         return false;
