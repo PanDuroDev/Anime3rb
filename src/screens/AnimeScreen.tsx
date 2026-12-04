@@ -24,7 +24,7 @@ const formatMetadataLabel = (value: string) =>
 
 export type AnimeScreenProps = {
   url: string;
-  onSelectEpisode: (number: number) => void;
+  onSelectEpisode: (number: number, seasonNumber?: number) => void;
   onSelectMovie?: (mediaId: string) => void;
   episodeQuery?: string;
   episodePage?: number;
@@ -108,9 +108,10 @@ export default function AnimeScreen({
       : <AnimeSkeleton />;
   }
 
-  const first = (mediaKind === "series" && selectedSeason
+  const firstEpisode = (mediaKind === "series" && selectedSeason
     ? selectedSeason.episodes
-    : data.episodes)[0]?.number ?? 1;
+    : data.episodes)[0];
+  const first = firstEpisode?.number ?? 1;
   const metadata = data.metadata;
   const seasonLabel = metadata?.season ? formatMetadataLabel(metadata.season) : null;
   const statusLabel = metadata?.status
@@ -155,7 +156,12 @@ export default function AnimeScreen({
                 Play movie
               </button>
             ) : (
-              <button className="primary" type="button" onClick={() => onSelectEpisode(first)} disabled={!data.episodes.length}>
+              <button
+                className="primary"
+                type="button"
+                onClick={() => onSelectEpisode(first, mediaKind === "series" ? selectedSeason?.number : undefined)}
+                disabled={!firstEpisode}
+              >
                 <Icon name="play" size={18} />
                 Play episode {first}
               </button>
@@ -240,7 +246,7 @@ export default function AnimeScreen({
           <div className="ep-grid" id="anime-episode-results">
             {visibleEpisodes.map((item) => (
               <EpisodeCard
-                key={item.number}
+                key={item.id ?? `${item.seasonNumber ?? "unknown"}:${item.number}:${item.url}`}
                 animeUrl={url}
                 animeName={data.name}
                 fallbackImage={data.image}

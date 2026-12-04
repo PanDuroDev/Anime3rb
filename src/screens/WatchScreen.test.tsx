@@ -21,11 +21,17 @@ vi.mock("../lib/api", async (importOriginal) => {
 
 vi.mock("../components/EpisodeCard", () => ({
   default: ({ item, current, onPlay }: {
-    item: { number: number };
+    item: { number: number; seasonNumber?: number | null };
     current: boolean;
-    onPlay: (number: number) => void;
+    onPlay: (number: number, seasonNumber?: number) => void;
   }) => (
-    <button type="button" className={current ? "is-current" : ""} onClick={() => onPlay(item.number)}>
+    <button
+      type="button"
+      className={current ? "is-current" : ""}
+      onClick={() => item.seasonNumber == null
+        ? onPlay(item.number)
+        : onPlay(item.number, item.seasonNumber)}
+    >
       Episode {item.number}
     </button>
   ),
@@ -157,6 +163,116 @@ it("plays a movie by media identity without an Episode 1 heading or episode side
   );
   expect(screen.queryByRole("heading", { name: "Episode 1" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Episodes" })).toBeNull();
+});
+
+it("resolves duplicate episode numbers inside the requested season", async () => {
+  const seriesUrl = "https://anime3rb.com/titles/series-example";
+  const seasonOneEpisode = {
+    id: "anime3rb:series-example:episode:1:1",
+    number: 1,
+    seasonNumber: 1,
+    seasonId: "anime3rb:series-example:season:1",
+    name: "Season 1 Episode 1",
+    url: seriesUrl + "/episode/season-1-1",
+  };
+  const seasonTwoEpisode = {
+    id: "anime3rb:series-example:episode:2:1",
+    number: 1,
+    seasonNumber: 2,
+    seasonId: "anime3rb:series-example:season:2",
+    name: "Season 2 Episode 1",
+    url: seriesUrl + "/episode/season-2-1",
+  };
+  const seasonTwoNext = {
+    id: "anime3rb:series-example:episode:2:2",
+    number: 2,
+    seasonNumber: 2,
+    seasonId: "anime3rb:series-example:season:2",
+    name: "Season 2 Episode 2",
+    url: seriesUrl + "/episode/season-2-2",
+  };
+  mockAnime.mockResolvedValue({
+    ...createAnime(),
+    id: "anime3rb:series-example",
+    provider: "anime3rb",
+    kind: "series",
+    name: "Series Example",
+    title: "Series Example",
+    url: seriesUrl,
+    episodes: [seasonOneEpisode, seasonTwoEpisode, seasonTwoNext],
+    seasons: [
+      { id: "anime3rb:series-example:season:1", number: 1, title: "Season 1", episodes: [seasonOneEpisode] },
+      { id: "anime3rb:series-example:season:2", number: 2, title: "Season 2", episodes: [seasonTwoEpisode, seasonTwoNext] },
+    ],
+  });
+  const onSelectEpisode = vi.fn();
+
+  render(
+    <WatchScreen
+      url={seriesUrl}
+      episodeNumber={1}
+      seasonNumber={2}
+      onSelectEpisode={onSelectEpisode}
+      onBack={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Episode 1" })).toBeTruthy();
+  expect(screen.getByTestId("player").getAttribute("data-url")).toBe(seasonTwoEpisode.url);
+  expect(screen.getByTestId("player").getAttribute("data-next-episode")).toBe("2");
+
+  await userEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(onSelectEpisode).toHaveBeenCalledWith(2, 2);
+  await userEvent.click(screen.getByRole("button", { name: "Player next" }));
+  expect(onSelectEpisode).toHaveBeenLastCalledWith(2, 2);
+});
+
+it("advances from the last episode of one season to the first episode of the next", async () => {
+  const seriesUrl = "https://anime3rb.com/titles/series-example";
+  const lastSeasonOneEpisode = {
+    id: "anime3rb:series-example:episode:1:12",
+    number: 12,
+    seasonNumber: 1,
+    name: "Season 1 Episode 12",
+    url: seriesUrl + "/episode/season-1-12",
+  };
+  const firstSeasonTwoEpisode = {
+    id: "anime3rb:series-example:episode:2:1",
+    number: 1,
+    seasonNumber: 2,
+    name: "Season 2 Episode 1",
+    url: seriesUrl + "/episode/season-2-1",
+  };
+  mockAnime.mockResolvedValue({
+    ...createAnime(),
+    id: "anime3rb:series-example",
+    provider: "anime3rb",
+    kind: "series",
+    name: "Series Example",
+    title: "Series Example",
+    url: seriesUrl,
+    episodes: [lastSeasonOneEpisode, firstSeasonTwoEpisode],
+    seasons: [
+      { id: "anime3rb:series-example:season:1", number: 1, title: "Season 1", episodes: [lastSeasonOneEpisode] },
+      { id: "anime3rb:series-example:season:2", number: 2, title: "Season 2", episodes: [firstSeasonTwoEpisode] },
+    ],
+  });
+  const onSelectEpisode = vi.fn();
+
+  render(
+    <WatchScreen
+      url={seriesUrl}
+      episodeNumber={12}
+      seasonNumber={1}
+      onSelectEpisode={onSelectEpisode}
+      onBack={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Episode 12" })).toBeTruthy();
+  expect(screen.getByTestId("player").getAttribute("data-next-episode")).toBe("1");
+  await userEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(onSelectEpisode).toHaveBeenCalledWith(1, 2);
 });
 
 it("keeps Watch loading and error recovery states intact", async () => {

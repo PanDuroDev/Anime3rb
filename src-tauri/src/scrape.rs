@@ -6,38 +6,24 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
-use crate::providers::{self, Capability, MediaKind, MediaWork, PlaybackItem};
+use crate::providers::{self, AdapterFuture, Anime3rbAdapter, Capability, MediaKind, MediaWork, PlaybackItem, PlaybackOffer, ProviderAdapter, ProviderEntry, SubtitleTrack, ANIME3RB_PROVIDER_ID};
 
-mod parsing;
+pub(crate) mod parsing;
 mod metadata;
-pub use metadata::AnimeMetadata;
+pub use metadata::{AnimeMetadata, AnimeSchedule};
 
-#[tauri::command]
-pub async fn anime_metadata(
+async fn anime3rb_anime_metadata(
     anime_url: String,
     anime_name: String,
-    provider: Option<String>,
 ) -> Result<Option<AnimeMetadata>, String> {
-    if !providers::supports(provider.as_deref(), Capability::Anime)? {
-        return Ok(None);
-    }
     Ok(metadata::anime_metadata(anime_url, anime_name).await)
 }
 
-#[tauri::command]
-pub async fn anime_schedule(
+async fn anime3rb_anime_schedule(
     anime_url: String,
     anime_name: String,
     today: String,
-    provider: Option<String>,
 ) -> Result<metadata::AnimeSchedule, String> {
-    if !providers::supports(provider.as_deref(), Capability::Anime)? {
-        return Ok(metadata::AnimeSchedule {
-            matched: false,
-            provider_url: None,
-            episodes: Vec::new(),
-        });
-    }
     metadata::anime_schedule(anime_url, anime_name, today).await
 }
 mod capture;
@@ -172,7 +158,7 @@ pub struct FillerInfo {
 pub struct Anime {
     #[serde(flatten)]
     pub work: MediaWork,
-    /// Legacy display field retained while existing library screens migrate.
+    /// Kept for consumers that still use the pre-provider title field.
     pub name: String,
     pub episodes: Vec<Episode>,
     pub seasons: Vec<Season>,
@@ -657,56 +643,33 @@ async fn kitsu_episode_page(
     Ok(images)
 }
 
-#[tauri::command]
-pub async fn episode_catalog_thumbnail(
+async fn anime3rb_episode_catalog_thumbnail(
     anime_url: String,
     anime_name: String,
     episode_number: u32,
-    provider: Option<String>,
 ) -> Result<String, String> {
-    if !providers::supports(provider.as_deref(), Capability::Anime)?
-        || episode_number == 0
-    {
+    if episode_number == 0 {
         return Ok(String::new());
     }
-
-    // One shared permit prevents scroll bursts from multiplying metadata API traffic.
     let semaphore = Arc::clone(
         EPISODE_ARTWORK_SEMAPHORE.get_or_init(|| Arc::new(tokio::sync::Semaphore::new(1))),
     );
-    let _permit = semaphore
-        .acquire_owned()
-        .await
-        .map_err(|error| error.to_string())?;
-
-    // 1) Kitsu: public episode thumbnails, fetched 20 at a time.
+    let _permit = semaphore.acquire_owned().await.map_err(|error| error.to_string())?;
     if let Ok(kitsu_id) = resolve_kitsu_anime_id(&anime_url, &anime_name).await {
         if let Ok(images) = kitsu_episode_page(&kitsu_id, episode_number).await {
-            if let Some(image) = images.get(&episode_number) {
-                return Ok(image.clone());
-            }
+            if let Some(image) = images.get(&episode_number) { return Ok(image.clone()); }
         }
-
-        // 2) AniZip: one cached AniList mapping supplies episode stills from TVDB/AniDB.
         if let Ok(anilist_id) = resolve_kitsu_anilist_id(&kitsu_id).await {
             if let Ok(images) = anizip_episode_images(&anilist_id).await {
-                if let Some(image) = images.get(&episode_number) {
-                    return Ok(image.clone());
-                }
+                if let Some(image) = images.get(&episode_number) { return Ok(image.clone()); }
             }
         }
     }
-
-    // 3) Nogitsu: aggregate stills from independent providers such as TVDB and TMDB.
     if let Ok(work_id) = resolve_nogitsu_work_id(&anime_url, &anime_name).await {
         if let Ok(images) = nogitsu_episode_page(&work_id, episode_number).await {
-            if let Some(image) = images.get(&episode_number) {
-                return Ok(image.clone());
-            }
+            if let Some(image) = images.get(&episode_number) { return Ok(image.clone()); }
         }
     }
-
-    // Keep the placeholder when every provider lacks a still. Never query Anime3rb here.
     Ok(String::new())
 }
 
@@ -747,6 +710,17 @@ fn ld_nodes(html: &str) -> Vec<Value> {
 
 fn s(value: Option<&Value>) -> String {
     value.and_then(Value::as_str).unwrap_or_default().to_string()
+}
+
+fn json_u32(value: Option<&Value>) -> u32 {
+    match value {
+        Some(Value::Number(number)) => number
+            .as_u64()
+            .and_then(|value| u32::try_from(value).ok())
+            .unwrap_or_default(),
+        Some(Value::String(value)) => value.parse().unwrap_or_default(),
+        _ => 0,
+    }
 }
 
 
@@ -799,6 +773,50 @@ fn list_items(node: &Value) -> Vec<Card> {
         .and_then(Value::as_array)
         .map(|items| items.iter().map(card).collect())
         .unwrap_or_default()
+}
+
+/// Home's latest-episode rail is the largest JSON-LD ItemList on the landing page.
+fn parse_home_episode_cards(html: &str) -> Vec<Card> {
+    ld_nodes(html)
+        .into_iter()
+        .filter(|node| node.get("@type").and_then(Value::as_str) == Some("ItemList"))
+        .max_by_key(|list| list_items(list).len())
+        .map(|list| list_items(&list))
+        .unwrap_or_default()
+}
+
+/// Parse the provider's initial Browse response without making a network request.
+fn parse_browse_page_html(html: &str) -> BrowseResult {
+    let controls = parse_catalog_sort_controls(html);
+    let items = ld_nodes(html)
+        .into_iter()
+        .find(|node| node.get("@type").and_then(Value::as_str) == Some("CollectionPage"))
+        .and_then(|node| node.get("mainEntity").cloned())
+        .map(|list| list_items(&list))
+        .unwrap_or_default();
+
+    BrowseResult {
+        items,
+        sort_options: controls.as_ref().map(|value| value.options.clone()).unwrap_or_default(),
+        selected_sort: controls.as_ref().and_then(|value| value.selected_sort.clone()),
+        ascending: controls.and_then(|value| value.ascending),
+    }
+}
+
+/// Extract search cards from the Livewire-rendered result fragment.
+fn extract_search_cards(html: &str) -> Vec<Card> {
+    let card = regex::Regex::new(
+        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#,
+    ).unwrap();
+    card.captures_iter(html)
+        .map(|capture| Card {
+            name: unescape(&capture[3]).trim().to_string(),
+            url: format!("{BASE}/titles/{}", &capture[1]),
+            image: unescape(&capture[2]),
+            episode: None,
+        })
+        .filter(|item| !item.name.is_empty())
+        .collect()
 }
 
 /// Fetch the three independent catalog pages together. The fixed fan-out bounds concurrency to three requests.
@@ -855,69 +873,34 @@ fn build_home(episodes: Vec<Card>, catalog: HomeCatalogLoad) -> Result<Home, Str
     Ok(Home { rails, warnings })
 }
 
-#[tauri::command]
-pub async fn home(provider: Option<String>) -> Result<Home, String> {
-    providers::resolve(provider.as_deref())?;
+async fn anime3rb_home() -> Result<Home, String> {
     let html = get(&format!("{BASE}/")).await?;
-    let lists: Vec<Value> = ld_nodes(&html)
-        .into_iter()
-        .filter(|node| node.get("@type").and_then(Value::as_str) == Some("ItemList"))
-        .collect();
-
-    let mut episodes = lists
-        .iter()
-        .max_by_key(|list| list_items(list).len())
-        .map(list_items)
-        .unwrap_or_default();
+    let mut episodes = parse_home_episode_cards(&html);
     episodes.truncate(30);
-
-    // Keep the latest-episodes rail usable even if one or more catalog pages fail.
     let catalog = load_home_catalog_pages(browse_home_page).await;
     build_home(episodes, catalog)
 }
 
 /// Posters only load from a page whose referer is anime3rb itself, so the webview proxies them.
 /// Fetch the thumbnail WebVTT through Rust so the player is not blocked by CDN CORS rules.
-#[tauri::command]
-pub async fn thumbnail_info(
-    url: String,
-    provider: Option<String>,
-) -> Result<ThumbnailData, String> {
-    providers::resolve(provider.as_deref())?;
-    if !valid_vid3rb_player_url(&url) {
-        return Err("Unsupported player page URL".to_string());
-    }
-
+async fn anime3rb_thumbnail_info(url: String) -> Result<ThumbnailData, String> {
+    if !valid_vid3rb_player_url(&url) { return Err("Unsupported player page URL".to_string()); }
     let mut latest = ThumbnailData { poster: String::new(), thumbs: String::new() };
     let mut last_error = String::from("Thumbnail metadata was not available");
     for _ in 0..3 {
         match get(&url).await {
             Ok(page) => {
                 latest = thumbnail_data(&page);
-                if !latest.thumbs.is_empty() {
-                    return Ok(latest);
-                }
+                if !latest.thumbs.is_empty() { return Ok(latest); }
             }
             Err(error) => last_error = error,
         }
     }
-
-    if !latest.poster.is_empty() || !latest.thumbs.is_empty() {
-        Ok(latest)
-    } else {
-        Err(last_error)
-    }
+    if !latest.poster.is_empty() || !latest.thumbs.is_empty() { Ok(latest) } else { Err(last_error) }
 }
 
-#[tauri::command]
-pub async fn thumbnail_vtt(
-    url: String,
-    provider: Option<String>,
-) -> Result<String, String> {
-    providers::resolve(provider.as_deref())?;
-    if !valid_vid3rb_thumbnail_url(&url) {
-        return Err("Unsupported thumbnail URL".to_string());
-    }
+async fn anime3rb_thumbnail_vtt(url: String) -> Result<String, String> {
+    if !valid_vid3rb_thumbnail_url(&url) { return Err("Unsupported thumbnail URL".to_string()); }
     get(&url).await
 }
 
@@ -946,43 +929,20 @@ fn append_limited_image_chunk(buffer: &mut Vec<u8>, chunk: &[u8]) -> Result<(), 
     Ok(())
 }
 
-#[tauri::command]
-pub async fn image(url: String, provider: Option<String>) -> Result<String, String> {
-    providers::resolve(provider.as_deref())?;
-    if !valid_anime3rb_image_url(&url) {
-        return Err("Unsupported image URL".to_string());
-    }
+async fn anime3rb_image(url: String) -> Result<String, String> {
+    if !valid_anime3rb_image_url(&url) { return Err("Unsupported image URL".to_string()); }
     let mut res = network::image_response(&url).await?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
+    if !res.status().is_success() { return Err(format!("HTTP {}", res.status())); }
     validate_image_content_length(res.content_length())?;
-
-    let mime = res
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("image/jpeg")
-        .to_string();
-    if !mime.to_ascii_lowercase().starts_with("image/") {
-        return Err(format!("Unexpected image content type: {mime}"));
-    }
-
-    // Count each chunk before appending it, so absent or inaccurate Content-Length
-    // headers cannot bypass the response-size limit.
+    let mime = res.headers().get("content-type").and_then(|value| value.to_str().ok()).unwrap_or("image/jpeg").to_string();
+    if !mime.to_ascii_lowercase().starts_with("image/") { return Err(format!("Unexpected image content type: {mime}")); }
     let mut bytes = Vec::new();
-    while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
+    while let Some(chunk) = res.chunk().await.map_err(|error| error.to_string())? {
         append_limited_image_chunk(&mut bytes, &chunk)?;
     }
-    if bytes.is_empty() {
-        return Err("The image response was empty".to_string());
-    }
-
+    if bytes.is_empty() { return Err("The image response was empty".to_string()); }
     use base64::Engine;
-    Ok(format!(
-        "data:{mime};base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
 #[cfg(test)]
@@ -1042,28 +1002,18 @@ mod image_response_limit_tests {
     }
 }
 
-#[tauri::command]
-pub async fn browse_filters(
-    provider: Option<String>,
-) -> Result<BrowseFilterOptions, String> {
-    providers::resolve(provider.as_deref())?;
+async fn anime3rb_browse_filters() -> Result<BrowseFilterOptions, String> {
     Ok(load_browse_filter_options().await?.clone())
 }
 
-#[tauri::command]
-pub async fn browse(
-    provider: Option<String>,
+async fn anime3rb_browse(
     page: u32,
     genre: Option<String>,
     catalog_type: Option<String>,
     sort_value: Option<String>,
     ascending: Option<bool>,
 ) -> Result<BrowseResult, String> {
-    providers::resolve(provider.as_deref())?;
-    if page == 0 || page > 10_000 {
-        return Err("Invalid catalog page".to_string());
-    }
-
+    if page == 0 || page > 10_000 { return Err("Invalid catalog page".to_string()); }
     let path = match (genre.as_deref(), catalog_type.as_deref()) {
         (None, None) => "/titles/list".to_string(),
         (genre, catalog_type) => {
@@ -1444,19 +1394,7 @@ async fn browse_page(
         });
     }
 
-    let items = ld_nodes(&html)
-        .into_iter()
-        .find(|node| node.get("@type").and_then(Value::as_str) == Some("CollectionPage"))
-        .and_then(|node| node.get("mainEntity").cloned())
-        .map(|list| list_items(&list))
-        .unwrap_or_default();
-
-    Ok(BrowseResult {
-        items,
-        sort_options: controls.as_ref().map(|value| value.options.clone()).unwrap_or_default(),
-        selected_sort: controls.as_ref().and_then(|value| value.selected_sort.clone()),
-        ascending: controls.and_then(|value| value.ascending),
-    })
+    Ok(parse_browse_page_html(&html))
 }
 
 /// Retrieve catalog cards from the provider's JSON-LD while preserving its page route.
@@ -1482,17 +1420,9 @@ async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
 
 /// The site's `?q=` is ignored server-side: search is a Livewire component, so the query is
 /// pushed through its update endpoint with the snapshot taken from the catalog page.
-#[tauri::command]
-pub async fn search(
-    query: String,
-    provider: Option<String>,
-) -> Result<Vec<Card>, String> {
-    providers::resolve(provider.as_deref())?;
+async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
     let res = network::livewire_page().await?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-
+    if !res.status().is_success() { return Err(format!("HTTP {}", res.status())); }
     let mut cookies = Vec::new();
     let mut xsrf = String::new();
     for value in res.headers().get_all(reqwest::header::SET_COOKIE) {
@@ -1500,29 +1430,19 @@ pub async fn search(
         let Some(pair) = raw.split(';').next() else { continue };
         cookies.push(pair.to_string());
         if let Some(token) = pair.strip_prefix("XSRF-TOKEN=") {
-            xsrf = urlencoding::decode(token).map(|v| v.into_owned()).unwrap_or_else(|_| token.to_string());
+            xsrf = urlencoding::decode(token).map(|value| value.into_owned()).unwrap_or_else(|_| token.to_string());
         }
     }
-
-    let html = res.text().await.map_err(|e| e.to_string())?;
-    let csrf = regex::Regex::new(r#"name="csrf-token" content="([^"]+)""#)
-        .unwrap()
-        .captures(&html)
-        .and_then(|cap| cap.get(1))
-        .map(|m| m.as_str().to_string())
-        .unwrap_or_default();
-    let snapshot = regex::Regex::new(r#"wire:snapshot="([^"]*)""#)
-        .unwrap()
-        .captures_iter(&html)
-        .map(|cap| unescape(&cap[1]))
+    let html = res.text().await.map_err(|error| error.to_string())?;
+    let csrf = regex::Regex::new(r#"name="csrf-token" content="([^"]+)""#).unwrap()
+        .captures(&html).and_then(|capture| capture.get(1)).map(|value| value.as_str().to_string()).unwrap_or_default();
+    let snapshot = regex::Regex::new(r#"wire:snapshot="([^"]*)""#).unwrap()
+        .captures_iter(&html).map(|capture| unescape(&capture[1]))
         .find(|value| value.contains(r#""name":"search""#))
         .ok_or_else(|| "Search component not found".to_string())?;
-    let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update")
-        .unwrap()
-        .find(&html)
-        .map(|m| m.as_str().to_string())
+    let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update").unwrap()
+        .find(&html).map(|value| value.as_str().to_string())
         .ok_or_else(|| "Search endpoint not found".to_string())?;
-
     let payload = serde_json::json!({
         "_token": csrf,
         "components": [{
@@ -1531,29 +1451,11 @@ pub async fn search(
             "calls": [{ "path": "", "method": "$refresh", "params": [] }]
         }]
     });
-    let res = network::livewire_update(&endpoint, &csrf, &xsrf, &cookies, &payload).await?;
-    if !res.status().is_success() {
-        return Err(format!("HTTP {}", res.status()));
-    }
-    let body: Value = res.json().await.map_err(|e| e.to_string())?;
-    let html = body
-        .pointer("/components/0/effects/html")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-
-    let card = regex::Regex::new(
-        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#,
-    )
-    .unwrap();
-    Ok(card
-        .captures_iter(html)
-        .map(|cap| Card {
-            name: unescape(&cap[3]).trim().to_string(),
-            url: format!("{BASE}/titles/{}", &cap[1]),
-            image: unescape(&cap[2]),
-            episode: None,
-        })
-        .collect())
+    let response = network::livewire_update(&endpoint, &csrf, &xsrf, &cookies, &payload).await?;
+    if !response.status().is_success() { return Err(format!("HTTP {}", response.status())); }
+    let body: Value = response.json().await.map_err(|error| error.to_string())?;
+    let html = body.pointer("/components/0/effects/html").and_then(Value::as_str).unwrap_or_default();
+    Ok(extract_search_cards(html))
 }
 
 /// Read only the provider's explicit similar-anime shelf from the current detail page.
@@ -1664,17 +1566,25 @@ fn parse_positive_number(value: Option<&Value>) -> Option<u32> {
     u32::try_from(number).ok().filter(|number| *number > 0)
 }
 
+fn jsonld_items(value: &Value) -> Vec<&Value> {
+    match value {
+        Value::Array(items) => items.iter().collect(),
+        Value::Object(_) => vec![value],
+        _ => Vec::new(),
+    }
+}
+
 fn episode_from_jsonld(
     item: &Value,
     media_id: &str,
     season_context: Option<&Value>,
 ) -> Option<Episode> {
     let number = parse_positive_number(item.get("episodeNumber"))?;
-    let season = item.get("partOfSeason").or(season_context);
-    let season_number = parse_positive_number(
-        season.and_then(|value| value.get("seasonNumber")),
-    )
-    .or_else(|| parse_positive_number(item.get("seasonNumber")));
+    let part_of_season = item.get("partOfSeason").filter(|value| value.is_object());
+    let season = season_context.or(part_of_season);
+    let season_number = season
+        .and_then(|value| parse_positive_number(value.get("seasonNumber")))
+        .or_else(|| parse_positive_number(item.get("seasonNumber")));
     let season_title = season
         .and_then(|value| value.get("name"))
         .and_then(Value::as_str)
@@ -1683,12 +1593,13 @@ fn episode_from_jsonld(
         .map(str::to_owned);
     let season_id = season_number.map(|number| format!("{media_id}:season:{number}"));
     let season_key = season_number.map_or_else(|| "unknown".to_owned(), |value| value.to_string());
+    let url = s(item.get("url"));
 
     Some(Episode {
         id: format!("{media_id}:episode:{season_key}:{number}"),
         number,
         name: s(item.get("name")),
-        url: s(item.get("url")),
+        url,
         season_id,
         season_number,
         season_title,
@@ -1698,19 +1609,15 @@ fn episode_from_jsonld(
 fn episodes_from_jsonld(work: &Value, media_id: &str) -> Vec<Episode> {
     let mut episodes = Vec::new();
 
-    // Schema.org TVSeries pages may nest TVEpisode records under TVSeason,
-    // while older pages put every episode directly on the work node.
+    // Schema.org allows one season/episode object or an array. Older pages
+    // may also expose a flattened episode list directly on the work node.
     for seasons_key in ["containsSeason", "season"] {
-        if let Some(seasons) = work.get(seasons_key).and_then(Value::as_array) {
-            for season in seasons {
-                let season_episodes = season
-                    .get("episode")
-                    .or_else(|| season.get("episodes"))
-                    .and_then(Value::as_array);
-                if let Some(items) = season_episodes {
+        if let Some(seasons) = work.get(seasons_key) {
+            for season in jsonld_items(seasons) {
+                if let Some(season_episodes) = season.get("episode").or_else(|| season.get("episodes")) {
                     episodes.extend(
-                        items
-                            .iter()
+                        jsonld_items(season_episodes)
+                            .into_iter()
                             .filter_map(|item| episode_from_jsonld(item, media_id, Some(season))),
                     );
                 }
@@ -1718,19 +1625,24 @@ fn episodes_from_jsonld(work: &Value, media_id: &str) -> Vec<Episode> {
         }
     }
 
-    if let Some(items) = work.get("episode").and_then(Value::as_array) {
+    if let Some(items) = work.get("episode") {
         episodes.extend(
-            items
-                .iter()
+            jsonld_items(items)
+                .into_iter()
                 .filter_map(|item| episode_from_jsonld(item, media_id, None)),
         );
     }
 
     // A page can expose an episode in both a season and a flattened list.
-    // Prefer the season-scoped record and keep one occurrence per URL.
+    // Keep the season-scoped instance and deduplicate by provider URL.
     let mut seen_urls = HashSet::new();
+    let mut seen_ids = HashSet::new();
     episodes.retain(|episode| {
-        episode.url.trim().is_empty() || seen_urls.insert(episode.url.clone())
+        if episode.url.trim().is_empty() {
+            seen_ids.insert(episode.id.clone())
+        } else {
+            seen_urls.insert(episode.url.clone())
+        }
     });
     episodes.sort_by_key(|episode| (episode.season_number.unwrap_or_default(), episode.number));
     episodes
@@ -1797,19 +1709,21 @@ fn media_kind_for_page(node: &Value, html: &str) -> MediaKind {
 
     if heading.contains("فيلم") || heading.contains("فلم") {
         MediaKind::Movie
-    } else if heading.contains("مسلسل") {
+    } else if heading.contains("مسلسل") || heading.contains("series") {
         MediaKind::Series
     } else {
-        // Unlabelled Anime3rb TVSeries pages retain the existing anime semantics.
         MediaKind::Anime
     }
 }
 
-/// Pages whose JSON-LD carries no `episode` array still list playable episodes in
-/// their markup. These links become episode records for episodic titles or one PlaybackItem for movies.
+fn media_kind_from_page(html: &str) -> MediaKind {
+    let node = title_node(&ld_nodes(html)).unwrap_or(Value::Null);
+    media_kind_for_page(&node, html)
+}
+
 fn parse_episode_links(html: &str, media_id: &str) -> Vec<Episode> {
     let Ok(link_pattern) = regex::Regex::new(
-        r#"(?is)<a\b[^>]*\bhref="https://(?:www\.)?anime3rb\.com/episode/([^"/?#]+)/(\d+)"[^>]*>(.*?)</a>"#,
+        r#"(?is)<a\b[^>]*\bhref="https://(?:www\.)?anime3rb\.com/episode/([^"/?#]+)/([0-9]+)"[^>]*>(.*?)</a>"#,
     ) else {
         return Vec::new();
     };
@@ -1820,12 +1734,16 @@ fn parse_episode_links(html: &str, media_id: &str) -> Vec<Episode> {
         return Vec::new();
     };
 
-    let mut seen = HashSet::new();
+    let mut seen_urls = HashSet::new();
     let mut episodes: Vec<Episode> = link_pattern
         .captures_iter(html)
         .filter_map(|capture| {
             let number: u32 = capture.get(2)?.as_str().parse().ok()?;
-            if number == 0 || !seen.insert(number) {
+            if number == 0 {
+                return None;
+            }
+            let url = format!("{BASE}/episode/{}/{}", &capture[1], number);
+            if !seen_urls.insert(url.clone()) {
                 return None;
             }
             let subtitle = subtitle_pattern
@@ -1843,7 +1761,7 @@ fn parse_episode_links(html: &str, media_id: &str) -> Vec<Episode> {
                 } else {
                     format!("الحلقة {number} - {subtitle}")
                 },
-                url: format!("{BASE}/episode/{}/{}", &capture[1], number),
+                url,
                 season_id: None,
                 season_number: None,
                 season_title: None,
@@ -1854,30 +1772,26 @@ fn parse_episode_links(html: &str, media_id: &str) -> Vec<Episode> {
     episodes
 }
 
-#[tauri::command]
-pub async fn anime(url: String, provider: Option<String>) -> Result<Anime, String> {
-    providers::resolve(provider.as_deref())?;
-    let parsed = reqwest::Url::parse(&url).map_err(|error| error.to_string())?;
+/// Convert Anime3rb's provider page into an explicit media detail response.
+fn parse_anime_page(url: &str, html: &str) -> Result<Anime, String> {
+    let parsed = reqwest::Url::parse(url).map_err(|error| error.to_string())?;
     if !valid_anime3rb_url(&parsed, "/titles/") {
         return Err("Unsupported anime page URL".to_string());
     }
-    let html = get(&url).await?;
-    let series = title_node(&ld_nodes(&html)).ok_or_else(|| "No media data on this page".to_string())?;
-    let slug = anime3rb_title_slug(&url)?;
-    let media_id = format!("anime3rb:{slug}");
-    let kind = media_kind_for_page(&series, &html);
-    let name = s(series.get("name"));
-    let image = image_url(series.get("image"));
-    let description = s(series.get("description"));
-    let genres: Vec<String> = series
-        .get("genre")
-        .and_then(Value::as_array)
+    let node = title_node(&ld_nodes(html)).ok_or_else(|| "No media data on this page".to_string())?;
+    let slug = anime3rb_title_slug(url)?;
+    let media_id = format!("{ANIME3RB_PROVIDER_ID}:{slug}");
+    let kind = media_kind_for_page(&node, html);
+    let name = s(node.get("name"));
+    let image = image_url(node.get("image"));
+    let description = s(node.get("description"));
+    let genres = node.get("genre").and_then(Value::as_array)
         .map(|items| items.iter().map(|genre| s(Some(genre))).collect())
         .unwrap_or_default();
 
-    let mut episodes = episodes_from_jsonld(&series, &media_id);
+    let mut episodes = episodes_from_jsonld(&node, &media_id);
     if episodes.is_empty() {
-        episodes = parse_episode_links(&html, &media_id);
+        episodes = parse_episode_links(html, &media_id);
     }
 
     let playback_item = if kind == MediaKind::Movie {
@@ -1891,22 +1805,20 @@ pub async fn anime(url: String, provider: Option<String>) -> Result<Anime, Strin
         seasons_from_episodes(&media_id, &episodes)
     };
     if kind == MediaKind::Movie {
-        // The provider episode URL is an implementation detail used to load sources.
-        // Movies are exposed to the UI as one standalone PlaybackItem, never Episode 1.
         episodes.clear();
     }
 
-    let related = parse_related_anime(&html, &url);
     let work = MediaWork {
         id: media_id,
-        provider: "anime3rb".to_owned(),
+        provider: ANIME3RB_PROVIDER_ID.to_owned(),
         kind,
         title: name.clone(),
-        url,
+        url: url.to_owned(),
         image,
         description,
         genres,
     };
+    let related = parse_related_anime(html, url);
 
     Ok(Anime {
         work,
@@ -1918,16 +1830,214 @@ pub async fn anime(url: String, provider: Option<String>) -> Result<Anime, Strin
     })
 }
 
-#[tauri::command]
-pub async fn filler_classifications(
+fn media_work_from_detail(detail: &Anime, kind: MediaKind) -> Result<MediaWork, String> {
+    let mut work = detail.work.clone();
+    work.kind = kind;
+    Ok(work)
+}
+
+fn playback_items_from_detail(work: &MediaWork, detail: &Anime) -> Vec<PlaybackItem> {
+    if work.kind == MediaKind::Movie {
+        return detail.playback_item.clone().into_iter().collect();
+    }
+    detail.episodes.iter().map(|episode| PlaybackItem {
+        id: episode.id.clone(),
+        work_id: work.id.clone(),
+        number: episode.number,
+        title: episode.name.clone(),
+        url: episode.url.clone(),
+    }).collect()
+}
+
+fn playback_offers_from_sources(sources: Vec<Source>) -> Vec<PlaybackOffer> {
+    sources.into_iter().filter(|source| !source.premium).map(|source| {
+        let server = reqwest::Url::parse(&source.src).ok()
+            .and_then(|url| url.host_str().map(str::to_owned));
+        PlaybackOffer {
+            label: source.label,
+            resolution: source.res,
+            url: source.src,
+            server,
+            embed: false,
+            subtitles: Vec::<SubtitleTrack>::new(),
+        }
+    }).collect()
+}
+
+async fn anime3rb_anime(url: String) -> Result<Anime, String> {
+    let html = get(&url).await?;
+    parse_anime_page(&url, &html)
+}
+
+async fn anime3rb_filler_classifications(
     anime_url: String,
     anime_name: String,
-    provider: Option<String>,
 ) -> Result<HashMap<u32, FillerInfo>, String> {
-    if !providers::supports(provider.as_deref(), Capability::Anime)? {
-        return Ok(HashMap::new());
-    }
     Ok(anime_filler_classifications(&anime_url, &anime_name).await)
+}
+
+async fn anime3rb_episode(app: AppHandle, url: String) -> Result<EpisodeData, String> {
+    if !valid_anime3rb_episode_url(&url) { return Err("Unsupported episode page URL".to_string()); }
+    let html = unescape(&get(&url).await?);
+    let player_url = extract_episode_player_url(&html).ok_or_else(|| "This episode has no player".to_string())?;
+    let page = get(&player_url).await.unwrap_or_default();
+    let parsed = match extract_video_sources_from_page(&page) {
+        Some(sources) => sources,
+        None => capture::browser_sources(&app, &player_url, valid_vid3rb_player_url, parse_video_sources).await?,
+    };
+    let thumbnails = thumbnail_data(&page);
+    Ok(EpisodeData { sources: parsed, poster: thumbnails.poster, thumbs: thumbnails.thumbs, thumbnail_page: player_url })
+}
+
+// The adapter is the only entry point to Anime3rb network requests and parsers.
+impl ProviderAdapter for Anime3rbAdapter {
+    fn entry(&self) -> ProviderEntry {
+        ProviderEntry {
+            id: ANIME3RB_PROVIDER_ID.to_owned(),
+            name: "Anime3rb".to_owned(),
+            capabilities: crate::providers::Capabilities::anime3rb(),
+        }
+    }
+
+    fn home(&self) -> AdapterFuture<'_, Home> {
+        Box::pin(anime3rb_home())
+    }
+
+    fn browse_filters(&self) -> AdapterFuture<'_, BrowseFilterOptions> {
+        Box::pin(anime3rb_browse_filters())
+    }
+
+    fn browse(
+        &self,
+        page: u32,
+        genre: Option<String>,
+        catalog_type: Option<String>,
+        sort_value: Option<String>,
+        ascending: Option<bool>,
+    ) -> AdapterFuture<'_, BrowseResult> {
+        Box::pin(anime3rb_browse(page, genre, catalog_type, sort_value, ascending))
+    }
+
+    fn search(&self, query: String) -> AdapterFuture<'_, Vec<Card>> {
+        Box::pin(anime3rb_search(query))
+    }
+
+    fn anime(&self, url: String) -> AdapterFuture<'_, Anime> {
+        Box::pin(anime3rb_anime(url))
+    }
+
+    fn episode(&self, app: AppHandle, url: String) -> AdapterFuture<'_, EpisodeData> {
+        Box::pin(anime3rb_episode(app, url))
+    }
+
+    fn episode_catalog_thumbnail(
+        &self,
+        anime_url: String,
+        anime_name: String,
+        episode_number: u32,
+    ) -> AdapterFuture<'_, String> {
+        Box::pin(anime3rb_episode_catalog_thumbnail(anime_url, anime_name, episode_number))
+    }
+
+    fn thumbnail_info(&self, url: String) -> AdapterFuture<'_, ThumbnailData> {
+        Box::pin(anime3rb_thumbnail_info(url))
+    }
+
+    fn thumbnail_vtt(&self, url: String) -> AdapterFuture<'_, String> {
+        Box::pin(anime3rb_thumbnail_vtt(url))
+    }
+
+    fn image(&self, url: String) -> AdapterFuture<'_, String> {
+        Box::pin(anime3rb_image(url))
+    }
+
+    fn anime_metadata(
+        &self,
+        anime_url: String,
+        anime_name: String,
+    ) -> AdapterFuture<'_, Option<AnimeMetadata>> {
+        Box::pin(anime3rb_anime_metadata(anime_url, anime_name))
+    }
+
+    fn anime_schedule(
+        &self,
+        anime_url: String,
+        anime_name: String,
+        today: String,
+    ) -> AdapterFuture<'_, AnimeSchedule> {
+        Box::pin(anime3rb_anime_schedule(anime_url, anime_name, today))
+    }
+
+    fn filler_classifications(
+        &self,
+        anime_url: String,
+        anime_name: String,
+    ) -> AdapterFuture<'_, HashMap<u32, FillerInfo>> {
+        Box::pin(anime3rb_filler_classifications(anime_url, anime_name))
+    }
+
+    fn work(&self, url: String) -> AdapterFuture<'_, Option<MediaWork>> {
+        Box::pin(async move {
+            let html = get(&url).await?;
+            let detail = parse_anime_page(&url, &html)?;
+            let work = media_work_from_detail(&detail, detail.work.kind)?;
+            Ok(Some(work))
+        })
+    }
+
+    fn playback_items(&self, work: MediaWork) -> AdapterFuture<'_, Option<Vec<PlaybackItem>>> {
+        Box::pin(async move {
+            let detail = anime3rb_anime(work.url.clone()).await?;
+            Ok(Some(playback_items_from_detail(&work, &detail)))
+        })
+    }
+
+    fn playback_offers(
+        &self,
+        app: AppHandle,
+        item: PlaybackItem,
+    ) -> AdapterFuture<'_, Option<Vec<PlaybackOffer>>> {
+        Box::pin(async move {
+            let playback = anime3rb_episode(app, item.url).await?;
+            Ok(Some(playback_offers_from_sources(playback.sources)))
+        })
+    }
+}
+
+// Public Tauri commands are provider-neutral dispatchers. They do not inspect
+// provider URLs, build provider requests, or invoke provider-specific parsers.
+#[tauri::command]
+pub async fn home(provider: Option<String>) -> Result<Home, String> {
+    providers::resolve(provider.as_deref())?.home().await
+}
+
+#[tauri::command]
+pub async fn browse_filters(provider: Option<String>) -> Result<BrowseFilterOptions, String> {
+    providers::resolve(provider.as_deref())?.browse_filters().await
+}
+
+#[tauri::command]
+pub async fn browse(
+    provider: Option<String>,
+    page: u32,
+    genre: Option<String>,
+    catalog_type: Option<String>,
+    sort_value: Option<String>,
+    ascending: Option<bool>,
+) -> Result<BrowseResult, String> {
+    providers::resolve(provider.as_deref())?
+        .browse(page, genre, catalog_type, sort_value, ascending)
+        .await
+}
+
+#[tauri::command]
+pub async fn search(query: String, provider: Option<String>) -> Result<Vec<Card>, String> {
+    providers::resolve(provider.as_deref())?.search(query).await
+}
+
+#[tauri::command]
+pub async fn anime(url: String, provider: Option<String>) -> Result<Anime, String> {
+    providers::resolve(provider.as_deref())?.anime(url).await
 }
 
 #[tauri::command]
@@ -1936,42 +2046,275 @@ pub async fn episode(
     url: String,
     provider: Option<String>,
 ) -> Result<EpisodeData, String> {
-    providers::resolve(provider.as_deref())?;
-    if !valid_anime3rb_episode_url(&url) {
-        return Err("Unsupported episode page URL".to_string());
+    providers::resolve(provider.as_deref())?.episode(app, url).await
+}
+
+#[tauri::command]
+pub async fn thumbnail_info(
+    url: String,
+    provider: Option<String>,
+) -> Result<ThumbnailData, String> {
+    providers::resolve(provider.as_deref())?.thumbnail_info(url).await
+}
+
+#[tauri::command]
+pub async fn thumbnail_vtt(url: String, provider: Option<String>) -> Result<String, String> {
+    providers::resolve(provider.as_deref())?.thumbnail_vtt(url).await
+}
+
+#[tauri::command]
+pub async fn image(url: String, provider: Option<String>) -> Result<String, String> {
+    providers::resolve(provider.as_deref())?.image(url).await
+}
+
+#[tauri::command]
+pub async fn episode_catalog_thumbnail(
+    anime_url: String,
+    anime_name: String,
+    episode_number: u32,
+    provider: Option<String>,
+) -> Result<String, String> {
+    let adapter = providers::resolve(provider.as_deref())?;
+    if !adapter.entry().capabilities.supports(Capability::Anime) {
+        return Ok(String::new());
     }
-    let html = unescape(&get(&url).await?);
-    let player_url = extract_episode_player_url(&html)
-        .ok_or_else(|| "This episode has no player".to_string())?;
+    adapter.episode_catalog_thumbnail(anime_url, anime_name, episode_number).await
+}
 
-    // Some player responses already contain the populated source array. Use it first to
-    // avoid opening a capture WebView when the server-rendered page has everything we need.
-    let page = get(&player_url).await.unwrap_or_default();
-    let parsed = match extract_video_sources_from_page(&page) {
-        Some(sources) => sources,
-        None => capture::browser_sources(&app, &player_url, valid_vid3rb_player_url, parse_video_sources).await?,
+#[tauri::command]
+pub async fn anime_metadata(
+    anime_url: String,
+    anime_name: String,
+    provider: Option<String>,
+) -> Result<Option<AnimeMetadata>, String> {
+    let adapter = providers::resolve(provider.as_deref())?;
+    if !adapter.entry().capabilities.supports(Capability::Anime) {
+        return Ok(None);
+    }
+    adapter.anime_metadata(anime_url, anime_name).await
+}
+
+#[tauri::command]
+pub async fn anime_schedule(
+    anime_url: String,
+    anime_name: String,
+    today: String,
+    provider: Option<String>,
+) -> Result<AnimeSchedule, String> {
+    let adapter = providers::resolve(provider.as_deref())?;
+    if !adapter.entry().capabilities.supports(Capability::Anime) {
+        return Ok(AnimeSchedule { matched: false, provider_url: None, episodes: Vec::new() });
+    }
+    adapter.anime_schedule(anime_url, anime_name, today).await
+}
+
+#[tauri::command]
+pub async fn filler_classifications(
+    anime_url: String,
+    anime_name: String,
+    provider: Option<String>,
+) -> Result<HashMap<u32, FillerInfo>, String> {
+    let adapter = providers::resolve(provider.as_deref())?;
+    if !adapter.entry().capabilities.supports(Capability::Anime) {
+        return Ok(HashMap::new());
+    }
+    adapter.filler_classifications(anime_url, anime_name).await
+}
+
+#[cfg(test)]
+mod explicit_media_model_tests {
+    use super::{
+        episodes_from_jsonld, media_kind_for_page, movie_playback_item, parse_anime_page,
+        seasons_from_episodes, Anime, Episode,
     };
-    let sources = parsed;
+    use crate::providers::{MediaKind, MediaWork, PlaybackItem};
+    use serde_json::json;
 
-    let thumbnails = thumbnail_data(&page);
+    #[test]
+    fn accepts_single_season_and_episode_objects() {
+        let media_id = "anime3rb:series-title";
+        let work = json!({
+            "@type": "TVSeries",
+            "containsSeason": {
+                "@type": "TVSeason",
+                "seasonNumber": 2,
+                "name": "Season Two",
+                "episode": {
+                    "@type": "TVEpisode",
+                    "episodeNumber": 1,
+                    "name": "Episode 1",
+                    "url": "https://anime3rb.com/episode/series-title/2-1"
+                }
+            }
+        });
+        let episodes = episodes_from_jsonld(&work, media_id);
+        let seasons = seasons_from_episodes(media_id, &episodes);
+        assert_eq!(episodes.len(), 1);
+        assert_eq!(episodes[0].season_number, Some(2));
+        assert_eq!(seasons.len(), 1);
+        assert_eq!(seasons[0].title, "Season Two");
+    }
 
-    Ok(EpisodeData {
-        sources,
-        poster: thumbnails.poster,
-        thumbs: thumbnails.thumbs,
-        thumbnail_page: player_url,
-    })
+    #[test]
+    fn keeps_repeated_episode_numbers_separate_across_seasons() {
+        let media_id = "anime3rb:series-title";
+        let work = json!({
+            "@type": "TVSeries",
+            "containsSeason": [
+                {
+                    "@type": "TVSeason",
+                    "seasonNumber": 1,
+                    "episode": [{
+                        "episodeNumber": 1,
+                        "name": "Season 1 episode 1",
+                        "url": "https://anime3rb.com/episode/series-title/season-1-1"
+                    }]
+                },
+                {
+                    "@type": "TVSeason",
+                    "seasonNumber": 2,
+                    "episode": [{
+                        "episodeNumber": 1,
+                        "name": "Season 2 episode 1",
+                        "url": "https://anime3rb.com/episode/series-title/season-2-1"
+                    }]
+                }
+            ]
+        });
+        let episodes = episodes_from_jsonld(&work, media_id);
+        let seasons = seasons_from_episodes(media_id, &episodes);
+        assert_eq!(episodes.len(), 2);
+        assert_ne!(episodes[0].id, episodes[1].id);
+        assert_eq!(seasons.len(), 2);
+        assert_eq!(seasons[0].episodes[0].number, seasons[1].episodes[0].number);
+    }
+
+    #[test]
+    fn deduplicates_flattened_and_nested_episode_records_by_url() {
+        let media_id = "anime3rb:series-title";
+        let url = "https://anime3rb.com/episode/series-title/1";
+        let work = json!({
+            "@type": "TVSeries",
+            "containsSeason": [{
+                "seasonNumber": 1,
+                "name": "Season 1",
+                "episode": [{
+                    "episodeNumber": 1,
+                    "name": "Episode 1",
+                    "url": url
+                }]
+            }],
+            "episode": [{
+                "episodeNumber": 1,
+                "name": "Episode 1",
+                "url": url
+            }]
+        });
+        let episodes = episodes_from_jsonld(&work, media_id);
+        assert_eq!(episodes.len(), 1);
+        assert_eq!(episodes[0].season_number, Some(1));
+    }
+
+    #[test]
+    fn movie_details_return_a_playback_item_without_exposing_an_episode() {
+        let html = r#"
+            <script type="application/ld+json">
+            {"@type":"Movie","name":"Example Movie","image":"https://images.example/movie.webp",
+             "description":"A movie.","genre":["Action"]}
+            </script>
+            <h1>فيلم Example Movie</h1>
+            <a href="https://anime3rb.com/episode/example-movie/1">
+              <div class="video-data"><p class="text-sm">الفيلم كامل</p></div>
+            </a>
+        "#;
+        let detail = parse_anime_page(
+            "https://anime3rb.com/titles/example-movie",
+            html,
+        ).unwrap();
+        assert_eq!(detail.work.kind, MediaKind::Movie);
+        assert_eq!(detail.work.id, "anime3rb:example-movie");
+        assert!(detail.episodes.is_empty());
+        let playback = detail.playback_item.as_ref().unwrap();
+        assert_eq!(playback.id, "anime3rb:example-movie:movie");
+        assert_eq!(playback.work_id, detail.work.id);
+        assert_eq!(playback.title, "Example Movie");
+        assert_eq!(
+            playback.url,
+            "https://anime3rb.com/episode/example-movie/1"
+        );
+    }
+
+    #[test]
+    fn detail_serialization_uses_the_shared_camel_case_contract() {
+        let response = Anime {
+            work: MediaWork {
+                id: "anime3rb:movie-title".to_owned(),
+                provider: "anime3rb".to_owned(),
+                kind: MediaKind::Movie,
+                title: "Movie title".to_owned(),
+                url: "https://anime3rb.com/titles/movie-title".to_owned(),
+                image: String::new(),
+                description: String::new(),
+                genres: Vec::new(),
+            },
+            name: "Movie title".to_owned(),
+            episodes: Vec::new(),
+            seasons: Vec::new(),
+            playback_item: Some(PlaybackItem {
+                id: "anime3rb:movie-title:movie".to_owned(),
+                work_id: "anime3rb:movie-title".to_owned(),
+                number: 1,
+                title: "Movie title".to_owned(),
+                url: "https://anime3rb.com/episode/movie-title/1".to_owned(),
+            }),
+            related: Vec::new(),
+        };
+        let value = serde_json::to_value(response).unwrap();
+        assert_eq!(value["id"], "anime3rb:movie-title");
+        assert_eq!(value["provider"], "anime3rb");
+        assert_eq!(value["kind"], "movie");
+        assert_eq!(value["playbackItem"]["workId"], "anime3rb:movie-title");
+        assert!(value.get("playback_item").is_none());
+        assert_eq!(value["episodes"].as_array().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn classifies_movie_series_and_anime_pages() {
+        assert_eq!(
+            media_kind_for_page(&json!({"@type":"Movie"}), "<h1>Movie</h1>"),
+            MediaKind::Movie
+        );
+        assert_eq!(
+            media_kind_for_page(&json!({"@type":"TVSeries"}), "<h1>هذا مسلسل</h1>"),
+            MediaKind::Series
+        );
+        assert_eq!(
+            media_kind_for_page(&json!({"@type":"TVSeries"}), "<h1>أنمي</h1>"),
+            MediaKind::Anime
+        );
+    }
+
+    #[test]
+    fn movie_playback_item_requires_a_non_empty_playable_url() {
+        let media_id = "anime3rb:movie-title";
+        let empty_episode = Episode {
+            id: format!("{media_id}:episode:unknown:1"),
+            number: 1,
+            name: "Movie".to_owned(),
+            url: String::new(),
+            season_id: None,
+            season_number: None,
+            season_title: None,
+        };
+        assert!(movie_playback_item(media_id, "Movie", &[empty_episode]).is_none());
+    }
 }
 
 // WebView and loopback source capture is isolated in capture.rs.
 
 #[cfg(test)]
 mod detail_page_tests {
-    use super::{
-        episodes_from_jsonld, media_kind_for_page, movie_playback_item, parse_episode_links,
-        parse_related_anime, seasons_from_episodes, title_node, Anime, Episode,
-    };
-    use crate::providers::{MediaKind, MediaWork, PlaybackItem};
+    use super::{parse_episode_links, parse_related_anime, title_node};
     use serde_json::json;
 
     #[test]
@@ -1998,7 +2341,7 @@ mod detail_page_tests {
                 </div>
             </a>
         "#;
-        let episodes = parse_episode_links(html, "anime3rb:meitantei-conan-movie-29");
+        let episodes = parse_episode_links(html);
         assert_eq!(episodes.len(), 1);
         assert_eq!(episodes[0].number, 1);
         assert_eq!(episodes[0].name, "الحلقة 1 - الفيلم كامل");
@@ -2006,135 +2349,6 @@ mod detail_page_tests {
             episodes[0].url,
             "https://anime3rb.com/episode/meitantei-conan-movie-29/1"
         );
-    }
-
-    #[test]
-    fn media_detail_serializes_the_flattened_shared_contract_in_camel_case() {
-        let media_id = "anime3rb:movie-title";
-        let response = Anime {
-            work: MediaWork {
-                id: media_id.to_owned(),
-                provider: "anime3rb".to_owned(),
-                kind: MediaKind::Movie,
-                title: "Movie title".to_owned(),
-                url: "https://anime3rb.com/titles/movie-title".to_owned(),
-                image: String::new(),
-                description: String::new(),
-                genres: Vec::new(),
-            },
-            name: "Movie title".to_owned(),
-            episodes: Vec::new(),
-            seasons: Vec::new(),
-            playback_item: Some(PlaybackItem {
-                id: "anime3rb:movie-title:movie".to_owned(),
-                work_id: media_id.to_owned(),
-                number: 1,
-                title: "Movie title".to_owned(),
-                url: "https://anime3rb.com/episode/movie-title/1".to_owned(),
-            }),
-            related: Vec::new(),
-        };
-
-        let value = serde_json::to_value(response).unwrap();
-        assert_eq!(value["id"], media_id);
-        assert_eq!(value["provider"], "anime3rb");
-        assert_eq!(value["kind"], "movie");
-        assert_eq!(value["title"], "Movie title");
-        assert_eq!(value["playbackItem"]["workId"], media_id);
-        assert!(value.get("playback_item").is_none());
-        assert_eq!(value["episodes"].as_array().unwrap().len(), 0);
-    }
-
-    #[test]
-    fn explicit_page_markers_distinguish_movies_series_and_anime() {
-        assert_eq!(
-            media_kind_for_page(&json!({"@type": "Movie"}), "<h1>Movie title</h1>"),
-            MediaKind::Movie
-        );
-        assert_eq!(
-            media_kind_for_page(&json!({"@type": "TVSeries"}), "<h1>One Piece ( مسلسل )</h1>"),
-            MediaKind::Series
-        );
-        assert_eq!(
-            media_kind_for_page(&json!({"@type": "TVSeries"}), "<h1>Example ( أنمي )</h1>"),
-            MediaKind::Anime
-        );
-    }
-
-    #[test]
-    fn movie_uses_a_standalone_playback_item_not_an_episode_record() {
-        let media_id = "anime3rb:movie-title";
-        let episode = Episode {
-            id: format!("{media_id}:episode:unknown:1"),
-            number: 1,
-            name: "الحلقة 1 - الفيلم كامل".to_owned(),
-            url: "https://anime3rb.com/episode/movie-title/1".to_owned(),
-            season_id: None,
-            season_number: None,
-            season_title: None,
-        };
-        let item = movie_playback_item(media_id, "Movie title", &[episode]).unwrap();
-
-        assert_eq!(item.id, "anime3rb:movie-title:movie");
-        assert_eq!(item.work_id, media_id);
-        assert_eq!(item.title, "Movie title");
-        assert_eq!(item.url, "https://anime3rb.com/episode/movie-title/1");
-    }
-
-    #[test]
-    fn nested_jsonld_seasons_are_flattened_into_stable_episode_and_season_ids() {
-        let media_id = "anime3rb:series-title";
-        let work = json!({
-            "@type": "TVSeries",
-            "containsSeason": [{
-                "@type": "TVSeason",
-                "seasonNumber": 2,
-                "name": "Season Two",
-                "episode": [{
-                    "@type": "TVEpisode",
-                    "episodeNumber": 1,
-                    "name": "Episode 1",
-                    "url": "https://anime3rb.com/episode/series-title/2-1"
-                }]
-            }]
-        });
-        let episodes = episodes_from_jsonld(&work, media_id);
-        let seasons = seasons_from_episodes(media_id, &episodes);
-
-        assert_eq!(episodes.len(), 1);
-        assert_eq!(episodes[0].id, "anime3rb:series-title:episode:2:1");
-        assert_eq!(episodes[0].season_id.as_deref(), Some("anime3rb:series-title:season:2"));
-        assert_eq!(seasons.len(), 1);
-        assert_eq!(seasons[0].title, "Season Two");
-        assert_eq!(seasons[0].episodes[0].url, "https://anime3rb.com/episode/series-title/2-1");
-    }
-
-    #[test]
-    fn explicit_episode_season_metadata_builds_stable_season_groups() {
-        let media_id = "anime3rb:series-title";
-        let episode = |number, season_number, season_title: &str| Episode {
-            id: format!("{media_id}:episode:{season_number}:{number}"),
-            number,
-            name: format!("Episode {number}"),
-            url: format!("https://anime3rb.com/episode/series-title/{number}"),
-            season_id: Some(format!("{media_id}:season:{season_number}")),
-            season_number: Some(season_number),
-            season_title: Some(season_title.to_owned()),
-        };
-        let seasons = seasons_from_episodes(
-            media_id,
-            &[
-                episode(1, 1, "Season One"),
-                episode(2, 1, "Season One"),
-                episode(1, 2, "Season Two"),
-            ],
-        );
-
-        assert_eq!(seasons.len(), 2);
-        assert_eq!(seasons[0].id, "anime3rb:series-title:season:1");
-        assert_eq!(seasons[0].title, "Season One");
-        assert_eq!(seasons[0].episodes.len(), 2);
-        assert_eq!(seasons[1].number, 2);
     }
 
     #[test]
@@ -2279,21 +2493,21 @@ mod live_network_integration_tests {
     #[tokio::test]
     #[ignore = "requires the live Anime3rb service; run cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored"]
     async fn scrapes_home_search_and_anime() {
-        let home = super::home(None).await.unwrap();
+        let home = super::anime3rb_home().await.unwrap();
         assert!(!home.rails.is_empty(), "home has no rails");
         assert!(!home.rails[0].items.is_empty());
 
-        let found = super::search("one piece".into(), None).await.unwrap();
+        let found = super::anime3rb_search("one piece".into()).await.unwrap();
         assert!(
             found.iter().any(|item| item.url == "https://anime3rb.com/titles/one-piece"),
             "search did not find One Piece: {found:?}"
         );
 
-        let first = super::browse(None, 1, None, None, None, None).await.unwrap();
+        let first = super::anime3rb_browse(1, None, None, None, None).await.unwrap();
         assert_eq!(first.items.len(), 20, "catalog page 1 should have 20 titles");
-        assert!(super::browse(None, 5000, None, None, None, None).await.unwrap().items.is_empty(), "catalog should end");
+        assert!(super::anime3rb_browse(5000, None, None, None, None).await.unwrap().items.is_empty(), "catalog should end");
 
-        let show = super::anime("https://anime3rb.com/titles/one-piece".into(), None).await.unwrap();
+        let show = super::anime3rb_anime("https://anime3rb.com/titles/one-piece".into()).await.unwrap();
         assert_eq!(show.name, "One Piece");
         assert!(show.episodes.len() > 1000);
     }
@@ -3022,5 +3236,70 @@ mod related_anime_tests {
         "#;
 
         assert!(parse_related_anime(html, "https://anime3rb.com/titles/current").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod provider_adapter_fixture_tests {
+    use super::*;
+
+    const HOME: &str = include_str!("../tests/fixtures/anime3rb/home.html");
+    const BROWSE: &str = include_str!("../tests/fixtures/anime3rb/browse.html");
+    const SEARCH: &str = include_str!("../tests/fixtures/anime3rb/search.html");
+    const ANIME: &str = include_str!("../tests/fixtures/anime3rb/anime.html");
+    const EPISODE: &str = include_str!("../tests/fixtures/anime3rb/episode.html");
+
+    #[test]
+    fn provider_contract_fixtures_cover_home_browse_search_anime_and_episode() {
+        let home = parse_home_episode_cards(HOME);
+        assert_eq!(home.len(), 2);
+        assert_eq!(home[0].episode, Some(1200));
+        assert_eq!(home[1].name, "Jujutsu Kaisen Episode 24");
+
+        let browse = parse_browse_page_html(BROWSE);
+        assert_eq!(browse.items.len(), 2);
+        assert_eq!(browse.items[0].name, "One Piece");
+        assert_eq!(browse.selected_sort.as_deref(), Some("score"));
+        assert_eq!(browse.ascending, Some(true));
+        assert_eq!(browse.sort_options.len(), 2);
+
+        let search = extract_search_cards(SEARCH);
+        assert_eq!(search.len(), 2);
+        assert_eq!(search[1].name, "Frieren");
+
+        let anime = parse_anime_page("https://anime3rb.com/titles/one-piece", ANIME)
+            .expect("anime fixture parses");
+        assert_eq!(anime.name, "One Piece");
+        assert_eq!(anime.episodes.len(), 2);
+        assert_eq!(anime.episodes[0].number, 1);
+        assert_eq!(anime.episodes[1].number, 2);
+        assert_eq!(anime.related.len(), 1);
+        assert_eq!(anime.related[0].name, "Frieren");
+
+        let player_url = extract_episode_player_url(EPISODE)
+            .expect("episode fixture contains a player URL");
+        assert_eq!(player_url, "https://vid3rb.com/player?id=one-piece-1");
+        let sources = extract_video_sources_from_page(EPISODE)
+            .expect("episode fixture contains parsed source candidates");
+        assert_eq!(sources.len(), 1, "Premium sources must remain filtered");
+        assert_eq!(sources[0].res, Some(1080));
+        assert!(!sources[0].premium);
+
+        let work = media_work_from_detail(&anime, MediaKind::Anime).unwrap();
+        assert_eq!(work.id, "anime3rb:one-piece");
+        assert_eq!(work.provider, ANIME3RB_PROVIDER_ID);
+        let items = playback_items_from_detail(&work, &anime);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].work_id, work.id);
+        let offers = playback_offers_from_sources(sources);
+        assert_eq!(offers.len(), 1);
+        assert_eq!(offers[0].resolution, Some(1080));
+        assert!(offers.iter().all(|offer| !offer.url.contains("premium")));
+    }
+
+    #[test]
+    fn movie_work_kind_is_derived_from_the_provider_record() {
+        let movie = r#"<script type="application/ld+json">{"@type":"Movie","name":"Example Movie"}</script>"#;
+        assert_eq!(media_kind_from_page(movie), MediaKind::Movie);
     }
 }

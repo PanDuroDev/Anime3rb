@@ -34,7 +34,7 @@ type View =
   | { kind: "search"; query: string; draft: string }
   | { kind: "browse"; page: number; genre: string | null; catalogType: string | null }
   | { kind: "anime"; url: string; episodeQuery: string; episodePage: number }
-  | { kind: "watch"; url: string; number: number }
+  | { kind: "watch"; url: string; number: number; seasonNumber?: number }
   | { kind: "watch-media"; url: string; mediaId: string }
   | { kind: "history" }
   | { kind: "watchlist" }
@@ -71,7 +71,12 @@ function viewFromRoute(route: AppRoute): View {
     case "anime":
       return { kind: "anime", url: route.url, episodeQuery: "", episodePage: 1 };
     case "watch":
-      return { kind: "watch", url: route.url, number: route.number };
+      return {
+        kind: "watch",
+        url: route.url,
+        number: route.number,
+        ...(route.seasonNumber !== undefined ? { seasonNumber: route.seasonNumber } : {}),
+      };
     case "watch-media":
       return { kind: "watch-media", url: route.url, mediaId: route.mediaId };
     case "not-found":
@@ -105,7 +110,12 @@ function routeFromView(view: View): AppRoute {
     case "anime":
       return { kind: "anime", url: view.url };
     case "watch":
-      return { kind: "watch", url: view.url, number: view.number };
+      return {
+        kind: "watch",
+        url: view.url,
+        number: view.number,
+        ...(view.seasonNumber !== undefined ? { seasonNumber: view.seasonNumber } : {}),
+      };
     case "watch-media":
       return { kind: "watch-media", url: view.url, mediaId: view.mediaId };
     case "not-found":
@@ -156,7 +166,7 @@ export default function App() {
       : view.kind === "favorites"
       ? "favorites"
       : view.kind === "watch"
-    ? `watch:${view.url}:${view.number}`
+    ? `watch:${view.url}:${view.number}:${view.seasonNumber ?? ""}`
     : view.kind === "watch-media"
       ? `watch-media:${view.mediaId}`
       : view.kind === "anime"
@@ -701,7 +711,12 @@ export default function App() {
               { ...view, episodePage },
               "replace",
             )}
-            onSelectEpisode={(number) => go({ kind: "watch", url: view.url, number })}
+            onSelectEpisode={(number, seasonNumber) => go({
+              kind: "watch",
+              url: view.url,
+              number,
+              ...(seasonNumber !== undefined ? { seasonNumber } : {}),
+            })}
             onSelectMovie={(mediaId) => go({ kind: "watch-media", url: view.url, mediaId })}
             onSelectRelatedAnime={(relatedUrl) => go({
               kind: "anime",
@@ -715,7 +730,13 @@ export default function App() {
           <WatchScreen
             url={view.url}
             episodeNumber={view.number}
-            onSelectEpisode={(number) => go({ kind: "watch", url: view.url, number }, "replace")}
+            seasonNumber={view.seasonNumber}
+            onSelectEpisode={(number, seasonNumber) => go({
+              kind: "watch",
+              url: view.url,
+              number,
+              ...(seasonNumber !== undefined ? { seasonNumber } : {}),
+            }, "replace")}
             onBack={back}
           />
         )}

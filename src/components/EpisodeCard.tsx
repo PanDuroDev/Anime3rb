@@ -154,7 +154,7 @@ export default function EpisodeCard({
   item: Episode;
   current: boolean;
   progress?: Progress;
-  onPlay: (number: number) => void;
+  onPlay: (number: number, seasonNumber?: number) => void;
   onToggleWatched?: (watched: boolean) => void;
   layout?: "grid" | "sidebar";
   thumbnailRoot?: Element | null;
@@ -174,7 +174,9 @@ export default function EpisodeCard({
         className={`ep-card-play${current ? " is-current" : ""}`}
         type="button"
         aria-current={current ? "true" : undefined}
-        onClick={() => onPlay(item.number)}
+        onClick={() => item.seasonNumber === undefined || item.seasonNumber === null
+          ? onPlay(item.number)
+          : onPlay(item.number, item.seasonNumber)}
       >
         <span className="ep-thumb">
           <EpisodeArtwork

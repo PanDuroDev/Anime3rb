@@ -20,8 +20,18 @@ vi.mock("../components/Img", () => ({
 }));
 
 vi.mock("../components/EpisodeCard", () => ({
-  default: ({ item, onPlay }: { item: { number: number }; onPlay: (number: number) => void }) => (
-    <button type="button" onClick={() => onPlay(item.number)}>Episode {item.number}</button>
+  default: ({ item, onPlay }: {
+    item: { number: number; seasonNumber?: number | null };
+    onPlay: (number: number, seasonNumber?: number) => void;
+  }) => (
+    <button
+      type="button"
+      onClick={() => item.seasonNumber == null
+        ? onPlay(item.number)
+        : onPlay(item.number, item.seasonNumber)}
+    >
+      Episode {item.number}
+    </button>
   ),
 }));
 
@@ -104,32 +114,45 @@ it("renders a movie as standalone media without an episode list", async () => {
   expect(onSelectMovie).toHaveBeenCalledWith("anime3rb:movie-example");
 });
 
-it("switches a series detail between its explicit seasons", async () => {
+it("switches a series season and preserves duplicate episode numbers when selecting playback", async () => {
   const seriesUrl = "https://anime3rb.com/titles/series-example";
-  const firstEpisode = { number: 1, name: "Episode 1", url: seriesUrl + "/episode/1" };
-  const secondEpisode = { number: 2, name: "Episode 2", url: seriesUrl + "/episode/2" };
+  const firstSeasonEpisode = {
+    id: "anime3rb:series-example:episode:1:1",
+    number: 1,
+    seasonNumber: 1,
+    name: "Episode 1",
+    url: seriesUrl + "/episode/season-1-1",
+  };
+  const secondSeasonEpisode = {
+    id: "anime3rb:series-example:episode:2:1",
+    number: 1,
+    seasonNumber: 2,
+    name: "Episode 1",
+    url: seriesUrl + "/episode/season-2-1",
+  };
+  const onSelectEpisode = vi.fn();
   mockAnime.mockResolvedValue({
     ...createAnime(0, seriesUrl, "Series Example"),
     id: "anime3rb:series-example",
     provider: "anime3rb",
     kind: "series",
     title: "Series Example",
-    episodes: [firstEpisode, secondEpisode],
+    episodes: [firstSeasonEpisode, secondSeasonEpisode],
     seasons: [
-      { id: "anime3rb:series-example:season:1", number: 1, title: "Season 1", episodes: [firstEpisode] },
-      { id: "anime3rb:series-example:season:2", number: 2, title: "Season 2", episodes: [secondEpisode] },
+      { id: "anime3rb:series-example:season:1", number: 1, title: "Season 1", episodes: [firstSeasonEpisode] },
+      { id: "anime3rb:series-example:season:2", number: 2, title: "Season 2", episodes: [secondSeasonEpisode] },
     ],
   });
 
-  render(<AnimeScreen url={seriesUrl} onSelectEpisode={vi.fn()} />);
+  render(<AnimeScreen url={seriesUrl} onSelectEpisode={onSelectEpisode} />);
 
   expect(await screen.findByText("2 seasons")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Episode 1" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Episode 2" })).toBeNull();
 
   await userEvent.selectOptions(screen.getByRole("combobox", { name: "Select season" }), "anime3rb:series-example:season:2");
-  expect(screen.getByRole("button", { name: "Episode 2" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Episode 1" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Episode 1" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Episode 1" }));
+  expect(onSelectEpisode).toHaveBeenCalledWith(1, 2);
 });
 
 it("renders verified metadata while keeping the existing anime details and episodes", async () => {
