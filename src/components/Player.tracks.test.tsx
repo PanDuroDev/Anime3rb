@@ -119,8 +119,8 @@ beforeEach(() => {
 
 it("lists provider tracks, persists an explicit choice, and seeks from the transcript", async () => {
   const user = userEvent.setup();
-  const { container, rerender } = render(playerElement());
-  const video = container.querySelector("video") as HTMLVideoElement;
+  const view = render(playerElement());
+  const video = view.container.querySelector("video") as HTMLVideoElement;
   Object.defineProperty(video, "audioTracks", {
     configurable: true,
     value: [
@@ -148,14 +148,26 @@ it("lists provider tracks, persists an explicit choice, and seeks from the trans
     audio: "audio:native:en-audio",
   });
 
+  await user.click(screen.getByRole("radio", { name: "Off" }));
+  await waitFor(() => expect(JSON.parse(localStorage.getItem("a3:track-preferences") ?? "{}")
+    .anime3rb.subtitle).toBe("off"));
+
+  // An explicit Off survives a remount even when the provider advertises a default track.
+  view.unmount();
+  const remount = render(playerElement());
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  await user.click(screen.getByRole("button", { name: "Open subtitle and audio track settings" }));
+  expect(screen.getByRole("radio", { name: "Off" }).getAttribute("aria-checked")).toBe("true");
+
   await user.click(screen.getByRole("button", { name: "Back to settings" }));
   await user.click(screen.getByRole("button", { name: "Open transcript" }));
 
+  const remountedVideo = remount.container.querySelector("video") as HTMLVideoElement;
   await user.click(screen.getByRole("button", { name: /Hello there/ }));
-  expect(video.currentTime).toBe(1);
+  expect(remountedVideo.currentTime).toBe(1);
   expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
 
   media.time = 3;
-  rerender(playerElement());
+  remount.rerender(playerElement());
   await waitFor(() => expect(screen.getByRole("button", { name: /Second line/ }).getAttribute("aria-current")).toBe("true"));
 });
