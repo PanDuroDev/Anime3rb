@@ -13,6 +13,10 @@ const media = vi.hoisted(() => ({
   isCurrentEpisode: vi.fn(() => false),
   isLoadedEpisode: vi.fn(() => false),
   updateArtworkForEpisode: vi.fn(),
+  hlsAudioTracks: [],
+  selectHlsAudioTrack: vi.fn(),
+  hlsSubtitleTracks: [],
+  selectHlsSubtitleTrack: vi.fn(),
 }));
 
 let nativeFullscreen = false;
@@ -32,6 +36,10 @@ vi.mock("../lib/use-player-media-lifecycle", () => ({
     toggle: media.toggle, seekBy: media.seekBy, syncVolume: media.syncVolume,
     selectSource: media.selectSource, isCurrentEpisode: media.isCurrentEpisode,
     isLoadedEpisode: media.isLoadedEpisode, updateArtworkForEpisode: media.updateArtworkForEpisode,
+    hlsAudioTracks: media.hlsAudioTracks,
+    selectHlsAudioTrack: media.selectHlsAudioTrack,
+    hlsSubtitleTracks: media.hlsSubtitleTracks,
+    selectHlsSubtitleTrack: media.selectHlsSubtitleTrack,
   }),
 }));
 

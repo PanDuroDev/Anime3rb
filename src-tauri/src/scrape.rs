@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
-use crate::providers::{self, AdapterFuture, Anime3rbAdapter, Capability, MediaKind, MediaWork, PlaybackItem, PlaybackOffer, ProviderAdapter, ProviderEntry, SubtitleTrack, ANIME3RB_PROVIDER_ID};
+use crate::providers::{self, AdapterFuture, Anime3rbAdapter, Capability, MediaKind, MediaWork, PlaybackItem, PlaybackOffer, ProviderAdapter, ProviderEntry, Transcript, ANIME3RB_PROVIDER_ID};
 
 pub(crate) mod parsing;
 mod metadata;
@@ -45,10 +45,10 @@ use parsing::sources::{is_premium_source, normalize_source, source_label, source
 use parsing::urls::{
     anime3rb_title_slug, kitsu_episode_page_offset, valid_anime3rb_episode_url,
     valid_anime3rb_image_url, valid_anime3rb_url, valid_vid3rb_player_url,
-    valid_vid3rb_thumbnail_url,
+    valid_vid3rb_thumbnail_url, valid_video_source_url,
 };
 #[cfg(test)]
-use parsing::urls::{valid_episode_artwork_url, valid_kitsu_image_url, valid_video_source_url};
+use parsing::urls::{valid_episode_artwork_url, valid_kitsu_image_url};
 
 const BASE: &str = "https://anime3rb.com";
 
@@ -211,6 +211,8 @@ pub struct EpisodeData {
     pub poster: String,
     pub thumbs: String,
     pub thumbnail_page: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<Transcript>,
 }
 
 #[derive(Serialize)]
@@ -1222,6 +1224,57 @@ async fn anime3rb_thumbnail_vtt(url: String) -> Result<String, String> {
     get(&url).await
 }
 
+async fn anime3rb_subtitle_track(url: String, format: String) -> Result<String, String> {
+    if !valid_video_source_url(&url) {
+        return Err("Unsupported subtitle URL".to_owned());
+    }
+
+    let format = format.trim().to_ascii_lowercase();
+    if !matches!(format.as_str(), "vtt" | "srt" | "text/vtt" | "subrip" | "application/x-subrip") {
+        return Err("Unsupported subtitle format; expected VTT or SRT".to_owned());
+    }
+
+    let mut response = network::scraper_client()
+        .map_err(|error| error.to_string())?
+        .get(&url)
+        .header("accept", "text/vtt, text/plain, application/x-subrip, application/octet-stream")
+        .send()
+        .await
+        .map_err(|error| error.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("Subtitle request failed with HTTP {}", response.status()));
+    }
+    if response.content_length().is_some_and(|length| length > 2 * 1024 * 1024) {
+        return Err("Subtitle file exceeds the 2 MiB size limit".to_owned());
+    }
+
+    let content_type = response.headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !(content_type.contains("text/vtt")
+        || content_type.contains("text/plain")
+        || content_type.contains("application/x-subrip")
+        || content_type.contains("application/octet-stream"))
+    {
+        return Err("The provider returned an unsupported subtitle content type".to_owned());
+    }
+
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
+        let new_len = bytes.len().checked_add(chunk.len())
+            .ok_or_else(|| "Subtitle response size overflow".to_owned())?;
+        if new_len > 2 * 1024 * 1024 {
+            return Err("Subtitle file exceeds the 2 MiB size limit".to_owned());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let body = std::str::from_utf8(&bytes)
+        .map_err(|_| "Subtitle file is not valid UTF-8".to_owned())?;
+    parsing::tracks::normalize_subtitle_payload(body, &format)
+}
+
 fn validate_image_content_length(content_length: Option<u64>) -> Result<(), String> {
     if content_length.is_some_and(|length| length > IMAGE_MAX_BYTES as u64) {
         return Err(format!(
@@ -2223,7 +2276,9 @@ fn playback_offers_from_sources(sources: Vec<Source>) -> Vec<PlaybackOffer> {
             referer: source.referer,
             server,
             embed,
-            subtitles: Vec::<SubtitleTrack>::new(),
+            subtitles: source.subtitles,
+            audio_tracks: source.audio_tracks,
+            transcript: source.transcript,
         }
     }).collect()
 }
@@ -2250,7 +2305,14 @@ async fn anime3rb_episode(app: AppHandle, url: String) -> Result<EpisodeData, St
         None => capture::browser_sources(&app, &player_url, valid_vid3rb_player_url, parse_video_sources).await?,
     };
     let thumbnails = thumbnail_data(&page);
-    Ok(EpisodeData { sources: parsed, poster: thumbnails.poster, thumbs: thumbnails.thumbs, thumbnail_page: player_url })
+    let transcript = parsed.iter().find_map(|source| source.transcript.clone());
+    Ok(EpisodeData {
+        sources: parsed,
+        poster: thumbnails.poster,
+        thumbs: thumbnails.thumbs,
+        thumbnail_page: player_url,
+        transcript,
+    })
 }
 
 // The adapter is the only entry point to Anime3rb network requests and parsers.
@@ -2309,6 +2371,10 @@ impl ProviderAdapter for Anime3rbAdapter {
 
     fn thumbnail_vtt(&self, url: String) -> AdapterFuture<'_, String> {
         Box::pin(anime3rb_thumbnail_vtt(url))
+    }
+    
+    fn subtitle_track(&self, url: String, format: String) -> AdapterFuture<'_, String> {
+        Box::pin(anime3rb_subtitle_track(url, format))
     }
 
     fn image(&self, url: String) -> AdapterFuture<'_, String> {
@@ -2424,6 +2490,15 @@ pub async fn thumbnail_info(
 #[tauri::command]
 pub async fn thumbnail_vtt(url: String, provider: Option<String>) -> Result<String, String> {
     providers::resolve(provider.as_deref())?.thumbnail_vtt(url).await
+}
+
+#[tauri::command]
+pub async fn subtitle_track(
+    url: String,
+    format: String,
+    provider: Option<String>,
+) -> Result<String, String> {
+    providers::resolve(provider.as_deref())?.subtitle_track(url, format).await
 }
 
 #[tauri::command]
