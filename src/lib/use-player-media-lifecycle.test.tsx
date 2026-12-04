@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { episode, progressEntryFor, progressFor, saveProgress } from "./api";
-import { render, screen, waitFor } from "../test/test-utils";
+import { act, render, screen, waitFor } from "../test/test-utils";
 import { usePlayerMediaLifecycle } from "./use-player-media-lifecycle";
 
 vi.mock("./api", () => ({
@@ -104,6 +104,9 @@ it("tracks embedded progress without loading the iframe URL as a video or markin
 
   render(<Harness />);
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(embedUrl));
+  // Let the embed lifecycle effect settle before reporting, so its time reset
+  // cannot land after the progress report.
+  await act(async () => {});
   const video = screen.getByTestId("player-video") as HTMLVideoElement;
   expect(video.src).toBe("");
   fireEvent.error(video);
