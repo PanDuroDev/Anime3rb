@@ -245,7 +245,7 @@ export function Rail({
                     aria-pressed={inWatchlist}
                     title={(inWatchlist ? "Remove " : "Add ") + item.name + " " + (inWatchlist ? "from" : "to") + " Watchlist"}
                     onClick={() => inWatchlist
-                      ? library.remove("watchlist", savedAnime.url)
+                      ? library.remove("watchlist", savedAnime)
                       : library.add("watchlist", savedAnime)}
                   >
                     {inWatchlist ? "Saved" : "Watchlist"}

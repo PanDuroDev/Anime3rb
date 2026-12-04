@@ -15,7 +15,7 @@ export default function FavoriteButton({
 }: FavoriteButtonProps) {
   const library = usePersonalLibrary();
   const [saveFailed, setSaveFailed] = useState(false);
-  const isFavorite = library.has("favorites", anime.url);
+  const isFavorite = library.has("favorites", anime);
   const title = anime.name?.trim() || "this anime";
   const label = isFavorite
     ? "Remove " + title + " from Favorites"
@@ -24,7 +24,7 @@ export default function FavoriteButton({
   const toggle = () => {
     setSaveFailed(false);
     const saved = isFavorite
-      ? library.remove("favorites", anime.url)
+      ? library.remove("favorites", anime)
       : library.add("favorites", anime);
     if (!saved) setSaveFailed(true);
   };

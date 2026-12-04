@@ -30,6 +30,9 @@ export default function FavoritesScreen({ open }: { open: (url: string) => void 
       name: record.name,
       url: record.url,
       image: record.image,
+      providerId: record.providerId,
+      mediaId: record.mediaId,
+      canonicalWorkId: record.canonicalWorkId,
     }));
 
   return (

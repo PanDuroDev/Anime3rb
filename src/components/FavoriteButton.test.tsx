@@ -13,6 +13,32 @@ beforeEach(() => {
   localStorage.clear();
 });
 
+it("matches a saved work through its canonical identity across providers", async () => {
+  const providerA = {
+    name: "Shared Work",
+    url: "https://provider-a.example.test/title/42",
+    image: "",
+    providerId: "provider-a",
+    mediaId: "provider-a:42",
+    canonicalWorkId: "kitsu:42",
+  };
+  const providerB = {
+    ...providerA,
+    url: "https://provider-b.example.test/title/99",
+    providerId: "provider-b",
+    mediaId: "provider-b:99",
+  };
+  const { addPersonalLibraryRecord } = await import("../lib/personal-library");
+  addPersonalLibraryRecord({ ...providerA, lists: ["favorites"] });
+
+  render(<FavoriteButton anime={providerB} labelled />);
+
+  const remove = screen.getByRole("button", { name: "Remove Shared Work from Favorites" });
+  expect(remove.getAttribute("aria-pressed")).toBe("true");
+  await userEvent.click(remove);
+  expect(readPersonalLibrary()).toHaveLength(0);
+});
+
 it("updates every visible favorite action when the same anime is saved or removed", async () => {
   render(
     <>

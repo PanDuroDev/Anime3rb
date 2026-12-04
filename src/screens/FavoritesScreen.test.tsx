@@ -38,6 +38,26 @@ it("opens a selected favorite through the owning navigation callback", async () 
   expect(open).toHaveBeenCalledWith(savedAnime.url);
 });
 
+it("preserves provider identity and disables navigation until provider routes are available", async () => {
+  addPersonalLibraryRecord({
+    name: "External Saved Work",
+    url: "https://provider.example.test/title/17",
+    image: "",
+    providerId: "provider-c",
+    mediaId: "provider-c:17",
+    canonicalWorkId: "kitsu:17",
+    lists: ["favorites"],
+  });
+  const open = vi.fn();
+  render(<FavoritesScreen open={open} />);
+
+  const openButton = await screen.findByRole("button", { name: "Open External Saved Work" });
+  expect(openButton.hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "Remove External Saved Work from Favorites" })).toBeTruthy();
+  await userEvent.click(openButton);
+  expect(open).not.toHaveBeenCalled();
+});
+
 it("preserves the Watchlist membership when removing a Favorite", async () => {
   const { addPersonalLibraryRecord } = await import("../lib/personal-library");
   addPersonalLibraryRecord({ ...savedAnime, lists: ["favorites", "watchlist"] });
