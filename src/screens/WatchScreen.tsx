@@ -137,6 +137,12 @@ export default function WatchScreen({
   const current = seasonEpisodes[index];
   if (!current) return <p className="notice" role="status">Episode not found.</p>;
 
+  const selectEpisode = (number: number, itemSeasonNumber?: number | null) => {
+    const targetSeasonNumber = itemSeasonNumber ?? seasonNumber;
+    if (targetSeasonNumber === undefined) onSelectEpisode?.(number);
+    else onSelectEpisode?.(number, targetSeasonNumber);
+  };
+
   const globalIndex = data.episodes.findIndex((item) =>
     current.id && item.id ? item.id === current.id : item.url === current.url
   );
@@ -154,10 +160,10 @@ export default function WatchScreen({
           <span>{episodeTitle(current.name, current.number)}</span>
         </div>
         <nav className="watch-nav" aria-label="Episode navigation">
-          <button className="ghost" type="button" disabled={!previous || !onSelectEpisode} onClick={() => previous && onSelectEpisode?.(previous.number, previous.seasonNumber ?? seasonNumber)}>
+          <button className="ghost" type="button" disabled={!previous || !onSelectEpisode} onClick={() => previous && selectEpisode(previous.number, previous.seasonNumber)}>
             Previous
           </button>
-          <button className="ghost" type="button" disabled={!next || !onSelectEpisode} onClick={() => next && onSelectEpisode?.(next.number, next.seasonNumber ?? seasonNumber)}>
+          <button className="ghost" type="button" disabled={!next || !onSelectEpisode} onClick={() => next && selectEpisode(next.number, next.seasonNumber)}>
             Next
           </button>
         </nav>
@@ -171,7 +177,7 @@ export default function WatchScreen({
             animeImage={data.image}
             episode={current}
             next={next}
-            onNext={(item) => onSelectEpisode?.(item.number, item.seasonNumber ?? seasonNumber)}
+            onNext={(item) => selectEpisode(item.number, item.seasonNumber)}
             onProgressSaved={onProgressSaved}
           />
         </div>
@@ -206,7 +212,7 @@ export default function WatchScreen({
                   : item.number === current.number && item.seasonNumber === current.seasonNumber}
                 progress={seen.get(item.url)}
                 onPlay={(number, itemSeasonNumber) =>
-                  onSelectEpisode?.(number, itemSeasonNumber ?? seasonNumber)}
+                  selectEpisode(number, itemSeasonNumber)}
                 onToggleWatched={(watched) => {
                   setEpisodeManualWatched({
                     url: item.url,

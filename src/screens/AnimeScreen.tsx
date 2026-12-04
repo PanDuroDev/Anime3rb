@@ -159,7 +159,13 @@ export default function AnimeScreen({
               <button
                 className="primary"
                 type="button"
-                onClick={() => onSelectEpisode(first, mediaKind === "series" ? selectedSeason?.number : undefined)}
+                onClick={() => {
+                  if (mediaKind === "series" && selectedSeason) {
+                    onSelectEpisode(first, selectedSeason.number);
+                  } else {
+                    onSelectEpisode(first);
+                  }
+                }}
                 disabled={!firstEpisode}
               >
                 <Icon name="play" size={18} />
