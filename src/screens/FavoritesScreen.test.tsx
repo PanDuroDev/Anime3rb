@@ -51,7 +51,7 @@ it("preserves provider identity and disables navigation until provider routes ar
   const open = vi.fn();
   render(<FavoritesScreen open={open} />);
 
-  const openButton = await screen.findByRole("button", { name: "Open External Saved Work" });
+  const openButton = await screen.findByRole("button", { name: "External Saved Work" });
   expect(openButton.hasAttribute("disabled")).toBe(true);
   expect(screen.getByRole("button", { name: "Remove External Saved Work from Favorites" })).toBeTruthy();
   await userEvent.click(openButton);
