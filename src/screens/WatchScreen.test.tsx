@@ -104,9 +104,11 @@ it("keeps Player mounted while changing episodes and cleans it up when Watch unm
 
   await userEvent.click(screen.getByRole("button", { name: "Next" }));
   expect(onSelectEpisode).toHaveBeenCalledWith(2);
+  expect(onSelectEpisode.mock.calls[0]).toHaveLength(1);
   await userEvent.click(screen.getByRole("button", { name: "Player next" }));
   expect(onSelectEpisode).toHaveBeenCalledTimes(2);
   expect(onSelectEpisode).toHaveBeenLastCalledWith(2);
+  expect(onSelectEpisode.mock.calls[1]).toHaveLength(1);
   await userEvent.click(screen.getByRole("button", { name: "Back to anime" }));
   expect(onBack).toHaveBeenCalledTimes(1);
 
