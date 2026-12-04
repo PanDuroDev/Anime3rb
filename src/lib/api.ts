@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createProgressStore, type StoredProgress, type ProgressStorage } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
+import { readBackupConsistentValue } from "./backup-transaction";
 import type { MediaKind, PlaybackItem, ProviderEntry } from "./providers";
 
 export type Card = {
@@ -400,7 +401,7 @@ export const PROGRESS_STORAGE_KEY = "a3:progress";
 const browserProgressStorage: ProgressStorage = {
   getItem(key) {
     try {
-      return typeof globalThis.localStorage === "undefined" ? null : globalThis.localStorage.getItem(key);
+      return typeof globalThis.localStorage === "undefined" ? null : readBackupConsistentValue(globalThis.localStorage, key);
     } catch {
       return null;
     }

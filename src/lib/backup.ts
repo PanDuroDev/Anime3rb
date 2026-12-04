@@ -1,6 +1,7 @@
 import { PROGRESS_STORAGE_KEY, type Progress } from "./api";
 import { PROGRESS_STORAGE_VERSION, normalizeStoredProgress } from "./progress-store";
 import { playbackIdentityKey, sameMediaIdentity } from "./media-identity";
+import { applyBackupStorageTransaction } from "./backup-transaction";
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_SCHEMA_VERSION,
@@ -16,7 +17,7 @@ import {
 } from "./personal-library";
 
 export const BACKUP_FORMAT = "anime3rb-backup";
-export const BACKUP_VERSION = 1;
+export const BACKUP_VERSION = 2;
 export const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
 
 /** The user-owned data a backup carries. Nothing transient belongs here. */
@@ -30,6 +31,22 @@ export interface BackupFile extends BackupData {
   format: typeof BACKUP_FORMAT;
   version: number;
   exportedAt: string;
+}
+
+export interface BackupRecordIssue {
+  collection: "library" | "progress";
+  index: number;
+  reason: string;
+}
+
+export interface BackupImportReport {
+  skippedLibrary: number;
+  skippedProgress: number;
+  issues: BackupRecordIssue[];
+}
+
+export interface ParsedBackupFile extends BackupFile {
+  importReport: BackupImportReport;
 }
 
 export interface BackupStorage {
@@ -110,8 +127,29 @@ export function createBackup(
   };
 }
 
-/** Validate a file before any stored data is touched. */
-export function parseBackup(text: string): BackupFile {
+function sanitizeRecords<T>(
+  values: unknown[],
+  sanitize: (value: unknown) => T,
+  collection: BackupRecordIssue["collection"],
+  issues: BackupRecordIssue[],
+): T[] {
+  const records: T[] = [];
+  values.forEach((value, index) => {
+    try {
+      records.push(sanitize(value));
+    } catch (error) {
+      issues.push({
+        collection,
+        index,
+        reason: error instanceof Error ? error.message : "Invalid backup record.",
+      });
+    }
+  });
+  return records;
+}
+
+/** Validate the envelope, normalize v1 identities and skip corrupt rows. */
+export function parseBackup(text: string): ParsedBackupFile {
   if (new TextEncoder().encode(text).length > BACKUP_MAX_BYTES) {
     throw new Error("That backup is too large to be an Anime3rb backup.");
   }
@@ -136,57 +174,120 @@ export function parseBackup(text: string): BackupFile {
     throw new Error("That backup is missing saved titles or watch progress.");
   }
 
+  const issues: BackupRecordIssue[] = [];
+  const library = sanitizeRecords(parsed.library, sanitizeLibraryRecord, "library", issues);
+  const progress = sanitizeRecords(parsed.progress, sanitizeProgress, "progress", issues);
+
   return {
     format: BACKUP_FORMAT,
     version: parsed.version,
     exportedAt: typeof parsed.exportedAt === "string" ? parsed.exportedAt : "",
     preferences: sanitizePreferences(parsed.preferences),
-    library: parsed.library.map(sanitizeLibraryRecord),
-    progress: parsed.progress.map(sanitizeProgress),
+    library,
+    progress,
+    importReport: {
+      skippedLibrary: issues.filter((issue) => issue.collection === "library").length,
+      skippedProgress: issues.filter((issue) => issue.collection === "progress").length,
+      issues,
+    },
   };
 }
 
 
 /**
- * Merge keeps every title from both sides and the furthest position for each
- * episode. Preferences are the only replace-on-import data, because there is no
- * sensible way to merge two appearances.
+ * Deterministic merge across provider-aware work and playback identities.
+ * Titles are never used as an identity. Cross-provider matches require the
+ * trusted canonical IDs already established by the provider contract.
  */
+function stableLibraryRecordKey(record: PersonalLibraryRecord): string {
+  return JSON.stringify([
+    record.providerId, record.mediaId, record.canonicalWorkId ?? "", record.url,
+    record.name, record.image, [...record.lists].sort(),
+    [...record.sources]
+      .map((source) => [source.providerId, source.mediaId, source.url, source.canonicalWorkId ?? ""])
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+    record.addedAt, record.updatedAt,
+  ]);
+}
+
+function mergeLibraryRecords(a: PersonalLibraryRecord, b: PersonalLibraryRecord): PersonalLibraryRecord {
+  const ordered = [a, b].sort((left, right) =>
+    left.updatedAt - right.updatedAt ||
+    stableLibraryRecordKey(left).localeCompare(stableLibraryRecordKey(right))
+  );
+  const result = mergePersonalLibraryRecords(ordered[0], ordered[1]);
+  return {
+    ...result,
+    lists: [...result.lists].sort(),
+    sources: [...result.sources].sort((left, right) =>
+      left.providerId.localeCompare(right.providerId) ||
+      left.mediaId.localeCompare(right.mediaId) ||
+      left.url.localeCompare(right.url)
+    ),
+  };
+}
+
+function stableProgressEntryKey(entry: Progress): string {
+  return JSON.stringify([
+    entry.providerId, entry.mediaId, entry.canonicalWorkId ?? "",
+    entry.playbackItemId ?? "", entry.canonicalPlaybackItemId ?? "",
+    entry.url, entry.name, entry.anime, entry.image, entry.time,
+    entry.duration, entry.at, entry.manualWatched ?? null,
+  ]);
+}
+
+function mergeProgressEntries(a: Progress, b: Progress): Progress {
+  const bWins = b.time > a.time ||
+    (b.time === a.time && b.at > a.at) ||
+    (b.time === a.time && b.at === a.at &&
+      stableProgressEntryKey(b).localeCompare(stableProgressEntryKey(a)) > 0);
+  const selected = bWins ? b : a;
+  return { ...selected, time: Math.max(a.time, b.time), at: Math.max(a.at, b.at) };
+}
+
 export function mergeBackups(current: BackupData, incoming: BackupData): BackupData {
   const library: PersonalLibraryRecord[] = [];
   for (const record of [...current.library, ...incoming.library]) {
     const index = library.findIndex((candidate) => sameMediaIdentity(candidate, record));
-    if (index < 0) library.push({
-      ...record,
-      lists: [...record.lists],
-      sources: record.sources.map((source) => ({ ...source })),
-    });
-    else library[index] = mergePersonalLibraryRecords(library[index], record);
+    if (index < 0) {
+      library.push({
+        ...record,
+        lists: [...record.lists].sort(),
+        sources: [...record.sources].sort((left, right) =>
+          left.providerId.localeCompare(right.providerId) ||
+          left.mediaId.localeCompare(right.mediaId) ||
+          left.url.localeCompare(right.url)
+        ),
+      });
+    } else {
+      library[index] = mergeLibraryRecords(library[index], record);
+    }
   }
 
   const progress: Progress[] = [];
   for (const entry of [...current.progress, ...incoming.progress]) {
-    const key = playbackIdentityKey(entry, entry.url);
+    const identity = playbackIdentityKey(entry, entry.url);
     const index = progress.findIndex((candidate) =>
-      playbackIdentityKey(candidate, candidate.url) === key
+      playbackIdentityKey(candidate, candidate.url) === identity
     );
     if (index < 0) progress.push({ ...entry });
-    else {
-      const existing = progress[index];
-      const keepIncoming = entry.time > existing.time ||
-        (entry.time === existing.time && entry.at >= existing.at);
-      progress[index] = keepIncoming ? { ...existing, ...entry } : existing;
-    }
+    else progress[index] = mergeProgressEntries(progress[index], entry);
   }
 
   return {
     preferences: { ...incoming.preferences },
-    library: library.sort((left, right) => right.updatedAt - left.updatedAt),
-    progress: progress.sort((left, right) => right.at - left.at),
+    library: library.sort((a, b) =>
+      b.updatedAt - a.updatedAt || stableLibraryRecordKey(a).localeCompare(stableLibraryRecordKey(b))
+    ),
+    progress: progress.sort((a, b) =>
+      b.at - a.at ||
+      playbackIdentityKey(a, a.url).localeCompare(playbackIdentityKey(b, b.url)) ||
+      stableProgressEntryKey(a).localeCompare(stableProgressEntryKey(b))
+    ),
   };
 }
 
-/** Write the whole backup or restore the previous bytes if any write fails. */
+/** Store all backup sections under one recoverable journaled commit. */
 export function applyBackup(data: BackupData, storage: BackupStorage): void {
   const writes: Array<[string, string]> = [
     [
@@ -199,21 +300,7 @@ export function applyBackup(data: BackupData, storage: BackupStorage): void {
     ],
     [PROGRESS_STORAGE_KEY, JSON.stringify({ version: PROGRESS_STORAGE_VERSION, records: data.progress })],
   ];
-  const snapshot = writes.map(([key]) => [key, storage.getItem(key)] as const);
-
-  try {
-    for (const [key, value] of writes) storage.setItem(key, value);
-  } catch (error) {
-    for (const [key, value] of snapshot) {
-      try {
-        if (value === null) storage.removeItem(key);
-        else storage.setItem(key, value);
-      } catch {
-        // The original error is the one the user needs to see.
-      }
-    }
-    throw error;
-  }
+  applyBackupStorageTransaction(writes, storage);
 }
 
 export function summarizeBackup(data: BackupData) {
