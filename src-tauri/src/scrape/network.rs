@@ -124,10 +124,10 @@ pub(super) async fn livewire_catalog_page(page: u32, path: &str) -> Result<reqwe
     let referer = format!("{BASE}{path}");
     send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
         client
-            .get(&url)
+            .get(url.clone())
             .timeout(Duration::from_secs(30))
             .header("accept-language", "ar,en;q=0.8")
-            .header("referer", &referer)
+            .header("referer", referer.clone())
     })
     .await
 }
@@ -143,12 +143,12 @@ pub(super) async fn livewire_update(
     let cookie = cookies.join("; ");
     send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
         client
-            .post(&url)
+            .post(url.clone())
             .header("accept-language", "ar,en;q=0.8")
             .header("x-livewire", "1")
             .header("x-csrf-token", csrf)
             .header("x-xsrf-token", xsrf)
-            .header("cookie", &cookie)
+            .header("cookie", cookie.clone())
             .header("referer", format!("{BASE}/titles/list"))
             .header("origin", BASE)
             .json(payload)
@@ -170,13 +170,13 @@ pub(super) async fn livewire_catalog_update(
     let referer = format!("{BASE}{path}?page={page}");
     send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
         client
-            .post(&url)
+            .post(url.clone())
             .header("accept-language", "ar,en;q=0.8")
             .header("x-livewire", "1")
             .header("x-csrf-token", csrf)
             .header("x-xsrf-token", xsrf)
-            .header("cookie", &cookie)
-            .header("referer", &referer)
+            .header("cookie", cookie.clone())
+            .header("referer", referer.clone())
             .header("origin", BASE)
             .json(payload)
     })
