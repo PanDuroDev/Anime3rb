@@ -1371,19 +1371,16 @@ fn catalog_path_for_filters(
     }
 }
 
-fn html_attribute(attributes: &str, name: &str) -> Option<String> {
-    let pattern = regex::Regex::new(&format!(
-        r#"(?is)(?:^|\s){}\s*=\s*["']([^"']*)["']"#,
-        regex::escape(name)
-    )).ok()?;
-    pattern.captures(attributes)?.get(1).map(|value| value.as_str().to_string())
-}
-
-fn wire_model(attributes: &str) -> Option<String> {
-    let pattern = regex::Regex::new(
-        r#"(?is)(?:^|\s)wire:model(?:\.[a-z0-9_-]+)*\s*=\s*["']([^"']+)["']"#
-    ).ok()?;
-    pattern.captures(attributes)?.get(1).map(|value| value.as_str().trim().to_string())
+fn wire_model(element: &Selection<'_>) -> Option<String> {
+    element.attrs().into_iter().find_map(|attribute| {
+        let name = attribute.name.local.to_string();
+        if name == "wire:model" || name.starts_with("wire:model.") {
+            let value = attribute.value.to_string().trim().to_string();
+            (!value.is_empty()).then_some(value)
+        } else {
+            None
+        }
+    })
 }
 
 fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
@@ -1402,16 +1399,11 @@ fn json_value_string(value: &Value) -> Option<String> {
 }
 
 fn find_livewire_snapshot(html: &str, model: &str) -> Option<(String, Value)> {
-    // Snapshot JSON can be enclosed in single quotes with raw double quotes, or in
-    // double quotes with its inner quotes HTML-escaped as &quot;. Keep both forms valid.
-    let snapshots = regex::Regex::new(
-        r#"(?is)wire:snapshot\s*=\s*(?:"([^"]+)"|'([^']+)')"#
-    ).ok()?;
-
-    for capture in snapshots.captures_iter(html) {
-        let raw = unescape(
-            capture.get(1).or_else(|| capture.get(2))?.as_str()
-        );
+    let document = Document::from(html);
+    for element in document.select("*").iter() {
+        let Some(raw) = element.attr("wire:snapshot").map(|value| value.to_string()) else {
+            continue;
+        };
         let Ok(snapshot) = serde_json::from_str::<Value>(&raw) else {
             continue;
         };
@@ -1425,64 +1417,58 @@ fn find_livewire_snapshot(html: &str, model: &str) -> Option<(String, Value)> {
     None
 }
 
+fn csrf_token(document: &Document) -> Option<String> {
+    document
+        .select("meta[name='csrf-token']")
+        .attr("content")
+        .map(|value| value.to_string())
+        .filter(|value| !value.trim().is_empty())
+}
+
+fn livewire_endpoint(document: &Document) -> Option<String> {
+    let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update").ok()?;
+    document.select("script").iter().find_map(|script| {
+        endpoint
+            .find(&script.text().to_string())
+            .map(|matched| matched.as_str().to_string())
+    })
+}
+
 fn supports_catalog_sort_value(controls: &CatalogSortControls, value: &str) -> bool {
     controls.options.iter().any(|option| option.value == value)
 }
 
-/// Read only sort values and bindings rendered by Anime3rb itself. No client-side sort fields
-/// are invented, and the returned card order is always the provider's order.
+/// Sort controls are read from semantic bindings; localized headings and wrapper order are irrelevant.
 fn parse_catalog_sort_controls(html: &str) -> Option<CatalogSortControls> {
-    if !html.contains("ترتيب بـ") && !html.contains("Sort by") {
-        return None;
-    }
-
-    let selects = regex::Regex::new(r#"(?is)<select\b([^>]*)>(.*?)</select>"#).ok()?;
-    let options_pattern = regex::Regex::new(r#"(?is)<option\b([^>]*)>(.*?)</option>"#).ok()?;
-    let strip_tags = regex::Regex::new(r#"(?is)<[^>]+>"#).ok()?;
-
-    let mut selected_controls = None;
-    for select in selects.captures_iter(html) {
-        let attributes = select.get(1)?.as_str();
-        let Some(sort_property) = wire_model(attributes) else {
+    let document = Document::from(html);
+    for select in document.select("select").iter() {
+        let Some(sort_property) = wire_model(&select) else {
             continue;
         };
 
         let mut options = Vec::new();
         let mut selected_sort = None;
-        for option in options_pattern.captures_iter(select.get(2)?.as_str()) {
-            let option_attributes = option.get(1)?.as_str();
-            if regex::Regex::new(r#"(?i)(?:^|\s)disabled(?:\s|=|$)"#)
-                .ok()
-                .is_some_and(|disabled| disabled.is_match(option_attributes))
-            {
+        for option in select.select("option").iter() {
+            if option.has_attr("disabled") {
                 continue;
             }
-            let Some(value) = html_attribute(option_attributes, "value") else {
+            let Some(value) = option.attr("value").map(|value| value.to_string()) else {
                 continue;
             };
-            let label = strip_tags
-                .replace_all(option.get(2)?.as_str(), "")
-                .to_string();
-            let label = unescape(label.trim());
+            let label = option.text().to_string().trim().to_string();
             if label.is_empty() {
                 continue;
             }
-            let is_selected = regex::Regex::new(r#"(?i)(?:^|\s)selected(?:\s|=|$)"#)
-                .ok()
-                .is_some_and(|selected| selected.is_match(option_attributes));
-            if is_selected {
+            if option.has_attr("selected") {
                 selected_sort = Some(value.clone());
             }
             options.push(BrowseSortOption { value, label });
         }
-
         if options.is_empty() {
             continue;
         }
 
-        let Some((snapshot_value, snapshot)) = find_livewire_snapshot(html, &sort_property) else {
-            continue;
-        };
+        let (snapshot_value, snapshot) = find_livewire_snapshot(html, &sort_property)?;
         let data = snapshot.get("data");
         if selected_sort.is_none() {
             selected_sort = data
@@ -1490,33 +1476,30 @@ fn parse_catalog_sort_controls(html: &str) -> Option<CatalogSortControls> {
                 .and_then(json_value_string);
         }
 
-        let input_pattern = regex::Regex::new(r#"(?is)<input\b([^>]*)>"#).ok()?;
         let mut direction_property = None;
         let mut ascending = None;
-        for input in input_pattern.captures_iter(html) {
-            let input_attributes = input.get(1)?.as_str();
-            if html_attribute(input_attributes, "type").as_deref() != Some("checkbox") {
-                continue;
-            }
-            let Some(model) = wire_model(input_attributes) else {
+        for input in document.select("input[type='checkbox']").iter() {
+            let Some(model) = wire_model(&input) else {
                 continue;
             };
-            let start = input.get(0)?.start();
-            let end = input.get(0)?.end();
-            let before: String = html[..start].chars().rev().take(350).collect();
-            let after: String = html[end..].chars().take(350).collect();
-            let nearby = format!("{before}{after}");
-            if !nearby.contains("ترتيب تصاعدي") && !nearby.contains("Sort ascending") {
+            let normalized = model.to_ascii_lowercase();
+            if !normalized.contains("ascending")
+                && !normalized.ends_with(".asc")
+                && !normalized.contains("direction")
+            {
                 continue;
             }
-            if let Some(value) = data.and_then(|data| value_at_path(data, &model)) {
+            if let Some(value) = data
+                .and_then(|data| value_at_path(data, &model))
+                .and_then(Value::as_bool)
+            {
                 direction_property = Some(model);
-                ascending = value.as_bool();
+                ascending = Some(value);
+                break;
             }
-            break;
         }
 
-        selected_controls = Some(CatalogSortControls {
+        return Some(CatalogSortControls {
             sort_property,
             direction_property,
             options,
@@ -1524,84 +1507,87 @@ fn parse_catalog_sort_controls(html: &str) -> Option<CatalogSortControls> {
             ascending,
             snapshot: Some(snapshot_value),
         });
-        break;
     }
-
-    selected_controls
+    None
 }
-
-fn extract_catalog_cards(html: &str) -> Vec<Card> {
-    let Ok(card_pattern) = regex::Regex::new(
-        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#
-    ) else {
-        return Vec::new();
-    };
-
-    card_pattern
-        .captures_iter(html)
-        .map(|capture| Card {
-            name: unescape(&capture[3]).trim().to_string(),
-            url: format!("{BASE}/titles/{}", &capture[1]),
-            image: unescape(&capture[2]),
-            episode: None,
-        })
-        .filter(|item| !item.name.is_empty())
-        .collect()
-}
-
 
 fn parse_catalog_filter_options(html: &str) -> BrowseFilterOptions {
     const SAFE_GENRE_SLUGS: &[&str] = &[
         "action", "comedy", "fantasy", "adventure", "drama", "romance",
         "school", "sci-fi", "mystery", "historical", "slice-of-life",
     ];
-    let genres = parse_catalog_filter_links(
-        html,
-        r#"(?is)<a\b[^>]*href=["'](?:https?://(?:www\.)?anime3rb\.com)?/genre/([a-z0-9-]+)/?["'][^>]*>(.*?)</a>"#,
-    )
-    .into_iter()
-    .filter(|option| SAFE_GENRE_SLUGS.contains(&option.value.as_str()))
-    .collect();
-    let types = parse_catalog_filter_links(
-        html,
-        r#"(?is)<a\b[^>]*href=["'](?:https?://(?:www\.)?anime3rb\.com)?/titles/list/([a-z0-9-]+)/?["'][^>]*>(.*?)</a>"#,
-    )
-    .into_iter()
-    .filter(|option| matches!(
-        option.value.as_str(),
-        "tv" | "movie" | "ova" | "ona" | "special" | "tv-special" | "music" | "cm" | "pv" | "other"
-    ))
-    .collect();
+    const SAFE_TYPES: &[&str] = &[
+        "tv", "movie", "ova", "ona", "special", "tv-special", "music", "cm", "pv", "other",
+    ];
+
+    let document = Document::from(html);
+    let mut genres = Vec::new();
+    let mut types = Vec::new();
+    let mut seen_genres = HashSet::new();
+    let mut seen_types = HashSet::new();
+
+    for link in document.select("a[href]").iter() {
+        let Some(href) = link.attr("href").map(|value| value.to_string()) else {
+            continue;
+        };
+        let Some(url) = resolve_provider_url(&href) else {
+            continue;
+        };
+        let Some(path_segments) = url.path_segments() else {
+            continue;
+        };
+        let segments: Vec<&str> = path_segments.filter(|segment| !segment.is_empty()).collect();
+        let (is_genre, slug) = if segments.len() == 2 && segments[0] == "genre" {
+            (true, segments[1])
+        } else if segments.len() == 3 && segments[0] == "titles" && segments[1] == "list" {
+            (false, segments[2])
+        } else {
+            continue;
+        };
+        if (is_genre && !SAFE_GENRE_SLUGS.contains(&slug))
+            || (!is_genre && !SAFE_TYPES.contains(&slug))
+        {
+            continue;
+        }
+
+        let value = slug.to_ascii_lowercase();
+        let inserted = if is_genre {
+            seen_genres.insert(value.clone())
+        } else {
+            seen_types.insert(value.clone())
+        };
+        if !inserted {
+            continue;
+        }
+
+        let mut words = link
+            .text()
+            .to_string()
+            .split_whitespace()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        if words.last().is_some_and(|word| {
+            !word.is_empty() && word.chars().all(|character| character.is_ascii_digit())
+        }) {
+            words.pop();
+        }
+        let label = words.join(" ");
+        if label.is_empty() {
+            continue;
+        }
+
+        let option = BrowseFilterOption { value, label };
+        if is_genre {
+            genres.push(option);
+        } else {
+            types.push(option);
+        }
+    }
+
     BrowseFilterOptions { genres, types }
 }
 
-fn parse_catalog_filter_links(html: &str, pattern: &str) -> Vec<BrowseFilterOption> {
-    let links = regex::Regex::new(pattern).unwrap();
-    let tags = regex::Regex::new(r"(?is)<[^>]*>").unwrap();
-    let count = regex::Regex::new(r"\s+\d+\s*$").unwrap();
-    let mut seen = std::collections::HashSet::new();
-
-    links
-        .captures_iter(html)
-        .filter_map(|capture| {
-            let value = capture.get(1)?.as_str().to_ascii_lowercase();
-            if !seen.insert(value.clone()) {
-                return None;
-            }
-            let flattened = tags.replace_all(capture.get(2)?.as_str(), " ");
-            let decoded = unescape(&flattened)
-                .replace("&nbsp;", " ")
-                .replace('\u{00a0}', " ");
-            let without_count = count.replace(&decoded, " ");
-            let label = without_count.split_whitespace().collect::<Vec<_>>().join(" ");
-            if value.is_empty() || label.is_empty() {
-                return None;
-            }
-            Some(BrowseFilterOption { value, label })
-        })
-        .collect()
-}
-
+/// Browse uses the provider's paginated route and Livewire sort component.
 /// Browse uses the provider's paginated route and Livewire sort component.
 /// Filters are resolved from provider-backed paths; ordering is never reconstructed locally.
 async fn browse_page(
@@ -1833,9 +1819,6 @@ fn parse_related_anime(html: &str, current_url: &str) -> Vec<Card> {
         .collect()
 }
 
-fn json_type(node: &Value) -> &str {
-    node.get("@type").and_then(Value::as_str).unwrap_or_default()
-}
 
 /// Movies, OVAs and specials publish `Movie`/`CreativeWork` JSON-LD instead of
 /// `TVSeries`, so pick the first node that describes the work itself.
