@@ -416,14 +416,38 @@ mod contract_tests {
             referer: Some("https://provider.example/watch".to_owned()),
             server: None,
             embed: false,
-            subtitles: Vec::new(),
-            audio_tracks: Vec::new(),
-            transcript: None,
+            subtitles: vec![SubtitleTrack {
+                id: "ar-vtt".to_owned(),
+                label: "Arabic".to_owned(),
+                language: "ar".to_owned(),
+                url: "https://cdn.example/subtitles/ar.vtt".to_owned(),
+                format: "vtt".to_owned(),
+                is_default: true,
+            }],
+            audio_tracks: vec![AudioTrack {
+                id: "ja".to_owned(),
+                label: "Japanese".to_owned(),
+                language: "ja".to_owned(),
+                is_default: true,
+            }],
+            transcript: Some(Transcript {
+                label: "Transcript".to_owned(),
+                language: "ar".to_owned(),
+                cues: vec![TranscriptCue {
+                    start: 1.25,
+                    end: 2.5,
+                    text: "Caption".to_owned(),
+                }],
+            }),
         };
         let value = serde_json::to_value(offer).expect("offer serializes");
         assert_eq!(value["mime"], "application/vnd.apple.mpegurl");
         assert_eq!(value["headers"]["authorization"], "Bearer token");
         assert_eq!(value["referer"], "https://provider.example/watch");
+        assert_eq!(value["subtitles"][0]["format"], "vtt");
+        assert_eq!(value["subtitles"][0]["isDefault"], true);
+        assert_eq!(value["audioTracks"][0]["language"], "ja");
+        assert_eq!(value["transcript"]["cues"][0]["start"], 1.25);
     }
 
     fn assert_no_provider_specific_keys(value: &Value) {
