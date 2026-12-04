@@ -145,6 +145,12 @@ async fn playlist_text_inner(url: reqwest::Url) -> Result<String, String> {
     let response = client()?
         .get(url)
         .header("accept", "application/vnd.apple.mpegurl,application/x-mpegurl,*/*")
+        .header("accept-language", "en-US,en;q=0.9")
+        .header("origin", "https://cno.to")
+        .header("referer", "https://cno.to/")
+        .header("sec-fetch-dest", "empty")
+        .header("sec-fetch-mode", "cors")
+        .header("sec-fetch-site", "same-origin")
         .send()
         .await
         .map_err(|error| format!("CNo playlist request failed: {error}"))?;
