@@ -30,6 +30,10 @@ export default function HomeScreen({ open, resume }: { open: (url: string) => vo
         url: item.url,
         image: item.image,
         episode: episodeNumber(item.url),
+        providerId: item.providerId,
+        mediaId: item.mediaId,
+        canonicalWorkId: item.canonicalWorkId,
+        playbackItemId: item.playbackItemId,
       })),
     [history]
   );
@@ -55,7 +59,11 @@ export default function HomeScreen({ open, resume }: { open: (url: string) => vo
           title="Continue watching"
           items={watching}
           progress={seen}
-          open={(item) => resume(animeUrlFor(item.url), episodeNumber(item.url))}
+          open={(item) => {
+            if (!item.providerId || item.providerId === "anime3rb") {
+              resume(animeUrlFor(item.url), episodeNumber(item.url));
+            }
+          }}
           onRemove={removeFromHistory}
         />
       )}

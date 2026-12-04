@@ -65,6 +65,23 @@ describe("watchedHistoryEntries", () => {
     expect(result[1].progressPercent).toBe(92);
   });
 
+
+  it("preserves canonical provider identity for history rows with no legacy route", () => {
+    const external = progress("https://provider.example/watch/item-3", 600, 300, 1200, {
+      providerId: "provider-b",
+      mediaId: "provider-b:work-4",
+      playbackItemId: "provider-b:item-3",
+      canonicalWorkId: "kitsu:4",
+    });
+    const [entry] = watchedHistoryEntries([external]);
+    expect(entry.animeUrl).toBeNull();
+    expect(entry.providerId).toBe("provider-b");
+    expect(entry.mediaId).toBe("provider-b:work-4");
+    expect(entry.playbackItemId).toBe("provider-b:item-3");
+    expect(entry.workIdentityKey).toContain("kitsu:4");
+    expect(entry.progressPercent).toBe(25);
+  });
+
   it("keeps entries with unavailable metadata safe and marks invalid destinations as non-navigable", () => {
     const missingMetadata = progress("https://example.com/episode/missing/3", 100, 0, 0);
     missingMetadata.name = "";

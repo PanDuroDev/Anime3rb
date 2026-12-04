@@ -2,12 +2,27 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Player from "../components/Player";
 import EpisodeCard, { episodeTitle } from "../components/EpisodeCard";
 import { Icon } from "../components/Icon";
-import { readProgress, setEpisodeManualWatched, type Episode } from "../lib/api";
+import { readProgress, setEpisodeManualWatched, type Anime, type Episode } from "../lib/api";
+import { canonicalWorkIdFromMetadata, type ProgressIdentityFields } from "../lib/media-identity";
 import { ErrorState } from "../components/Catalog";
 import { WatchSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
 
 const WATCH_SIDEBAR_PAGE_SIZE = 24;
+
+function progressIdentityFor(
+  data: Anime,
+  item: { id?: string; url: string },
+): ProgressIdentityFields {
+  const providerId = data.provider ?? "anime3rb";
+  return {
+    providerId,
+    mediaId: data.id ?? providerId + ":" + data.url,
+    canonicalWorkId: canonicalWorkIdFromMetadata(data.metadata),
+    playbackItemId: item.id ?? providerId + ":" + item.url,
+    mediaUrl: data.url,
+  };
+}
 
 const normalizeEpisodeNumberQuery = (query: string) =>
   query
@@ -125,6 +140,7 @@ export default function WatchScreen({
               onNext={() => {}}
               isMediaOnly
               progressName={data.name}
+              progressIdentity={progressIdentityFor(data, playbackEpisode)}
               onProgressSaved={onProgressSaved}
             />
           </div>
@@ -178,6 +194,7 @@ export default function WatchScreen({
             episode={current}
             next={next}
             onNext={(item) => selectEpisode(item.number, item.seasonNumber)}
+            progressIdentity={progressIdentityFor(data, current)}
             onProgressSaved={onProgressSaved}
           />
         </div>
@@ -219,6 +236,7 @@ export default function WatchScreen({
                     name: `Episode ${item.number}`,
                     anime: data.name,
                     image: data.image,
+                    ...progressIdentityFor(data, item),
                   }, watched);
                   setProgressRevision((revision) => revision + 1);
                 }}

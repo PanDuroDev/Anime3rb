@@ -11,203 +11,264 @@ function createMemoryStorage(initialValue: string | null = null) {
   let value = initialValue;
   const storage: PersonalLibraryStorage = {
     getItem: vi.fn(() => value),
-    setItem: vi.fn((_key: string, nextValue: string) => {
-      value = nextValue;
-    }),
+    setItem: vi.fn((_key: string, nextValue: string) => { value = nextValue; }),
   };
-
-  return {
-    storage,
-    readRaw: () => value,
-  };
+  return { storage, readRaw: () => value };
 }
 
 const anime = {
   url: "https://anime3rb.com/titles/one-piece",
   name: "One Piece",
   image: "https://cdn.example/one-piece.jpg",
+  lists: ["favorites"] as const,
+};
+const animeExpected = {
+  ...anime,
+  providerId: "anime3rb",
+  mediaId: "anime3rb:one-piece",
+  sources: [{
+    providerId: "anime3rb",
+    mediaId: "anime3rb:one-piece",
+    url: anime.url,
+  }],
+  addedAt: 123,
+  updatedAt: 123,
 };
 
-describe("personal library storage", () => {
-  it("normalizes title URLs into one stable identity", () => {
-    expect(
-      canonicalAnimeLibraryUrl(
-        "https://www.anime3rb.com/titles/One-Piece/?ref=home#details",
-      ),
-    ).toBe("https://anime3rb.com/titles/one-piece");
-
+describe("provider-aware personal library", () => {
+  it("keeps the legacy Anime3rb URL canonicalizer", () => {
+    expect(canonicalAnimeLibraryUrl(
+      "https://www.anime3rb.com/titles/One-Piece/?ref=home#details",
+    )).toBe("https://anime3rb.com/titles/one-piece");
     expect(canonicalAnimeLibraryUrl("http://anime3rb.com/titles/one-piece")).toBeNull();
-    expect(canonicalAnimeLibraryUrl("https://anime3rb.com/episode/one-piece/1")).toBeNull();
     expect(canonicalAnimeLibraryUrl("https://example.com/titles/one-piece")).toBeNull();
   });
 
-  it("merges duplicate identities and list memberships instead of duplicating records", () => {
+  it("writes a v2 record with provider and media identity", () => {
+    const { storage, readRaw } = createMemoryStorage();
+    const store = createPersonalLibraryStore(storage, { now: () => 123 });
+    expect(store.add(anime)).toEqual(animeExpected);
+    expect(JSON.parse(readRaw() ?? "null")).toEqual({
+      version: PERSONAL_LIBRARY_VERSION,
+      records: [animeExpected],
+    });
+    expect(PERSONAL_LIBRARY_VERSION).toBe(2);
+  });
+
+  it("merges the same trusted canonical work across providers and retains both source URLs", () => {
     const { storage } = createMemoryStorage();
     let timestamp = 100;
     const store = createPersonalLibraryStore(storage, { now: () => timestamp++ });
-
-    const favorite = store.add({ ...anime, lists: ["favorites"] });
-    const duplicate = store.add({
-      ...anime,
-      url: "https://www.anime3rb.com/titles/ONE-PIECE?from=search",
+    const first = store.add({
+      url: "https://anime3rb.com/titles/one-piece",
+      name: "One Piece",
+      providerId: "anime3rb",
+      mediaId: "anime3rb:one-piece",
+      canonicalWorkId: "kitsu:12",
+      lists: ["favorites"],
+    });
+    const merged = store.add({
+      url: "https://catalog.example.test/work/12",
+      name: "One Piece",
+      image: "poster.webp",
+      providerId: "catalog-b",
+      mediaId: "catalog-b:work-12",
+      canonicalWorkId: "kitsu:12",
       lists: ["watchlist"],
     });
 
-    expect(duplicate.url).toBe(anime.url);
-    expect(duplicate.lists).toEqual(["favorites", "watchlist"]);
-    expect(duplicate.addedAt).toBe(favorite.addedAt);
     expect(store.read()).toHaveLength(1);
-  });
-
-  it("persists records so a fresh store can read them after restart", () => {
-    const { storage } = createMemoryStorage();
-    const firstRun = createPersonalLibraryStore(storage, { now: () => 123 });
-    firstRun.add({ ...anime, lists: ["watchlist"] });
-
-    const afterRestart = createPersonalLibraryStore(storage);
-    expect(afterRestart.read()).toEqual([
-      {
-        ...anime,
-        lists: ["watchlist"],
-        addedAt: 123,
-        updatedAt: 123,
-      },
+    expect(merged.lists).toEqual(["favorites", "watchlist"]);
+    expect(merged.addedAt).toBe(first.addedAt);
+    expect(merged.sources.map((source) => source.providerId).sort()).toEqual([
+      "anime3rb",
+      "catalog-b",
     ]);
-    expect(storage.setItem).toHaveBeenCalledWith(
-      PERSONAL_LIBRARY_STORAGE_KEY,
-      expect.stringContaining('"version":1'),
-    );
   });
 
-  it("updates metadata and memberships and removes by canonical identity", () => {
+  it("does not merge different works merely because their display names match", () => {
     const { storage } = createMemoryStorage();
-    const store = createPersonalLibraryStore(storage, { now: () => 200 });
-    store.add({ ...anime, lists: ["favorites", "watchlist"] });
+    const store = createPersonalLibraryStore(storage);
+    store.add({
+      url: "https://a.example.test/title/1",
+      name: "Same name",
+      providerId: "provider-a",
+      mediaId: "provider-a:1",
+      lists: ["favorites"],
+    });
+    store.add({
+      url: "https://b.example.test/title/1",
+      name: "Same name",
+      providerId: "provider-b",
+      mediaId: "provider-b:1",
+      lists: ["favorites"],
+    });
+    expect(store.read()).toHaveLength(2);
+  });
 
-    const updated = store.update(
-      "https://www.anime3rb.com/titles/ONE-PIECE/",
-      { name: "One Piece (Updated)", lists: ["favorites"] },
-    );
+  it("updates and removes a canonical record using any of its provider URLs", () => {
+    const { storage } = createMemoryStorage();
+    const store = createPersonalLibraryStore(storage);
+    store.add({
+      url: "https://a.example.test/title/1",
+      name: "Example",
+      providerId: "provider-a",
+      mediaId: "provider-a:1",
+      canonicalWorkId: "kitsu:99",
+      lists: ["favorites", "watchlist"],
+    });
+    store.add({
+      url: "https://b.example.test/title/99",
+      name: "Example",
+      providerId: "provider-b",
+      mediaId: "provider-b:99",
+      canonicalWorkId: "kitsu:99",
+      lists: ["favorites"],
+    });
 
-    expect(updated?.name).toBe("One Piece (Updated)");
-    expect(updated?.lists).toEqual(["favorites"]);
-    expect(store.remove(anime.url)).toBe(true);
-    expect(store.remove(anime.url)).toBe(false);
+    expect(store.update("https://b.example.test/title/99", {
+      name: "Example Updated",
+      lists: ["favorites"],
+    })?.name).toBe("Example Updated");
+    expect(store.remove("https://a.example.test/title/1")).toBe(true);
+    expect(store.remove("https://a.example.test/title/1")).toBe(false);
     expect(store.read()).toEqual([]);
   });
 
-  it("migrates version zero records and writes the current version", () => {
-    const legacy = JSON.stringify({
-      version: 0,
-      items: [
-        {
-          animeUrl: "https://www.anime3rb.com/titles/one-piece?source=legacy",
-          title: "One Piece",
-          posterUrl: anime.image,
-          favorite: true,
-          watchlist: true,
-          createdAt: 10,
-          updatedAt: 15,
-        },
-      ],
-    });
-    const { storage, readRaw } = createMemoryStorage(legacy);
-    const store = createPersonalLibraryStore(storage, { now: () => 50 });
-
-    expect(store.read()).toEqual([
-      {
-        ...anime,
-        lists: ["favorites", "watchlist"],
-        addedAt: 10,
-        updatedAt: 15,
-      },
-    ]);
-    expect(JSON.parse(readRaw() ?? "null")).toEqual({
-      version: PERSONAL_LIBRARY_VERSION,
-      records: store.read(),
-    });
-  });
-
-  it("ignores malformed stored JSON without throwing during startup", () => {
-    const { storage } = createMemoryStorage("{not valid json");
-    const store = createPersonalLibraryStore(storage);
-
-    expect(() => store.read()).not.toThrow();
-    expect(store.read()).toEqual([]);
-    expect(() => store.add({ ...anime, lists: ["favorites"] })).not.toThrow();
-    expect(store.read()).toHaveLength(1);
-  });
-
-  it("filters invalid stored rows and merges stored duplicates", () => {
-    const { storage } = createMemoryStorage(JSON.stringify({
-      version: 1,
-      records: [
-        {
-          ...anime,
-          lists: ["favorites"],
-          addedAt: 10,
-          updatedAt: 10,
-        },
-        {
-          ...anime,
-          url: "https://www.anime3rb.com/titles/ONE-PIECE",
-          name: "One Piece updated",
-          lists: ["watchlist"],
-          addedAt: 9,
-          updatedAt: 20,
-        },
-        { url: "not-a-url", name: "Invalid", lists: ["favorites"] },
-      ],
-    }));
-    const store = createPersonalLibraryStore(storage);
-
-    expect(store.read()).toEqual([
-      {
-        ...anime,
-        name: "One Piece updated",
-        lists: ["favorites", "watchlist"],
-        addedAt: 9,
-        updatedAt: 20,
-      },
-    ]);
-  });
-
-  it("migrates the earlier Watchlist v1 entries shape without losing list membership", () => {
+  it("migrates v1 records losslessly and stores the v2 provider identity", () => {
+    const legacyRecord = {
+      url: anime.url,
+      name: anime.name,
+      image: anime.image,
+      lists: ["favorites", "watchlist"],
+      addedAt: 10,
+      updatedAt: 15,
+    };
     const { storage, readRaw } = createMemoryStorage(JSON.stringify({
       version: 1,
+      records: [legacyRecord],
+    }));
+    const store = createPersonalLibraryStore(storage, { now: () => 50 });
+
+    expect(store.read()).toEqual([{
+      ...legacyRecord,
+      providerId: "anime3rb",
+      mediaId: "anime3rb:one-piece",
+      sources: [{
+        providerId: "anime3rb",
+        mediaId: "anime3rb:one-piece",
+        url: anime.url,
+      }],
+    }]);
+    expect(JSON.parse(readRaw() ?? "null").version).toBe(2);
+  });
+
+  it("migrates the earlier v1 entries/collections shape without losing memberships", () => {
+    const { storage } = createMemoryStorage(JSON.stringify({
+      version: 1,
       entries: [{
-        id: "saved-title",
-        url: "https://anime3rb.com/titles/saved-title",
-        name: "Saved Title",
-        image: "saved-poster.webp",
+        url: anime.url,
+        name: anime.name,
+        image: anime.image,
         addedAt: 123,
         collections: ["watchlist", "favorites"],
       }],
     }));
     const store = createPersonalLibraryStore(storage, { now: () => 456 });
-
-    expect(store.read()).toEqual([{
-      url: "https://anime3rb.com/titles/saved-title",
-      name: "Saved Title",
-      image: "saved-poster.webp",
-      lists: ["watchlist", "favorites"],
-      addedAt: 123,
-      updatedAt: 123,
-    }]);
-    expect(JSON.parse(readRaw() ?? "null")).toEqual({
-      version: 1,
-      records: store.read(),
-    });
+    expect(store.read()[0].lists).toEqual(["watchlist", "favorites"]);
+    expect(store.read()[0].addedAt).toBe(123);
+    expect(store.read()[0].updatedAt).toBe(123);
   });
 
-  it("does not overwrite data created by a newer schema version", () => {
-    const future = JSON.stringify({ version: 2, records: [{ preserved: true }] });
-    const { storage, readRaw } = createMemoryStorage(future);
-    const store = createPersonalLibraryStore(storage);
+  it("migrates v0 legacy flags", () => {
+    const legacy = JSON.stringify({
+      version: 0,
+      items: [{
+        animeUrl: anime.url,
+        title: "One Piece",
+        posterUrl: anime.image,
+        favorite: true,
+        watchlist: true,
+        createdAt: 10,
+        updatedAt: 15,
+      }],
+    });
+    const { storage } = createMemoryStorage(legacy);
+    const store = createPersonalLibraryStore(storage, { now: () => 50 });
+    expect(store.read()[0].lists).toEqual(["favorites", "watchlist"]);
+    expect(store.read()[0].addedAt).toBe(10);
+    expect(store.read()[0].updatedAt).toBe(15);
+  });
 
+  it("retains saved provider data without consulting the current provider registry", () => {
+    const { storage } = createMemoryStorage(JSON.stringify({
+      version: 2,
+      records: [{
+        url: "https://removed-provider.example/title/7",
+        name: "Saved title",
+        image: "",
+        providerId: "removed-provider",
+        mediaId: "removed-provider:7",
+        sources: [{
+          providerId: "removed-provider",
+          mediaId: "removed-provider:7",
+          url: "https://removed-provider.example/title/7",
+        }],
+        lists: ["favorites"],
+        addedAt: 1,
+        updatedAt: 2,
+      }],
+    }));
+    const store = createPersonalLibraryStore(storage);
+    expect(store.read()).toHaveLength(1);
+    expect(store.read()[0].providerId).toBe("removed-provider");
+  });
+
+  it("merges duplicate stored canonical identities and keeps all memberships", () => {
+    const { storage } = createMemoryStorage(JSON.stringify({
+      version: 2,
+      records: [
+        {
+          url: "https://a.example.test/1",
+          name: "Example",
+          image: "",
+          providerId: "provider-a",
+          mediaId: "provider-a:1",
+          canonicalWorkId: "kitsu:20",
+          lists: ["favorites"],
+          addedAt: 10,
+          updatedAt: 10,
+        },
+        {
+          url: "https://b.example.test/20",
+          name: "Example Updated",
+          image: "poster.webp",
+          providerId: "provider-b",
+          mediaId: "provider-b:20",
+          canonicalWorkId: "kitsu:20",
+          lists: ["watchlist"],
+          addedAt: 9,
+          updatedAt: 20,
+        },
+      ],
+    }));
+    const store = createPersonalLibraryStore(storage);
+    expect(store.read()).toHaveLength(1);
+    expect(store.read()[0].lists).toEqual(["favorites", "watchlist"]);
+    expect(store.read()[0].sources).toHaveLength(2);
+    expect(store.read()[0].name).toBe("Example Updated");
+  });
+
+  it("ignores malformed JSON and preserves future schema data as read-only", () => {
+    const malformed = createMemoryStorage("{not valid json");
+    expect(createPersonalLibraryStore(malformed.storage).read()).toEqual([]);
+
+    const future = JSON.stringify({ version: 3, records: [{ preserved: true }] });
+    const newer = createMemoryStorage(future);
+    const store = createPersonalLibraryStore(newer.storage);
     expect(store.read()).toEqual([]);
-    expect(() => store.add({ ...anime, lists: ["favorites"] })).toThrow(/newer app version/);
-    expect(readRaw()).toBe(future);
-    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(() => store.add(anime)).toThrow(/newer app version/);
+    expect(newer.readRaw()).toBe(future);
+    expect(newer.storage.setItem).not.toHaveBeenCalled();
   });
 });

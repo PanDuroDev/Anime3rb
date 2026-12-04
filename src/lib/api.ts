@@ -1,9 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
-import { upsertProgress } from "./progress-store";
+import { createProgressStore, type StoredProgress, type ProgressStorage } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
 import type { MediaKind, PlaybackItem, ProviderEntry } from "./providers";
 
-export type Card = { name: string; url: string; image: string; episode?: number };
+export type Card = {
+  name: string;
+  url: string;
+  image: string;
+  episode?: number;
+  providerId?: string;
+  mediaId?: string;
+  canonicalWorkId?: string;
+  playbackItemId?: string;
+};
 export type BrowseSortOption = { value: string; label: string };
 export type BrowseResult = {
   items: Card[];
@@ -377,77 +386,35 @@ const toSeconds = (stamp: string) => {
   return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
 };
 
-export type Progress = {
-  url: string;
-  name: string;
-  anime: string;
-  image: string;
-  time: number;
-  duration: number;
-  at: number;
-  /** Explicit user override; undefined keeps the automatic completion policy. */
-  manualWatched?: boolean;
-};
+export type Progress = StoredProgress;
 
 export const PROGRESS_STORAGE_KEY = "a3:progress";
 
-const KEY = PROGRESS_STORAGE_KEY;
-
-let progressCache: Progress[] = [];
-let progressCacheLoaded = false;
-
-const isProgressEntry = (value: unknown): value is Progress => {
-  if (typeof value !== "object" || value === null) return false;
-  const entry = value as Partial<Progress>;
-  return (
-    typeof entry.url === "string" &&
-    typeof entry.name === "string" &&
-    typeof entry.anime === "string" &&
-    typeof entry.image === "string" &&
-    typeof entry.time === "number" &&
-    Number.isFinite(entry.time) &&
-    typeof entry.duration === "number" &&
-    Number.isFinite(entry.duration) &&
-    typeof entry.at === "number" &&
-    Number.isFinite(entry.at) &&
-    (entry.manualWatched === undefined || typeof entry.manualWatched === "boolean")
-  );
+const browserProgressStorage: ProgressStorage = {
+  getItem(key) {
+    try {
+      return typeof globalThis.localStorage === "undefined" ? null : globalThis.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  setItem(key, value) {
+    globalThis.localStorage.setItem(key, value);
+  },
 };
 
-export const readProgress = (): Progress[] => {
-  if (progressCacheLoaded) return progressCache;
+const defaultProgressStore = createProgressStore(browserProgressStorage);
 
-  progressCacheLoaded = true;
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(KEY) || "[]");
-    progressCache = Array.isArray(stored) ? stored.filter(isProgressEntry) : [];
-  } catch {
-    // Storage may be unavailable or contain invalid JSON.
-    progressCache = [];
-  }
-  return progressCache;
-};
+export const readProgress = (): Progress[] => defaultProgressStore.read();
 
-export const saveProgress = (entry: Progress) => {
-  // Keep an independent resume point for every episode. The Continue Watching shelf
-  // may group entries for display, but saving a new episode must not evict older records.
-  progressCache = upsertProgress(readProgress(), entry);
-  try {
-    localStorage.setItem(KEY, JSON.stringify(progressCache));
-  } catch {
-    // Storage may be unavailable or full; keep the in-memory history for this session.
-  }
-};
+export const saveProgress = (entry: Progress) => defaultProgressStore.save(entry);
 
-/**
- * Apply an explicit watched/unwatched override to the existing episode record.
- * Playback position and every unrelated progress field remain untouched.
- */
 export const setEpisodeManualWatched = (
-  details: Pick<Progress, "url" | "name" | "anime" | "image">,
-  watched: boolean
+  details: Pick<Progress, "url" | "name" | "anime" | "image"> &
+    Partial<Pick<Progress, "providerId" | "mediaId" | "canonicalWorkId" | "playbackItemId" | "canonicalPlaybackItemId" | "mediaUrl">>,
+  watched: boolean,
 ) => {
-  const existing = readProgress().find((entry) => entry.url === details.url);
+  const existing = defaultProgressStore.find(details.url, details);
   saveProgress({
     ...(existing ?? {}),
     ...details,
@@ -458,14 +425,14 @@ export const setEpisodeManualWatched = (
   });
 };
 
-export const removeProgress = (url: string) => {
-  progressCache = readProgress().filter((item) => item.url !== url);
-  try {
-    localStorage.setItem(KEY, JSON.stringify(progressCache));
-  } catch {
-    // Storage may be unavailable or full; the UI still updates in memory.
-  }
-};
+export const removeProgress = (url: string) => defaultProgressStore.remove(url);
 
-export const progressEntryFor = (url: string) => readProgress().find((item) => item.url === url);
-export const progressFor = (url: string) => progressEntryFor(url)?.time || 0;
+export const progressEntryFor = (
+  url: string,
+  identity?: Pick<Progress, "providerId" | "mediaId" | "canonicalWorkId" | "playbackItemId" | "canonicalPlaybackItemId" | "mediaUrl">,
+) => defaultProgressStore.find(url, identity);
+
+export const progressFor = (
+  url: string,
+  identity?: Pick<Progress, "providerId" | "mediaId" | "canonicalWorkId" | "playbackItemId" | "canonicalPlaybackItemId" | "mediaUrl">,
+) => progressEntryFor(url, identity)?.time || 0;

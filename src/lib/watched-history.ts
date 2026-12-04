@@ -1,34 +1,30 @@
 import { isEpisodeCompleted } from "./episode-progress.js";
 import { canonicalAnimeUrlFromEpisode } from "./continue-watching";
+import { normalizePlaybackIdentity, mediaIdentityKey, playbackIdentityKey } from "./media-identity";
 import type { Progress } from "./api";
-
-type ProgressWithManualStatus = Progress & { manualWatched?: boolean };
 
 export type WatchedHistoryEntry = Progress & {
   animeUrl: string | null;
   episodeNumber: number | null;
   completed: boolean;
   progressPercent: number;
+  workIdentityKey: string;
+  playbackIdentityKey: string;
   manualWatched?: boolean;
 };
 
-/**
- * Return every saved episode, newest activity first. Unlike Continue Watching,
- * history never groups by anime or removes completed entries.
- */
-export function watchedHistoryEntries(
-  entries: readonly Progress[],
-): WatchedHistoryEntry[] {
+/** Keep every playback record, including providers unsupported by legacy routes. */
+export function watchedHistoryEntries(entries: readonly Progress[]): WatchedHistoryEntry[] {
   return entries
     .map((entry, index) => {
-      const saved = entry as ProgressWithManualStatus;
+      const identity = normalizePlaybackIdentity(entry, entry.url);
       const animeUrl = canonicalAnimeUrlFromEpisode(entry.url);
       const episodeSegments = animeUrl ? new URL(entry.url).pathname.split("/") : [];
       const episodeNumber = episodeSegments.length
         ? Number(episodeSegments[episodeSegments.length - 1])
         : null;
-      const manualWatched = typeof saved.manualWatched === "boolean"
-        ? saved.manualWatched
+      const manualWatched = typeof entry.manualWatched === "boolean"
+        ? entry.manualWatched
         : undefined;
       const completed = manualWatched ?? isEpisodeCompleted(entry.time, entry.duration);
       const progressPercent = completed
@@ -39,10 +35,13 @@ export function watchedHistoryEntries(
 
       return {
         ...entry,
+        ...identity,
         animeUrl,
         episodeNumber,
         completed,
         progressPercent,
+        workIdentityKey: mediaIdentityKey(identity, entry.url),
+        playbackIdentityKey: playbackIdentityKey(identity, entry.url),
         manualWatched,
         index,
       };

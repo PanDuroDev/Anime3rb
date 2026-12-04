@@ -1,4 +1,6 @@
 import { PROGRESS_STORAGE_KEY, type Progress } from "./api";
+import { PROGRESS_STORAGE_VERSION, normalizeStoredProgress } from "./progress-store";
+import { playbackIdentityKey, sameMediaIdentity } from "./media-identity";
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_SCHEMA_VERSION,
@@ -8,8 +10,8 @@ import {
 import {
   PERSONAL_LIBRARY_STORAGE_KEY,
   PERSONAL_LIBRARY_VERSION,
-  canonicalAnimeLibraryUrl,
-  type PersonalLibraryList,
+  normalizePersonalLibraryRecord,
+  mergePersonalLibraryRecords,
   type PersonalLibraryRecord,
 } from "./personal-library";
 
@@ -42,7 +44,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const isList = (value: unknown): value is PersonalLibraryList =>
   value === "favorites" || value === "watchlist";
 
 const isTimestamp = (value: unknown): value is number =>
@@ -80,63 +81,19 @@ function sanitizePreferences(value: unknown): AppPreferences {
 }
 
 function sanitizeLibraryRecord(value: unknown): PersonalLibraryRecord {
-  if (!isRecord(value)) {
+  const normalized = normalizePersonalLibraryRecord(value, 0);
+  if (!normalized) {
     throw new Error("The backup contains an invalid saved-title record.");
   }
-  const url = typeof value.url === "string" ? canonicalAnimeLibraryUrl(value.url) : null;
-  const name = typeof value.name === "string" ? value.name.trim() : "";
-  const lists: PersonalLibraryList[] = [];
-  if (Array.isArray(value.lists)) {
-    for (const list of value.lists) {
-      if (isList(list) && !lists.includes(list)) lists.push(list);
-    }
-  }
-
-  if (!url || !name || lists.length === 0) {
-    throw new Error("The backup contains an invalid saved-title record.");
-  }
-
-  const addedAt = isTimestamp(value.addedAt) ? value.addedAt : 0;
-  return {
-    url,
-    name,
-    image: typeof value.image === "string" ? value.image : "",
-    lists,
-    addedAt,
-    updatedAt: isTimestamp(value.updatedAt) ? value.updatedAt : addedAt,
-  };
+  return normalized;
 }
 
 function sanitizeProgress(value: unknown): Progress {
-  if (!isRecord(value)) {
+  const normalized = normalizeStoredProgress(value);
+  if (!normalized) {
     throw new Error("The backup contains an invalid watch-progress entry.");
   }
-  const invalid =
-    typeof value.url !== "string" ||
-    typeof value.name !== "string" ||
-    typeof value.anime !== "string" ||
-    typeof value.image !== "string" ||
-    !isTimestamp(value.time) ||
-    !isTimestamp(value.duration) ||
-    !isTimestamp(value.at) ||
-    (value.manualWatched !== undefined && typeof value.manualWatched !== "boolean");
-
-  if (invalid) {
-    throw new Error("The backup contains an invalid watch-progress entry.");
-  }
-
-  return {
-    url: value.url as string,
-    name: value.name as string,
-    anime: value.anime as string,
-    image: value.image as string,
-    time: value.time as number,
-    duration: value.duration as number,
-    at: value.at as number,
-    ...(typeof value.manualWatched === "boolean"
-      ? { manualWatched: value.manualWatched }
-      : {}),
-  };
+  return normalized;
 }
 
 export function createBackup(
@@ -148,7 +105,11 @@ export function createBackup(
     version: BACKUP_VERSION,
     exportedAt: new Date(now).toISOString(),
     preferences: { ...data.preferences },
-    library: data.library.map((record) => ({ ...record, lists: [...record.lists] })),
+    library: data.library.map((record) => ({
+      ...record,
+      lists: [...record.lists],
+      sources: record.sources.map((source) => ({ ...source })),
+    })),
     progress: data.progress.map((entry) => ({ ...entry })),
   };
 }
@@ -189,20 +150,6 @@ export function parseBackup(text: string): BackupFile {
   };
 }
 
-function mergeLibraryRecords(
-  current: PersonalLibraryRecord,
-  incoming: PersonalLibraryRecord,
-): PersonalLibraryRecord {
-  const latest = incoming.updatedAt >= current.updatedAt ? incoming : current;
-  return {
-    ...latest,
-    url: current.url,
-    image: latest.image || current.image,
-    lists: [...current.lists, ...incoming.lists.filter((list) => !current.lists.includes(list))],
-    addedAt: Math.min(current.addedAt, incoming.addedAt),
-    updatedAt: Math.max(current.updatedAt, incoming.updatedAt),
-  };
-}
 
 /**
  * Merge keeps every title from both sides and the furthest position for each
@@ -210,25 +157,36 @@ function mergeLibraryRecords(
  * sensible way to merge two appearances.
  */
 export function mergeBackups(current: BackupData, incoming: BackupData): BackupData {
-  const library = new Map<string, PersonalLibraryRecord>();
+  const library: PersonalLibraryRecord[] = [];
   for (const record of [...current.library, ...incoming.library]) {
-    const existing = library.get(record.url);
-    library.set(record.url, existing ? mergeLibraryRecords(existing, record) : { ...record, lists: [...record.lists] });
+    const index = library.findIndex((candidate) => sameMediaIdentity(candidate, record));
+    if (index < 0) library.push({
+      ...record,
+      lists: [...record.lists],
+      sources: record.sources.map((source) => ({ ...source })),
+    });
+    else library[index] = mergePersonalLibraryRecords(library[index], record);
   }
 
-  const progress = new Map<string, Progress>();
+  const progress: Progress[] = [];
   for (const entry of [...current.progress, ...incoming.progress]) {
-    const existing = progress.get(entry.url);
-    const keepIncoming = !existing ||
-      entry.time > existing.time ||
-      (entry.time === existing.time && entry.at >= existing.at);
-    progress.set(entry.url, keepIncoming ? { ...entry } : existing);
+    const key = playbackIdentityKey(entry, entry.url);
+    const index = progress.findIndex((candidate) =>
+      playbackIdentityKey(candidate, candidate.url) === key
+    );
+    if (index < 0) progress.push({ ...entry });
+    else {
+      const existing = progress[index];
+      const keepIncoming = entry.time > existing.time ||
+        (entry.time === existing.time && entry.at >= existing.at);
+      progress[index] = keepIncoming ? { ...existing, ...entry } : existing;
+    }
   }
 
   return {
     preferences: { ...incoming.preferences },
-    library: [...library.values()].sort((left, right) => right.updatedAt - left.updatedAt),
-    progress: [...progress.values()].sort((left, right) => right.at - left.at),
+    library: library.sort((left, right) => right.updatedAt - left.updatedAt),
+    progress: progress.sort((left, right) => right.at - left.at),
   };
 }
 
@@ -243,7 +201,7 @@ export function applyBackup(data: BackupData, storage: BackupStorage): void {
       PERSONAL_LIBRARY_STORAGE_KEY,
       JSON.stringify({ version: PERSONAL_LIBRARY_VERSION, records: data.library }),
     ],
-    [PROGRESS_STORAGE_KEY, JSON.stringify(data.progress)],
+    [PROGRESS_STORAGE_KEY, JSON.stringify({ version: PROGRESS_STORAGE_VERSION, records: data.progress })],
   ];
   const snapshot = writes.map(([key]) => [key, storage.getItem(key)] as const);
 
