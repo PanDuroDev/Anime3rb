@@ -73,6 +73,7 @@ export function usePlayerMediaLifecycle({
   episodeNumber,
   progressName,
   progressIdentity,
+  providerId,
   onProgressSaved,
 }: PlayerMediaLifecycleOptions): PlayerMediaLifecycle {
   const progressIdentityRef = useRef(progressIdentity);
