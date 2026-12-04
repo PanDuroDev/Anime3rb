@@ -2341,8 +2341,9 @@ mod detail_page_tests {
                 </div>
             </a>
         "#;
-        let episodes = parse_episode_links(html);
+        let episodes = parse_episode_links(html, "anime3rb:meitantei-conan-movie-29");
         assert_eq!(episodes.len(), 1);
+        assert_eq!(episodes[0].id, "anime3rb:meitantei-conan-movie-29:episode:unknown:1");
         assert_eq!(episodes[0].number, 1);
         assert_eq!(episodes[0].name, "الحلقة 1 - الفيلم كامل");
         assert_eq!(
