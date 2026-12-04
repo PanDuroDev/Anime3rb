@@ -48,7 +48,7 @@ use parsing::urls::{
     valid_vid3rb_thumbnail_url, valid_video_source_url,
 };
 #[cfg(test)]
-use parsing::urls::{valid_episode_artwork_url, valid_kitsu_image_url, valid_video_source_url};
+use parsing::urls::{valid_episode_artwork_url, valid_kitsu_image_url};
 
 const BASE: &str = "https://anime3rb.com";
 
@@ -1234,7 +1234,7 @@ async fn anime3rb_subtitle_track(url: String, format: String) -> Result<String, 
         return Err("Unsupported subtitle format; expected VTT or SRT".to_owned());
     }
 
-    let response = network::scraper_client()
+    let mut response = network::scraper_client()
         .map_err(|error| error.to_string())?
         .get(&url)
         .header("accept", "text/vtt, text/plain, application/x-subrip, application/octet-stream")
