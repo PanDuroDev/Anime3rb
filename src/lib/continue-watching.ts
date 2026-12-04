@@ -4,7 +4,7 @@ import {
   mediaIdentityFromUrl,
   mediaIdentityKey,
   normalizeMediaIdentity,
-} from "./media-identity.js";
+} from "./media-identity.ts";
 
 const ANIME_SLUG_PATTERN = /^[a-z0-9-]+$/i;
 const EPISODE_NUMBER_PATTERN = /^[0-9]+$/;
