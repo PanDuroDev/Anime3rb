@@ -391,7 +391,9 @@ mod tests {
 
     #[test]
     fn reuses_one_process_wide_scraper_client() {
-        assert!(std::ptr::eq(scraper_client(), scraper_client()));
+        let first = scraper_client().expect("scraper client initializes");
+        let second = scraper_client().expect("scraper client is cached");
+        assert!(std::ptr::eq(first, second));
     }
 
     #[tokio::test]
