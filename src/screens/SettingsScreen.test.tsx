@@ -1,4 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { providerHealth } from "../lib/api";
+
+vi.mock("../lib/api", () => ({
+  providerHealth: vi.fn().mockResolvedValue([]),
+  readProgress: vi.fn(),
+}));
 import { readAmbientPreference, readDesktopHaloPreference } from "../lib/ambient";
 import { readAutoNextPreference } from "../lib/auto-next";
 import {
@@ -11,6 +17,17 @@ import SettingsScreen from "./SettingsScreen";
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  vi.clearAllMocks();
+  vi.mocked(providerHealth).mockResolvedValue([{
+    id: "anime3rb",
+    name: "Anime3rb",
+    status: "healthy",
+    consecutiveFailures: 0,
+    lastSuccessAt: 1_796_443_200_000,
+    lastFailureAt: null,
+    lastError: null,
+    circuitOpenUntil: null,
+  }]);
   localStorage.clear();
 });
 
@@ -87,4 +104,62 @@ it("shows all settings and preserves theme and playback choices across remounts"
   expect(screen.getByRole("switch", { name: "Auto Next" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("switch", { name: "Auto Skip Opening" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("switch", { name: "Auto Skip Ending" }).getAttribute("aria-checked")).toBe("true");
+});
+
+
+it("shows normalized provider health and refreshes it on demand", async () => {
+  const user = userEvent.setup();
+  render(
+    <SettingsScreen
+      themePreference="dark"
+      resolvedTheme="dark"
+      onThemePreferenceChange={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Providers" })).toBeTruthy();
+  expect(await screen.findByText("Healthy")).toBeTruthy();
+  expect(screen.getByText("Anime3rb")).toBeTruthy();
+  expect(screen.getByText(/Last successful request:/)).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(providerHealth).toHaveBeenCalledTimes(2);
+});
+
+it("shows degraded and unavailable states with provider diagnostics", async () => {
+  vi.mocked(providerHealth).mockResolvedValue([
+    {
+      id: "provider-a",
+      name: "Provider A",
+      status: "degraded",
+      consecutiveFailures: 1,
+      lastSuccessAt: null,
+      lastFailureAt: 1_796_443_200_000,
+      lastError: "HTTP 503",
+      circuitOpenUntil: null,
+    },
+    {
+      id: "provider-b",
+      name: "Provider B",
+      status: "unavailable",
+      consecutiveFailures: 3,
+      lastSuccessAt: null,
+      lastFailureAt: 1_796_443_200_000,
+      lastError: "circuit open",
+      circuitOpenUntil: 1_796_443_230_000,
+    },
+  ]);
+
+  render(
+    <SettingsScreen
+      themePreference="dark"
+      resolvedTheme="dark"
+      onThemePreferenceChange={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByText("Degraded")).toBeTruthy();
+  expect(screen.getByText("Unavailable")).toBeTruthy();
+  expect(screen.getByText("HTTP 503")).toBeTruthy();
+  expect(screen.getByText("circuit open")).toBeTruthy();
 });

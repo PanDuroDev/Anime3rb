@@ -1,3 +1,4 @@
+use crate::provider_reliability::{health_snapshot as provider_health_snapshot, ProviderHealth};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -301,6 +302,15 @@ pub fn supports(provider: Option<&str>, capability: Capability) -> Result<bool, 
 #[tauri::command]
 pub fn provider_registry() -> Vec<ProviderEntry> {
     registry().entries()
+}
+
+#[tauri::command]
+pub fn provider_health() -> Vec<ProviderHealth> {
+    registry()
+        .entries()
+        .into_iter()
+        .map(|provider| provider_health_snapshot(&provider.id, &provider.name))
+        .collect()
 }
 
 #[cfg(test)]

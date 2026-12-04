@@ -87,3 +87,17 @@ export function findProvider(
 ): ProviderEntry | undefined {
   return entries.find((entry) => entry.id === id);
 }
+
+
+export type ProviderHealthStatus = "unknown" | "healthy" | "degraded" | "unavailable";
+
+export type ProviderHealth = {
+  id: string;
+  name: string;
+  status: ProviderHealthStatus;
+  consecutiveFailures: number;
+  lastSuccessAt: number | null;
+  lastFailureAt: number | null;
+  lastError: string | null;
+  circuitOpenUntil: number | null;
+};

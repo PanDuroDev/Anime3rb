@@ -242,3 +242,21 @@
   .theme-option:active,
   .settings-action:active:enabled { transform: none; }
 }
+
+
+/* ---------- Provider health ---------- */
+.provider-health-state {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  margin-inline-end: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.provider-health-state.is-unknown { color: var(--muted); border-color: var(--line); }
+.provider-health-error { overflow-wrap: anywhere; color: var(--text) !important; }
