@@ -1,0 +1,30 @@
+name: Live provider smoke tests
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-provider-smoke
+  cancel-in-progress: false
+
+jobs:
+  live-provider-smoke:
+    name: Live provider smoke tests
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Run live provider smoke tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib live_provider_smoke_tests -- --ignored --nocapture
