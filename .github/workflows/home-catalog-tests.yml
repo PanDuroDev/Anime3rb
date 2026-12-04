@@ -27,5 +27,11 @@ jobs:
         with:
           workspaces: src-tauri
 
+      - name: Check Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+
+      - name: Run media detail and explicit model tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib detail_page_tests
+
       - name: Run deterministic home catalog tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib home_catalog_loading_tests
