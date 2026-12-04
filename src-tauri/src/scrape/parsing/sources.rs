@@ -259,7 +259,16 @@ fn normalize_transcript(value: Option<&Value>) -> Option<Transcript> {
         .filter_map(|cue| {
             let start = cue.get("start")?.as_f64()?;
             let end = cue.get("end")?.as_f64()?;
-            let text = bounded_track_text(cue.get("text"), 4000);
+            let text = cue.get("text")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| {
+                    !value.is_empty()
+                        && value.len() <= 4000
+                        && !value.chars().any(|character| character.is_control() && character != '\n' && character != '\t')
+                })
+                .unwrap_or_default()
+                .to_owned();
             (start.is_finite() && end.is_finite() && start >= 0.0 && end > start
                 && end <= 172800.0 && !text.is_empty())
                 .then_some(TranscriptCue { start, end, text })
