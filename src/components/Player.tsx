@@ -84,9 +84,10 @@ type PlayerSubtitleChoice = {
   label: string;
   language: string;
   isDefault: boolean;
-  kind: "external" | "native";
+  kind: "external" | "native" | "hls";
   external?: SubtitleTrack;
   native?: TextTrack;
+  hlsIndex?: number;
 };
 
 type NativeAudioTrack = {
@@ -214,6 +215,8 @@ export default function Player({
     updateArtworkForEpisode,
     hlsAudioTracks,
     selectHlsAudioTrack,
+    hlsSubtitleTracks,
+    selectHlsSubtitleTrack,
   } = media;
   const mirrorOptions = useMemo(
     () => sourceMirrorOptionsForSource(data?.sources ?? [], source),
@@ -246,42 +249,44 @@ export default function Player({
       kind: "external" as const,
       external: track,
     })),
-    ...nativeTextTracks.map((track, index) => ({
+    ...hlsSubtitleTracks.map((track) => ({
+      id: "hls:" + track.id,
+      label: track.label,
+      language: track.language,
+      isDefault: track.isDefault,
+      kind: "hls" as const,
+      hlsIndex: track.index,
+    })),
+    ...(hlsSubtitleTracks.length ? [] : nativeTextTracks.map((track, index) => ({
       id: "native:" + (track.id || `${track.language}:${track.label}:${index}`),
       label: track.label || track.language || `Subtitle ${index + 1}`,
       language: track.language,
       isDefault: track.mode === "showing",
       kind: "native" as const,
       native: track,
-    })),
-  ], [current?.subtitles, nativeTextTracks]);
+    }))),
+  ], [current?.subtitles, hlsSubtitleTracks, nativeTextTracks]);
 
   const audioChoices = useMemo<PlayerAudioChoice[]>(() => {
     if (hlsAudioTracks.length) {
-      return hlsAudioTracks.map((track, index) => {
-        const declared = current?.audioTracks?.[index];
-        return {
-          id: "audio:hls:" + track.id,
-          label: declared?.label || track.label,
-          language: declared?.language || track.language,
-          isDefault: declared?.isDefault ?? track.isDefault,
-          index: track.index,
-          source: "hls" as const,
-        };
-      });
+      return hlsAudioTracks.map((track) => ({
+        id: "audio:hls:" + track.id,
+        label: track.label,
+        language: track.language,
+        isDefault: track.isDefault,
+        index: track.index,
+        source: "hls" as const,
+      }));
     }
-    return nativeAudioTracks.map((track, index) => {
-      const declared = current?.audioTracks?.[index];
-      return {
-        id: "audio:native:" + (declared?.id || track.id || String(index)),
-        label: declared?.label || track.label || track.language || `Audio ${index + 1}`,
-        language: declared?.language || track.language || "",
-        isDefault: declared?.isDefault === true,
-        index,
-        source: "native" as const,
-      };
-    });
-  }, [current?.audioTracks, nativeAudioTracks, hlsAudioTracks]);
+    return nativeAudioTracks.map((track, index) => ({
+      id: "audio:native:" + (track.id || String(index)),
+      label: track.label || track.language || `Audio ${index + 1}`,
+      language: track.language || "",
+      isDefault: false,
+      index,
+      source: "native" as const,
+    }));
+  }, [nativeAudioTracks, hlsAudioTracks]);
 
   const selectedSubtitleChoice = subtitleChoices.find((track) => track.id === selectedSubtitleId) ?? null;
   const selectedAudioChoice = audioChoices.find((track) => track.id === selectedAudioId) ?? null;
@@ -329,12 +334,25 @@ export default function Player({
   useEffect(() => {
     const node = video.current;
     if (!node) return;
-    nativeTextTracks.forEach((track) => {
-      track.mode = selectedSubtitleChoice?.kind === "native" && selectedSubtitleChoice.native === track
-        ? "showing"
-        : "disabled";
-    });
-    const nativeTrack = selectedSubtitleChoice?.kind === "native" ? selectedSubtitleChoice.native : null;
+
+    if (selectedSubtitleChoice?.kind === "hls") {
+      selectHlsSubtitleTrack(selectedSubtitleChoice.hlsIndex ?? -1);
+    } else {
+      selectHlsSubtitleTrack(-1);
+      nativeTextTracks.forEach((track) => {
+        track.mode = selectedSubtitleChoice?.kind === "native" && selectedSubtitleChoice.native === track
+          ? "showing"
+          : "disabled";
+      });
+    }
+
+    const nativeTrack = selectedSubtitleChoice?.kind === "native"
+      ? selectedSubtitleChoice.native
+      : selectedSubtitleChoice?.kind === "hls"
+        ? nativeTextTracks.find((track) =>
+            track.language === selectedSubtitleChoice.language &&
+            (!selectedSubtitleChoice.label || track.label === selectedSubtitleChoice.label))
+        : null;
     if (!nativeTrack) {
       if (selectedSubtitleChoice?.kind !== "external") setLoadedTranscriptCues([]);
       return;
@@ -347,13 +365,14 @@ export default function Player({
           end: cue.endTime,
           text: cue.text.replace(/<[^>]*>/g, "").trim(),
         }))
-        .filter((cue) => Number.isFinite(cue.start) && cue.end > cue.start && cue.text) : [];
+        .filter((cue) => Number.isFinite(cue.start) && cue.end > cue.start && cue.text)
+        .sort((left, right) => left.start - right.start) : [];
       setLoadedTranscriptCues(parsed);
     };
     nativeTrack.addEventListener("cuechange", updateTranscript);
     updateTranscript();
     return () => nativeTrack.removeEventListener("cuechange", updateTranscript);
-  }, [nativeTextTracks, selectedSubtitleChoice, trackListVersion]);
+  }, [nativeTextTracks, selectedSubtitleChoice, selectHlsSubtitleTrack, trackListVersion]);
 
   useEffect(() => {
     if (!selectedAudioChoice) return;
