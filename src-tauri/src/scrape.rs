@@ -1,3 +1,4 @@
+use dom_query::{Document, Selection};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -50,6 +51,44 @@ use parsing::urls::{
 use parsing::urls::{valid_episode_artwork_url, valid_kitsu_image_url, valid_video_source_url};
 
 const BASE: &str = "https://anime3rb.com";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ProviderError {
+    LayoutChanged { flow: &'static str, expected: &'static str },
+    InvalidPayload { flow: &'static str, expected: &'static str },
+    ClientInitialization { client: &'static str, reason: String },
+}
+
+impl ProviderError {
+    fn layout_changed(flow: &'static str, expected: &'static str) -> Self {
+        Self::LayoutChanged { flow, expected }
+    }
+
+    fn invalid_payload(flow: &'static str, expected: &'static str) -> Self {
+        Self::InvalidPayload { flow, expected }
+    }
+}
+
+impl std::fmt::Display for ProviderError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::LayoutChanged { flow, expected } => write!(
+                formatter,
+                "Anime3rb provider layout changed while parsing {flow}; expected {expected}."
+            ),
+            Self::InvalidPayload { flow, expected } => write!(
+                formatter,
+                "Anime3rb provider returned an invalid {flow} payload; expected {expected}."
+            ),
+            Self::ClientInitialization { client, reason } => write!(
+                formatter,
+                "Anime3rb {client} HTTP client could not be initialized: {reason}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ProviderError {}
 const IMAGE_MAX_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Serialize, Clone, Debug)]
@@ -694,12 +733,15 @@ fn unescape(s: &str) -> String {
         .replace("&amp;", "&")
 }
 
-/// Every page carries its content as schema.org JSON-LD, so no HTML parsing is needed.
+/// Read schema.org data from script elements using the parsed HTML tree.
 fn ld_nodes(html: &str) -> Vec<Value> {
-    let re = regex::Regex::new(r#"(?s)<script type="application/ld\+json">(.*?)</script>"#).unwrap();
+    let document = Document::from(html);
     let mut nodes = Vec::new();
-    for cap in re.captures_iter(html) {
-        let Ok(value) = serde_json::from_str::<Value>(&cap[1]) else { continue };
+    for script in document.select("script[type='application/ld+json']").iter() {
+        let raw = script.text().to_string();
+        let Ok(value) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
         match value.get("@graph") {
             Some(Value::Array(items)) => nodes.extend(items.iter().cloned()),
             _ => nodes.push(value),
@@ -764,48 +806,335 @@ fn list_items(node: &Value) -> Vec<Card> {
         .unwrap_or_default()
 }
 
-/// Home's latest-episode rail is the largest JSON-LD ItemList on the landing page.
-fn parse_home_episode_cards(html: &str) -> Vec<Card> {
-    ld_nodes(html)
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ProviderCardKind {
+    Catalog,
+    Episode,
+}
+
+fn resolve_provider_url(raw: &str) -> Option<reqwest::Url> {
+    let base = reqwest::Url::parse(BASE).ok()?;
+    let url = base.join(raw.trim()).ok()?;
+    let host = url.host_str()?;
+    if url.scheme() != "https"
+        || !matches!(host, "anime3rb.com" | "www.anime3rb.com")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port_or_known_default() != Some(443)
+    {
+        return None;
+    }
+    Some(url)
+}
+
+fn safe_provider_slug(value: &str) -> bool {
+    !value.is_empty()
+        && value.chars().all(|character| {
+            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+        })
+}
+
+fn canonical_card_url(raw: &str, kind: ProviderCardKind) -> Option<String> {
+    let mut url = resolve_provider_url(raw)?;
+    let segments: Vec<String> = url
+        .path_segments()?
+        .filter(|segment| !segment.is_empty())
+        .map(str::to_string)
+        .collect();
+
+    let valid = match (kind, segments.as_slice()) {
+        (ProviderCardKind::Catalog, [section, slug]) => {
+            section == "titles" && safe_provider_slug(slug)
+        }
+        (ProviderCardKind::Episode, [section, slug, number]) => {
+            section == "episode"
+                && safe_provider_slug(slug)
+                && number.parse::<u32>().is_ok_and(|number| number > 0)
+        }
+        _ => false,
+    };
+    if !valid {
+        return None;
+    }
+
+    url.set_query(None);
+    url.set_fragment(None);
+    Some(format!("{BASE}/{}", segments.join("/")))
+}
+
+fn normalize_card_image(raw: &str) -> Option<String> {
+    let base = reqwest::Url::parse(BASE).ok()?;
+    let url = base.join(raw.trim()).ok()?;
+    if !matches!(url.scheme(), "https" | "http")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return None;
+    }
+    Some(url.to_string())
+}
+
+fn normalized_card_title(raw: &str, kind: ProviderCardKind) -> String {
+    let mut title = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if kind == ProviderCardKind::Episode {
+        if let Some(cut) = title.rfind("الحلقة") {
+            title.truncate(cut);
+            title = title.trim().to_string();
+        }
+    }
+    title
+}
+
+fn first_attribute(element: &Selection<'_>, names: &[&str]) -> Option<String> {
+    names.iter().find_map(|name| {
+        element
+            .attr(name)
+            .map(|value| value.to_string())
+            .filter(|value| !value.trim().is_empty())
+    })
+}
+
+fn first_srcset_url(value: &str) -> Option<String> {
+    value
+        .split(',')
+        .next()
+        .and_then(|candidate| candidate.split_whitespace().next())
+        .map(str::trim)
+        .filter(|candidate| !candidate.is_empty())
+        .map(str::to_string)
+}
+
+fn image_url_from_element(element: &Selection<'_>) -> Option<String> {
+    for name in [
+        "data-lazy-src",
+        "data-src",
+        "data-original",
+        "data-original-src",
+        "data-srcset",
+        "srcset",
+        "src",
+    ] {
+        let Some(raw) = element.attr(name).map(|value| value.to_string()) else {
+            continue;
+        };
+        let candidate = if name.contains("srcset") {
+            first_srcset_url(&raw)
+        } else {
+            Some(raw)
+        };
+        if let Some(url) = candidate.as_deref().and_then(normalize_card_image) {
+            return Some(url);
+        }
+    }
+    None
+}
+
+fn card_from_link(link: &Selection<'_>, kind: ProviderCardKind) -> Option<Card> {
+    let href = link.attr("href")?.to_string();
+    let url = canonical_card_url(&href, kind)?;
+
+    let image = link
+        .select("img, picture source")
+        .iter()
+        .find_map(|element| image_url_from_element(&element))?;
+    let image_element = link.select("img").iter().next();
+
+    let heading = link
+        .select("h1, h2, h3, h4, [data-title], .title-name, .title")
+        .iter()
+        .next()
+        .map(|element| element.text().to_string());
+    let name = heading
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| first_attribute(link, &["data-title", "aria-label", "title"]))
+        .or_else(|| {
+            image_element
+                .as_ref()
+                .and_then(|image| image.attr("alt").map(|value| value.to_string()))
+        })?;
+    let name = normalized_card_title(&name, kind);
+    if name.is_empty() || image.is_empty() {
+        return None;
+    }
+
+    Some(Card {
+        name,
+        url: url.clone(),
+        image,
+        episode: if kind == ProviderCardKind::Episode {
+            episode_number(&url)
+        } else {
+            None
+        },
+    })
+}
+
+fn json_type(node: &Value) -> &str {
+    node.get("@type").and_then(Value::as_str).unwrap_or_default()
+}
+
+fn jsonld_list_entries(list: &Value) -> Option<&Vec<Value>> {
+    list.get("itemListElement").and_then(Value::as_array)
+}
+
+fn cards_from_jsonld(
+    nodes: &[Value],
+    kind: ProviderCardKind,
+) -> (Option<Vec<Card>>, bool) {
+    let mut candidates: Vec<(usize, Vec<Card>)> = Vec::new();
+    let mut explicit_empty = false;
+
+    for node in nodes {
+        let list = match kind {
+            ProviderCardKind::Episode if json_type(node) == "ItemList" => Some(node),
+            ProviderCardKind::Catalog if json_type(node) == "CollectionPage" => {
+                node.get("mainEntity")
+            }
+            ProviderCardKind::Catalog if json_type(node) == "ItemList" => Some(node),
+            _ => None,
+        };
+        let Some(list) = list else { continue };
+        let Some(entries) = jsonld_list_entries(list) else { continue };
+        if entries.is_empty() {
+            explicit_empty = true;
+            continue;
+        }
+
+        let mut cards = Vec::new();
+        for entry in entries {
+            let item = entry.get("item").unwrap_or(entry);
+            let parsed = card(item);
+            let Some(url) = canonical_card_url(&parsed.url, kind) else {
+                continue;
+            };
+            let Some(image) = normalize_card_image(&parsed.image) else {
+                continue;
+            };
+            let name = normalized_card_title(&parsed.name, kind);
+            if name.is_empty() {
+                continue;
+            }
+            cards.push(Card {
+                name,
+                url: url.clone(),
+                image,
+                episode: if kind == ProviderCardKind::Episode {
+                    episode_number(&url)
+                } else {
+                    None
+                },
+            });
+        }
+        if !cards.is_empty() {
+            candidates.push((entries.len(), cards));
+        }
+    }
+
+    let selected = candidates
         .into_iter()
-        .filter(|node| node.get("@type").and_then(Value::as_str) == Some("ItemList"))
-        .max_by_key(|list| list_items(list).len())
-        .map(|list| list_items(&list))
-        .unwrap_or_default()
+        .max_by_key(|(count, _)| *count)
+        .map(|(_, cards)| cards);
+    (selected, explicit_empty)
+}
+
+fn has_explicit_empty_state(document: &Document) -> bool {
+    if document
+        .select(".empty-state, .empty-results, .no-results, [data-empty-state], [data-testid='empty-state']")
+        .exists()
+    {
+        return true;
+    }
+
+    let text = document.text().to_string().to_lowercase();
+    [
+        "no results",
+        "no matching titles",
+        "لا توجد نتائج",
+        "لم يتم العثور على نتائج",
+        "لا يوجد نتائج",
+    ]
+    .iter()
+    .any(|message| text.contains(&message.to_lowercase()))
+}
+
+fn parse_provider_cards(
+    html: &str,
+    kind: ProviderCardKind,
+    flow: &'static str,
+) -> Result<Vec<Card>, ProviderError> {
+    let document = Document::from(html);
+    let mut invalid_json_ld = false;
+    let mut nodes = Vec::new();
+
+    for script in document.select("script[type='application/ld+json']").iter() {
+        let raw = script.text().to_string();
+        match serde_json::from_str::<Value>(&raw) {
+            Ok(value) => match value.get("@graph") {
+                Some(Value::Array(items)) => nodes.extend(items.iter().cloned()),
+                _ => nodes.push(value),
+            },
+            Err(_) => invalid_json_ld = true,
+        }
+    }
+
+    let (jsonld_cards, explicit_jsonld_empty) = cards_from_jsonld(&nodes, kind);
+    if let Some(cards) = jsonld_cards {
+        return Ok(cards);
+    }
+
+    let mut seen = HashSet::new();
+    let cards: Vec<Card> = document
+        .select("a[href]")
+        .iter()
+        .filter_map(|link| card_from_link(&link, kind))
+        .filter(|item| seen.insert(item.url.clone()))
+        .collect();
+    if !cards.is_empty() {
+        return Ok(cards);
+    }
+
+    if explicit_jsonld_empty || has_explicit_empty_state(&document) {
+        return Ok(Vec::new());
+    }
+
+    if invalid_json_ld {
+        return Err(ProviderError::invalid_payload(
+            flow,
+            "valid schema.org JSON-LD or recognizable catalog card markup",
+        ));
+    }
+
+    Err(ProviderError::layout_changed(
+        flow,
+        "a schema.org catalog list, provider title/episode cards, or an explicit empty-state marker",
+    ))
+}
+
+/// One structural card parser serves the Home, Browse, and Search flows.
+fn parse_home_episode_cards(html: &str) -> Result<Vec<Card>, ProviderError> {
+    parse_provider_cards(html, ProviderCardKind::Episode, "home episodes")
+}
+
+fn extract_catalog_cards(html: &str) -> Result<Vec<Card>, ProviderError> {
+    parse_provider_cards(html, ProviderCardKind::Catalog, "browse")
+}
+
+fn extract_search_cards(html: &str) -> Result<Vec<Card>, ProviderError> {
+    parse_provider_cards(html, ProviderCardKind::Catalog, "search")
 }
 
 /// Parse the provider's initial Browse response without making a network request.
-fn parse_browse_page_html(html: &str) -> BrowseResult {
+fn parse_browse_page_html(html: &str) -> Result<BrowseResult, ProviderError> {
     let controls = parse_catalog_sort_controls(html);
-    let items = ld_nodes(html)
-        .into_iter()
-        .find(|node| node.get("@type").and_then(Value::as_str) == Some("CollectionPage"))
-        .and_then(|node| node.get("mainEntity").cloned())
-        .map(|list| list_items(&list))
-        .unwrap_or_default();
+    let items = extract_catalog_cards(html)?;
 
-    BrowseResult {
+    Ok(BrowseResult {
         items,
         sort_options: controls.as_ref().map(|value| value.options.clone()).unwrap_or_default(),
         selected_sort: controls.as_ref().and_then(|value| value.selected_sort.clone()),
         ascending: controls.and_then(|value| value.ascending),
-    }
-}
-
-/// Extract search cards from the Livewire-rendered result fragment.
-fn extract_search_cards(html: &str) -> Vec<Card> {
-    let card = regex::Regex::new(
-        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#,
-    ).unwrap();
-    card.captures_iter(html)
-        .map(|capture| Card {
-            name: unescape(&capture[3]).trim().to_string(),
-            url: format!("{BASE}/titles/{}", &capture[1]),
-            image: unescape(&capture[2]),
-            episode: None,
-        })
-        .filter(|item| !item.name.is_empty())
-        .collect()
+    })
 }
 
 /// Fetch the three independent catalog pages together. The fixed fan-out bounds concurrency to three requests.
@@ -864,7 +1193,7 @@ fn build_home(episodes: Vec<Card>, catalog: HomeCatalogLoad) -> Result<Home, Str
 
 async fn anime3rb_home() -> Result<Home, String> {
     let html = get(&format!("{BASE}/")).await?;
-    let mut episodes = parse_home_episode_cards(&html);
+    let mut episodes = parse_home_episode_cards(&html).map_err(|error| error.to_string())?;
     episodes.truncate(30);
     let catalog = load_home_catalog_pages(browse_home_page).await;
     build_home(episodes, catalog)
@@ -1054,19 +1383,16 @@ fn catalog_path_for_filters(
     }
 }
 
-fn html_attribute(attributes: &str, name: &str) -> Option<String> {
-    let pattern = regex::Regex::new(&format!(
-        r#"(?is)(?:^|\s){}\s*=\s*["']([^"']*)["']"#,
-        regex::escape(name)
-    )).ok()?;
-    pattern.captures(attributes)?.get(1).map(|value| value.as_str().to_string())
-}
-
-fn wire_model(attributes: &str) -> Option<String> {
-    let pattern = regex::Regex::new(
-        r#"(?is)(?:^|\s)wire:model(?:\.[a-z0-9_-]+)*\s*=\s*["']([^"']+)["']"#
-    ).ok()?;
-    pattern.captures(attributes)?.get(1).map(|value| value.as_str().trim().to_string())
+fn wire_model(element: &Selection<'_>) -> Option<String> {
+    element.attrs().into_iter().find_map(|attribute| {
+        let name = attribute.name.local.to_string();
+        if name == "wire:model" || name.starts_with("wire:model.") {
+            let value = attribute.value.to_string().trim().to_string();
+            (!value.is_empty()).then_some(value)
+        } else {
+            None
+        }
+    })
 }
 
 fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
@@ -1085,16 +1411,11 @@ fn json_value_string(value: &Value) -> Option<String> {
 }
 
 fn find_livewire_snapshot(html: &str, model: &str) -> Option<(String, Value)> {
-    // Snapshot JSON can be enclosed in single quotes with raw double quotes, or in
-    // double quotes with its inner quotes HTML-escaped as &quot;. Keep both forms valid.
-    let snapshots = regex::Regex::new(
-        r#"(?is)wire:snapshot\s*=\s*(?:"([^"]+)"|'([^']+)')"#
-    ).ok()?;
-
-    for capture in snapshots.captures_iter(html) {
-        let raw = unescape(
-            capture.get(1).or_else(|| capture.get(2))?.as_str()
-        );
+    let document = Document::from(html);
+    for element in document.select("*").iter() {
+        let Some(raw) = element.attr("wire:snapshot").map(|value| value.to_string()) else {
+            continue;
+        };
         let Ok(snapshot) = serde_json::from_str::<Value>(&raw) else {
             continue;
         };
@@ -1108,64 +1429,85 @@ fn find_livewire_snapshot(html: &str, model: &str) -> Option<(String, Value)> {
     None
 }
 
+fn find_livewire_component_snapshot(html: &str, component: &str) -> Option<(String, Value)> {
+    let document = Document::from(html);
+    for element in document.select("*").iter() {
+        let Some(raw) = element.attr("wire:snapshot").map(|value| value.to_string()) else {
+            continue;
+        };
+        let Ok(snapshot) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        if snapshot.pointer("/memo/name").and_then(Value::as_str) == Some(component) {
+            return Some((raw, snapshot));
+        }
+    }
+    None
+}
+
+fn csrf_token(document: &Document) -> Option<String> {
+    document
+        .select("meta[name='csrf-token']")
+        .attr("content")
+        .map(|value| value.to_string())
+        .filter(|value| !value.trim().is_empty())
+}
+
+fn livewire_endpoint(document: &Document) -> Option<String> {
+    let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update").ok()?;
+    document
+        .select("script[src]")
+        .iter()
+        .find_map(|script| {
+            let source = script.attr("src")?.to_string();
+            endpoint
+                .find(&source)
+                .map(|matched| matched.as_str().to_string())
+        })
+        .or_else(|| {
+            document.select("script").iter().find_map(|script| {
+                endpoint
+                    .find(&script.text().to_string())
+                    .map(|matched| matched.as_str().to_string())
+            })
+        })
+}
+
 fn supports_catalog_sort_value(controls: &CatalogSortControls, value: &str) -> bool {
     controls.options.iter().any(|option| option.value == value)
 }
 
-/// Read only sort values and bindings rendered by Anime3rb itself. No client-side sort fields
-/// are invented, and the returned card order is always the provider's order.
+/// Sort controls are read from semantic bindings; localized headings and wrapper order are irrelevant.
 fn parse_catalog_sort_controls(html: &str) -> Option<CatalogSortControls> {
-    if !html.contains("ترتيب بـ") && !html.contains("Sort by") {
-        return None;
-    }
-
-    let selects = regex::Regex::new(r#"(?is)<select\b([^>]*)>(.*?)</select>"#).ok()?;
-    let options_pattern = regex::Regex::new(r#"(?is)<option\b([^>]*)>(.*?)</option>"#).ok()?;
-    let strip_tags = regex::Regex::new(r#"(?is)<[^>]+>"#).ok()?;
-
-    let mut selected_controls = None;
-    for select in selects.captures_iter(html) {
-        let attributes = select.get(1)?.as_str();
-        let Some(sort_property) = wire_model(attributes) else {
+    let document = Document::from(html);
+    for select in document.select("select").iter() {
+        let Some(sort_property) = wire_model(&select) else {
             continue;
         };
 
         let mut options = Vec::new();
         let mut selected_sort = None;
-        for option in options_pattern.captures_iter(select.get(2)?.as_str()) {
-            let option_attributes = option.get(1)?.as_str();
-            if regex::Regex::new(r#"(?i)(?:^|\s)disabled(?:\s|=|$)"#)
-                .ok()
-                .is_some_and(|disabled| disabled.is_match(option_attributes))
-            {
+        for option in select.select("option").iter() {
+            if option.has_attr("disabled") {
                 continue;
             }
-            let Some(value) = html_attribute(option_attributes, "value") else {
+            let Some(value) = option.attr("value").map(|value| value.to_string()) else {
                 continue;
             };
-            let label = strip_tags
-                .replace_all(option.get(2)?.as_str(), "")
-                .to_string();
-            let label = unescape(label.trim());
+            let label = option.text().to_string().trim().to_string();
             if label.is_empty() {
                 continue;
             }
-            let is_selected = regex::Regex::new(r#"(?i)(?:^|\s)selected(?:\s|=|$)"#)
-                .ok()
-                .is_some_and(|selected| selected.is_match(option_attributes));
-            if is_selected {
+            if option.has_attr("selected") {
                 selected_sort = Some(value.clone());
             }
             options.push(BrowseSortOption { value, label });
         }
-
         if options.is_empty() {
             continue;
         }
 
-        let Some((snapshot_value, snapshot)) = find_livewire_snapshot(html, &sort_property) else {
-            continue;
-        };
+        let (snapshot_value, snapshot) = find_livewire_snapshot(html, &sort_property)?;
         let data = snapshot.get("data");
         if selected_sort.is_none() {
             selected_sort = data
@@ -1173,33 +1515,30 @@ fn parse_catalog_sort_controls(html: &str) -> Option<CatalogSortControls> {
                 .and_then(json_value_string);
         }
 
-        let input_pattern = regex::Regex::new(r#"(?is)<input\b([^>]*)>"#).ok()?;
         let mut direction_property = None;
         let mut ascending = None;
-        for input in input_pattern.captures_iter(html) {
-            let input_attributes = input.get(1)?.as_str();
-            if html_attribute(input_attributes, "type").as_deref() != Some("checkbox") {
-                continue;
-            }
-            let Some(model) = wire_model(input_attributes) else {
+        for input in document.select("input[type='checkbox']").iter() {
+            let Some(model) = wire_model(&input) else {
                 continue;
             };
-            let start = input.get(0)?.start();
-            let end = input.get(0)?.end();
-            let before: String = html[..start].chars().rev().take(350).collect();
-            let after: String = html[end..].chars().take(350).collect();
-            let nearby = format!("{before}{after}");
-            if !nearby.contains("ترتيب تصاعدي") && !nearby.contains("Sort ascending") {
+            let normalized = model.to_ascii_lowercase();
+            if !normalized.contains("ascending")
+                && !normalized.ends_with(".asc")
+                && !normalized.contains("direction")
+            {
                 continue;
             }
-            if let Some(value) = data.and_then(|data| value_at_path(data, &model)) {
+            if let Some(value) = data
+                .and_then(|data| value_at_path(data, &model))
+                .and_then(Value::as_bool)
+            {
                 direction_property = Some(model);
-                ascending = value.as_bool();
+                ascending = Some(value);
+                break;
             }
-            break;
         }
 
-        selected_controls = Some(CatalogSortControls {
+        return Some(CatalogSortControls {
             sort_property,
             direction_property,
             options,
@@ -1207,84 +1546,87 @@ fn parse_catalog_sort_controls(html: &str) -> Option<CatalogSortControls> {
             ascending,
             snapshot: Some(snapshot_value),
         });
-        break;
     }
-
-    selected_controls
+    None
 }
-
-fn extract_catalog_cards(html: &str) -> Vec<Card> {
-    let Ok(card_pattern) = regex::Regex::new(
-        r#"(?s)<a\s+href="https://anime3rb\.com/titles/([^"]+)"[^>]*>\s*<img\s+src="([^"]+)"[^>]*>\s*<div[^>]*>\s*<h4[^>]*>([^<]*)</h4>"#
-    ) else {
-        return Vec::new();
-    };
-
-    card_pattern
-        .captures_iter(html)
-        .map(|capture| Card {
-            name: unescape(&capture[3]).trim().to_string(),
-            url: format!("{BASE}/titles/{}", &capture[1]),
-            image: unescape(&capture[2]),
-            episode: None,
-        })
-        .filter(|item| !item.name.is_empty())
-        .collect()
-}
-
 
 fn parse_catalog_filter_options(html: &str) -> BrowseFilterOptions {
     const SAFE_GENRE_SLUGS: &[&str] = &[
         "action", "comedy", "fantasy", "adventure", "drama", "romance",
         "school", "sci-fi", "mystery", "historical", "slice-of-life",
     ];
-    let genres = parse_catalog_filter_links(
-        html,
-        r#"(?is)<a\b[^>]*href=["'](?:https?://(?:www\.)?anime3rb\.com)?/genre/([a-z0-9-]+)/?["'][^>]*>(.*?)</a>"#,
-    )
-    .into_iter()
-    .filter(|option| SAFE_GENRE_SLUGS.contains(&option.value.as_str()))
-    .collect();
-    let types = parse_catalog_filter_links(
-        html,
-        r#"(?is)<a\b[^>]*href=["'](?:https?://(?:www\.)?anime3rb\.com)?/titles/list/([a-z0-9-]+)/?["'][^>]*>(.*?)</a>"#,
-    )
-    .into_iter()
-    .filter(|option| matches!(
-        option.value.as_str(),
-        "tv" | "movie" | "ova" | "ona" | "special" | "tv-special" | "music" | "cm" | "pv" | "other"
-    ))
-    .collect();
+    const SAFE_TYPES: &[&str] = &[
+        "tv", "movie", "ova", "ona", "special", "tv-special", "music", "cm", "pv", "other",
+    ];
+
+    let document = Document::from(html);
+    let mut genres = Vec::new();
+    let mut types = Vec::new();
+    let mut seen_genres = HashSet::new();
+    let mut seen_types = HashSet::new();
+
+    for link in document.select("a[href]").iter() {
+        let Some(href) = link.attr("href").map(|value| value.to_string()) else {
+            continue;
+        };
+        let Some(url) = resolve_provider_url(&href) else {
+            continue;
+        };
+        let Some(path_segments) = url.path_segments() else {
+            continue;
+        };
+        let segments: Vec<&str> = path_segments.filter(|segment| !segment.is_empty()).collect();
+        let (is_genre, slug) = if segments.len() == 2 && segments[0] == "genre" {
+            (true, segments[1])
+        } else if segments.len() == 3 && segments[0] == "titles" && segments[1] == "list" {
+            (false, segments[2])
+        } else {
+            continue;
+        };
+        if (is_genre && !SAFE_GENRE_SLUGS.contains(&slug))
+            || (!is_genre && !SAFE_TYPES.contains(&slug))
+        {
+            continue;
+        }
+
+        let value = slug.to_ascii_lowercase();
+        let inserted = if is_genre {
+            seen_genres.insert(value.clone())
+        } else {
+            seen_types.insert(value.clone())
+        };
+        if !inserted {
+            continue;
+        }
+
+        let mut words = link
+            .text()
+            .to_string()
+            .split_whitespace()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        if words.last().is_some_and(|word| {
+            !word.is_empty() && word.chars().all(|character| character.is_ascii_digit())
+        }) {
+            words.pop();
+        }
+        let label = words.join(" ");
+        if label.is_empty() {
+            continue;
+        }
+
+        let option = BrowseFilterOption { value, label };
+        if is_genre {
+            genres.push(option);
+        } else {
+            types.push(option);
+        }
+    }
+
     BrowseFilterOptions { genres, types }
 }
 
-fn parse_catalog_filter_links(html: &str, pattern: &str) -> Vec<BrowseFilterOption> {
-    let links = regex::Regex::new(pattern).unwrap();
-    let tags = regex::Regex::new(r"(?is)<[^>]*>").unwrap();
-    let count = regex::Regex::new(r"\s+\d+\s*$").unwrap();
-    let mut seen = std::collections::HashSet::new();
-
-    links
-        .captures_iter(html)
-        .filter_map(|capture| {
-            let value = capture.get(1)?.as_str().to_ascii_lowercase();
-            if !seen.insert(value.clone()) {
-                return None;
-            }
-            let flattened = tags.replace_all(capture.get(2)?.as_str(), " ");
-            let decoded = unescape(&flattened)
-                .replace("&nbsp;", " ")
-                .replace('\u{00a0}', " ");
-            let without_count = count.replace(&decoded, " ");
-            let label = without_count.split_whitespace().collect::<Vec<_>>().join(" ");
-            if value.is_empty() || label.is_empty() {
-                return None;
-            }
-            Some(BrowseFilterOption { value, label })
-        })
-        .collect()
-}
-
+/// Browse uses the provider's paginated route and Livewire sort component.
 /// Browse uses the provider's paginated route and Livewire sort component.
 /// Filters are resolved from provider-backed paths; ordering is never reconstructed locally.
 async fn browse_page(
@@ -1316,10 +1658,16 @@ async fn browse_page(
 
     if sort_value.is_some() || ascending.is_some() {
         let controls = controls.ok_or_else(|| {
-            "Anime3rb did not expose supported catalog sorting controls.".to_string()
+            ProviderError::layout_changed(
+                "browse sorting",
+                "a Livewire-bound sort select and matching component snapshot",
+            ).to_string()
         })?;
         let snapshot = controls.snapshot.clone().ok_or_else(|| {
-            "Anime3rb catalog sorting state could not be identified.".to_string()
+            ProviderError::layout_changed(
+                "browse sorting",
+                "a Livewire component snapshot containing sort state",
+            ).to_string()
         })?;
 
         if let Some(value) = sort_value.as_deref() {
@@ -1328,20 +1676,28 @@ async fn browse_page(
             }
         }
         if ascending.is_some() && controls.direction_property.is_none() {
-            return Err("Anime3rb did not expose a supported sort direction control.".to_string());
+            return Err(ProviderError::layout_changed(
+                "browse sorting",
+                "a boolean Livewire sort-direction binding",
+            ).to_string());
         }
 
-        let csrf = regex::Regex::new(r#"name="csrf-token" content="([^"]+)""#)
-            .unwrap()
-            .captures(&html)
-            .and_then(|capture| capture.get(1))
-            .map(|value| value.as_str().to_string())
-            .unwrap_or_default();
-        let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update")
-            .unwrap()
-            .find(&html)
-            .map(|value| value.as_str().to_string())
-            .ok_or_else(|| "Catalog sorting endpoint not found.".to_string())?;
+        let (csrf, endpoint) = {
+            let document = Document::from(html.as_str());
+            let csrf = csrf_token(&document).ok_or_else(|| {
+                ProviderError::layout_changed(
+                    "browse sorting",
+                    "a meta[name='csrf-token'] value",
+                ).to_string()
+            })?;
+            let endpoint = livewire_endpoint(&document).ok_or_else(|| {
+                ProviderError::layout_changed(
+                    "browse sorting",
+                    "a Livewire update endpoint in a script element",
+                ).to_string()
+            })?;
+            (csrf, endpoint)
+        };
 
         let mut updates = serde_json::Map::new();
         if let Some(value) = sort_value.as_ref() {
@@ -1350,7 +1706,6 @@ async fn browse_page(
         if let (Some(value), Some(property)) = (ascending, controls.direction_property.as_ref()) {
             updates.insert(property.clone(), Value::Bool(value));
         }
-        // Apply provider updates first, then restore the requested page after sort hooks run.
         let payload = serde_json::json!({
             "_token": csrf,
             "components": [{
@@ -1373,65 +1728,76 @@ async fn browse_page(
         let results_html = body
             .pointer("/components/0/effects/html")
             .and_then(Value::as_str)
-            .ok_or_else(|| "Catalog sorting response did not contain rendered results.".to_string())?;
+            .ok_or_else(|| ProviderError::invalid_payload(
+                "browse sorting",
+                "components[0].effects.html containing the rendered result markup",
+            ).to_string())?;
 
         return Ok(BrowseResult {
-            items: extract_catalog_cards(results_html),
+            items: extract_catalog_cards(results_html).map_err(|error| error.to_string())?,
             sort_options: controls.options,
             selected_sort: sort_value.or(controls.selected_sort),
             ascending: ascending.or(controls.ascending),
         });
     }
 
-    Ok(parse_browse_page_html(&html))
+    parse_browse_page_html(&html).map_err(|error| error.to_string())
 }
 
-/// Retrieve catalog cards from the provider's JSON-LD while preserving its page route.
-/// This remains the non-Livewire path used by Home and un-sorted catalog pages.
+/// Retrieve catalog cards through the shared structural parser.
 async fn browse_catalog_path(page: u32, path: &str) -> Result<Vec<Card>, String> {
     let html = get(&format!("{BASE}{path}?page={page}")).await?;
-    for node in ld_nodes(&html) {
-        if node.get("@type").and_then(Value::as_str) == Some("CollectionPage") {
-            if let Some(list) = node.get("mainEntity") {
-                return Ok(list_items(list));
-            }
-        }
-    }
-    Ok(Vec::new())
+    extract_catalog_cards(&html).map_err(|error| error.to_string())
 }
 
 /// Preserve Home's Vec<Card> loader contract while Browse also returns sorting controls.
 async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
-    // Keep Home on the established catalog GET/retry path; Livewire is only needed
-    // when Browse requests provider sorting.
     browse_catalog_path(page, "/titles/list").await
 }
 
-/// The site's `?q=` is ignored server-side: search is a Livewire component, so the query is
-/// pushed through its update endpoint with the snapshot taken from the catalog page.
+/// Search is a Livewire component; its bootstrap and response shape are validated explicitly.
 async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
-    let res = network::livewire_page().await?;
-    if !res.status().is_success() { return Err(format!("HTTP {}", res.status())); }
+    let response = network::livewire_page().await?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+
     let mut cookies = Vec::new();
     let mut xsrf = String::new();
-    for value in res.headers().get_all(reqwest::header::SET_COOKIE) {
+    for value in response.headers().get_all(reqwest::header::SET_COOKIE) {
         let Ok(raw) = value.to_str() else { continue };
         let Some(pair) = raw.split(';').next() else { continue };
         cookies.push(pair.to_string());
         if let Some(token) = pair.strip_prefix("XSRF-TOKEN=") {
-            xsrf = urlencoding::decode(token).map(|value| value.into_owned()).unwrap_or_else(|_| token.to_string());
+            xsrf = urlencoding::decode(token)
+                .map(|value| value.into_owned())
+                .unwrap_or_else(|_| token.to_string());
         }
     }
-    let html = res.text().await.map_err(|error| error.to_string())?;
-    let csrf = regex::Regex::new(r#"name="csrf-token" content="([^"]+)""#).unwrap()
-        .captures(&html).and_then(|capture| capture.get(1)).map(|value| value.as_str().to_string()).unwrap_or_default();
-    let snapshot = regex::Regex::new(r#"wire:snapshot="([^"]*)""#).unwrap()
-        .captures_iter(&html).map(|capture| unescape(&capture[1]))
-        .find(|value| value.contains(r#""name":"search""#))
-        .ok_or_else(|| "Search component not found".to_string())?;
-    let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update").unwrap()
-        .find(&html).map(|value| value.as_str().to_string())
-        .ok_or_else(|| "Search endpoint not found".to_string())?;
+
+    let html = response.text().await.map_err(|error| error.to_string())?;
+    let (csrf, endpoint) = {
+        let document = Document::from(html.as_str());
+        let csrf = csrf_token(&document).ok_or_else(|| {
+            ProviderError::layout_changed("search", "a meta[name='csrf-token'] value").to_string()
+        })?;
+        let endpoint = livewire_endpoint(&document).ok_or_else(|| {
+            ProviderError::layout_changed(
+                "search",
+                "a Livewire update endpoint in a script element",
+            ).to_string()
+        })?;
+        (csrf, endpoint)
+    };
+    let snapshot = find_livewire_component_snapshot(&html, "search")
+        .map(|(raw, _)| raw)
+        .ok_or_else(|| {
+            ProviderError::layout_changed(
+                "search",
+                "a Livewire component snapshot containing the search state",
+            ).to_string()
+        })?;
+
     let payload = serde_json::json!({
         "_token": csrf,
         "components": [{
@@ -1440,14 +1806,22 @@ async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
             "calls": [{ "path": "", "method": "$refresh", "params": [] }]
         }]
     });
-    let response = network::livewire_update(&endpoint, &csrf, &xsrf, &cookies, &payload).await?;
-    if !response.status().is_success() { return Err(format!("HTTP {}", response.status())); }
-    let body: Value = response.json().await.map_err(|error| error.to_string())?;
-    let html = body.pointer("/components/0/effects/html").and_then(Value::as_str).unwrap_or_default();
-    Ok(extract_search_cards(html))
+    let result = network::livewire_update(&endpoint, &csrf, &xsrf, &cookies, &payload).await?;
+    if !result.status().is_success() {
+        return Err(format!("HTTP {}", result.status()));
+    }
+    let body: Value = result.json().await.map_err(|error| error.to_string())?;
+    let results_html = body
+        .pointer("/components/0/effects/html")
+        .and_then(Value::as_str)
+        .ok_or_else(|| ProviderError::invalid_payload(
+            "search",
+            "components[0].effects.html containing the rendered result markup",
+        ).to_string())?;
+    extract_search_cards(results_html).map_err(|error| error.to_string())
 }
 
-/// Read only the provider's explicit similar-anime shelf from the current detail page.
+/// Read only the provider's explicit similar-anime shelf/// Read only the provider's explicit similar-anime shelf from the current detail page.
 /// Missing or changed markup intentionally produces no suggestions instead of guessing.
 fn parse_related_anime(html: &str, current_url: &str) -> Vec<Card> {
     // The shelf is the last block on the detail page, so everything after the
@@ -1516,9 +1890,6 @@ fn parse_related_anime(html: &str, current_url: &str) -> Vec<Card> {
         .collect()
 }
 
-fn json_type(node: &Value) -> &str {
-    node.get("@type").and_then(Value::as_str).unwrap_or_default()
-}
 
 /// Movies, OVAs and specials publish `Movie`/`CreativeWork` JSON-LD instead of
 /// `TVSeries`, so pick the first node that describes the work itself.
@@ -3134,7 +3505,8 @@ mod premium_source_policy_tests {
 #[cfg(test)]
 mod catalog_sorting_tests {
     use super::{
-        extract_catalog_cards, parse_catalog_sort_controls, supports_catalog_sort_value,
+        extract_catalog_cards, find_livewire_component_snapshot, parse_catalog_sort_controls,
+        supports_catalog_sort_value,
     };
 
     #[test]
@@ -3162,6 +3534,40 @@ mod catalog_sorting_tests {
         );
         assert!(supports_catalog_sort_value(&controls, "score"));
         assert!(!supports_catalog_sort_value(&controls, "popularity"));
+    }
+
+
+    #[test]
+    fn locates_search_component_by_livewire_memo_name() {
+        let html = r#"
+            <div wire:snapshot='{"data":{"query":"","ready":false},"memo":{"name":"search"}}'></div>
+        "#;
+        let snapshot = find_livewire_component_snapshot(html, "search")
+            .expect("search component should be found by memo name");
+        assert_eq!(
+            snapshot.1.pointer("/memo/name").and_then(serde_json::Value::as_str),
+            Some("search")
+        );
+    }
+
+    #[test]
+    fn sort_controls_do_not_depend_on_localized_headings_or_label_position() {
+        let html = r#"
+            <div wire:snapshot='{"data":{"sortBy":"score","ascending":false},"memo":{"name":"catalog"}}'>
+                <section>
+                    <select wire:model.live="sortBy">
+                        <option value="title">Title</option>
+                        <option value="score" selected>Rating</option>
+                    </select>
+                </section>
+                <footer><input type="checkbox" wire:model="ascending"></footer>
+            </div>
+        "#;
+        let controls = parse_catalog_sort_controls(html)
+            .expect("semantic bindings should be enough to identify controls");
+        assert_eq!(controls.sort_property, "sortBy");
+        assert_eq!(controls.direction_property.as_deref(), Some("ascending"));
+        assert_eq!(controls.ascending, Some(false));
     }
 
     #[test]
@@ -3195,7 +3601,7 @@ mod catalog_sorting_tests {
             <a href="https://anime3rb.com/titles/second"><img src="second.webp"><div><h4>Second</h4></div></a>
             <a href="https://anime3rb.com/titles/first"><img src="first.webp"><div><h4>First</h4></div></a>
         "#;
-        let cards = extract_catalog_cards(html);
+        let cards = extract_catalog_cards(html).expect("catalog cards parse");
 
         assert_eq!(
             cards.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
@@ -3204,6 +3610,105 @@ mod catalog_sorting_tests {
     }
 }
 
+
+
+#[cfg(test)]
+mod structural_card_parser_tests {
+    use super::{parse_provider_cards, ProviderCardKind, ProviderError};
+
+    #[test]
+    fn accepts_wrapper_changes_lazy_images_www_hosts_and_relative_urls() {
+        let html = r#"
+            <main class="results">
+                <article class="outer-card">
+                    <div class="inner">
+                        <a class="card-link" href="https://www.anime3rb.com/titles/one-piece/?from=search">
+                            <picture><img alt="One Piece" data-lazy-src="/posters/one-piece.webp"></picture>
+                            <div class="metadata"><h3><span>One</span> Piece</h3></div>
+                        </a>
+                    </div>
+                </article>
+                <section>
+                    <a href="/titles/frieren/">
+                        <div class="poster"><img data-src="/posters/frieren.webp" alt="Frieren"></div>
+                        <div class="details"><h2>Frieren</h2></div>
+                    </a>
+                </section>
+            </main>
+        "#;
+        let cards = parse_provider_cards(html, ProviderCardKind::Catalog, "search")
+            .expect("wrapped and lazy-loaded cards should parse");
+        assert_eq!(cards.len(), 2);
+        assert_eq!(cards[0].name, "One Piece");
+        assert_eq!(cards[0].url, "https://anime3rb.com/titles/one-piece");
+        assert_eq!(cards[0].image, "https://anime3rb.com/posters/one-piece.webp");
+        assert_eq!(cards[1].name, "Frieren");
+        assert_eq!(cards[1].url, "https://anime3rb.com/titles/frieren");
+    }
+
+    #[test]
+    fn supports_srcset_when_no_single_image_source_exists() {
+        let html = r#"
+            <div class="result-shell">
+                <a href="https://anime3rb.com/titles/blue-lock">
+                    <h4>Blue Lock</h4>
+                    <img srcset="/images/blue-lock.webp 1x, /images/blue-lock@2x.webp 2x">
+                </a>
+            </div>
+        "#;
+        let cards = parse_provider_cards(html, ProviderCardKind::Catalog, "search")
+            .expect("srcset should provide a usable image");
+        assert_eq!(cards[0].image, "https://anime3rb.com/images/blue-lock.webp");
+    }
+
+
+    #[test]
+    fn resolves_srcset_from_picture_source_when_img_has_only_a_placeholder() {
+        let html = r#"
+            <a href="/titles/blue-lock">
+                <picture>
+                    <source data-srcset="/images/blue-lock.webp 1x, /images/blue-lock@2x.webp 2x">
+                    <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Blue Lock">
+                </picture>
+                <h3>Blue Lock</h3>
+            </a>
+        "#;
+        let cards = parse_provider_cards(html, ProviderCardKind::Catalog, "search")
+            .expect("picture source should provide the non-placeholder image");
+        assert_eq!(cards[0].image, "https://anime3rb.com/images/blue-lock.webp");
+    }
+
+    #[test]
+    fn distinguishes_explicit_empty_results_from_missing_or_changed_markup() {
+        let empty = r#"<section class="no-results">No results found</section>"#;
+        assert!(parse_provider_cards(empty, ProviderCardKind::Catalog, "search")
+            .expect("explicit empty result is valid")
+            .is_empty());
+
+        let changed = r#"<main><div class="unrecognized"><span>Welcome</span></div></main>"#;
+        assert!(matches!(
+            parse_provider_cards(changed, ProviderCardKind::Catalog, "search"),
+            Err(ProviderError::LayoutChanged { flow: "search", .. })
+        ));
+    }
+
+    #[test]
+    fn accepts_lazy_episode_cards_with_www_urls() {
+        let html = r#"
+            <div class="episode-wrapper">
+                <a href="https://www.anime3rb.com/episode/one-piece/1200">
+                    <img data-original="/episodes/1200.webp" alt="One Piece الحلقة 1200">
+                    <div><h3>One Piece الحلقة 1200</h3></div>
+                </a>
+            </div>
+        "#;
+        let cards = parse_provider_cards(html, ProviderCardKind::Episode, "home episodes")
+            .expect("episode card should parse");
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].episode, Some(1200));
+        assert_eq!(cards[0].url, "https://anime3rb.com/episode/one-piece/1200");
+    }
+}
 
 #[cfg(test)]
 mod related_anime_tests {
@@ -3264,19 +3769,19 @@ mod provider_adapter_fixture_tests {
 
     #[test]
     fn provider_contract_fixtures_cover_home_browse_search_anime_and_episode() {
-        let home = parse_home_episode_cards(HOME);
+        let home = parse_home_episode_cards(HOME).expect("home episode cards parse");
         assert_eq!(home.len(), 2);
         assert_eq!(home[0].episode, Some(1200));
         assert_eq!(home[1].name, "Jujutsu Kaisen Episode 24");
 
-        let browse = parse_browse_page_html(BROWSE);
+        let browse = parse_browse_page_html(BROWSE).expect("browse page parses");
         assert_eq!(browse.items.len(), 2);
         assert_eq!(browse.items[0].name, "One Piece");
         assert_eq!(browse.selected_sort.as_deref(), Some("score"));
         assert_eq!(browse.ascending, Some(true));
         assert_eq!(browse.sort_options.len(), 2);
 
-        let search = extract_search_cards(SEARCH);
+        let search = extract_search_cards(SEARCH).expect("search cards parse");
         assert_eq!(search.len(), 2);
         assert_eq!(search[1].name, "Frieren");
 
