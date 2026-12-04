@@ -1,4 +1,5 @@
 use serde_json::Value;
+use super::ProviderError;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex as AsyncMutex;
@@ -10,22 +11,34 @@ const ANIZIP_API: &str = "https://api.ani.zip";
 pub(super) const NOGITSU_API: &str = "https://api.nogitsu.com/v1";
 const NOGITSU_MIN_REQUEST_INTERVAL: Duration = Duration::from_millis(650);
 
-static SCRAPER_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static KITSU_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static ANIZIP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static FILLER_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-static NOGITSU_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+static SCRAPER_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+static KITSU_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+static ANIZIP_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+static FILLER_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+static NOGITSU_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
 static NOGITSU_RATE_LOCK: OnceLock<AsyncMutex<Option<Instant>>> = OnceLock::new();
 
-pub(super) fn scraper_client() -> &'static reqwest::Client {
-    SCRAPER_CLIENT.get_or_init(|| {
+fn cached_client(
+    slot: &'static OnceLock<Result<reqwest::Client, String>>,
+    name: &'static str,
+    build: impl FnOnce() -> Result<reqwest::Client, reqwest::Error>,
+) -> Result<&'static reqwest::Client, ProviderError> {
+    slot.get_or_init(|| build().map_err(|error| error.to_string()))
+        .as_ref()
+        .map_err(|reason| ProviderError::ClientInitialization {
+            client: name,
+            reason: reason.clone(),
+        })
+}
+
+pub(super) fn scraper_client() -> Result<&'static reqwest::Client, ProviderError> {
+    cached_client(&SCRAPER_CLIENT, "Anime3rb", || {
         reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(UA)
             .connect_timeout(Duration::from_secs(8))
             .timeout(Duration::from_secs(30))
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
     })
 }
 
@@ -57,11 +70,16 @@ async fn get_text_with_policy(
 
 pub(super) async fn get(url: &str) -> Result<String, String> {
     // One retry is enough for the occasional CDN connection drop.
-    get_text_with_policy(scraper_client(), url, Duration::from_secs(20), 2).await
+    get_text_with_policy(
+        scraper_client().map_err(|error| error.to_string())?,
+        url,
+        Duration::from_secs(20),
+        2,
+    ).await
 }
 
 pub(super) async fn image_response(url: &str) -> Result<reqwest::Response, String> {
-    scraper_client()
+    scraper_client().map_err(|error| error.to_string())?
         .get(url)
         .timeout(Duration::from_secs(15))
         .header("referer", BASE)
@@ -71,7 +89,7 @@ pub(super) async fn image_response(url: &str) -> Result<reqwest::Response, Strin
 }
 
 pub(super) async fn livewire_page() -> Result<reqwest::Response, String> {
-    scraper_client()
+    scraper_client().map_err(|error| error.to_string())?
         .get(format!("{BASE}/titles/list"))
         .timeout(Duration::from_secs(30))
         .header("accept-language", "ar,en;q=0.8")
@@ -81,7 +99,7 @@ pub(super) async fn livewire_page() -> Result<reqwest::Response, String> {
 }
 
 pub(super) async fn livewire_catalog_page(page: u32, path: &str) -> Result<reqwest::Response, String> {
-    scraper_client()
+    scraper_client().map_err(|error| error.to_string())?
         .get(format!("{BASE}{path}?page={page}"))
         .timeout(Duration::from_secs(30))
         .header("accept-language", "ar,en;q=0.8")
@@ -98,7 +116,7 @@ pub(super) async fn livewire_update(
     cookies: &[String],
     payload: &Value,
 ) -> Result<reqwest::Response, String> {
-    scraper_client()
+    scraper_client().map_err(|error| error.to_string())?
         .post(format!("{BASE}/{endpoint}"))
         .header("accept-language", "ar,en;q=0.8")
         .header("x-livewire", "1")
@@ -122,7 +140,7 @@ pub(super) async fn livewire_catalog_update(
     cookies: &[String],
     payload: &Value,
 ) -> Result<reqwest::Response, String> {
-    scraper_client()
+    scraper_client().map_err(|error| error.to_string())?
         .post(format!("{BASE}/{endpoint}"))
         .header("accept-language", "ar,en;q=0.8")
         .header("x-livewire", "1")
@@ -137,12 +155,11 @@ pub(super) async fn livewire_catalog_update(
         .map_err(|error| error.to_string())
 }
 
-fn kitsu_client() -> &'static reqwest::Client {
-    KITSU_CLIENT.get_or_init(|| {
+fn kitsu_client() -> Result<&'static reqwest::Client, ProviderError> {
+    cached_client(&KITSU_CLIENT, "Kitsu", || {
         reqwest::Client::builder()
             .user_agent("Anime3rb/0.1.5")
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
     })
 }
 
@@ -150,6 +167,7 @@ pub(super) async fn kitsu_json(url: &str) -> Result<Value, String> {
     let mut last_error = String::from("Kitsu API request failed");
     for attempt in 0..3 {
         let response = match kitsu_client()
+            .map_err(|error| error.to_string())?
             .get(url)
             .header(reqwest::header::ACCEPT, "application/vnd.api+json")
             .send()
@@ -200,18 +218,18 @@ pub(super) async fn kitsu_json(url: &str) -> Result<Value, String> {
 }
 
 
-fn filler_client() -> &'static reqwest::Client {
-    FILLER_CLIENT.get_or_init(|| {
+fn filler_client() -> Result<&'static reqwest::Client, ProviderError> {
+    cached_client(&FILLER_CLIENT, "filler metadata", || {
         reqwest::Client::builder()
             .user_agent("Anime3rb/0.1.8 (episode filler metadata)")
             .timeout(Duration::from_secs(5))
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
     })
 }
 
 pub(super) async fn filler_json(url: &str) -> Result<Value, String> {
     let response = filler_client()
+        .map_err(|error| error.to_string())?
         .get(url)
         .send()
         .await
@@ -227,13 +245,12 @@ pub(super) async fn filler_json(url: &str) -> Result<Value, String> {
 
 pub(super) async fn anizip_json(anilist_id: &str) -> Result<Option<Value>, String> {
     let endpoint = format!("{ANIZIP_API}/mappings?anilist_id={anilist_id}");
-    let response = ANIZIP_CLIENT
-        .get_or_init(|| {
-            reqwest::Client::builder()
-                .user_agent("Anime3rb/0.1.5")
-                .build()
-                .unwrap_or_else(|_| reqwest::Client::new())
-        })
+    let response = cached_client(&ANIZIP_CLIENT, "AniZip", || {
+        reqwest::Client::builder()
+            .user_agent("Anime3rb/0.1.5")
+            .build()
+    })
+        .map_err(|error| error.to_string())?
         .get(&endpoint)
         .send()
         .await
@@ -275,12 +292,11 @@ async fn wait_for_nogitsu_slot() {
 }
 
 pub(super) async fn nogitsu_json(url: &str) -> Result<Value, String> {
-    let client = NOGITSU_CLIENT.get_or_init(|| {
+    let client = cached_client(&NOGITSU_CLIENT, "Nogitsu", || {
         reqwest::Client::builder()
             .user_agent("Anime3rb/0.1.5 (episode artwork)")
             .build()
-            .unwrap_or_else(|_| reqwest::Client::new())
-    });
+    }).map_err(|error| error.to_string())?;
 
     let mut last_error = String::from("Nogitsu API request failed");
     for attempt in 0..3 {
