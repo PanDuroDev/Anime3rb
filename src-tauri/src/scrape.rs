@@ -905,28 +905,40 @@ fn first_srcset_url(value: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+fn image_url_from_element(element: &Selection<'_>) -> Option<String> {
+    for name in [
+        "data-lazy-src",
+        "data-src",
+        "data-original",
+        "data-original-src",
+        "data-srcset",
+        "srcset",
+        "src",
+    ] {
+        let Some(raw) = element.attr(name).map(|value| value.to_string()) else {
+            continue;
+        };
+        let candidate = if name.contains("srcset") {
+            first_srcset_url(&raw)
+        } else {
+            Some(raw)
+        };
+        if let Some(url) = candidate.as_deref().and_then(normalize_card_image) {
+            return Some(url);
+        }
+    }
+    None
+}
+
 fn card_from_link(link: &Selection<'_>, kind: ProviderCardKind) -> Option<Card> {
     let href = link.attr("href")?.to_string();
     let url = canonical_card_url(&href, kind)?;
 
+    let image = link
+        .select("img, picture source")
+        .iter()
+        .find_map(|element| image_url_from_element(&element))?;
     let image_element = link.select("img").iter().next();
-    let image_raw = image_element.as_ref().and_then(|image| {
-        first_attribute(
-            image,
-            &[
-                "data-lazy-src",
-                "data-src",
-                "data-original",
-                "data-original-src",
-                "src",
-            ],
-        )
-        .or_else(|| {
-            first_attribute(image, &["data-srcset", "srcset"])
-                .and_then(|value| first_srcset_url(&value))
-        })
-    });
-    let image = image_raw.as_deref().and_then(normalize_card_image)?;
 
     let heading = link
         .select("h1, h2, h3, h4, [data-title], .title-name, .title")
@@ -958,6 +970,7 @@ fn card_from_link(link: &Selection<'_>, kind: ProviderCardKind) -> Option<Card> 
     })
 }
 
+fn json_type(node: &Value) -> &str {
 fn json_type(node: &Value) -> &str {
     node.get("@type").and_then(Value::as_str).unwrap_or_default()
 }
@@ -1417,6 +1430,22 @@ fn find_livewire_snapshot(html: &str, model: &str) -> Option<(String, Value)> {
     None
 }
 
+fn find_livewire_component_snapshot(html: &str, component: &str) -> Option<(String, Value)> {
+    let document = Document::from(html);
+    for element in document.select("*").iter() {
+        let Some(raw) = element.attr("wire:snapshot").map(|value| value.to_string()) else {
+            continue;
+        };
+        let Ok(snapshot) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        if snapshot.pointer("/memo/name").and_then(Value::as_str) == Some(component) {
+            return Some((raw, snapshot));
+        }
+    }
+    None
+}
+
 fn csrf_token(document: &Document) -> Option<String> {
     document
         .select("meta[name='csrf-token']")
@@ -1738,7 +1767,7 @@ async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
     let csrf = csrf_token(&document).ok_or_else(|| {
         ProviderError::layout_changed("search", "a meta[name='csrf-token'] value").to_string()
     })?;
-    let snapshot = find_livewire_snapshot(&html, "search")
+    let snapshot = find_livewire_component_snapshot(&html, "search")
         .map(|(raw, _)| raw)
         .ok_or_else(|| {
             ProviderError::layout_changed(
@@ -3599,6 +3628,23 @@ mod structural_card_parser_tests {
         "#;
         let cards = parse_provider_cards(html, ProviderCardKind::Catalog, "search")
             .expect("srcset should provide a usable image");
+        assert_eq!(cards[0].image, "https://anime3rb.com/images/blue-lock.webp");
+    }
+
+
+    #[test]
+    fn resolves_srcset_from_picture_source_when_img_has_only_a_placeholder() {
+        let html = r#"
+            <a href="/titles/blue-lock">
+                <picture>
+                    <source data-srcset="/images/blue-lock.webp 1x, /images/blue-lock@2x.webp 2x">
+                    <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Blue Lock">
+                </picture>
+                <h3>Blue Lock</h3>
+            </a>
+        "#;
+        let cards = parse_provider_cards(html, ProviderCardKind::Catalog, "search")
+            .expect("picture source should provide the non-placeholder image");
         assert_eq!(cards[0].image, "https://anime3rb.com/images/blue-lock.webp");
     }
 
