@@ -250,14 +250,12 @@ describe("applyBackup", () => {
 
   it("exposes the complete new snapshot after the atomic commit marker", () => {
     const storage = memoryStorage();
+    storage.setItem(PREFERENCES_STORAGE_KEY, "new-prefs");
+    storage.setItem(PERSONAL_LIBRARY_STORAGE_KEY, "new-library");
+    storage.setItem(PROGRESS_STORAGE_KEY, "new-progress");
     storage.setItem("a3:backup-transaction", JSON.stringify({
       format: "anime3rb-backup-transaction", version: 1, phase: "committed",
       before: {},
-      after: {
-        [PREFERENCES_STORAGE_KEY]: "new-prefs",
-        [PERSONAL_LIBRARY_STORAGE_KEY]: "new-library",
-        [PROGRESS_STORAGE_KEY]: "new-progress",
-      },
     }));
     expect(readBackupConsistentValue(storage, PREFERENCES_STORAGE_KEY)).toBe("new-prefs");
     expect(readBackupConsistentValue(storage, PERSONAL_LIBRARY_STORAGE_KEY)).toBe("new-library");
