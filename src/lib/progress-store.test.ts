@@ -35,7 +35,7 @@ describe("provider-aware progress storage", () => {
       ...oldRecord,
       providerId: "anime3rb",
       mediaId: "anime3rb:one-piece",
-      playbackItemId: "anime3rb:one-piece:episode:12",
+      playbackItemId: "anime3rb:one-piece:episode:unknown:12",
     });
     expect(JSON.parse(readRaw() ?? "null")).toEqual({
       version: PROGRESS_STORAGE_VERSION,

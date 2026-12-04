@@ -45,11 +45,13 @@ export function normalizeStoredProgress(value: unknown): StoredProgress | null {
 
   const url = item.url as string;
   const identity = normalizePlaybackIdentity({
-    providerId: item.providerId,
-    mediaId: item.mediaId,
-    canonicalWorkId: item.canonicalWorkId,
-    playbackItemId: item.playbackItemId,
-    canonicalPlaybackItemId: item.canonicalPlaybackItemId,
+    providerId: typeof item.providerId === "string" ? item.providerId : undefined,
+    mediaId: typeof item.mediaId === "string" ? item.mediaId : undefined,
+    canonicalWorkId: typeof item.canonicalWorkId === "string" ? item.canonicalWorkId : undefined,
+    playbackItemId: typeof item.playbackItemId === "string" ? item.playbackItemId : undefined,
+    canonicalPlaybackItemId: typeof item.canonicalPlaybackItemId === "string"
+      ? item.canonicalPlaybackItemId
+      : undefined,
   }, url);
   const mediaUrl = typeof item.mediaUrl === "string" && item.mediaUrl.trim()
     ? item.mediaUrl

@@ -44,10 +44,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-  value === "favorites" || value === "watchlist";
-
-const isTimestamp = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value) && value >= 0;
 
 function sanitizePreferences(value: unknown): AppPreferences {
   if (!isRecord(value)) {

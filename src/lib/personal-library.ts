@@ -187,9 +187,9 @@ export function normalizePersonalLibraryRecord(
 
   const url = canonicalUrlOrOriginal(rawUrl);
   const identity = normalizeMediaIdentity({
-    providerId: item.providerId,
-    mediaId: item.mediaId,
-    canonicalWorkId: item.canonicalWorkId,
+    providerId: typeof item.providerId === "string" ? item.providerId : undefined,
+    mediaId: typeof item.mediaId === "string" ? item.mediaId : undefined,
+    canonicalWorkId: typeof item.canonicalWorkId === "string" ? item.canonicalWorkId : undefined,
   }, url);
   const sourceRows = Array.isArray(item.sources)
     ? item.sources.map(normalizeSourceReference).filter(

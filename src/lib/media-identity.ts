@@ -104,9 +104,8 @@ export function normalizePlaybackIdentity(
   const media = normalizeMediaIdentity(identity, fallbackUrl);
   const inferred = mediaIdentityFromUrl(fallbackUrl);
   const playbackItemId = nonEmptyId(identity?.playbackItemId) ??
-    (media.providerId === inferred.providerId
-      ? inferred.playbackItemId
-      : "item:" + fallbackUrl);
+    (media.providerId === inferred.providerId ? inferred.playbackItemId : undefined) ??
+    "item:" + fallbackUrl;
   const canonicalPlaybackItemId = nonEmptyId(identity?.canonicalPlaybackItemId) ?? undefined;
   return {
     ...media,

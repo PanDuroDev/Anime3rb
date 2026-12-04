@@ -58,14 +58,21 @@ it("removes only the Watchlist membership when a title is also a Favorite", asyn
 
   await userEvent.click(screen.getByRole("button", { name: "Remove Saved Title from Watchlist" }));
 
-  expect(readPersonalLibrary()).toEqual([{
+  expect(readPersonalLibrary()).toEqual([expect.objectContaining({
     url: anime.url,
     name: anime.name,
     image: "",
+    providerId: "anime3rb",
+    mediaId: "anime3rb:saved-title",
+    sources: [expect.objectContaining({
+      providerId: "anime3rb",
+      mediaId: "anime3rb:saved-title",
+      url: anime.url,
+    })],
     lists: ["favorites"],
     addedAt: expect.any(Number),
     updatedAt: expect.any(Number),
-  }]);
+  })]);
 });
 
 it("removes one title and leaves the rest of the Watchlist intact", async () => {

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  PERSONAL_LIBRARY_STORAGE_KEY,
   PERSONAL_LIBRARY_VERSION,
   canonicalAnimeLibraryUrl,
   createPersonalLibraryStore,

@@ -23,7 +23,7 @@ const CHANGE_EVENT = "anime3rb:personal-library-change";
 function fallbackTitle(url: string): string {
   try {
     const parts = new URL(url).pathname.split("/").filter(Boolean);
-    const slug = parts.at(-1) ?? "saved title";
+    const slug = parts.length > 0 ? parts[parts.length - 1] : "saved title";
     return decodeURIComponent(slug).replace(/[-_]/g, " ");
   } catch {
     return "Saved title";
