@@ -508,6 +508,10 @@ export function usePlayerMediaLifecycle({
   useEffect(() => {
     if (!current || dataEpisodeUrl.current !== url) return;
 
+    // A source switch must not keep advertising tracks from the previous manifest.
+    setHlsAudioTracks([]);
+    setHlsSubtitleTracks([]);
+
     const playbackTarget = resolvePlaybackTarget(current);
     if (current.target?.type === "embed") {
       activeSourceRef.current = source;

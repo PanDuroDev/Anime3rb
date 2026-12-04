@@ -19,26 +19,33 @@ pub(crate) fn normalize_subtitle_payload(input: &str, format: &str) -> Result<St
         "srt" | "subrip" | "application/x-subrip" => {
             use regex::Regex;
             let timing = Regex::new(
-                r"^\s*(\d{2}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,.]\d{3})(?:\s+.*)?$"
-            ).map_err(|error| error.to_string())?;
+                r"^\s*(\d{2}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,.]\d{3})(?:\s+.*)?$",
+            )
+            .map_err(|error| error.to_string())?;
             let mut converted = Vec::new();
 
             for block in input.split("\n\n") {
                 let lines: Vec<&str> = block.lines().collect();
-                let Some((index, timing_line)) = lines.iter().enumerate()
+                let Some((index, timing_line)) = lines
+                    .iter()
+                    .enumerate()
                     .find(|(_, line)| timing.is_match(line))
                 else {
                     continue;
                 };
-                let captures = timing.captures(timing_line)
+                let captures = timing
+                    .captures(timing_line)
                     .ok_or_else(|| "Invalid SRT timestamp".to_owned())?;
-                let start = captures.get(1)
+                let start = captures
+                    .get(1)
                     .map(|value| value.as_str().replace(',', "."))
                     .unwrap_or_default();
-                let end = captures.get(2)
+                let end = captures
+                    .get(2)
                     .map(|value| value.as_str().replace(',', "."))
                     .unwrap_or_default();
-                let text = lines.iter()
+                let text = lines
+                    .iter()
                     .skip(index + 1)
                     .map(|line| line.trim())
                     .filter(|line| !line.is_empty())

@@ -128,6 +128,7 @@ export default function Player({
   const settingsRoot = useRef<HTMLDivElement>(null);
   const settingsButton = useRef<HTMLButtonElement>(null);
   const settingsPanel = useRef<HTMLDivElement>(null);
+  const activeTranscriptCue = useRef<HTMLButtonElement | null>(null);
   const idle = useRef<number | null>(null);
   const cursorIdle = useRef<number | null>(null);
   const latestMenu = useRef(false);
@@ -289,6 +290,10 @@ export default function Player({
   }, [nativeAudioTracks, hlsAudioTracks]);
 
   const selectedSubtitleChoice = subtitleChoices.find((track) => track.id === selectedSubtitleId) ?? null;
+  const selectedSubtitleKind = selectedSubtitleChoice?.kind;
+  const externalSubtitle = selectedSubtitleChoice?.kind === "external"
+    ? selectedSubtitleChoice.external ?? null
+    : null;
   const selectedAudioChoice = audioChoices.find((track) => track.id === selectedAudioId) ?? null;
   const trackControlsAvailable = !isEmbeddedSource && (subtitleChoices.length > 0 || audioChoices.length > 0);
   const providerTranscript = current?.transcript?.cues?.length
@@ -388,16 +393,14 @@ export default function Player({
   }, [nativeAudioTracks, selectedAudioChoice, selectHlsAudioTrack]);
 
   useEffect(() => {
-    const track = selectedSubtitleChoice?.kind === "external"
-      ? selectedSubtitleChoice.external
-      : undefined;
+    const track = externalSubtitle;
     let cancelled = false;
     let objectUrl: string | null = null;
     setSubtitleObjectUrl(null);
     setSubtitleError("");
 
     if (!track) {
-      if (selectedSubtitleChoice?.kind !== "native") setLoadedTranscriptCues([]);
+      if (selectedSubtitleKind !== "native") setLoadedTranscriptCues([]);
       return () => { cancelled = true; };
     }
 
@@ -419,7 +422,12 @@ export default function Player({
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [selectedSubtitleChoice, playerTrackProviderId]);
+  }, [externalSubtitle, selectedSubtitleKind, playerTrackProviderId]);
+
+  useEffect(() => {
+    if (!menu || settingsPage !== "transcript") return;
+    activeTranscriptCue.current?.scrollIntoView?.({ block: "nearest" });
+  }, [menu, settingsPage, time]);
 
   const chooseSubtitle = (id: string | null) => {
     setSelectedSubtitleId(id);
@@ -1872,22 +1880,30 @@ export default function Player({
                     <span className="panel-title">{providerTranscript?.label || "Transcript"}</span>
                   </div>
                   <div className="transcript-cues" role="group" aria-label="Transcript cues">
-                    {transcriptCues.map((cue, index) => (
-                      <button
-                        key={`${cue.start}:${index}`}
-                        className={`option transcript-cue${time >= cue.start && time < cue.end ? " is-selected" : ""}`}
-                        type="button"
-                        onClick={() => {
-                          const node = video.current;
-                          if (!node || !Number.isFinite(cue.start)) return;
-                          node.currentTime = cue.start;
-                          node.play().catch(() => {});
-                        }}
-                      >
-                        <span className="transcript-time">{formatTime(cue.start)}</span>
-                        <span>{cue.text}</span>
-                      </button>
-                    ))}
+                    {transcriptCues.length === 0 && (
+                      <span className="panel-empty">No transcript is available for this episode.</span>
+                    )}
+                    {transcriptCues.map((cue, index) => {
+                      const active = time >= cue.start && time < cue.end;
+                      return (
+                        <button
+                          key={`${cue.start}:${index}`}
+                          ref={active ? activeTranscriptCue : undefined}
+                          className={`option transcript-cue${active ? " is-selected" : ""}`}
+                          type="button"
+                          aria-current={active ? "true" : undefined}
+                          onClick={() => {
+                            const node = video.current;
+                            if (!node || !Number.isFinite(cue.start)) return;
+                            node.currentTime = cue.start;
+                            node.play().catch(() => {});
+                          }}
+                        >
+                          <span className="transcript-time">{formatTime(cue.start)}</span>
+                          <span>{cue.text}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </>
               ) : (
