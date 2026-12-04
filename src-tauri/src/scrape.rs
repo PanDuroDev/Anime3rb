@@ -1261,9 +1261,14 @@ async fn anime3rb_subtitle_track(url: String, format: String) -> Result<String, 
         return Err("The provider returned an unsupported subtitle content type".to_owned());
     }
 
-    let bytes = response.bytes().await.map_err(|error| error.to_string())?;
-    if bytes.len() > 2 * 1024 * 1024 {
-        return Err("Subtitle file exceeds the 2 MiB size limit".to_owned());
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
+        let new_len = bytes.len().checked_add(chunk.len())
+            .ok_or_else(|| "Subtitle response size overflow".to_owned())?;
+        if new_len > 2 * 1024 * 1024 {
+            return Err("Subtitle file exceeds the 2 MiB size limit".to_owned());
+        }
+        bytes.extend_from_slice(&chunk);
     }
     let body = std::str::from_utf8(&bytes)
         .map_err(|_| "Subtitle file is not valid UTF-8".to_owned())?;
