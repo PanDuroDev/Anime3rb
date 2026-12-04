@@ -712,17 +712,6 @@ fn s(value: Option<&Value>) -> String {
     value.and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-fn json_u32(value: Option<&Value>) -> u32 {
-    match value {
-        Some(Value::Number(number)) => number
-            .as_u64()
-            .and_then(|value| u32::try_from(value).ok())
-            .unwrap_or_default(),
-        Some(Value::String(value)) => value.parse().unwrap_or_default(),
-        _ => 0,
-    }
-}
-
 
 /// JSON-LD allows an image to be a URL string, an ImageObject, or an array of either.
 fn image_url(value: Option<&Value>) -> String {
