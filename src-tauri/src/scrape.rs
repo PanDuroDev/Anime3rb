@@ -2131,6 +2131,26 @@ mod explicit_media_model_tests {
     use serde_json::json;
 
     #[test]
+    fn flat_episode_lists_keep_stable_ids_without_inventing_seasons() {
+        let media_id = "anime3rb:flat-series";
+        let work = json!({
+            "@type": "TVSeries",
+            "episode": [{
+                "episodeNumber": 3,
+                "name": "Episode 3",
+                "url": "https://anime3rb.com/episode/flat-series/3"
+            }]
+        });
+
+        let episodes = episodes_from_jsonld(&work, media_id);
+
+        assert_eq!(episodes.len(), 1);
+        assert_eq!(episodes[0].id, "anime3rb:flat-series:episode:unknown:3");
+        assert_eq!(episodes[0].season_id, None);
+        assert_eq!(seasons_from_episodes(media_id, &episodes).len(), 0);
+    }
+
+    #[test]
     fn accepts_single_season_and_episode_objects() {
         let media_id = "anime3rb:series-title";
         let work = json!({
