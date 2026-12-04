@@ -613,10 +613,15 @@ mod contract_tests {
             server: Some("cdn-a".to_owned()),
             embed: false,
             subtitles: vec![SubtitleTrack {
+                id: "en-vtt".to_owned(),
                 label: "English".to_owned(),
                 language: "en".to_owned(),
                 url: "https://cdn.example.test/en.vtt".to_owned(),
+                format: "vtt".to_owned(),
+                is_default: true,
             }],
+            audio_tracks: Vec::new(),
+            transcript: None,
         };
         let offer_value = serde_json::to_value(offer).unwrap();
         assert_eq!(offer_value["resolution"], 1080);
