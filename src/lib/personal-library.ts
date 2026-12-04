@@ -1,4 +1,4 @@
-import { readBackupConsistentValue } from "./backup-transaction";
+import { readBackupConsistentValue } from "./backup-transaction.ts";
 import {
   mediaIdentityKey,
   normalizeMediaIdentity,

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createProgressStore, type StoredProgress, type ProgressStorage } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
-import { readBackupConsistentValue } from "./backup-transaction";
+import { readBackupConsistentValue } from "./backup-transaction.ts";
 import type { MediaKind, PlaybackItem, ProviderEntry } from "./providers";
 
 export type Card = {

@@ -1,4 +1,4 @@
-import { readBackupConsistentValue } from "./backup-transaction";
+import { readBackupConsistentValue } from "./backup-transaction.ts";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";

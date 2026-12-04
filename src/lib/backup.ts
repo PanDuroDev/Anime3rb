@@ -1,7 +1,7 @@
 import { PROGRESS_STORAGE_KEY, type Progress } from "./api";
 import { PROGRESS_STORAGE_VERSION, normalizeStoredProgress } from "./progress-store";
 import { playbackIdentityKey, sameMediaIdentity } from "./media-identity";
-import { applyBackupStorageTransaction } from "./backup-transaction";
+import { applyBackupStorageTransaction } from "./backup-transaction.ts";
 import {
   DEFAULT_PREFERENCES,
   PREFERENCES_SCHEMA_VERSION,
