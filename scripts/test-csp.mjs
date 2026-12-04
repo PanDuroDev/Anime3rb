@@ -27,12 +27,17 @@ assertExactSources(production, "script-src", ["'self'"]);
 assertExactSources(production, "style-src", ["'self'"]);
 assertExactSources(production, "style-src-attr", ["'unsafe-inline'"]);
 assertExactSources(production, "font-src", ["'self'", "data:"]);
+// HLS.js fetches playlists and media segments through connect-src. Provider CDNs
+// are dynamic, so permit HTTPS scheme sources while the native source validator
+// and frontend request builder reject insecure URLs, IP literals and local hosts.
 assertExactSources(production, "connect-src", [
   "'self'",
   "ipc:",
   "http://ipc.localhost",
-  "https://api.github.com"
+  "https://api.github.com",
+  "https:"
 ]);
+assert.ok(!sources(production, "connect-src").has("http:"), "Network requests must not allow plain HTTP");
 assertExactSources(production, "img-src", [
   "'self'",
   "data:",
@@ -66,8 +71,10 @@ assertExactSources(development, "connect-src", [
   "ipc:",
   "http://ipc.localhost",
   "ws:",
-  "https://api.github.com"
+  "https://api.github.com",
+  "https:"
 ]);
+assert.ok(!sources(development, "connect-src").has("http:"), "Network requests must not allow plain HTTP");
 assertExactSources(development, "style-src", ["'self'", "'unsafe-inline'"]);
 assertExactSources(development, "script-src", ["'self'"]);
 assertExactSources(development, "media-src", ["'self'", "https:"]);
