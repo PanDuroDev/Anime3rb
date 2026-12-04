@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { createProgressStore, type StoredProgress, type ProgressStorage } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
-import type { MediaKind, PlaybackItem, ProviderEntry } from "./providers";
+import type { AudioTrack, MediaKind, PlaybackItem, ProviderEntry, SubtitleTrack, Transcript } from "./providers";
 
 export type Card = {
   name: string;
@@ -103,8 +103,17 @@ export type Source = {
   mime?: string | null;
   headers?: Record<string, string>;
   referer?: string | null;
+  subtitles?: SubtitleTrack[];
+  audioTracks?: AudioTrack[];
+  transcript?: Transcript | null;
 };
-export type EpisodeData = { sources: Source[]; poster: string; thumbs: string; thumbnail_page: string };
+export type EpisodeData = {
+  sources: Source[];
+  poster: string;
+  thumbs: string;
+  thumbnail_page: string;
+  transcript?: Transcript | null;
+};
 export type ThumbnailData = { poster: string; thumbs: string };
 export type AutoSkipRange = { start: number; end: number; kind: "opening" | "ending" };
 export type Skips = {
@@ -270,6 +279,14 @@ export const episode = async (url: string, provider?: string): Promise<EpisodeDa
   // Enforce the product policy even if a native response contains Premium entries.
   return { ...data, sources: filterFreeSources(data.sources) };
 };
+
+/** Fetch a validated provider-supplied subtitle and normalize SRT/VTT to WebVTT. */
+export const loadSubtitleTrack = (track: SubtitleTrack, provider?: string): Promise<string> =>
+  invoke<string>("subtitle_track", {
+    url: track.url,
+    format: track.format ?? "vtt",
+    ...(provider ? { provider } : {}),
+  });
 export const thumbnailInfo = (url: string, provider?: string) =>
   invoke<ThumbnailData>("thumbnail_info", provider ? { url, provider } : { url });
 const episodeArtworkCache = new Map<string, string>();
