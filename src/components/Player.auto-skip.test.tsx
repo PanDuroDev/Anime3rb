@@ -18,6 +18,10 @@ const media = vi.hoisted(() => ({
   isCurrentEpisode: vi.fn(() => true),
   isLoadedEpisode: vi.fn(() => true),
   updateArtworkForEpisode: vi.fn(),
+    hlsAudioTracks: [],
+    selectHlsAudioTrack: vi.fn(),
+    hlsSubtitleTracks: [],
+    selectHlsSubtitleTrack: vi.fn(),
 }));
 
 vi.mock("../lib/api", async (importOriginal) => {
