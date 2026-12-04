@@ -35,6 +35,7 @@ type View =
   | { kind: "browse"; page: number; genre: string | null; catalogType: string | null }
   | { kind: "anime"; url: string; episodeQuery: string; episodePage: number }
   | { kind: "watch"; url: string; number: number }
+  | { kind: "watch-media"; url: string; mediaId: string }
   | { kind: "history" }
   | { kind: "watchlist" }
   | { kind: "schedule" }
@@ -71,6 +72,8 @@ function viewFromRoute(route: AppRoute): View {
       return { kind: "anime", url: route.url, episodeQuery: "", episodePage: 1 };
     case "watch":
       return { kind: "watch", url: route.url, number: route.number };
+    case "watch-media":
+      return { kind: "watch-media", url: route.url, mediaId: route.mediaId };
     case "not-found":
       return route;
   }
@@ -103,6 +106,8 @@ function routeFromView(view: View): AppRoute {
       return { kind: "anime", url: view.url };
     case "watch":
       return { kind: "watch", url: view.url, number: view.number };
+    case "watch-media":
+      return { kind: "watch-media", url: view.url, mediaId: view.mediaId };
     case "not-found":
       return view;
   }
@@ -152,7 +157,9 @@ export default function App() {
       ? "favorites"
       : view.kind === "watch"
     ? `watch:${view.url}:${view.number}`
-    : view.kind === "anime"
+    : view.kind === "watch-media"
+      ? `watch-media:${view.mediaId}`
+      : view.kind === "anime"
       ? `anime:${view.url}`
       : view.kind === "search"
         ? `search:${view.query}`
@@ -292,7 +299,7 @@ export default function App() {
       const active = currentNavigation(current);
       // A direct Watch deep link has no previous in-app entry. Its explicit
       // Back-to-anime action (and Android Back) should still have a safe parent.
-      if (active.kind !== "watch") return false;
+      if (active.kind !== "watch" && active.kind !== "watch-media") return false;
 
       const animeView: View = {
         kind: "anime",
@@ -695,6 +702,7 @@ export default function App() {
               "replace",
             )}
             onSelectEpisode={(number) => go({ kind: "watch", url: view.url, number })}
+            onSelectMovie={(mediaId) => go({ kind: "watch-media", url: view.url, mediaId })}
             onSelectRelatedAnime={(relatedUrl) => go({
               kind: "anime",
               url: relatedUrl,
@@ -708,6 +716,13 @@ export default function App() {
             url={view.url}
             episodeNumber={view.number}
             onSelectEpisode={(number) => go({ kind: "watch", url: view.url, number }, "replace")}
+            onBack={back}
+          />
+        )}
+        {view.kind === "watch-media" && (
+          <WatchScreen
+            url={view.url}
+            mediaId={view.mediaId}
             onBack={back}
           />
         )}

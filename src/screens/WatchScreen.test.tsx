@@ -123,6 +123,42 @@ it("keeps Player mounted while changing episodes and cleans it up when Watch unm
   expect(playerLifecycle.unmount).toHaveBeenCalledTimes(1);
 });
 
+it("plays a movie by media identity without an Episode 1 heading or episode sidebar", async () => {
+  const movieUrl = "https://anime3rb.com/titles/movie-example";
+  mockAnime.mockResolvedValue({
+    ...createAnime(),
+    id: "anime3rb:movie-example",
+    provider: "anime3rb",
+    kind: "movie",
+    title: "Movie Example",
+    name: "Movie Example",
+    url: movieUrl,
+    episodes: [],
+    playbackItem: {
+      id: "anime3rb:movie-example:movie",
+      workId: "anime3rb:movie-example",
+      number: 1,
+      title: "Movie Example",
+      url: "https://anime3rb.com/episode/movie-example/1",
+    },
+  });
+
+  render(
+    <WatchScreen
+      url={movieUrl}
+      mediaId="anime3rb:movie-example"
+      onBack={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByRole("heading", { name: "Movie Example" })).toBeTruthy();
+  expect(screen.getByTestId("player").getAttribute("data-url")).toBe(
+    "https://anime3rb.com/episode/movie-example/1",
+  );
+  expect(screen.queryByRole("heading", { name: "Episode 1" })).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Episodes" })).toBeNull();
+});
+
 it("keeps Watch loading and error recovery states intact", async () => {
   mockAnime
     .mockRejectedValueOnce(new Error("Network unavailable"))

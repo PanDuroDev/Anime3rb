@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { upsertProgress } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
-import type { ProviderEntry } from "./providers";
+import type { MediaKind, PlaybackItem, ProviderEntry } from "./providers";
 
 export type Card = { name: string; url: string; image: string; episode?: number };
 export type BrowseSortOption = { value: string; label: string };
@@ -23,7 +23,22 @@ export type FillerInfo = {
   sourceCount?: number;
   note?: string;
 };
-export type Episode = { number: number; name: string; url: string; filler?: FillerInfo };
+export type Episode = {
+  id?: string;
+  number: number;
+  name: string;
+  url: string;
+  seasonId?: string | null;
+  seasonNumber?: number | null;
+  seasonTitle?: string | null;
+  filler?: FillerInfo;
+};
+export type Season = {
+  id: string;
+  number: number;
+  title: string;
+  episodes: Episode[];
+};
 export type AnimeMetadata = {
   year: number | null;
   season: string | null;
@@ -48,12 +63,19 @@ export type AnimeSchedule = {
   episodes: ScheduledEpisode[];
 };
 export type Anime = {
+  /** Stable provider-namespaced identity and normalized media kind. */
+  id?: string;
+  provider?: string;
+  kind?: MediaKind;
+  title?: string;
   name: string;
   url: string;
   image: string;
   description: string;
   genres: string[];
   episodes: Episode[];
+  seasons?: Season[];
+  playbackItem?: PlaybackItem | null;
   metadata?: AnimeMetadata | null;
   related?: Card[];
 };

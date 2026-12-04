@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Player from "../components/Player";
 import EpisodeCard, { episodeTitle } from "../components/EpisodeCard";
 import { Icon } from "../components/Icon";
-import { readProgress, setEpisodeManualWatched } from "../lib/api";
+import { readProgress, setEpisodeManualWatched, type Episode } from "../lib/api";
 import { ErrorState } from "../components/Catalog";
 import { WatchSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
@@ -17,14 +17,16 @@ const normalizeEpisodeNumberQuery = (query: string) =>
 
 export type WatchScreenProps = {
   url: string;
-  episodeNumber: number;
-  onSelectEpisode: (number: number) => void;
+  episodeNumber?: number;
+  mediaId?: string;
+  onSelectEpisode?: (number: number) => void;
   onBack: () => void;
 };
 
 export default function WatchScreen({
   url,
   episodeNumber,
+  mediaId,
   onSelectEpisode,
   onBack,
 }: WatchScreenProps) {
@@ -82,6 +84,46 @@ export default function WatchScreen({
   }
   if (!data) return <WatchSkeleton />;
 
+  if (mediaId) {
+    const movie = data.kind === "movie" && data.id === mediaId ? data.playbackItem : null;
+    if (!movie) {
+      return <p className="notice" role="status">Movie playback is unavailable.</p>;
+    }
+    const playbackEpisode: Episode = {
+      id: movie.id,
+      number: movie.number,
+      name: movie.title,
+      url: movie.url,
+    };
+    return (
+      <div className="watch-page">
+        <div className="watch-bar">
+          <button className="ghost back" type="button" onClick={onBack} aria-label="Back to movie" title="Back to movie">
+            <Icon name="arrowRight" size={16} />
+          </button>
+          <div className="watch-title">
+            <h1>{data.name}</h1>
+            <span>Movie</span>
+          </div>
+        </div>
+        <div className="watch-layout">
+          <div className="watch-main">
+            <Player
+              url={playbackEpisode.url}
+              animeName={data.name}
+              animeImage={data.image}
+              episode={playbackEpisode}
+              onNext={() => {}}
+              isMediaOnly
+              progressName={data.name}
+              onProgressSaved={onProgressSaved}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const index = data.episodes.findIndex((item) => item.number === episodeNumber);
   const current = data.episodes[index];
   if (!current) return <p className="notice" role="status">Episode not found.</p>;
@@ -100,10 +142,10 @@ export default function WatchScreen({
           <span>{episodeTitle(current.name, current.number)}</span>
         </div>
         <nav className="watch-nav" aria-label="Episode navigation">
-          <button className="ghost" type="button" disabled={!previous} onClick={() => previous && onSelectEpisode(previous.number)}>
+          <button className="ghost" type="button" disabled={!previous || !onSelectEpisode} onClick={() => previous && onSelectEpisode?.(previous.number)}>
             Previous
           </button>
-          <button className="ghost" type="button" disabled={!next} onClick={() => next && onSelectEpisode(next.number)}>
+          <button className="ghost" type="button" disabled={!next || !onSelectEpisode} onClick={() => next && onSelectEpisode?.(next.number)}>
             Next
           </button>
         </nav>
@@ -117,7 +159,7 @@ export default function WatchScreen({
             animeImage={data.image}
             episode={current}
             next={next}
-            onNext={(item) => onSelectEpisode(item.number)}
+            onNext={(item) => onSelectEpisode?.(item.number)}
             onProgressSaved={onProgressSaved}
           />
         </div>
@@ -149,7 +191,7 @@ export default function WatchScreen({
                 item={item}
                 current={item.number === current.number}
                 progress={seen.get(item.url)}
-                onPlay={onSelectEpisode}
+                onPlay={(number) => onSelectEpisode?.(number)}
                 onToggleWatched={(watched) => {
                   setEpisodeManualWatched({
                     url: item.url,

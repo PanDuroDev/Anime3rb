@@ -24,6 +24,11 @@ describe("parseRoute", () => {
       url: "https://anime3rb.com/titles/one-piece",
       number: 24,
     }],
+    ["/movie/movie-example/watch", {
+      kind: "watch-media",
+      url: "https://anime3rb.com/titles/movie-example",
+      mediaId: "anime3rb:movie-example",
+    }],
     ["http://localhost:1420/search?q=dev", { kind: "search", query: "dev" }],
     ["tauri://localhost/anime/one-piece", {
       kind: "anime",
@@ -118,6 +123,11 @@ describe("serializeRoute", () => {
       url: "https://anime3rb.com/titles/one-piece",
       number: 24,
     }, "/watch/one-piece/24"],
+    [{
+      kind: "watch-media",
+      url: "https://anime3rb.com/titles/movie-example",
+      mediaId: "anime3rb:movie-example",
+    }, "/movie/movie-example/watch"],
   ] as const)("serializes %j", (route, expected) => {
     expect(serializeRoute(route)).toBe(expected);
   });
@@ -133,6 +143,11 @@ describe("serializeRoute", () => {
     expect(serializeRoute({ kind: "browse", page: 1, catalogType: "unknown" })).toBeNull();
     expect(serializeRoute({ kind: "browse", page: 1, genre: "action", catalogType: "tv" })).toBeNull();
     expect(serializeRoute({ kind: "search", query: " " })).toBeNull();
+    expect(serializeRoute({
+      kind: "watch-media",
+      url: "https://anime3rb.com/titles/movie-example",
+      mediaId: "other-provider:movie-example",
+    })).toBeNull();
     expect(serializeRoute({ kind: "not-found", path: "/invalid" })).toBeNull();
   });
 });

@@ -57,6 +57,8 @@ type Props = {
   next?: Episode;
   onNext: (episode: Episode) => void;
   onProgressSaved: () => void;
+  isMediaOnly?: boolean;
+  progressName?: string;
 };
 
 type CinemaFullscreenSnapshot = {
@@ -66,7 +68,17 @@ type CinemaFullscreenSnapshot = {
 
 const DOUBLE_TAP_MS = 300;
 
-export default function Player({ url, animeName, animeImage, episode, next, onNext, onProgressSaved }: Props) {
+export default function Player({
+  url,
+  animeName,
+  animeImage,
+  episode,
+  next,
+  onNext,
+  onProgressSaved,
+  isMediaOnly = false,
+  progressName,
+}: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -124,6 +136,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
     animeName,
     animeImage,
     episodeNumber: episode.number,
+    progressName,
     onProgressSaved,
   });
   const {
@@ -459,6 +472,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
   useEffect(() => {
     // AniSkip needs the real media duration; zero is only the pre-metadata state.
     if (
+      isMediaOnly ||
       !isLoadedEpisode(url) ||
       !Number.isFinite(duration) ||
       duration <= 0 ||
@@ -474,7 +488,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         setAutoRanges(Array.isArray(result.autoRanges) ? result.autoRanges : []);
       })
       .catch(() => {});
-  }, [url, animeName, episode.number, duration, isLoadedEpisode, isCurrentEpisode]);
+  }, [url, animeName, episode.number, duration, isLoadedEpisode, isCurrentEpisode, isMediaOnly]);
 
   // Auto Skip consumes only the explicitly typed OP/ED ranges supplied by AniSkip.
   // Read preferences per event so a Settings change takes effect without reloading playback.
@@ -1059,7 +1073,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
       ref={wrap}
       className={`player${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${fullscreen && !theater && (IS_DESKTOP || window.Anime3rbAndroid) ? " is-native-fullscreen" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
       role="region"
-      aria-label={`Video player: ${animeName}, episode ${episode.number}`}
+      aria-label={isMediaOnly ? `Video player: ${animeName}` : `Video player: ${animeName}, episode ${episode.number}`}
       tabIndex={-1}
       onFocusCapture={() => wake()}
       onPointerDown={handlePointerDown}
@@ -1072,7 +1086,7 @@ export default function Player({ url, animeName, animeImage, episode, next, onNe
         ref={video}
         playsInline
         poster={data?.poster}
-        aria-label={`${animeName}, episode ${episode.number}`}
+        aria-label={isMediaOnly ? animeName : `${animeName}, episode ${episode.number}`}
         onClick={() => {
           if (!latestLocked.current && pointerType.current !== "touch") toggle();
         }}

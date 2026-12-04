@@ -20,6 +20,7 @@ export type AppRoute =
   | { kind: "browse"; page: number; genre?: string; catalogType?: string }
   | { kind: "anime"; url: string }
   | { kind: "watch"; url: string; number: number }
+  | { kind: "watch-media"; url: string; mediaId: string }
   | { kind: "history" }
   | { kind: "watchlist" }
   | { kind: "schedule" }
@@ -61,6 +62,13 @@ function hasOnlyQueryKeys(url: URL, allowed: readonly string[]): boolean {
 
 function animeUrlFromSlug(slug: string): string {
   return "https://anime3rb.com/titles/" + slug.toLowerCase();
+}
+
+function mediaSlugFromId(mediaId: string): string | null {
+  const prefix = "anime3rb:";
+  if (!mediaId.startsWith(prefix)) return null;
+  const slug = mediaId.slice(prefix.length);
+  return isValidSlug(slug) ? slug.toLowerCase() : null;
 }
 
 function parseAppUrl(url: URL): AppRoute {
@@ -144,6 +152,20 @@ function parseAppUrl(url: URL): AppRoute {
     return { kind: "anime", url: animeUrlFromSlug(segments[1]) };
   }
 
+  if (
+    segments.length === 3 &&
+    segments[0] === "movie" &&
+    segments[2] === "watch" &&
+    isValidSlug(segments[1])
+  ) {
+    const slug = segments[1].toLowerCase();
+    return {
+      kind: "watch-media",
+      url: animeUrlFromSlug(slug),
+      mediaId: `anime3rb:${slug}`,
+    };
+  }
+
   if (segments.length === 3 && segments[0] === "watch" && isValidSlug(segments[1])) {
     const number = parsePositiveInteger(segments[2], MAX_EPISODE_NUMBER);
     return number === null
@@ -191,8 +213,8 @@ function isLocalAppUrl(url: URL): boolean {
 /**
  * Parse in-app routes, canonical Anime3rb page URLs, and the registered
  * anime3rb:// custom scheme. Custom URIs use anime3rb://anime/<slug>,
- * anime3rb://watch/<slug>/<episode>, anime3rb://search?q=..., or
- * anime3rb://browse?page=....
+ * anime3rb://watch/<slug>/<episode>, anime3rb://movie/<slug>/watch,
+ * anime3rb://search?q=..., or anime3rb://browse?page=....
  */
 export function parseRoute(input: string | URL): AppRoute {
   let url: URL;
@@ -274,6 +296,12 @@ export function serializeRoute(route: AppRoute): string | null {
     case "anime": {
       const slug = animeSlugFromUrl(route.url);
       return slug ? "/anime/" + slug : null;
+    }
+    case "watch-media": {
+      const slug = mediaSlugFromId(route.mediaId);
+      return slug && animeSlugFromUrl(route.url) === slug
+        ? "/movie/" + slug + "/watch"
+        : null;
     }
     case "watch": {
       const slug = animeSlugFromUrl(route.url);

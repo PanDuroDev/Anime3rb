@@ -20,6 +20,7 @@ type PlayerMediaLifecycleOptions = {
   animeName: string;
   animeImage: string;
   episodeNumber: number;
+  progressName?: string;
   onProgressSaved: () => void;
 };
 
@@ -58,6 +59,7 @@ export function usePlayerMediaLifecycle({
   animeName,
   animeImage,
   episodeNumber,
+  progressName,
   onProgressSaved,
 }: PlayerMediaLifecycleOptions): PlayerMediaLifecycle {
   const activeEpisodeUrl = useRef(url);
@@ -123,10 +125,10 @@ export function usePlayerMediaLifecycle({
       url,
       anime: animeName,
       image: animeImage,
-      name: "Episode " + episodeNumber,
+      name: progressName ?? "Episode " + episodeNumber,
     });
     onProgressSaved();
-  }, [url, animeName, animeImage, episodeNumber, onProgressSaved]);
+  }, [url, animeName, animeImage, episodeNumber, progressName, onProgressSaved]);
 
   const isCurrentEpisode = useCallback((episodeUrl: string) => (
     activeEpisodeUrl.current === episodeUrl
