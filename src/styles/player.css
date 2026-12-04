@@ -227,12 +227,20 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   display: none;
 }
 
+.player.is-embedded .controls {
+  pointer-events: none;
+}
+
 .player.is-embedded .controls .row {
   justify-content: flex-end;
 }
 
 .player.is-embedded .controls .settings {
   margin-inline-start: auto;
+}
+
+.player.is-embedded:not(.is-locked) .controls .settings {
+  pointer-events: auto;
 }
 
 .controls {

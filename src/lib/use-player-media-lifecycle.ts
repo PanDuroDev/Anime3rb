@@ -55,7 +55,7 @@ export type PlayerMediaLifecycle = {
   isCurrentEpisode: (episodeUrl: string) => boolean;
   isLoadedEpisode: (episodeUrl: string) => boolean;
   updateArtworkForEpisode: (episodeUrl: string, artwork: Pick<ThumbnailData, "poster" | "thumbs">) => void;
-  reportExternalProgress: (position: number, duration: number, forceSave?: boolean) => void;
+  reportExternalProgress: (position: number, duration: number, forceSave?: boolean, episodeUrl?: string) => void;
 };
 
 /**
@@ -94,6 +94,7 @@ export function usePlayerMediaLifecycle({
   const playbackIntentRef = useRef(false);
   const resumeAppliedForUrl = useRef("");
   const progressCheckpoint = useRef(new ProgressCheckpoint());
+  const lastExternalPosition = useRef<number | null>(null);
   const lastUiTimeSecond = useRef(-1);
   const dataEpisodeUrl = useRef("");
 
@@ -129,10 +130,10 @@ export function usePlayerMediaLifecycle({
     }
   }, []);
 
-  const save = useCallback((entry: Progress) => {
+  const save = useCallback((entry: Progress, targetUrl = url) => {
     saveProgress({
       ...entry,
-      url,
+      url: targetUrl,
       anime: animeName,
       image: animeImage,
       name: progressName ?? "Episode " + episodeNumber,
@@ -144,24 +145,39 @@ export function usePlayerMediaLifecycle({
     position: number,
     total: number,
     forceSave = false,
+    episodeUrl = url,
   ) => {
-    const episodeUrl = activeEpisodeUrl.current;
-    const activeSource = data?.sources[activeSourceRef.current];
     if (
-      dataEpisodeUrl.current !== episodeUrl ||
-      episodeUrl !== url ||
-      !activeSource ||
-      resolvePlaybackTarget(activeSource)?.type !== "embed" ||
       !Number.isFinite(position) ||
       !Number.isFinite(total) ||
       position < 0 ||
       total <= 0
     ) return;
 
+    const activeSource = data?.sources[activeSourceRef.current];
+    const isLiveEmbed =
+      dataEpisodeUrl.current === episodeUrl &&
+      activeEpisodeUrl.current === episodeUrl &&
+      episodeUrl === url &&
+      activeSource !== undefined &&
+      resolvePlaybackTarget(activeSource)?.type === "embed";
+    // Teardown/flush saves belong to the outgoing episode and must run after
+    // the active-episode ref has already moved on; live reports stay guarded.
+    if (!forceSave && !isLiveEmbed) return;
+
     const currentTime = Math.min(position, total);
-    setTime(currentTime);
-    setDuration(total);
-    if (forceSave || progressCheckpoint.current.shouldSave(currentTime, false)) {
+    if (isLiveEmbed) {
+      setTime(currentTime);
+      setDuration(total);
+    }
+
+    const previous = lastExternalPosition.current;
+    lastExternalPosition.current = currentTime;
+    if (
+      forceSave ||
+      (previous !== null && currentTime < previous) ||
+      progressCheckpoint.current.shouldSave(currentTime, false)
+    ) {
       progressCheckpoint.current.markSaved(currentTime);
       save({
         url: episodeUrl,
@@ -171,7 +187,7 @@ export function usePlayerMediaLifecycle({
         time: currentTime,
         duration: total,
         at: Date.now(),
-      });
+      }, episodeUrl);
     }
   }, [data, url, save]);
 
@@ -223,6 +239,7 @@ export function usePlayerMediaLifecycle({
     videoEpisodeUrl.current = "";
     resumeAppliedForUrl.current = "";
     progressCheckpoint.current.reset(0);
+    lastExternalPosition.current = null;
     lastUiTimeSecond.current = -1;
     const videoNode = video.current;
     autoplayEpisodeRef.current = Boolean(videoNode && !videoNode.paused && !videoNode.ended);
@@ -451,6 +468,7 @@ export function usePlayerMediaLifecycle({
       videoEpisodeUrl.current = "";
       lastUiTimeSecond.current = -1;
       progressCheckpoint.current.reset(0);
+      lastExternalPosition.current = null;
       playbackIntentRef.current = false;
       resumeAfterSourceSwitchRef.current = false;
       setTime(0);
@@ -479,6 +497,7 @@ export function usePlayerMediaLifecycle({
     pendingRefreshPositionRef.current = null;
     sourceSwitchTimeRef.current = at;
     progressCheckpoint.current.reset(at);
+    lastExternalPosition.current = null;
     activeSourceRef.current = source;
     lastBufferedEndRef.current = 0;
     lastBufferedSourceRef.current = -1;
@@ -603,6 +622,11 @@ export function usePlayerMediaLifecycle({
       }
       if (videoEpisodeUrl.current === url) {
         sourceSwitchTimeRef.current = node.currentTime;
+        const total = node.duration || 0;
+        if (total > 0 && Number.isFinite(node.currentTime)) {
+          progressCheckpoint.current.markSaved(node.currentTime);
+          save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
+        }
       }
       if (hlsRef.current && activeHlsForCleanup !== null && hlsRef.current === activeHlsForCleanup) {
         hlsRef.current.destroy();
@@ -786,6 +810,16 @@ export function usePlayerMediaLifecycle({
       progressCheckpoint.current.markSaved(total);
       save({ url, name: "", anime: "", image: "", time: total, duration: total, at: Date.now() });
     };
+    const saveCurrentPosition = () => {
+      if (!isCurrentSource(true)) return;
+      const total = node.duration || 0;
+      if (!(total > 0) || !Number.isFinite(node.currentTime)) return;
+      progressCheckpoint.current.markSaved(node.currentTime);
+      save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
+    };
+    const onVisibility = () => {
+      if (document.hidden) saveCurrentPosition();
+    };
     const onVolume = () => {
       if (!isCurrentSource()) return;
       setVolume(node.volume);
@@ -812,6 +846,9 @@ export function usePlayerMediaLifecycle({
     node.addEventListener("abort", onAbort);
     node.addEventListener("ended", onEnd);
     node.addEventListener("volumechange", onVolume);
+    window.addEventListener("popstate", saveCurrentPosition);
+    window.addEventListener("pagehide", saveCurrentPosition);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       node.removeEventListener("loadedmetadata", onMeta);
       node.removeEventListener("durationchange", onDuration);
@@ -829,6 +866,9 @@ export function usePlayerMediaLifecycle({
       node.removeEventListener("abort", onAbort);
       node.removeEventListener("ended", onEnd);
       node.removeEventListener("volumechange", onVolume);
+      window.removeEventListener("popstate", saveCurrentPosition);
+      window.removeEventListener("pagehide", saveCurrentPosition);
+      document.removeEventListener("visibilitychange", onVisibility);
       clearStalledTimer();
     };
   }, [url, source, sourceRetryKey, save, failSource, clearStalledTimer, video]);

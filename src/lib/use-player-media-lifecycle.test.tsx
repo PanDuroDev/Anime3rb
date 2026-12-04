@@ -39,6 +39,8 @@ function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: str
       <output data-testid="selected-source">{media.current?.src ?? ""}</output>
       <output data-testid="current-time">{media.time}</output>
       <button type="button" onClick={() => media.reportExternalProgress(15, 100)}>Report embedded progress</button>
+      <button type="button" onClick={() => media.reportExternalProgress(5, 100)}>Seek embedded backward</button>
+      <button type="button" onClick={() => media.reportExternalProgress(25, 100, true, "https://anime3rb.com/episode/example/1")}>Flush previous episode</button>
 
       <output data-testid="failed-sources">{media.failedSources.join(",")}</output>
     </>
@@ -115,6 +117,83 @@ it("tracks embedded progress without loading the iframe URL as a video or markin
     duration: 100,
   }));
   expect(screen.getByTestId("failed-sources").textContent).toBe("");
+});
+
+it("persists a backward embedded seek immediately instead of waiting for the next checkpoint", async () => {
+  const embedUrl = "https://topcinema.media/embed/film/1";
+  vi.mocked(episode).mockResolvedValueOnce({
+    sources: [{
+      label: "TopCinema",
+      res: null,
+      premium: false,
+      src: embedUrl,
+      target: { type: "embed", provider: "topcinema", url: embedUrl },
+    }],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  });
+
+  render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(embedUrl));
+
+  fireEvent.click(screen.getByRole("button", { name: "Report embedded progress" }));
+  await waitFor(() => expect(vi.mocked(saveProgress)).toHaveBeenLastCalledWith(expect.objectContaining({
+    time: 15,
+    duration: 100,
+  })));
+
+  fireEvent.click(screen.getByRole("button", { name: "Seek embedded backward" }));
+  await waitFor(() => expect(vi.mocked(saveProgress)).toHaveBeenLastCalledWith(expect.objectContaining({
+    time: 5,
+    duration: 100,
+  })));
+});
+
+it("flushes an outgoing episode's embedded checkpoint under its own URL", async () => {
+  const embedUrl = "https://topcinema.media/embed/film/1";
+  vi.mocked(episode).mockResolvedValueOnce({
+    sources: [{
+      label: "TopCinema",
+      res: null,
+      premium: false,
+      src: embedUrl,
+      target: { type: "embed", provider: "topcinema", url: embedUrl },
+    }],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  });
+
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(embedUrl));
+
+  view.rerender(<Harness url="https://anime3rb.com/episode/example/2" />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Flush previous episode" }));
+  await waitFor(() => expect(vi.mocked(saveProgress)).toHaveBeenLastCalledWith(expect.objectContaining({
+    url: "https://anime3rb.com/episode/example/1",
+    time: 25,
+    duration: 100,
+  })));
+});
+
+it("saves the final direct-media position when the player unmounts", async () => {
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  await waitFor(() => expect(video.src).toBe(sourceA));
+  setMediaValue(video, "duration", 100);
+  setMediaValue(video, "currentTime", 42);
+
+  view.unmount();
+
+  expect(vi.mocked(saveProgress)).toHaveBeenLastCalledWith(expect.objectContaining({
+    url: "https://anime3rb.com/episode/example/1",
+    time: 42,
+    duration: 100,
+  }));
 });
 
 it("resumes an automatically completed episode when it is manually marked unwatched", async () => {

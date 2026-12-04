@@ -392,7 +392,10 @@ export default function Player({
 
     const send = () => {
       const node = video.current;
-      if (!node) return;
+      if (!node) {
+        syncHalo({ src: "", time: 0, playing: false });
+        return;
+      }
       syncHalo({ src: current.src, time: node.currentTime, playing: !node.paused });
     };
 
@@ -1090,7 +1093,8 @@ export default function Player({
           key={`${url}:${source}:${sourceRetryKey}`}
           target={current.target}
           title={isMediaOnly ? animeName : `${animeName}, episode ${episode.number}`}
-          onProgress={(position, total, forceSave) => media.reportExternalProgress(position, total, forceSave)}
+          episodeUrl={url}
+          onProgress={(position, total, forceSave, episodeUrl) => media.reportExternalProgress(position, total, forceSave, episodeUrl)}
         />
       ) : (
         <video

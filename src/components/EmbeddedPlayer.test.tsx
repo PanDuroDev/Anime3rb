@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { EmbeddedPlayer } from "./EmbeddedPlayer";
 
@@ -7,10 +8,24 @@ const target = {
   provider: "topcinema",
   url: "https://topcinema.media/embed/film/1",
 };
+const episodeUrl = "https://anime3rb.com/episode/example/1";
+
+function renderPlayer(
+  props: Partial<ComponentProps<typeof EmbeddedPlayer>> = {},
+) {
+  return render(
+    <EmbeddedPlayer
+      target={target}
+      title="Example, episode 1"
+      episodeUrl={episodeUrl}
+      {...props}
+    />,
+  );
+}
 
 describe("EmbeddedPlayer", () => {
   it("renders an iframe with a restrictive sandbox and explicit referrer policy", () => {
-    render(<EmbeddedPlayer target={target} title="Example, episode 1" />);
+    renderPlayer();
     const frame = screen.getByTitle("Example, episode 1") as HTMLIFrameElement;
     expect(frame.tagName).toBe("IFRAME");
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms allow-presentation");
@@ -21,17 +36,17 @@ describe("EmbeddedPlayer", () => {
   });
 
   it("clearly rejects a host that is not on the allowlist", () => {
-    render(<EmbeddedPlayer
-      target={{ ...target, url: "https://topcinema.media.attacker.example/embed/1" }}
-      title="Untrusted source"
-    />);
+    renderPlayer({
+      target: { ...target, url: "https://topcinema.media.attacker.example/embed/1" },
+      title: "Untrusted source",
+    });
     expect(screen.getByRole("alert").textContent).toContain("host is not allowed");
     expect(screen.queryByTitle("Untrusted source")).toBeNull();
   });
 
-  it("subscribes to Player.js progress only from the active sandboxed iframe", () => {
+  it("subscribes to Player.js progress and errors from the active sandboxed iframe", () => {
     const onProgress = vi.fn();
-    render(<EmbeddedPlayer target={target} title="Progress source" onProgress={onProgress} />);
+    renderPlayer({ title: "Progress source", onProgress });
     const frame = screen.getByTitle("Progress source") as HTMLIFrameElement;
     const source = frame.contentWindow;
     if (!source) throw new Error("The iframe window is unavailable in this test.");
@@ -45,13 +60,22 @@ describe("EmbeddedPlayer", () => {
         data: { context: "player.js", event: "ready" },
       }));
     });
-    expect(postMessage).toHaveBeenCalledWith({
-      context: "player.js",
-      version: "0.0.11",
-      method: "addEventListener",
-      value: "timeupdate",
-      listener: "anime3rb-progress",
-    }, "*");
+    expect(postMessage.mock.calls.map(([payload]) => JSON.parse(String(payload)))).toEqual([
+      {
+        context: "player.js",
+        version: "0.0.11",
+        method: "addEventListener",
+        value: "timeupdate",
+        listener: "anime3rb-progress",
+      },
+      {
+        context: "player.js",
+        version: "0.0.11",
+        method: "addEventListener",
+        value: "error",
+        listener: "anime3rb-progress",
+      },
+    ]);
 
     act(() => {
       window.dispatchEvent(new MessageEvent("message", {
@@ -92,9 +116,9 @@ describe("EmbeddedPlayer", () => {
     expect(onProgress).toHaveBeenCalledTimes(1);
   });
 
-  it("reports the last known position on teardown and shows an iframe failure state", () => {
+  it("reports the last known position for its own episode on teardown", () => {
     const onProgress = vi.fn();
-    const view = render(<EmbeddedPlayer target={target} title="Failure source" onProgress={onProgress} />);
+    const view = renderPlayer({ title: "Failure source", onProgress });
     const frame = screen.getByTitle("Failure source") as HTMLIFrameElement;
 
     act(() => {
@@ -111,11 +135,38 @@ describe("EmbeddedPlayer", () => {
     });
 
     view.unmount();
-    expect(onProgress).toHaveBeenLastCalledWith(25, 100, true);
+    expect(onProgress).toHaveBeenLastCalledWith(25, 100, true, episodeUrl);
+  });
+
+  it("flushes the last known position when the document becomes hidden", () => {
+    const onProgress = vi.fn();
+    renderPlayer({ title: "Hidden source", onProgress });
+    const frame = screen.getByTitle("Hidden source") as HTMLIFrameElement;
+
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", {
+        origin: "null",
+        source: frame.contentWindow,
+        data: {
+          context: "player.js",
+          event: "timeupdate",
+          listener: "anime3rb-progress",
+          value: { seconds: 30, duration: 100 },
+        },
+      }));
+    });
+
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    delete (document as { hidden?: unknown }).hidden;
+
+    expect(onProgress).toHaveBeenLastCalledWith(30, 100, true, episodeUrl);
   });
 
   it("displays a clear error when an embed reports a playback failure", () => {
-    render(<EmbeddedPlayer target={target} title="Broken source" />);
+    renderPlayer({ title: "Broken source" });
     const frame = screen.getByTitle("Broken source") as HTMLIFrameElement;
     act(() => {
       window.dispatchEvent(new MessageEvent("message", {

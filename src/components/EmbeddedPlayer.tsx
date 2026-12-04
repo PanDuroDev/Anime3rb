@@ -14,11 +14,18 @@ type PlayerJsMessage = {
 type Props = {
   target: EmbeddedPlaybackTarget;
   title: string;
-  onProgress?: (position: number, duration: number, forceSave?: boolean) => void;
+  episodeUrl: string;
+  onProgress?: (
+    position: number,
+    duration: number,
+    forceSave?: boolean,
+    episodeUrl?: string,
+  ) => void;
 };
 
 const PLAYER_JS_VERSION = "0.0.11";
 const PROGRESS_LISTENER = "anime3rb-progress";
+const PROGRESS_EVENTS = ["timeupdate", "error"];
 
 function asPlayerJsMessage(value: unknown): PlayerJsMessage | null {
   let candidate = value;
@@ -34,21 +41,24 @@ function asPlayerJsMessage(value: unknown): PlayerJsMessage | null {
     : null;
 }
 
-export function EmbeddedPlayer({ target, title, onProgress }: Props) {
+export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const onProgressRef = useRef(onProgress);
   const lastProgress = useRef<{ position: number; duration: number } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   onProgressRef.current = onProgress;
 
-  const handleFrameFailure = useCallback(() => {
+  const flushProgress = useCallback(() => {
     const progress = lastProgress.current;
-    if (progress) {
-      onProgressRef.current?.(progress.position, progress.duration, true);
-      lastProgress.current = null;
-    }
+    if (!progress) return;
+    onProgressRef.current?.(progress.position, progress.duration, true, episodeUrl);
+  }, [episodeUrl]);
+
+  const handleFrameFailure = useCallback(() => {
+    flushProgress();
+    lastProgress.current = null;
     setLoadFailed(true);
-  }, []);
+  }, [flushProgress]);
 
   useEffect(() => {
     setLoadFailed(false);
@@ -70,16 +80,17 @@ export function EmbeddedPlayer({ target, title, onProgress }: Props) {
       }
 
       if (message.event === "ready") {
-        // Opaque origins cannot be named as a postMessage targetOrigin. The
-        // target is still the exact iframe WindowProxy and the payload carries
-        // no user data or privileged command.
-        node.contentWindow.postMessage({
-          context: "player.js",
-          version: PLAYER_JS_VERSION,
-          method: "addEventListener",
-          value: "timeupdate",
-          listener: PROGRESS_LISTENER,
-        }, "*");
+        // Player.js commands are JSON strings. Opaque origins cannot be named
+        // as a postMessage targetOrigin, so post to the exact frame window.
+        for (const name of PROGRESS_EVENTS) {
+          node.contentWindow?.postMessage(JSON.stringify({
+            context: "player.js",
+            version: PLAYER_JS_VERSION,
+            method: "addEventListener",
+            value: name,
+            listener: PROGRESS_LISTENER,
+          }), "*");
+        }
         return;
       }
 
@@ -103,14 +114,23 @@ export function EmbeddedPlayer({ target, title, onProgress }: Props) {
       onProgressRef.current?.(progress.position, progress.duration);
     };
 
+    const onVisibility = () => {
+      if (document.hidden) flushProgress();
+    };
+
     window.addEventListener("message", onMessage);
+    window.addEventListener("popstate", flushProgress);
+    window.addEventListener("pagehide", flushProgress);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("message", onMessage);
-      const progress = lastProgress.current;
-      if (progress) onProgressRef.current?.(progress.position, progress.duration, true);
+      window.removeEventListener("popstate", flushProgress);
+      window.removeEventListener("pagehide", flushProgress);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flushProgress();
       lastProgress.current = null;
     };
-  }, [target.url, target.provider, handleFrameFailure]);
+  }, [target.url, target.provider, handleFrameFailure, flushProgress]);
 
   if (!isAllowedEmbeddedPlayerTarget(target)) {
     return (
