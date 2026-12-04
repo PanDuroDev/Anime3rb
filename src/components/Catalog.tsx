@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { Img } from "./Img";
-import type { Card, Progress } from "../lib/api";
+import { animeMetadata, type Card, type Progress } from "../lib/api";
+import { getPreference } from "../lib/preferences";
+import { filterLabeledAdultItems } from "../lib/content-visibility";
 import { canonicalAnimeUrlFromEpisode } from "../lib/continue-watching";
 import { animeSlugFromUrl } from "../lib/routes";
 import { usePersonalLibrary } from "../lib/use-personal-library";
@@ -74,11 +76,77 @@ function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
   return url ? { url, name: item.name, image: item.image } : null;
 }
 
+function maturityLookupForCard(item: Card): { url: string; name: string; provider: string } | null {
+  const anime = watchlistAnimeForCard(item);
+  if (!anime) return null;
+  return {
+    url: anime.url,
+    name: anime.name || item.name,
+    provider: item.providerId ?? anime.providerId ?? "anime3rb",
+  };
+}
+
+/** Resolve visibility before rendering cards so adult titles never flash. */
+function useVisibleCatalogItems(items: Card[]): Card[] | null {
+  const hideAdultContent = getPreference("hideAdultContent");
+  const key = JSON.stringify(items);
+  const stableItems = useMemo(() => items.map((item) => ({ ...item })), [key]);
+  const [resolved, setResolved] = useState<{
+    key: string;
+    hideAdultContent: boolean;
+    items: Card[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!hideAdultContent || stableItems.length === 0) {
+      setResolved({ key, hideAdultContent, items: stableItems });
+      return;
+    }
+
+    let cancelled = false;
+    setResolved(null);
+    void filterLabeledAdultItems(stableItems, async (item) => {
+      const target = maturityLookupForCard(item);
+      return target ? animeMetadata(target.url, target.name, target.provider) : null;
+    }).then((visible) => {
+      if (!cancelled) setResolved({ key, hideAdultContent, items: visible });
+    }).catch(() => {
+      // A failed metadata service is unclassified, so retain the catalogue.
+      if (!cancelled) setResolved({ key, hideAdultContent, items: stableItems });
+    });
+
+    return () => { cancelled = true; };
+  }, [hideAdultContent, stableItems, key]);
+
+  if (!hideAdultContent || stableItems.length === 0) return stableItems;
+  return resolved?.key === key && resolved.hideAdultContent ? resolved.items : null;
+}
+
 export function CardGrid({ items, open }: { items: Card[]; open: (url: string) => void }) {
   const library = usePersonalLibrary();
+  const visibleItems = useVisibleCatalogItems(items);
+
+  if (visibleItems === null) {
+    return (
+      <div className="grid skeleton-grid" role="status" aria-busy="true" aria-label="Checking content visibility">
+        {Array.from({ length: Math.min(Math.max(items.length, 3), 10) }, (_, index) => (
+          <SkeletonCard key={index} />
+        ))}
+      </div>
+    );
+  }
+  if (visibleItems.length === 0) {
+    return (
+      <div className="empty-state compact" role="status">
+        <h2>No titles to show</h2>
+        <p>All available titles are hidden by your content visibility settings.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="grid">
-      {items.map((item) => {
+      {visibleItems.map((item) => {
         const savedAnime = watchlistAnimeForCard(item);
         const inWatchlist = savedAnime ? library.has("watchlist", savedAnime) : false;
         return (
@@ -141,6 +209,7 @@ export function Rail({
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
   const library = usePersonalLibrary();
+  const visibleItems = useVisibleCatalogItems(items);
 
   const measure = () => {
     const box = scroller.current;
@@ -164,7 +233,21 @@ export function Rail({
       observer?.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [items]);
+  }, [visibleItems]);
+
+  if (visibleItems === null) {
+    return (
+      <section className="rail" aria-busy="true">
+        <div className="section-head rail-head"><h2>{title}</h2></div>
+        <div className="skeleton-row" aria-hidden="true">
+          {Array.from({ length: Math.min(Math.max(items.length, 3), 7) }, (_, index) => (
+            <SkeletonCard key={index} />
+          ))}
+        </div>
+      </section>
+    );
+  }
+  if (visibleItems.length === 0) return null;
 
   const page = (direction: number) => {
     const box = scroller.current;
@@ -206,7 +289,7 @@ export function Rail({
       </div>
       <div className="rail-wrap">
         <div className="rail-scroll" ref={scroller} onScroll={measure}>
-          {items.map((item) => {
+          {visibleItems.map((item) => {
             const seen = progress?.get(item.url);
             const percent = seen && seen.duration ? Math.min(100, (seen.time / seen.duration) * 100) : 0;
             const savedAnime = title === "Continue watching" ? null : watchlistAnimeForCard(item);

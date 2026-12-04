@@ -50,6 +50,12 @@ export type Season = {
   title: string;
   episodes: Episode[];
 };
+export type MaturityRating = {
+  value: string;
+  region: string | null;
+  source: string;
+  sourceId: string;
+};
 export type AnimeMetadata = {
   year: number | null;
   season: string | null;
@@ -60,7 +66,9 @@ export type AnimeMetadata = {
   provider: string;
   providerId: string;
   ageRating?: string | null;
-  nsfw?: boolean;
+  maturityRating?: MaturityRating | null;
+  /** Null or absent means the source did not provide an explicit NSFW flag. */
+  nsfw?: boolean | null;
 };
 export type ScheduledEpisode = {
   id: string;
@@ -175,12 +183,19 @@ const fillerCache = new Map<string, { data: Record<number, FillerInfo>; expiresA
 const fillerRequests = new Map<string, Promise<Record<number, FillerInfo>>>();
 const FILLER_CACHE_TTL = 24 * 60 * 60 * 1000;
 
-export const animeMetadata = (url: string, name: string, provider?: string) =>
-  invoke<AnimeMetadata | null>("anime_metadata", {
-    animeUrl: url,
-    animeName: name,
-    ...(provider ? { provider } : {}),
-  });
+export const animeMetadata = (url: string, name: string, provider?: string) => {
+  const providerId = provider ?? "anime3rb";
+  const normalizedName = name.trim().toLocaleLowerCase();
+  return cachedRequest(
+    `${providerId}:anime-metadata:${url}:${normalizedName}`,
+    15 * 60 * 1000,
+    () => invoke<AnimeMetadata | null>("anime_metadata", {
+      animeUrl: url,
+      animeName: name,
+      provider: providerId,
+    }),
+  );
+};
 
 export const animeSchedule = (url: string, name: string, today: string, provider?: string) =>
   cachedRequest(

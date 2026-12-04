@@ -38,11 +38,12 @@ describe("local preferences", () => {
       theme: "light",
       autoSkipOpening: true,
       autoSkipEnding: false,
+      hideAdultContent: true,
       locale: DEFAULT_PREFERENCES.locale,
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, desktopHalo: true, autoNext: true, theme: "light", autoSkipOpening: true, autoSkipEnding: false, locale: DEFAULT_PREFERENCES.locale },
+      preferences: { cinematicLight: false, desktopHalo: true, autoNext: true, theme: "light", autoSkipOpening: true, autoSkipEnding: false, hideAdultContent: true, locale: DEFAULT_PREFERENCES.locale },
     });
   });
 
@@ -56,11 +57,12 @@ describe("local preferences", () => {
       theme: "dark",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      hideAdultContent: true,
       locale: DEFAULT_PREFERENCES.locale,
     });
     expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
-      preferences: { cinematicLight: false, desktopHalo: false, autoNext: false, theme: "dark", autoSkipOpening: false, autoSkipEnding: false, locale: DEFAULT_PREFERENCES.locale },
+      preferences: { cinematicLight: false, desktopHalo: false, autoNext: false, theme: "dark", autoSkipOpening: false, autoSkipEnding: false, hideAdultContent: true, locale: DEFAULT_PREFERENCES.locale },
     });
     expect(localStorage.getItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY)).toBe("off");
   });
@@ -78,6 +80,7 @@ describe("local preferences", () => {
       theme: "dark",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      hideAdultContent: true,
       locale: DEFAULT_PREFERENCES.locale,
     });
   });
@@ -95,6 +98,7 @@ describe("local preferences", () => {
       theme: "dark",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      hideAdultContent: true,
       locale: DEFAULT_PREFERENCES.locale,
     });
   });
@@ -112,6 +116,7 @@ describe("local preferences", () => {
       theme: "system",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      hideAdultContent: true,
       locale: DEFAULT_PREFERENCES.locale,
     });
   });
@@ -137,6 +142,7 @@ describe("local preferences", () => {
       theme: "dark",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      hideAdultContent: true,
       locale: DEFAULT_PREFERENCES.locale,
     });
 
@@ -151,8 +157,21 @@ describe("local preferences", () => {
       theme: "light",
       autoSkipOpening: false,
       autoSkipEnding: false,
+      hideAdultContent: true,
       locale: DEFAULT_PREFERENCES.locale,
     });
+  });
+
+  it("persists adult-content visibility and safely defaults older stores", () => {
+    expect(getPreference("hideAdultContent")).toBe(true);
+    setPreference("hideAdultContent", false);
+    expect(readPreferences().hideAdultContent).toBe(false);
+
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({
+      schemaVersion: PREFERENCES_SCHEMA_VERSION,
+      preferences: { cinematicLight: false, theme: "dark" },
+    }));
+    expect(readPreferences().hideAdultContent).toBe(true);
   });
 
   it("does not throw when browser storage is unavailable", () => {
