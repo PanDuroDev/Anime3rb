@@ -1,11 +1,24 @@
+import {
+  mediaIdentityKey,
+  normalizeMediaIdentity,
+  normalizeProviderId,
+  sameMediaIdentity,
+  type MediaIdentity,
+  type MediaSourceReference,
+} from "./media-identity";
+
 export const PERSONAL_LIBRARY_STORAGE_KEY = "a3:personal-library";
-export const PERSONAL_LIBRARY_VERSION = 1;
+export const PERSONAL_LIBRARY_VERSION = 2;
 
 export type PersonalLibraryList = "favorites" | "watchlist";
 
-export interface PersonalLibraryRecord {
-  /** Canonical Anime3rb title URL; also serves as the stable record identity. */
+export interface PersonalLibraryRecord extends Required<Pick<MediaIdentity, "providerId" | "mediaId">> {
+  /** Primary provider URL retained for legacy navigation and backup compatibility. */
   url: string;
+  /** Stable work identity is independent of provider availability. */
+  canonicalWorkId?: string;
+  /** Keep every known provider URL so removing a provider never deletes the work. */
+  sources: MediaSourceReference[];
   name: string;
   image: string;
   lists: PersonalLibraryList[];
@@ -13,12 +26,14 @@ export interface PersonalLibraryRecord {
   updatedAt: number;
 }
 
-export interface PersonalLibraryRecordInput {
+export interface PersonalLibraryRecordInput extends MediaIdentity {
   url: string;
   name: string;
   image?: string;
   lists: readonly PersonalLibraryList[];
 }
+
+export type PersonalLibraryTarget = string | (MediaIdentity & { url?: string });
 
 export type PersonalLibraryRecordUpdate = Partial<
   Pick<PersonalLibraryRecord, "name" | "image" | "lists">
@@ -32,15 +47,12 @@ export interface PersonalLibraryStorage {
 export interface PersonalLibraryStore {
   read(): PersonalLibraryRecord[];
   add(input: PersonalLibraryRecordInput): PersonalLibraryRecord;
-  update(
-    url: string,
-    changes: PersonalLibraryRecordUpdate,
-  ): PersonalLibraryRecord | null;
-  remove(url: string): boolean;
+  update(target: string, changes: PersonalLibraryRecordUpdate): PersonalLibraryRecord | null;
+  remove(target: PersonalLibraryTarget): boolean;
 }
 
-interface StoredLibraryV1 {
-  version: 1;
+interface StoredLibraryV2 {
+  version: 2;
   records: PersonalLibraryRecord[];
 }
 
@@ -56,16 +68,16 @@ const isLibraryList = (value: unknown): value is PersonalLibraryList =>
 const isTimestamp = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
 
-/**
- * Anime identity is based on the title route, not display text or artwork.
- * Query strings, fragments, host aliases, and slug casing do not create
- * separate records.
- */
+function canonicalUrlOrOriginal(value: string): string {
+  const canonical = canonicalAnimeLibraryUrl(value);
+  return canonical ?? value.trim();
+}
+
+/** Preserve the old canonical Anime3rb URL behavior for compatibility callers. */
 export function canonicalAnimeLibraryUrl(value: string): string | null {
   try {
     const parsed = new URL(value);
     const match = parsed.pathname.match(/^\/titles\/([a-z0-9-]+)\/?$/i);
-
     if (
       parsed.protocol !== "https:" ||
       !["anime3rb.com", "www.anime3rb.com"].includes(parsed.hostname) ||
@@ -73,10 +85,7 @@ export function canonicalAnimeLibraryUrl(value: string): string | null {
       parsed.password ||
       parsed.port ||
       !match
-    ) {
-      return null;
-    }
-
+    ) return null;
     return "https://anime3rb.com/titles/" + match[1].toLowerCase();
   } catch {
     return null;
@@ -85,7 +94,6 @@ export function canonicalAnimeLibraryUrl(value: string): string | null {
 
 function normalizeLists(value: unknown): PersonalLibraryList[] {
   if (!Array.isArray(value)) return [];
-
   const lists: PersonalLibraryList[] = [];
   for (const item of value) {
     if (isLibraryList(item) && !lists.includes(item)) lists.push(item);
@@ -93,31 +101,116 @@ function normalizeLists(value: unknown): PersonalLibraryList[] {
   return lists;
 }
 
-function cloneRecord(record: PersonalLibraryRecord): PersonalLibraryRecord {
-  return { ...record, lists: [...record.lists] };
+function normalizeSourceReference(value: unknown): MediaSourceReference | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const item = value as Record<string, unknown>;
+  const providerId = normalizeProviderId(item.providerId);
+  const mediaId = typeof item.mediaId === "string" ? item.mediaId.trim() : "";
+  const url = typeof item.url === "string" ? item.url.trim() : "";
+  if (!providerId || !mediaId || !url) return null;
+  const canonicalWorkId = typeof item.canonicalWorkId === "string" && item.canonicalWorkId.trim()
+    ? item.canonicalWorkId.trim()
+    : undefined;
+  return {
+    providerId,
+    mediaId,
+    url,
+    ...(canonicalWorkId ? { canonicalWorkId } : {}),
+  };
 }
 
-function normalizeStoredRecord(
-  value: unknown,
-  fallbackTimestamp: number,
-): PersonalLibraryRecord | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return null;
+function sourceReferenceKey(source: MediaSourceReference): string {
+  return JSON.stringify([source.providerId, source.mediaId]);
+}
+
+function mergeSources(
+  current: readonly MediaSourceReference[],
+  incoming: readonly MediaSourceReference[],
+): MediaSourceReference[] {
+  const sources = new Map<string, MediaSourceReference>();
+  for (const source of [...current, ...incoming]) {
+    const key = sourceReferenceKey(source);
+    const previous = sources.get(key);
+    sources.set(key, previous
+      ? { ...previous, ...source, url: source.url || previous.url }
+      : { ...source });
+  }
+  return [...sources.values()];
+}
+
+function cloneRecord(record: PersonalLibraryRecord): PersonalLibraryRecord {
+  return {
+    ...record,
+    lists: [...record.lists],
+    sources: record.sources.map((source) => ({ ...source })),
+  };
+}
+
+export function personalLibraryIdentityKey(record: MediaIdentity & { url: string }): string {
+  return mediaIdentityKey(record, record.url);
+}
+
+export function findPersonalLibraryRecord(
+  entries: readonly PersonalLibraryRecord[],
+  target: PersonalLibraryTarget,
+): PersonalLibraryRecord | undefined {
+  if (typeof target === "string") {
+    const canonical = canonicalAnimeLibraryUrl(target);
+    return entries.find((entry) =>
+      entry.url === target ||
+      entry.url === canonical ||
+      entry.sources.some((source) => source.url === target || source.url === canonical)
+    );
   }
 
+  const targetUrl = typeof target.url === "string" ? target.url : "";
+  const identity = normalizeMediaIdentity(target, targetUrl);
+  return entries.find((entry) => {
+    if (targetUrl && (
+      entry.url === targetUrl ||
+      entry.sources.some((source) => source.url === targetUrl)
+    )) return true;
+    return sameMediaIdentity(entry, identity);
+  });
+}
+
+export function normalizePersonalLibraryRecord(
+  value: unknown,
+  fallbackTimestamp = Date.now(),
+): PersonalLibraryRecord | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const item = value as Record<string, unknown>;
-  const url = typeof item.url === "string"
-    ? canonicalAnimeLibraryUrl(item.url)
-    : null;
+  const rawUrl = typeof item.url === "string" ? item.url.trim() : "";
   const name = typeof item.name === "string" ? item.name.trim() : "";
   const lists = normalizeLists(item.lists);
+  if (!rawUrl || !name || lists.length === 0) return null;
+
+  const url = canonicalUrlOrOriginal(rawUrl);
+  const identity = normalizeMediaIdentity({
+    providerId: typeof item.providerId === "string" ? item.providerId : undefined,
+    mediaId: typeof item.mediaId === "string" ? item.mediaId : undefined,
+    canonicalWorkId: typeof item.canonicalWorkId === "string" ? item.canonicalWorkId : undefined,
+  }, url);
+  const sourceRows = Array.isArray(item.sources)
+    ? item.sources.map(normalizeSourceReference).filter(
+        (source): source is MediaSourceReference => source !== null,
+      )
+    : [];
+  const fallbackSource: MediaSourceReference = {
+    providerId: identity.providerId,
+    mediaId: identity.mediaId,
+    url,
+    ...(identity.canonicalWorkId ? { canonicalWorkId: identity.canonicalWorkId } : {}),
+  };
+  const sources = mergeSources([fallbackSource], sourceRows);
   const addedAt = isTimestamp(item.addedAt) ? item.addedAt : fallbackTimestamp;
   const updatedAt = isTimestamp(item.updatedAt) ? item.updatedAt : addedAt;
 
-  if (!url || !name || lists.length === 0) return null;
-
   return {
+    ...identity,
     url,
+    ...(identity.canonicalWorkId ? { canonicalWorkId: identity.canonicalWorkId } : {}),
+    sources,
     name,
     image: typeof item.image === "string" ? item.image : "",
     lists,
@@ -126,91 +219,66 @@ function normalizeStoredRecord(
   };
 }
 
-function mergeStoredRecords(
+export function mergePersonalLibraryRecords(
   current: PersonalLibraryRecord,
   incoming: PersonalLibraryRecord,
 ): PersonalLibraryRecord {
   const latest = incoming.updatedAt >= current.updatedAt ? incoming : current;
+  const canonicalWorkId = current.canonicalWorkId ?? incoming.canonicalWorkId;
+  const identity = {
+    providerId: latest.providerId,
+    mediaId: latest.mediaId,
+    ...(canonicalWorkId ? { canonicalWorkId } : {}),
+  };
   return {
     ...latest,
-    url: current.url,
+    ...identity,
+    url: latest.url || current.url,
     image: latest.image || current.image,
-    lists: [...current.lists, ...incoming.lists.filter(
-      (list) => !current.lists.includes(list),
-    )],
+    sources: mergeSources(current.sources, incoming.sources),
+    lists: [...current.lists, ...incoming.lists.filter((list) => !current.lists.includes(list))],
     addedAt: Math.min(current.addedAt, incoming.addedAt),
     updatedAt: Math.max(current.updatedAt, incoming.updatedAt),
   };
 }
 
-function normalizeStoredRecords(
-  values: unknown[],
-  fallbackTimestamp: number,
-): PersonalLibraryRecord[] {
-  const records = new Map<string, PersonalLibraryRecord>();
-
+function normalizeStoredRecords(values: unknown[], fallbackTimestamp: number): PersonalLibraryRecord[] {
+  const records: PersonalLibraryRecord[] = [];
   for (const value of values) {
-    const record = normalizeStoredRecord(value, fallbackTimestamp);
+    const record = normalizePersonalLibraryRecord(value, fallbackTimestamp);
     if (!record) continue;
-
-    const current = records.get(record.url);
-    records.set(
-      record.url,
-      current ? mergeStoredRecords(current, record) : record,
-    );
+    const existingIndex = records.findIndex((current) => sameMediaIdentity(current, record));
+    if (existingIndex < 0) records.push(record);
+    else records[existingIndex] = mergePersonalLibraryRecords(records[existingIndex], record);
   }
-
-  return [...records.values()].sort(
-    (left, right) => right.updatedAt - left.updatedAt,
-  );
+  return records.sort((left, right) => right.updatedAt - left.updatedAt);
 }
 
-function migrateLegacyRecord(
-  value: unknown,
-  now: number,
-): PersonalLibraryRecord | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return null;
-  }
-
+function migrateLegacyRecord(value: unknown, now: number): PersonalLibraryRecord | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const item = value as Record<string, unknown>;
   const lists = normalizeLists(item.lists);
-
-  if (item.favorite === true && !lists.includes("favorites")) {
-    lists.push("favorites");
-  }
-  if (item.watchlist === true && !lists.includes("watchlist")) {
-    lists.push("watchlist");
-  }
-
+  if (item.favorite === true && !lists.includes("favorites")) lists.push("favorites");
+  if (item.watchlist === true && !lists.includes("watchlist")) lists.push("watchlist");
   const addedAt = isTimestamp(item.addedAt)
     ? item.addedAt
-    : isTimestamp(item.createdAt)
-      ? item.createdAt
-      : now;
+    : isTimestamp(item.createdAt) ? item.createdAt : now;
   const updatedAt = isTimestamp(item.updatedAt) ? item.updatedAt : addedAt;
-
-  return normalizeStoredRecord(
-    {
-      url: item.url ?? item.animeUrl,
-      name: item.name ?? item.title,
-      image: item.image ?? item.posterUrl ?? "",
-      lists,
-      addedAt,
-      updatedAt,
-    },
-    now,
-  );
+  return normalizePersonalLibraryRecord({
+    ...item,
+    url: item.url ?? item.animeUrl,
+    name: item.name ?? item.title,
+    image: item.image ?? item.posterUrl ?? "",
+    lists,
+    addedAt,
+    updatedAt,
+  }, now);
 }
 
-function cloneRecords(records: readonly PersonalLibraryRecord[]) {
+function cloneRecords(records: readonly PersonalLibraryRecord[]): PersonalLibraryRecord[] {
   return records.map(cloneRecord);
 }
 
-/**
- * Creates an isolated data store. Passing a storage adapter keeps the model
- * independent from React, Tauri commands, and scraper response types.
- */
 export function createPersonalLibraryStore(
   storage: PersonalLibraryStorage,
   options: { key?: string; now?: () => number } = {},
@@ -223,17 +291,10 @@ export function createPersonalLibraryStore(
 
   const persist = (nextRecords: PersonalLibraryRecord[]) => {
     if (readOnly) {
-      throw new Error(
-        "Personal library data was written by a newer app version and is read-only.",
-      );
+      throw new Error("Personal library data was written by a newer app version and is read-only.");
     }
-
     records = cloneRecords(nextRecords);
-    const payload: StoredLibraryV1 = {
-      version: PERSONAL_LIBRARY_VERSION,
-      records: cloneRecords(records),
-    };
-
+    const payload: StoredLibraryV2 = { version: PERSONAL_LIBRARY_VERSION, records: cloneRecords(records) };
     try {
       storage.setItem(key, JSON.stringify(payload));
     } catch {
@@ -244,7 +305,6 @@ export function createPersonalLibraryStore(
   const load = (): PersonalLibraryRecord[] => {
     if (loaded) return records;
     loaded = true;
-
     let serialized: string | null;
     try {
       serialized = storage.getItem(key);
@@ -252,7 +312,6 @@ export function createPersonalLibraryStore(
       records = [];
       return records;
     }
-
     if (serialized === null) {
       records = [];
       return records;
@@ -268,60 +327,50 @@ export function createPersonalLibraryStore(
 
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       const stored = parsed as Record<string, unknown>;
-
+      const version = stored.version;
+      // Any envelope we cannot prove we understand stays byte-for-byte intact:
+      // writing an empty v2 store over it would destroy the user's data.
       if (
-        typeof stored.version === "number" &&
-        stored.version > PERSONAL_LIBRARY_VERSION
+        typeof version !== "number" ||
+        ![0, 1, PERSONAL_LIBRARY_VERSION].includes(version) ||
+        (version === PERSONAL_LIBRARY_VERSION && !Array.isArray(stored.records))
       ) {
-        // Never overwrite data that a newer application understands.
         readOnly = true;
         records = [];
         return records;
       }
 
-      if (stored.version === PERSONAL_LIBRARY_VERSION) {
-        if (Array.isArray(stored.records)) {
-          records = normalizeStoredRecords(stored.records, now());
-          return records;
-        }
-
-        // An earlier unmerged Watchlist draft used "entries" and "collections"
-        // under the same version number. Normalize it to the shared "records"
-        // contract before any subsequent write can replace that data.
-        if (Array.isArray(stored.entries)) {
-          const compatibleRecords = stored.entries.map((value) => {
-            if (typeof value !== "object" || value === null || Array.isArray(value)) {
-              return value;
-            }
-            const entry = value as Record<string, unknown>;
-            return {
-              url: entry.url,
-              name: entry.name,
-              image: entry.image,
-              lists: entry.lists ?? entry.collections,
-              addedAt: entry.addedAt,
-              updatedAt: entry.updatedAt ?? entry.addedAt,
-            };
-          });
-          records = normalizeStoredRecords(compatibleRecords, now());
-          persist(records);
-          return records;
-        }
-
-        records = [];
+      if (version === PERSONAL_LIBRARY_VERSION) {
+        records = normalizeStoredRecords(stored.records as unknown[], now());
         return records;
       }
 
-      if (stored.version === 0) {
+      if (version === 1) {
+        let legacyRecords: unknown[] = [];
+        if (Array.isArray(stored.records)) legacyRecords = stored.records;
+        else if (Array.isArray(stored.entries)) {
+          legacyRecords = stored.entries.map((value) => {
+            if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+            const entry = value as Record<string, unknown>;
+            return {
+              ...entry,
+              lists: entry.lists ?? entry.collections,
+              updatedAt: entry.updatedAt ?? entry.addedAt,
+            };
+          });
+        }
+        records = normalizeStoredRecords(legacyRecords, now());
+        persist(records);
+        return records;
+      }
+
+      if (version === 0) {
         const legacy = stored as unknown as LegacyLibraryV0;
-        const items = Array.isArray(legacy.items)
-          ? legacy.items
-          : Array.isArray(legacy.records)
-            ? legacy.records
-            : [];
+        const items = Array.isArray(legacy.items) ? legacy.items : Array.isArray(legacy.records) ? legacy.records : [];
         records = normalizeStoredRecords(
-          items.map((item) => migrateLegacyRecord(item, now()))
-            .filter((item): item is PersonalLibraryRecord => item !== null),
+          items.map((item) => migrateLegacyRecord(item, now())).filter(
+            (item): item is PersonalLibraryRecord => item !== null,
+          ),
           now(),
         );
         persist(records);
@@ -329,13 +378,11 @@ export function createPersonalLibraryStore(
       }
     }
 
-    // Early unversioned records are normalized and stored in the current format.
     if (Array.isArray(parsed)) {
       records = normalizeStoredRecords(parsed, now());
       persist(records);
       return records;
     }
-
     records = [];
     return records;
   };
@@ -346,73 +393,55 @@ export function createPersonalLibraryStore(
     },
 
     add(input) {
-      const url = canonicalAnimeLibraryUrl(input.url);
+      const rawUrl = typeof input.url === "string" ? input.url.trim() : "";
       const name = input.name.trim();
       const lists = normalizeLists(input.lists);
-
-      if (!url) throw new TypeError("A valid Anime3rb title URL is required.");
-      if (!name) throw new TypeError("An anime title is required.");
+      if (!rawUrl) throw new TypeError("A content URL is required.");
+      if (!name) throw new TypeError("A title is required.");
       if (!Array.isArray(input.lists) || lists.length !== input.lists.length || lists.length === 0) {
         throw new TypeError("At least one supported personal-library list is required.");
       }
       if (input.image !== undefined && typeof input.image !== "string") {
-        throw new TypeError("Anime artwork must be a string.");
+        throw new TypeError("Artwork must be a string.");
       }
-
       const timestamp = now();
-      const incoming: PersonalLibraryRecord = {
-        url,
+      const normalized = normalizePersonalLibraryRecord({
+        ...input,
+        url: rawUrl,
         name,
         image: input.image ?? "",
         lists,
         addedAt: timestamp,
         updatedAt: timestamp,
-      };
-      const current = load().find((record) => record.url === url);
-      const record = current
-        ? {
-            ...current,
-            name: incoming.name,
-            image: incoming.image || current.image,
-            lists: [
-              ...current.lists,
-              ...incoming.lists.filter((list) => !current.lists.includes(list)),
-            ],
-            updatedAt: timestamp,
-          }
-        : incoming;
+      }, timestamp);
+      if (!normalized) throw new TypeError("The saved content identity is invalid.");
 
+      const current = load().find((record) => sameMediaIdentity(record, normalized));
+      const record = current
+        ? mergePersonalLibraryRecords(current, normalized)
+        : normalized;
+      record.updatedAt = timestamp;
       persist([
         record,
-        ...load().filter((existing) => existing.url !== url),
+        ...load().filter((existing) => !sameMediaIdentity(existing, normalized)),
       ]);
       return cloneRecord(record);
     },
 
-    update(urlValue, changes) {
-      const url = canonicalAnimeLibraryUrl(urlValue);
-      if (!url) return null;
-
-      const current = load().find((record) => record.url === url);
+    update(target, changes) {
+      const current = findPersonalLibraryRecord(load(), target);
       if (!current) return null;
-
       const nextName = changes.name === undefined ? current.name : changes.name.trim();
       const nextImage = changes.image === undefined ? current.image : changes.image;
-      const nextLists = changes.lists === undefined
-        ? current.lists
-        : normalizeLists(changes.lists);
-
-      if (!nextName) throw new TypeError("An anime title cannot be empty.");
-      if (typeof nextImage !== "string") throw new TypeError("Anime artwork must be a string.");
+      const nextLists = changes.lists === undefined ? current.lists : normalizeLists(changes.lists);
+      if (!nextName) throw new TypeError("A title cannot be empty.");
+      if (typeof nextImage !== "string") throw new TypeError("Artwork must be a string.");
       if (
         changes.lists !== undefined &&
-        (!Array.isArray(changes.lists) ||
-          nextLists.length !== changes.lists.length ||
-          nextLists.length === 0)
+        (!Array.isArray(changes.lists) || nextLists.length !== changes.lists.length || nextLists.length === 0)
       ) {
         throw new TypeError("At least one supported personal-library list is required.");
       }
-
       const updated: PersonalLibraryRecord = {
         ...current,
         name: nextName,
@@ -420,18 +449,15 @@ export function createPersonalLibraryStore(
         lists: [...nextLists],
         updatedAt: now(),
       };
-      persist(load().map((record) => record.url === url ? updated : record));
+      persist(load().map((record) => sameMediaIdentity(record, current) ? updated : record));
       return cloneRecord(updated);
     },
 
-    remove(urlValue) {
-      const url = canonicalAnimeLibraryUrl(urlValue);
-      if (!url) return false;
-
+    remove(target) {
       const current = load();
-      const next = current.filter((record) => record.url !== url);
-      if (next.length === current.length) return false;
-
+      const existing = findPersonalLibraryRecord(current, target);
+      if (!existing) return false;
+      const next = current.filter((record) => !sameMediaIdentity(record, existing));
       persist(next);
       return true;
     },
@@ -441,9 +467,7 @@ export function createPersonalLibraryStore(
 const browserStorage: PersonalLibraryStorage = {
   getItem(key) {
     try {
-      return typeof globalThis.localStorage === "undefined"
-        ? null
-        : globalThis.localStorage.getItem(key);
+      return typeof globalThis.localStorage === "undefined" ? null : globalThis.localStorage.getItem(key);
     } catch {
       return null;
     }
@@ -454,13 +478,10 @@ const browserStorage: PersonalLibraryStorage = {
 };
 
 const defaultPersonalLibraryStore = createPersonalLibraryStore(browserStorage);
-
 export const readPersonalLibrary = () => defaultPersonalLibraryStore.read();
 export const addPersonalLibraryRecord = (input: PersonalLibraryRecordInput) =>
   defaultPersonalLibraryStore.add(input);
-export const updatePersonalLibraryRecord = (
-  url: string,
-  changes: PersonalLibraryRecordUpdate,
-) => defaultPersonalLibraryStore.update(url, changes);
-export const removePersonalLibraryRecord = (url: string) =>
-  defaultPersonalLibraryStore.remove(url);
+export const updatePersonalLibraryRecord = (url: string, changes: PersonalLibraryRecordUpdate) =>
+  defaultPersonalLibraryStore.update(url, changes);
+export const removePersonalLibraryRecord = (target: PersonalLibraryTarget) =>
+  defaultPersonalLibraryStore.remove(target);

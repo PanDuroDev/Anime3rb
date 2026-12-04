@@ -39,6 +39,7 @@ import {
 } from "../lib/auto-skip";
 import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../lib/halo";
 import { setPlayerFullscreenScrollLock } from "../lib/player-fullscreen-scroll-lock";
+import type { ProgressIdentityFields } from "../lib/media-identity";
 
 declare global {
   interface Window {
@@ -59,6 +60,7 @@ type Props = {
   onProgressSaved: () => void;
   isMediaOnly?: boolean;
   progressName?: string;
+  progressIdentity?: ProgressIdentityFields;
 };
 
 type CinemaFullscreenSnapshot = {
@@ -78,6 +80,7 @@ export default function Player({
   onProgressSaved,
   isMediaOnly = false,
   progressName,
+  progressIdentity,
 }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -137,6 +140,7 @@ export default function Player({
     animeImage,
     episodeNumber: episode.number,
     progressName,
+    progressIdentity,
     onProgressSaved,
   });
   const {

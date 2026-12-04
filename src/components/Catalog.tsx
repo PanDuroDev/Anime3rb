@@ -7,6 +7,7 @@ import { animeSlugFromUrl } from "../lib/routes";
 import { usePersonalLibrary } from "../lib/use-personal-library";
 import type { PersonalLibraryAnime } from "../lib/use-personal-library";
 import FavoriteButton from "./FavoriteButton";
+import { mediaIdentityKey } from "../lib/media-identity";
 
 export function ErrorState({
   message,
@@ -59,6 +60,16 @@ export function HomeSkeleton() {
 }
 
 function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
+  if (item.providerId && item.mediaId) {
+    return {
+      url: item.url,
+      name: item.name,
+      image: item.image,
+      providerId: item.providerId,
+      mediaId: item.mediaId,
+      canonicalWorkId: item.canonicalWorkId,
+    };
+  }
   const url = animeSlugFromUrl(item.url) ? item.url : canonicalAnimeUrlFromEpisode(item.url);
   return url ? { url, name: item.name, image: item.image } : null;
 }
@@ -69,10 +80,18 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
     <div className="grid">
       {items.map((item) => {
         const savedAnime = watchlistAnimeForCard(item);
-        const inWatchlist = savedAnime ? library.has("watchlist", savedAnime.url) : false;
+        const inWatchlist = savedAnime ? library.has("watchlist", savedAnime) : false;
         return (
-          <div className="catalog-card" key={item.url}>
-            <button className="card" type="button" onClick={() => open(item.url)}>
+          <div className="catalog-card" key={mediaIdentityKey(item, item.url)}>
+            <button
+              className="card"
+              type="button"
+              disabled={Boolean(item.providerId && item.providerId !== "anime3rb")}
+              title={item.providerId && item.providerId !== "anime3rb"
+                ? "Provider-specific navigation is not available yet"
+                : undefined}
+              onClick={() => open(item.url)}
+            >
               <span className="poster">
                 <Img src={item.image} />
                 <span className="poster-caption">
@@ -89,7 +108,7 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
                 aria-pressed={inWatchlist}
                 title={(inWatchlist ? "Remove " : "Add ") + item.name + " " + (inWatchlist ? "from" : "to") + " Watchlist"}
                 onClick={() => inWatchlist
-                  ? library.remove("watchlist", savedAnime.url)
+                  ? library.remove("watchlist", savedAnime)
                   : library.add("watchlist", savedAnime)}
               >
                 {inWatchlist ? "Saved" : "Watchlist"}
@@ -191,10 +210,18 @@ export function Rail({
             const seen = progress?.get(item.url);
             const percent = seen && seen.duration ? Math.min(100, (seen.time / seen.duration) * 100) : 0;
             const savedAnime = title === "Continue watching" ? null : watchlistAnimeForCard(item);
-            const inWatchlist = savedAnime ? library.has("watchlist", savedAnime.url) : false;
+            const inWatchlist = savedAnime ? library.has("watchlist", savedAnime) : false;
             return (
               <div className="rail-item" key={item.url}>
-                <button className="rail-card" type="button" onClick={() => open(item)}>
+                <button
+                  className="rail-card"
+                  type="button"
+                  disabled={Boolean(item.providerId && item.providerId !== "anime3rb")}
+                  title={item.providerId && item.providerId !== "anime3rb"
+                    ? "Provider-specific navigation is not available yet"
+                    : undefined}
+                  onClick={() => open(item)}
+                >
                   <span className="poster">
                     <Img src={item.image} />
                     <span className="poster-caption">
@@ -218,7 +245,7 @@ export function Rail({
                     aria-pressed={inWatchlist}
                     title={(inWatchlist ? "Remove " : "Add ") + item.name + " " + (inWatchlist ? "from" : "to") + " Watchlist"}
                     onClick={() => inWatchlist
-                      ? library.remove("watchlist", savedAnime.url)
+                      ? library.remove("watchlist", savedAnime)
                       : library.add("watchlist", savedAnime)}
                   >
                     {inWatchlist ? "Saved" : "Watchlist"}

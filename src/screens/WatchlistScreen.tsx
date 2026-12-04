@@ -28,8 +28,17 @@ export default function WatchlistScreen({
       {items.length ? (
         <div className="grid watchlist-grid">
           {items.map((item: PersonalLibraryRecord) => (
-            <article className="watchlist-entry" key={item.url}>
-              <button className="watchlist-open" type="button" aria-label={"Open " + item.name} onClick={() => open(item.url)}>
+            <article className="watchlist-entry" key={JSON.stringify([item.providerId, item.mediaId])}>
+              <button
+                className="watchlist-open"
+                type="button"
+                aria-label={"Open " + item.name}
+                disabled={item.providerId !== "anime3rb"}
+                title={item.providerId !== "anime3rb"
+                  ? "Provider-specific navigation is not available yet"
+                  : undefined}
+                onClick={() => open(item.url)}
+              >
                 <span className="poster">
                   <Img src={item.image} alt={"Poster for " + item.name} />
                 </span>
@@ -42,7 +51,7 @@ export default function WatchlistScreen({
                 className="ghost watchlist-remove"
                 type="button"
                 aria-label={"Remove " + item.name + " from Watchlist"}
-                onClick={() => library.remove("watchlist", item.url)}
+                onClick={() => library.remove("watchlist", item)}
               >
                 Remove
               </button>

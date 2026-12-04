@@ -1,14 +1,226 @@
-export type UrlKeyedProgress = { url: string };
+import {
+  normalizePlaybackIdentity,
+  playbackIdentityKey,
+  type ProgressIdentityFields,
+} from "./media-identity.js";
+
+export const PROGRESS_STORAGE_VERSION = 2;
+
+export type StoredProgress = ProgressIdentityFields & {
+  url: string;
+  name: string;
+  anime: string;
+  image: string;
+  time: number;
+  duration: number;
+  at: number;
+  manualWatched?: boolean;
+};
+
+export interface ProgressStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export interface ProgressStore {
+  read(): StoredProgress[];
+  save(entry: StoredProgress): StoredProgress;
+  remove(target: string | ProgressIdentityFields): boolean;
+  find(url: string, identity?: ProgressIdentityFields): StoredProgress | undefined;
+}
+
+export function normalizeStoredProgress(value: unknown): StoredProgress | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const item = value as Record<string, unknown>;
+  const valid =
+    typeof item.url === "string" && item.url.trim().length > 0 &&
+    typeof item.name === "string" &&
+    typeof item.anime === "string" &&
+    typeof item.image === "string" &&
+    typeof item.time === "number" && Number.isFinite(item.time) && item.time >= 0 &&
+    typeof item.duration === "number" && Number.isFinite(item.duration) && item.duration >= 0 &&
+    typeof item.at === "number" && Number.isFinite(item.at) && item.at >= 0 &&
+    (item.manualWatched === undefined || typeof item.manualWatched === "boolean");
+  if (!valid) return null;
+
+  const url = item.url as string;
+  const identity = normalizePlaybackIdentity({
+    providerId: typeof item.providerId === "string" ? item.providerId : undefined,
+    mediaId: typeof item.mediaId === "string" ? item.mediaId : undefined,
+    canonicalWorkId: typeof item.canonicalWorkId === "string" ? item.canonicalWorkId : undefined,
+    playbackItemId: typeof item.playbackItemId === "string" ? item.playbackItemId : undefined,
+    canonicalPlaybackItemId: typeof item.canonicalPlaybackItemId === "string"
+      ? item.canonicalPlaybackItemId
+      : undefined,
+  }, url);
+  const mediaUrl = typeof item.mediaUrl === "string" && item.mediaUrl.trim()
+    ? item.mediaUrl
+    : undefined;
+
+  return {
+    url,
+    name: item.name as string,
+    anime: item.anime as string,
+    image: item.image as string,
+    time: item.time as number,
+    duration: item.duration as number,
+    at: item.at as number,
+    ...identity,
+    ...(mediaUrl ? { mediaUrl } : {}),
+    ...(typeof item.manualWatched === "boolean" ? { manualWatched: item.manualWatched } : {}),
+  };
+}
+
+function cloneProgress(entry: StoredProgress): StoredProgress {
+  return { ...entry };
+}
 
 /**
- * Insert or update one episode's progress without evicting other episode records.
- * A URL is the stable identity of an episode within the saved playback history.
+ * Upsert by provider + work + playback item. A globally canonical playback id
+ * is required before two different providers' progress rows can be merged.
  */
-export function upsertProgress<T extends UrlKeyedProgress>(
-  entries: readonly T[],
-  entry: T
-): T[] {
-  const existing = entries.find((candidate) => candidate.url === entry.url);
+export function upsertProgress<T extends StoredProgress>(entries: readonly T[], entry: T): T[] {
+  const key = playbackIdentityKey(entry, entry.url);
+  const existing = entries.find((candidate) =>
+    playbackIdentityKey(candidate, candidate.url) === key
+  );
   const updated = existing ? { ...existing, ...entry } : entry;
-  return [updated, ...entries.filter((candidate) => candidate.url !== entry.url)];
+  return [updated, ...entries.filter((candidate) =>
+    playbackIdentityKey(candidate, candidate.url) !== key
+  )];
+}
+
+export function createProgressStore(
+  storage: ProgressStorage,
+  options: { key?: string } = {},
+): ProgressStore {
+  const key = options.key ?? "a3:progress";
+  let loaded = false;
+  let readOnly = false;
+  let records: StoredProgress[] = [];
+
+  const persist = (next: StoredProgress[]) => {
+    if (readOnly) throw new Error("Progress data was written by a newer app version and is read-only.");
+    records = next.map(cloneProgress);
+    try {
+      storage.setItem(key, JSON.stringify({ version: PROGRESS_STORAGE_VERSION, records }));
+    } catch {
+      // Keep this session's updates in memory when device storage is unavailable.
+    }
+  };
+
+  const read = (): StoredProgress[] => {
+    if (loaded) return records;
+    loaded = true;
+    let serialized: string | null;
+    try {
+      serialized = storage.getItem(key);
+    } catch {
+      records = [];
+      return records;
+    }
+    if (serialized === null) {
+      records = [];
+      return records;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(serialized);
+    } catch {
+      records = [];
+      return records;
+    }
+
+    let rows: unknown[] = [];
+    let needsMigration = false;
+    if (Array.isArray(parsed)) {
+      rows = parsed;
+      needsMigration = true;
+    } else if (typeof parsed === "object" && parsed !== null) {
+      const envelope = parsed as Record<string, unknown>;
+      // Only the current envelope is understood. Anything else stays byte-for-byte
+      // intact so a newer or malformed writer never gets replaced by empty data.
+      if (
+        envelope.version !== PROGRESS_STORAGE_VERSION ||
+        !Array.isArray(envelope.records)
+      ) {
+        readOnly = true;
+        records = [];
+        return records;
+      }
+      rows = envelope.records;
+    }
+
+    const normalized = rows
+      .map(normalizeStoredProgress)
+      .filter((entry): entry is StoredProgress => entry !== null);
+    records = [];
+    for (const entry of normalized) {
+      const identity = playbackIdentityKey(entry, entry.url);
+      const index = records.findIndex((candidate) =>
+        playbackIdentityKey(candidate, candidate.url) === identity
+      );
+      if (index < 0) records.push(entry);
+      else {
+        const current = records[index];
+        const latest = entry.at >= current.at ? entry : current;
+        records[index] = {
+          ...latest,
+          time: Math.max(current.time, entry.time),
+          at: Math.max(current.at, entry.at),
+        };
+      }
+    }
+    if (needsMigration) persist(records);
+    return records;
+  };
+
+  return {
+    read() {
+      return read().map(cloneProgress);
+    },
+
+    save(entry) {
+      const normalized = normalizeStoredProgress(entry);
+      if (!normalized) throw new TypeError("Invalid progress record.");
+      const current = read();
+      const next = upsertProgress(current, normalized);
+      persist(next);
+      return cloneProgress(next[0]);
+    },
+
+    remove(target) {
+      const current = read();
+      const next = typeof target === "string"
+        ? current.filter((entry) => entry.url !== target)
+        : current.filter((entry) =>
+            playbackIdentityKey(entry, entry.url) !== playbackIdentityKey(target, target.mediaUrl ?? "")
+          );
+      if (next.length === current.length) return false;
+      persist(next);
+      return true;
+    },
+
+    find(url, identity) {
+      const current = read();
+      if (identity) {
+        const key = playbackIdentityKey(identity, url);
+        const matched = current.find((entry) =>
+          playbackIdentityKey(entry, entry.url) === key
+        );
+        if (matched) return matched;
+
+        // V1 rows only had the playback URL. Re-key an exact URL match on first
+        // use so old resume points survive the provider-item ID migration.
+        const legacy = current.find((entry) => entry.url === url);
+        if (!legacy) return undefined;
+        const upgraded = normalizeStoredProgress({ ...legacy, ...identity, url });
+        if (!upgraded) return legacy;
+        persist([upgraded, ...current.filter((entry) => entry !== legacy)]);
+        return cloneProgress(upgraded);
+      }
+      return current.find((entry) => entry.url === url);
+    },
+  };
 }

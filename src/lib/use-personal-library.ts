@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   addPersonalLibraryRecord,
-  canonicalAnimeLibraryUrl,
+  findPersonalLibraryRecord,
   PERSONAL_LIBRARY_STORAGE_KEY,
   readPersonalLibrary,
   removePersonalLibraryRecord,
   updatePersonalLibraryRecord,
   type PersonalLibraryList,
   type PersonalLibraryRecord,
+  type PersonalLibraryTarget,
 } from "./personal-library";
+import type { MediaIdentity } from "./media-identity";
 
-export type PersonalLibraryAnime = {
+export type PersonalLibraryAnime = MediaIdentity & {
   url: string;
   name?: string;
   image?: string;
@@ -19,20 +21,21 @@ export type PersonalLibraryAnime = {
 const CHANGE_EVENT = "anime3rb:personal-library-change";
 
 function fallbackTitle(url: string): string {
-  const canonical = canonicalAnimeLibraryUrl(url);
-  const slug = canonical?.split("/").pop() ?? "saved anime";
-  return slug.replace(/-/g, " ");
+  try {
+    const parts = new URL(url).pathname.split("/").filter(Boolean);
+    const slug = parts.length > 0 ? parts[parts.length - 1] : "saved title";
+    return decodeURIComponent(slug).replace(/[-_]/g, " ");
+  } catch {
+    return "Saved title";
+  }
 }
 
 function includesList(
   entries: readonly PersonalLibraryRecord[],
   collection: PersonalLibraryList,
-  url: string
+  target: PersonalLibraryTarget,
 ): boolean {
-  const canonical = canonicalAnimeLibraryUrl(url);
-  return Boolean(canonical && entries.some(entry =>
-    entry.url === canonical && entry.lists.includes(collection)
-  ));
+  return Boolean(findPersonalLibraryRecord(entries, target)?.lists.includes(collection));
 }
 
 export function usePersonalLibrary() {
@@ -60,13 +63,13 @@ export function usePersonalLibrary() {
 
   const add = useCallback((
     collection: PersonalLibraryList,
-    anime: PersonalLibraryAnime
+    content: PersonalLibraryAnime,
   ) => {
     try {
       addPersonalLibraryRecord({
-        url: anime.url,
-        name: anime.name?.trim() || fallbackTitle(anime.url),
-        image: anime.image || "",
+        ...content,
+        name: content.name?.trim() || fallbackTitle(content.url),
+        image: content.image || "",
         lists: [collection],
       });
       publish();
@@ -78,19 +81,17 @@ export function usePersonalLibrary() {
 
   const remove = useCallback((
     collection: PersonalLibraryList,
-    url: string
+    target: PersonalLibraryTarget,
   ) => {
     try {
-      const canonical = canonicalAnimeLibraryUrl(url);
-      if (!canonical) return false;
-      const entry = readPersonalLibrary().find(item => item.url === canonical);
+      const entry = findPersonalLibraryRecord(readPersonalLibrary(), target);
       if (!entry || !entry.lists.includes(collection)) return true;
 
-      const remainingLists = entry.lists.filter(item => item !== collection);
+      const remainingLists = entry.lists.filter((item) => item !== collection);
       if (remainingLists.length) {
-        updatePersonalLibraryRecord(canonical, { lists: remainingLists });
+        updatePersonalLibraryRecord(entry.url, { lists: remainingLists });
       } else {
-        removePersonalLibraryRecord(canonical);
+        removePersonalLibraryRecord(entry);
       }
       publish();
       return true;
@@ -101,8 +102,8 @@ export function usePersonalLibrary() {
 
   const has = useCallback((
     collection: PersonalLibraryList,
-    url: string
-  ) => includesList(entries, collection, url), [entries]);
+    target: PersonalLibraryTarget,
+  ) => includesList(entries, collection, target), [entries]);
 
   return { entries, add, remove, has };
 }

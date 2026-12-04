@@ -8,6 +8,7 @@ import { CardGrid, ErrorState } from "../components/Catalog";
 import { AnimeSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
 import FavoriteButton from "../components/FavoriteButton";
+import { canonicalWorkIdFromMetadata } from "../lib/media-identity";
 
 const EPISODES_PER_PAGE = 25;
 
@@ -46,6 +47,14 @@ export default function AnimeScreen({
   const { state, retry } = useAnimeRequest(url);
   const library = usePersonalLibrary();
   const data = state.status === "success" ? state.data : null;
+  const libraryItem = data ? {
+    url: data.url,
+    name: data.name,
+    image: data.image,
+    providerId: data.provider ?? "anime3rb",
+    mediaId: data.id ?? data.url,
+    canonicalWorkId: canonicalWorkIdFromMetadata(data.metadata),
+  } : null;
   const [localEpisodeQuery, setLocalEpisodeQuery] = useState("");
   const [localEpisodePage, setLocalEpisodePage] = useState(1);
   const [progressRevision, setProgressRevision] = useState(0);
@@ -175,19 +184,15 @@ export default function AnimeScreen({
             <button
               className="ghost watchlist-toggle"
               type="button"
-              aria-pressed={library.has("watchlist", data.url)}
-              onClick={() => library.has("watchlist", data.url)
-                ? library.remove("watchlist", data.url)
-                : library.add("watchlist", {
-                    url: data.url,
-                    name: data.name,
-                    image: data.image,
-                  })}
+              aria-pressed={library.has("watchlist", libraryItem!)}
+              onClick={() => library.has("watchlist", libraryItem!)
+                ? library.remove("watchlist", libraryItem!)
+                : library.add("watchlist", libraryItem!)}
             >
-              {library.has("watchlist", data.url) ? "Remove from Watchlist" : "Add to Watchlist"}
+              {library.has("watchlist", libraryItem!) ? "Remove from Watchlist" : "Add to Watchlist"}
             </button>
             <FavoriteButton
-              anime={{ name: data.name, url: data.url, image: data.image }}
+              anime={libraryItem!}
               className="anime-favorite"
               labelled
             />

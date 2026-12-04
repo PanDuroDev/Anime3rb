@@ -1,0 +1,167 @@
+import type { MediaKind } from "./providers";
+
+export type MediaIdentity = {
+  providerId?: string;
+  mediaId?: string;
+  canonicalWorkId?: string;
+};
+
+export type PlaybackIdentity = MediaIdentity & {
+  playbackItemId?: string;
+  canonicalPlaybackItemId?: string;
+};
+
+export type ProgressIdentityFields = PlaybackIdentity & {
+  mediaUrl?: string;
+};
+
+export type MediaSourceReference = {
+  providerId: string;
+  mediaId: string;
+  url: string;
+  canonicalWorkId?: string;
+};
+
+const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const IDENTITY_VALUE_MAX_LENGTH = 2048;
+
+export function normalizeProviderId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  return PROVIDER_ID_PATTERN.test(normalized) ? normalized : null;
+}
+
+function nonEmptyId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  return normalized.length > 0 && normalized.length <= IDENTITY_VALUE_MAX_LENGTH
+    ? normalized
+    : null;
+}
+
+export function mediaIdentityFromUrl(urlValue: string): Required<Pick<MediaIdentity, "providerId" | "mediaId">> & {
+  playbackItemId?: string;
+} {
+  try {
+    const url = new URL(urlValue);
+    if (
+      url.protocol === "https:" &&
+      ["anime3rb.com", "www.anime3rb.com"].includes(url.hostname) &&
+      !url.username &&
+      !url.password &&
+      !url.port
+    ) {
+      const title = url.pathname.match(/^\/titles\/([a-z0-9-]+)\/?$/i);
+      const episode = url.pathname.match(/^\/episode\/([a-z0-9-]+)\/([0-9]+)\/?$/i);
+      const slug = (title?.[1] ?? episode?.[1])?.toLowerCase();
+      if (slug) {
+        const mediaId = "anime3rb:" + slug;
+        const episodeNumber = episode ? Number(episode[2]) : null;
+        return {
+          providerId: "anime3rb",
+          mediaId,
+          ...(episodeNumber !== null && Number.isSafeInteger(episodeNumber) && episodeNumber > 0
+            ? { playbackItemId: mediaId + ":episode:unknown:" + episodeNumber }
+            : {}),
+        };
+      }
+    }
+  } catch {
+    // Preserve legacy rows even when their old URL is no longer parseable.
+  }
+
+  return {
+    providerId: "legacy",
+    mediaId: "legacy:" + urlValue,
+    playbackItemId: "legacy-item:" + urlValue,
+  };
+}
+
+export function normalizeMediaIdentity(
+  identity: MediaIdentity | null | undefined,
+  fallbackUrl: string,
+): Required<Pick<MediaIdentity, "providerId" | "mediaId">> & Pick<MediaIdentity, "canonicalWorkId"> {
+  const inferred = mediaIdentityFromUrl(fallbackUrl);
+  const providerId = normalizeProviderId(identity?.providerId) ?? inferred.providerId;
+  const mediaId = nonEmptyId(identity?.mediaId) ?? (
+    providerId === inferred.providerId ? inferred.mediaId : providerId + ":" + fallbackUrl
+  );
+  const canonicalWorkId = nonEmptyId(identity?.canonicalWorkId) ?? undefined;
+  return {
+    providerId,
+    mediaId,
+    ...(canonicalWorkId ? { canonicalWorkId } : {}),
+  };
+}
+
+export function normalizePlaybackIdentity(
+  identity: PlaybackIdentity | null | undefined,
+  fallbackUrl: string,
+): Required<Pick<MediaIdentity, "providerId" | "mediaId">> &
+  Pick<MediaIdentity, "canonicalWorkId"> &
+  Required<Pick<PlaybackIdentity, "playbackItemId">> &
+  Pick<PlaybackIdentity, "canonicalPlaybackItemId"> {
+  const media = normalizeMediaIdentity(identity, fallbackUrl);
+  const inferred = mediaIdentityFromUrl(fallbackUrl);
+  const playbackItemId = nonEmptyId(identity?.playbackItemId) ??
+    (media.providerId === inferred.providerId ? inferred.playbackItemId : undefined) ??
+    "item:" + fallbackUrl;
+  const canonicalPlaybackItemId = nonEmptyId(identity?.canonicalPlaybackItemId) ?? undefined;
+  return {
+    ...media,
+    playbackItemId,
+    ...(canonicalPlaybackItemId ? { canonicalPlaybackItemId } : {}),
+  };
+}
+
+/**
+ * A trusted external id may merge works from different providers. Display
+ * titles and artwork are deliberately never used as cross-provider identity.
+ */
+export function canonicalWorkIdFromMetadata(
+  metadata: { provider?: unknown; providerId?: unknown } | null | undefined,
+): string | undefined {
+  if (metadata?.provider !== "kitsu") return undefined;
+  const id = nonEmptyId(metadata.providerId);
+  return id ? "kitsu:" + id : undefined;
+}
+
+export function mediaIdentityKey(identity: MediaIdentity, fallbackUrl = ""): string {
+  const normalized = normalizeMediaIdentity(identity, fallbackUrl);
+  return normalized.canonicalWorkId
+    ? JSON.stringify(["canonical-work", normalized.canonicalWorkId])
+    : JSON.stringify(["provider-work", normalized.providerId, normalized.mediaId]);
+}
+
+export function playbackIdentityKey(identity: PlaybackIdentity, fallbackUrl = ""): string {
+  const normalized = normalizePlaybackIdentity(identity, fallbackUrl);
+  if (normalized.canonicalWorkId && normalized.canonicalPlaybackItemId) {
+    return JSON.stringify([
+      "canonical-playback",
+      normalized.canonicalWorkId,
+      normalized.canonicalPlaybackItemId,
+    ]);
+  }
+  return JSON.stringify([
+    "provider-playback",
+    normalized.providerId,
+    normalized.mediaId,
+    normalized.playbackItemId,
+  ]);
+}
+
+export function sameMediaIdentity(left: MediaIdentity, right: MediaIdentity): boolean {
+  const leftIdentity = normalizeMediaIdentity(left, "");
+  const rightIdentity = normalizeMediaIdentity(right, "");
+  if (
+    leftIdentity.canonicalWorkId &&
+    rightIdentity.canonicalWorkId &&
+    leftIdentity.canonicalWorkId === rightIdentity.canonicalWorkId
+  ) return true;
+  return leftIdentity.providerId === rightIdentity.providerId &&
+    leftIdentity.mediaId === rightIdentity.mediaId;
+}
+
+export function mediaKindOrDefault(value: unknown): MediaKind {
+  return value === "movie" || value === "series" || value === "anime" ? value : "anime";
+}

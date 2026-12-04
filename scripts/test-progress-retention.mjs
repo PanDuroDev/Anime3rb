@@ -3,13 +3,19 @@ import { readFile } from "node:fs/promises";
 import ts from "typescript";
 
 const source = await readFile(new URL("../src/lib/progress-store.ts", import.meta.url), "utf8");
-const { outputText, diagnostics = [] } = ts.transpileModule(source, {
+const identitySource = await readFile(new URL("../src/lib/media-identity.ts", import.meta.url), "utf8");
+const identityOutput = ts.transpileModule(identitySource, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const identityModuleUrl = `data:text/javascript;base64,${Buffer.from(identityOutput).toString("base64")}`;
+const { outputText: rawOutputText, diagnostics = [] } = ts.transpileModule(source, {
   compilerOptions: {
     module: ts.ModuleKind.ESNext,
     target: ts.ScriptTarget.ES2022,
   },
   reportDiagnostics: true,
 });
+const outputText = rawOutputText.replaceAll('"./media-identity.js"', `"${identityModuleUrl}"`);
 const errors = diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
 assert.equal(errors.length, 0, "Progress store should transpile without TypeScript errors");
 

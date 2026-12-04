@@ -11,6 +11,7 @@ import type { EpisodeData, Progress, ThumbnailData } from "./api";
 import { isCurrentMediaSourceEvent, isFatalMediaError } from "./media-source-guard";
 import { hasBufferAdvanced, shouldFailStalledSource, MEDIA_STALL_TIMEOUT_MS } from "./media-stall";
 import { shouldResumeEpisode } from "./episode-progress.js";
+import type { ProgressIdentityFields } from "./media-identity";
 import { ProgressCheckpoint } from "./progress-checkpoint";
 import { preferredSourceOrder } from "./source-quality";
 import {
@@ -28,6 +29,7 @@ type PlayerMediaLifecycleOptions = {
   animeImage: string;
   episodeNumber: number;
   progressName?: string;
+  progressIdentity?: ProgressIdentityFields;
   onProgressSaved: () => void;
 };
 
@@ -67,8 +69,11 @@ export function usePlayerMediaLifecycle({
   animeImage,
   episodeNumber,
   progressName,
+  progressIdentity,
   onProgressSaved,
 }: PlayerMediaLifecycleOptions): PlayerMediaLifecycle {
+  const progressIdentityRef = useRef(progressIdentity);
+  progressIdentityRef.current = progressIdentity;
   const activeEpisodeUrl = useRef(url);
   const videoEpisodeUrl = useRef("");
   const sourceSwitchTimeRef = useRef(0);
@@ -134,6 +139,7 @@ export function usePlayerMediaLifecycle({
       anime: animeName,
       image: animeImage,
       name: progressName ?? "Episode " + episodeNumber,
+      ...progressIdentityRef.current,
     });
     onProgressSaved();
   }, [url, animeName, animeImage, episodeNumber, progressName, onProgressSaved]);
@@ -557,8 +563,8 @@ export function usePlayerMediaLifecycle({
       const total = Number.isFinite(node.duration) ? node.duration : 0;
       setDuration(total);
       if (resumeAppliedForUrl.current !== url) {
-        const savedProgress = progressEntryFor(url);
-        const resume = savedProgress?.time ?? progressFor(url);
+        const savedProgress = progressEntryFor(url, progressIdentityRef.current);
+        const resume = savedProgress?.time ?? progressFor(url, progressIdentityRef.current);
         if (shouldResumeEpisode(resume, total, savedProgress?.manualWatched)) node.currentTime = resume;
         resumeAppliedForUrl.current = url;
       }

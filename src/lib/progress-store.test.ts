@@ -1,0 +1,160 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createProgressStore,
+  PROGRESS_STORAGE_VERSION,
+  type ProgressStorage,
+} from "./progress-store";
+
+function memoryStorage(initial: string | null = null) {
+  let value = initial;
+  const storage: ProgressStorage = {
+    getItem: vi.fn(() => value),
+    setItem: vi.fn((_key: string, next: string) => { value = next; }),
+  };
+  return { storage, readRaw: () => value };
+}
+
+const progress = {
+  url: "https://anime3rb.com/episode/one-piece/12",
+  name: "Episode 12",
+  anime: "One Piece",
+  image: "poster.webp",
+  time: 240,
+  duration: 1200,
+  at: 100,
+};
+
+describe("provider-aware progress storage", () => {
+  it("migrates the v1 array without losing playback or manual status", () => {
+    const oldRecord = { ...progress, manualWatched: false };
+    const { storage, readRaw } = memoryStorage(JSON.stringify([oldRecord]));
+    const store = createProgressStore(storage);
+    const [entry] = store.read();
+
+    expect(entry).toMatchObject({
+      ...oldRecord,
+      providerId: "anime3rb",
+      mediaId: "anime3rb:one-piece",
+      playbackItemId: "anime3rb:one-piece:episode:unknown:12",
+    });
+    expect(JSON.parse(readRaw() ?? "null")).toEqual({
+      version: PROGRESS_STORAGE_VERSION,
+      records: [entry],
+    });
+  });
+
+  it("re-keys a migrated v1 row by the current provider playback id on first resume", () => {
+    const { storage } = memoryStorage(JSON.stringify([progress]));
+    const store = createProgressStore(storage);
+    const identity = {
+      providerId: "anime3rb",
+      mediaId: "anime3rb:one-piece",
+      playbackItemId: "anime3rb:one-piece:episode:season-1:12",
+      mediaUrl: "https://anime3rb.com/titles/one-piece",
+    };
+    const resumed = store.find(progress.url, identity);
+
+    expect(resumed).toMatchObject(identity);
+    expect(resumed?.time).toBe(progress.time);
+    expect(store.read()).toHaveLength(1);
+    expect(store.read()[0].playbackItemId).toBe(identity.playbackItemId);
+  });
+
+  it("upserts by provider, work and playback item instead of a raw URL", () => {
+    const { storage } = memoryStorage();
+    const store = createProgressStore(storage);
+    store.save({
+      ...progress,
+      providerId: "provider-a",
+      mediaId: "provider-a:work-1",
+      playbackItemId: "provider-a:item-1",
+    });
+    store.save({
+      ...progress,
+      url: "https://cdn.provider-a.example/other-route",
+      providerId: "provider-a",
+      mediaId: "provider-a:work-1",
+      playbackItemId: "provider-a:item-1",
+      time: 600,
+      at: 200,
+    });
+    expect(store.read()).toHaveLength(1);
+    expect(store.read()[0].time).toBe(600);
+  });
+
+  it("merges providers only when a canonical playback identity is supplied", () => {
+    const { storage } = memoryStorage();
+    const store = createProgressStore(storage);
+    store.save({
+      ...progress,
+      providerId: "provider-a",
+      mediaId: "provider-a:work-1",
+      canonicalWorkId: "kitsu:42",
+      playbackItemId: "provider-a:item-1",
+      canonicalPlaybackItemId: "kitsu:42:episode:12",
+    });
+    store.save({
+      ...progress,
+      url: "https://provider-b.example/watch/12",
+      providerId: "provider-b",
+      mediaId: "provider-b:work-77",
+      canonicalWorkId: "kitsu:42",
+      playbackItemId: "provider-b:item-77",
+      canonicalPlaybackItemId: "kitsu:42:episode:12",
+      time: 500,
+      at: 200,
+    });
+    expect(store.read()).toHaveLength(1);
+    expect(store.read()[0].providerId).toBe("provider-b");
+    expect(store.read()[0].time).toBe(500);
+  });
+
+  it("keeps different provider playback ids separate when no canonical item id exists", () => {
+    const { storage } = memoryStorage();
+    const store = createProgressStore(storage);
+    store.save({
+      ...progress,
+      providerId: "provider-a",
+      mediaId: "provider-a:work-1",
+      canonicalWorkId: "kitsu:42",
+      playbackItemId: "provider-a:item-1",
+    });
+    store.save({
+      ...progress,
+      url: "https://provider-b.example/watch/12",
+      providerId: "provider-b",
+      mediaId: "provider-b:work-77",
+      canonicalWorkId: "kitsu:42",
+      playbackItemId: "provider-b:item-77",
+    });
+    expect(store.read()).toHaveLength(2);
+  });
+
+  it("retains progress rows after the originating provider is no longer registered", () => {
+    const { storage } = memoryStorage();
+    const store = createProgressStore(storage);
+    store.save({
+      ...progress,
+      providerId: "removed-provider",
+      mediaId: "removed-provider:work-1",
+      playbackItemId: "removed-provider:item-1",
+    });
+    expect(store.read()[0].providerId).toBe("removed-provider");
+  });
+
+  it("does not overwrite future or unrecognized envelopes", () => {
+    for (const raw of [
+      JSON.stringify({ version: 3, records: [{ preserved: true }] }),
+      JSON.stringify({ records: [progress] }),
+      JSON.stringify({ version: 2 }),
+      JSON.stringify({ version: "2", records: [progress] }),
+    ]) {
+      const { storage, readRaw } = memoryStorage(raw);
+      const store = createProgressStore(storage);
+      expect(store.read()).toEqual([]);
+      expect(() => store.save(progress)).toThrow(/read-only/);
+      expect(readRaw()).toBe(raw);
+      expect(storage.setItem).not.toHaveBeenCalled();
+    }
+  });
+});

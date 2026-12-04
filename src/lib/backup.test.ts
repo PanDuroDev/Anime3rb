@@ -25,6 +25,13 @@ const data: BackupData = {
   library: [
     {
       url: "https://anime3rb.com/titles/one-piece",
+      providerId: "anime3rb",
+      mediaId: "anime3rb:one-piece",
+      sources: [{
+        providerId: "anime3rb",
+        mediaId: "anime3rb:one-piece",
+        url: "https://anime3rb.com/titles/one-piece",
+      }],
       name: "One Piece",
       image: "https://example.test/one-piece.jpg",
       lists: ["favorites", "watchlist"],
@@ -35,6 +42,10 @@ const data: BackupData = {
   progress: [
     {
       url: "https://anime3rb.com/titles/one-piece/episode-1",
+      providerId: "anime3rb",
+      mediaId: "anime3rb:one-piece",
+      playbackItemId: "anime3rb:one-piece:episode:1",
+      mediaUrl: "https://anime3rb.com/titles/one-piece",
       name: "Episode 1",
       anime: "One Piece",
       image: "https://example.test/one-piece.jpg",
@@ -127,10 +138,13 @@ describe("applyBackup", () => {
       preferences: data.preferences,
     });
     expect(JSON.parse(storage.getItem(PERSONAL_LIBRARY_STORAGE_KEY) ?? "{}")).toEqual({
-      version: 1,
+      version: 2,
       records: data.library,
     });
-    expect(JSON.parse(storage.getItem(PROGRESS_STORAGE_KEY) ?? "[]")).toEqual(data.progress);
+    expect(JSON.parse(storage.getItem(PROGRESS_STORAGE_KEY) ?? "{}")).toEqual({
+      version: 2,
+      records: data.progress,
+    });
   });
 
   it("restores the previous data when a write fails", () => {
