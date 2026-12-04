@@ -13,6 +13,24 @@ const MAX_BACKOFF_MS: u64 = 4_000;
 static PROVIDERS: OnceLock<Mutex<HashMap<String, ProviderRuntime>>> = OnceLock::new();
 static JITTER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
+/// Why one provider operation failed. Permanent failures (for example a 404
+/// for one missing asset) are not retried and do not count against the
+/// provider's circuit, because the provider itself answered.
+pub struct RequestFailure {
+    message: String,
+    retryable: bool,
+}
+
+impl RequestFailure {
+    pub fn retryable(message: impl Into<String>) -> Self {
+        Self { message: message.into(), retryable: true }
+    }
+
+    pub fn permanent(message: impl Into<String>) -> Self {
+        Self { message: message.into(), retryable: false }
+    }
+}
+
 #[derive(Default)]
 struct ProviderRuntime {
     consecutive_failures: u32,
@@ -164,7 +182,7 @@ pub async fn request_with_retry<T, F, Fut>(
 ) -> Result<T, String>
 where
     F: FnMut() -> Fut,
-    Fut: Future<Output = Result<T, String>>,
+    Fut: Future<Output = Result<T, RequestFailure>>,
 {
     let is_recovery_probe = admit_request(provider_id)?;
     let mut recovery_probe = RecoveryProbeGuard::new(provider_id, is_recovery_probe);
@@ -178,8 +196,11 @@ where
                 record_success(provider_id);
                 return Ok(value);
             }
+            // The provider responded, so a permanent failure must not be
+            // retried or counted. Dropping the guard releases a probe slot.
+            Err(error) if !error.retryable => return Err(error.message),
             Err(error) => {
-                last_error = Some(error);
+                last_error = Some(error.message);
                 if attempt + 1 < total_attempts {
                     tokio::time::sleep(retry_delay(attempt)).await;
                 }
@@ -235,7 +256,7 @@ pub fn health_snapshot(provider_id: &str, name: &str) -> ProviderHealth {
 
 #[cfg(test)]
 mod tests {
-    use super::{ProviderHealthState, health_snapshot, request_with_retry};
+    use super::{health_snapshot, request_with_retry, ProviderHealthState, RequestFailure};
 
     #[tokio::test]
     async fn retries_transient_failures_and_recovers_health() {
@@ -245,7 +266,7 @@ mod tests {
             let call = calls;
             async move {
                 if call < 3 {
-                    Err("temporary failure".to_owned())
+                    Err(RequestFailure::retryable("temporary failure"))
                 } else {
                     Ok("catalogue".to_owned())
                 }
@@ -269,7 +290,7 @@ mod tests {
     async fn opens_the_circuit_after_three_failed_operations_and_rejects_more_requests() {
         for _ in 0..3 {
             let result = request_with_retry("test-breaker-provider", 1, || async {
-                Err::<(), _>("upstream unavailable".to_owned())
+                Err::<(), _>(RequestFailure::retryable("upstream unavailable"))
             })
             .await;
             assert!(result.is_err());
@@ -281,7 +302,7 @@ mod tests {
         );
 
         let blocked = request_with_retry("test-breaker-provider", 1, || async {
-            Ok::<_, String>(())
+            Ok::<_, RequestFailure>(())
         })
         .await;
         assert!(blocked.unwrap_err().contains("circuit open"));
@@ -291,12 +312,12 @@ mod tests {
     async fn a_provider_failure_does_not_open_another_providers_circuit() {
         for _ in 0..3 {
             let _ = request_with_retry("test-isolated-open", 1, || async {
-                Err::<(), _>("offline".to_owned())
+                Err::<(), _>(RequestFailure::retryable("offline"))
             }).await;
         }
 
         let other = request_with_retry("test-isolated-healthy", 1, || async {
-            Ok::<_, String>("ok")
+            Ok::<_, RequestFailure>("ok")
         }).await;
         assert_eq!(other.unwrap(), "ok");
         assert_eq!(
@@ -328,7 +349,7 @@ mod tests {
                 if let Some(started) = started.take() {
                     let _ = started.send(());
                 }
-                std::future::pending::<Result<(), String>>()
+                std::future::pending::<Result<(), RequestFailure>>()
             })
             .await
         });
@@ -338,7 +359,7 @@ mod tests {
         let _ = task.await;
 
         let recovered = super::request_with_retry(provider_id, 1, || async {
-            Ok::<_, String>("recovered")
+            Ok::<_, RequestFailure>("recovered")
         })
         .await;
         assert_eq!(recovered.unwrap(), "recovered");
@@ -346,6 +367,27 @@ mod tests {
             super::health_snapshot(provider_id, "Test").status,
             ProviderHealthState::Healthy
         );
+    }
+
+    #[tokio::test]
+    async fn permanent_failures_are_not_retried_or_counted_against_the_circuit() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let provider_id = "test-permanent-provider";
+        let attempts = AtomicUsize::new(0);
+        for _ in 0..5 {
+            let result = request_with_retry(provider_id, 3, || async {
+                attempts.fetch_add(1, Ordering::SeqCst);
+                Err::<(), _>(RequestFailure::permanent("HTTP 404"))
+            })
+            .await;
+            assert_eq!(result.unwrap_err(), "HTTP 404");
+        }
+
+        assert_eq!(attempts.load(Ordering::SeqCst), 5);
+        let health = health_snapshot(provider_id, "Test");
+        assert_eq!(health.status, ProviderHealthState::Unknown);
+        assert_eq!(health.consecutive_failures, 0);
     }
 
     #[test]

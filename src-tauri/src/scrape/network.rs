@@ -1,6 +1,6 @@
 use serde_json::Value;
 use super::ProviderError;
-use crate::provider_reliability::request_with_retry;
+use crate::provider_reliability::{request_with_retry, RequestFailure};
 use crate::providers::ANIME3RB_PROVIDER_ID;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -58,11 +58,22 @@ where
             let response = request
                 .send()
                 .await
-                .map_err(|error| error.to_string())?;
-            if !response.status().is_success() {
-                return Err(format!("HTTP {}", response.status()));
+                .map_err(|error| RequestFailure::retryable(error.to_string()))?;
+            let status = response.status();
+            if status.is_success() {
+                return Ok(response);
             }
-            Ok(response)
+            // A 4xx means the provider answered; only a transient status is
+            // retried or allowed to trip the provider circuit.
+            let retryable = status == reqwest::StatusCode::REQUEST_TIMEOUT
+                || status == reqwest::StatusCode::TOO_MANY_REQUESTS
+                || status.is_server_error();
+            let message = format!("HTTP {status}");
+            Err(if retryable {
+                RequestFailure::retryable(message)
+            } else {
+                RequestFailure::permanent(message)
+            })
         }
     })
     .await
@@ -437,6 +448,23 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(body, "ok");
+        worker.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn does_not_retry_a_permanent_client_error() {
+        let (url, worker) = test_server(vec![(0, 404, "missing")]);
+        let client = reqwest::Client::new();
+        let error = get_text_with_policy(
+            &client,
+            &url,
+            Duration::from_secs(1),
+            3,
+            "test-network-not-found",
+        )
+        .await
+        .unwrap_err();
+        assert!(error.starts_with("HTTP 404"), "unexpected error: {error}");
         worker.join().unwrap();
     }
 
