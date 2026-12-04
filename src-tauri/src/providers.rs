@@ -218,6 +218,9 @@ pub trait ProviderAdapter: Send + Sync {
     fn thumbnail_vtt(&self, _url: String) -> AdapterFuture<'_, String> {
         Box::pin(async { Err("Provider does not implement thumbnail tracks".to_owned()) })
     }
+    fn subtitle_track(&self, _url: String, _format: String) -> AdapterFuture<'_, String> {
+        Box::pin(async { Err("Provider does not implement subtitle tracks".to_owned()) })
+    }
     fn image(&self, _url: String) -> AdapterFuture<'_, String> {
         Box::pin(async { Err("Provider does not implement image proxying".to_owned()) })
     }
