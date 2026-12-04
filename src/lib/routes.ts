@@ -1,3 +1,5 @@
+import { ANIME3RB_PROVIDER_ID, type MediaKind } from "./providers";
+
 const SITE_HOSTS = new Set(["anime3rb.com", "www.anime3rb.com"]);
 const LOCAL_APP_HOSTS = new Set(["localhost", "127.0.0.1", "tauri.localhost"]);
 const DEV_APP_HOSTS = new Set(["localhost", "127.0.0.1"]);
@@ -13,6 +15,9 @@ const SUPPORTED_CATALOG_TYPES = new Set([
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?$/i;
 const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
 const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/;
+const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const MAX_MEDIA_ID_LENGTH = 2048;
+const REGISTERED_PROVIDER_IDS = new Set([ANIME3RB_PROVIDER_ID]);
 
 export type AppRoute =
   | { kind: "home" }
@@ -21,6 +26,9 @@ export type AppRoute =
   | { kind: "anime"; url: string }
   | { kind: "watch"; url: string; number: number; seasonNumber?: number }
   | { kind: "watch-media"; url: string; mediaId: string }
+  | { kind: "provider-work"; providerId: string; mediaKind: MediaKind; mediaId: string }
+  | { kind: "provider-episode"; providerId: string; mediaId: string; number: number; seasonNumber?: number }
+  | { kind: "provider-not-found"; providerId: string; path: string }
   | { kind: "history" }
   | { kind: "watchlist" }
   | { kind: "schedule" }
@@ -69,6 +77,26 @@ function mediaSlugFromId(mediaId: string): string | null {
   if (!mediaId.startsWith(prefix)) return null;
   const slug = mediaId.slice(prefix.length);
   return isValidSlug(slug) ? slug.toLowerCase() : null;
+}
+
+function isValidProviderId(value: string): boolean {
+  return value.length <= 64 && PROVIDER_ID_PATTERN.test(value);
+}
+
+function isValidMediaId(value: string): boolean {
+  return value.length > 0 &&
+    value.length <= MAX_MEDIA_ID_LENGTH &&
+    !CONTROL_CHARACTER_PATTERN.test(value) &&
+    !/[\\/]/.test(value);
+}
+
+/** Resolve an Anime3rb provider-scoped work ID to its canonical title URL. */
+export function providerUrlFromMediaId(providerId: string, mediaId: string): string | null {
+  if (providerId !== ANIME3RB_PROVIDER_ID || !mediaId.startsWith(providerId + ":")) {
+    return null;
+  }
+  const slug = mediaId.slice(providerId.length + 1);
+  return isValidSlug(slug) ? animeUrlFromSlug(slug) : null;
 }
 
 function parseAppUrl(url: URL): AppRoute {
@@ -167,6 +195,67 @@ function parseAppUrl(url: URL): AppRoute {
       number,
       ...(seasonNumber !== undefined ? { seasonNumber } : {}),
     };
+  }
+
+  // Provider URLs carry provider-scoped work IDs. Legacy /anime, /watch and
+  // /movie paths remain accepted below for saved links and existing installs.
+  if (segments[0] === "provider") {
+    const providerId = segments[1]?.toLowerCase();
+    if (!providerId || !isValidProviderId(providerId)) return notFound(url.pathname);
+
+    if (
+      segments.length === 4 &&
+      ["anime", "movie", "series"].includes(segments[2]) &&
+      !url.search &&
+      isValidMediaId(segments[3])
+    ) {
+      if (!REGISTERED_PROVIDER_IDS.has(providerId)) {
+        return { kind: "provider-not-found", providerId, path: url.pathname };
+      }
+      if (!providerUrlFromMediaId(providerId, segments[3])) return notFound(url.pathname);
+      return {
+        kind: "provider-work",
+        providerId,
+        mediaKind: segments[2] as MediaKind,
+        mediaId: segments[3],
+      };
+    }
+
+    if (
+      segments.length === 5 &&
+      segments[2] === "episode" &&
+      isValidMediaId(segments[3]) &&
+      hasOnlyQueryKeys(url, ["season"])
+    ) {
+      const number = parsePositiveInteger(segments[4], MAX_EPISODE_NUMBER);
+      const seasonValues = url.searchParams.getAll("season");
+      if (number === null || seasonValues.length > 1) return notFound(url.pathname);
+
+      let seasonNumber: number | undefined;
+      if (seasonValues.length) {
+        const parsedSeason = parsePositiveInteger(seasonValues[0], MAX_EPISODE_NUMBER);
+        if (parsedSeason === null) return notFound(url.pathname);
+        seasonNumber = parsedSeason;
+      }
+
+      if (!REGISTERED_PROVIDER_IDS.has(providerId)) {
+        return {
+          kind: "provider-not-found",
+          providerId,
+          path: url.pathname + url.search,
+        };
+      }
+      if (!providerUrlFromMediaId(providerId, segments[3])) return notFound(url.pathname);
+      return {
+        kind: "provider-episode",
+        providerId,
+        mediaId: segments[3],
+        number,
+        ...(seasonNumber !== undefined ? { seasonNumber } : {}),
+      };
+    }
+
+    return notFound(url.pathname);
   }
 
   if (url.search) return notFound(url.pathname);
@@ -342,6 +431,41 @@ export function serializeRoute(route: AppRoute): string | null {
         ? path
         : path + "?season=" + route.seasonNumber;
     }
+    case "provider-work": {
+      if (
+        !isValidProviderId(route.providerId) ||
+        !isValidMediaId(route.mediaId) ||
+        !["anime", "movie", "series"].includes(route.mediaKind)
+      ) {
+        return null;
+      }
+      return "/provider/" + route.providerId.toLowerCase() + "/" +
+        route.mediaKind + "/" + encodeURIComponent(route.mediaId);
+    }
+    case "provider-episode": {
+      if (
+        !isValidProviderId(route.providerId) ||
+        !isValidMediaId(route.mediaId) ||
+        !Number.isSafeInteger(route.number) ||
+        route.number < 1 ||
+        route.number > MAX_EPISODE_NUMBER ||
+        (route.seasonNumber !== undefined &&
+          (!Number.isSafeInteger(route.seasonNumber) ||
+            route.seasonNumber < 1 ||
+            route.seasonNumber > MAX_EPISODE_NUMBER))
+      ) {
+        return null;
+      }
+      const path = "/provider/" + route.providerId.toLowerCase() +
+        "/episode/" + encodeURIComponent(route.mediaId) + "/" + route.number;
+      return route.seasonNumber === undefined ? path : path + "?season=" + route.seasonNumber;
+    }
+    case "provider-not-found":
+      return route.path.startsWith("/provider/") &&
+        route.path.length <= 4096 &&
+        !CONTROL_CHARACTER_PATTERN.test(route.path)
+        ? route.path
+        : null;
     case "not-found":
       return null;
   }

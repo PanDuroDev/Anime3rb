@@ -291,6 +291,24 @@ it("does not issue duplicate exits for repeated root Back presses", async () => 
 });
 
 
+it("shows an in-app error for an unregistered provider deep link", async () => {
+  window.history.replaceState(null, "", "/provider/missing-source/movie/missing-source%3Afilm");
+  render(<App />);
+
+  expect(await screen.findByRole("heading", { name: "Provider unavailable" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("missing-source");
+  expect(window.location.pathname).toBe("/provider/missing-source/movie/missing-source%3Afilm");
+});
+
+it("opens a provider-aware anime route and retains its canonical URL", async () => {
+  configureRequests();
+  window.history.replaceState(null, "", "/provider/anime3rb/anime/anime3rb%3Anavigation-fixture");
+  render(<App />);
+
+  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/provider/anime3rb/anime/anime3rb%3Anavigation-fixture");
+});
+
 it("opens direct Anime URLs and synchronizes browser Back and Forward", async () => {
   configureRequests();
   const user = userEvent.setup();
@@ -299,11 +317,11 @@ it("opens direct Anime URLs and synchronizes browser Back and Forward", async ()
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
-  expect(window.location.pathname).toBe("/anime/navigation-fixture");
+  expect(window.location.pathname).toBe("/provider/anime3rb/anime/anime3rb%3Anavigation-fixture");
 
   await user.click(screen.getByRole("button", { name: "Play episode 1" }));
   expect(await screen.findByRole("heading", { name: "Episode 1" })).toBeTruthy();
-  expect(window.location.pathname).toBe("/watch/navigation-fixture/1");
+  expect(window.location.pathname).toBe("/provider/anime3rb/episode/anime3rb%3Anavigation-fixture/1");
 
   window.history.back();
   expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
@@ -311,7 +329,7 @@ it("opens direct Anime URLs and synchronizes browser Back and Forward", async ()
 
   window.history.forward();
   expect(await screen.findByRole("heading", { name: "Episode 1" })).toBeTruthy();
-  expect(window.location.pathname).toBe("/watch/navigation-fixture/1");
+  expect(window.location.pathname).toBe("/provider/anime3rb/episode/anime3rb%3Anavigation-fixture/1");
 });
 
 it("handles incoming custom-scheme deep links while the app is running", async () => {
@@ -331,7 +349,7 @@ it("handles incoming custom-scheme deep links while the app is running", async (
   });
 
   expect(await screen.findByRole("heading", { name: "Episode 7" })).toBeTruthy();
-  expect(window.location.pathname).toBe("/watch/navigation-fixture/7");
+  expect(window.location.pathname).toBe("/provider/anime3rb/episode/anime3rb%3Anavigation-fixture/7");
 });
 
 
@@ -345,7 +363,7 @@ it("returns to anime when a Watch deep link has no previous in-app entry", async
   await userEvent.click(screen.getByRole("button", { name: "Back to anime" }));
 
   expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
-  expect(window.location.pathname).toBe("/anime/navigation-fixture");
+  expect(window.location.pathname).toBe("/provider/anime3rb/anime/anime3rb%3Anavigation-fixture");
   expect(screen.queryByTestId("player")).toBeNull();
 });
 
@@ -374,7 +392,7 @@ it("opens a saved History episode at its exact playback route", async () => {
       name: "Open Episode 12 from Navigation Fixture",
     }));
     expect(await screen.findByRole("heading", { name: "Episode 12" })).toBeTruthy();
-    expect(window.location.pathname).toBe("/watch/navigation-fixture/12");
+    expect(window.location.pathname).toBe("/provider/anime3rb/episode/anime3rb%3Anavigation-fixture/12");
   } finally {
     removeProgress(savedUrl);
   }
