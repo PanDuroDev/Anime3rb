@@ -354,7 +354,9 @@ export default function Player({
             (!selectedSubtitleChoice.label || track.label === selectedSubtitleChoice.label))
         : null;
     if (!nativeTrack) {
-      if (selectedSubtitleChoice?.kind !== "external") setLoadedTranscriptCues([]);
+      if (selectedSubtitleChoice?.kind !== "external") {
+        setLoadedTranscriptCues((current) => current.length ? [] : current);
+      }
       return;
     }
 
