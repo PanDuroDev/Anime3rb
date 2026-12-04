@@ -12,7 +12,7 @@ export function isAllowedEmbeddedPlayerTarget(target: EmbeddedPlaybackTarget): b
 
   try {
     const url = new URL(target.url);
-    const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+    const hostname = url.hostname.toLowerCase();
     return (
       url.protocol === "https:" &&
       hosts.includes(hostname as (typeof EMBEDDED_PLAYER_HOSTS.topcinema)[number]) &&

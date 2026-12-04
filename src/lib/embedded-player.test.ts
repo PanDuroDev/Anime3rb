@@ -31,6 +31,7 @@ describe("embedded player allowlist", () => {
       "https://topcinema.media:8443/embed/1",
       "https://user@topcinema.media/embed/1",
       "https://topcinema.media/embed/1#fragment",
+      "https://topcinema.media./embed/1",
     ]) {
       expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "topcinema", url })).toBe(false);
     }

@@ -1387,16 +1387,16 @@ export default function Player({
                     </button>
                   )}
                   {!isEmbeddedSource && (
-                                      <button
-                                        className="option settings-navigation"
-                                        type="button"
-                                        onClick={() => setSettingsPage("speed")}
-                                        aria-label="Open playback speed settings"
-                                      >
-                                        <span>Playback speed</span>
-                                        <span className="settings-value">{formatPlaybackRate(playbackRate)}</span>
-                                        <Icon name="arrowRight" size={16} />
-                                      </button>
+                    <button
+                      className="option settings-navigation"
+                      type="button"
+                      onClick={() => setSettingsPage("speed")}
+                      aria-label="Open playback speed settings"
+                    >
+                      <span>Playback speed</span>
+                      <span className="settings-value">{formatPlaybackRate(playbackRate)}</span>
+                      <Icon name="arrowRight" size={16} />
+                    </button>
                   )}
                   {!isEmbeddedSource && mirrorOptions.length > 1 && (
                     <button
