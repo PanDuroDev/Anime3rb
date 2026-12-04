@@ -32,6 +32,10 @@ vi.mock("../lib/use-player-media-lifecycle", () => ({
     isCurrentEpisode: vi.fn(() => true),
     isLoadedEpisode: vi.fn(() => true),
     updateArtworkForEpisode: vi.fn(),
+    hlsAudioTracks: [],
+    selectHlsAudioTrack: vi.fn(),
+    hlsSubtitleTracks: [],
+    selectHlsSubtitleTrack: vi.fn(),
     reportExternalProgress: vi.fn(),
   }),
 }));
