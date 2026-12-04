@@ -3490,6 +3490,27 @@ mod catalog_sorting_tests {
         assert!(!supports_catalog_sort_value(&controls, "popularity"));
     }
 
+
+    #[test]
+    fn sort_controls_do_not_depend_on_localized_headings_or_label_position() {
+        let html = r#"
+            <div wire:snapshot='{"data":{"sortBy":"score","ascending":false},"memo":{"name":"catalog"}}'>
+                <section>
+                    <select wire:model.live="sortBy">
+                        <option value="title">Title</option>
+                        <option value="score" selected>Rating</option>
+                    </select>
+                </section>
+                <footer><input type="checkbox" wire:model="ascending"></footer>
+            </div>
+        "#;
+        let controls = parse_catalog_sort_controls(html)
+            .expect("semantic bindings should be enough to identify controls");
+        assert_eq!(controls.sort_property, "sortBy");
+        assert_eq!(controls.direction_property.as_deref(), Some("ascending"));
+        assert_eq!(controls.ascending, Some(false));
+    }
+
     #[test]
     fn reads_html_escaped_snapshot_in_a_double_quoted_attribute() {
         let html = r#"
@@ -3521,7 +3542,7 @@ mod catalog_sorting_tests {
             <a href="https://anime3rb.com/titles/second"><img src="second.webp"><div><h4>Second</h4></div></a>
             <a href="https://anime3rb.com/titles/first"><img src="first.webp"><div><h4>First</h4></div></a>
         "#;
-        let cards = extract_catalog_cards(html);
+        let cards = extract_catalog_cards(html).expect("catalog cards parse");
 
         assert_eq!(
             cards.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(),
@@ -3530,6 +3551,88 @@ mod catalog_sorting_tests {
     }
 }
 
+
+
+#[cfg(test)]
+mod structural_card_parser_tests {
+    use super::{parse_provider_cards, ProviderCardKind, ProviderError};
+
+    #[test]
+    fn accepts_wrapper_changes_lazy_images_www_hosts_and_relative_urls() {
+        let html = r#"
+            <main class="results">
+                <article class="outer-card">
+                    <div class="inner">
+                        <a class="card-link" href="https://www.anime3rb.com/titles/one-piece/?from=search">
+                            <picture><img alt="One Piece" data-lazy-src="/posters/one-piece.webp"></picture>
+                            <div class="metadata"><h3><span>One</span> Piece</h3></div>
+                        </a>
+                    </div>
+                </article>
+                <section>
+                    <a href="/titles/frieren/">
+                        <div class="poster"><img data-src="/posters/frieren.webp" alt="Frieren"></div>
+                        <div class="details"><h2>Frieren</h2></div>
+                    </a>
+                </section>
+            </main>
+        "#;
+        let cards = parse_provider_cards(html, ProviderCardKind::Catalog, "search")
+            .expect("wrapped and lazy-loaded cards should parse");
+        assert_eq!(cards.len(), 2);
+        assert_eq!(cards[0].name, "One Piece");
+        assert_eq!(cards[0].url, "https://anime3rb.com/titles/one-piece");
+        assert_eq!(cards[0].image, "https://anime3rb.com/posters/one-piece.webp");
+        assert_eq!(cards[1].name, "Frieren");
+        assert_eq!(cards[1].url, "https://anime3rb.com/titles/frieren");
+    }
+
+    #[test]
+    fn supports_srcset_when_no_single_image_source_exists() {
+        let html = r#"
+            <div class="result-shell">
+                <a href="https://anime3rb.com/titles/blue-lock">
+                    <h4>Blue Lock</h4>
+                    <img srcset="/images/blue-lock.webp 1x, /images/blue-lock@2x.webp 2x">
+                </a>
+            </div>
+        "#;
+        let cards = parse_provider_cards(html, ProviderCardKind::Catalog, "search")
+            .expect("srcset should provide a usable image");
+        assert_eq!(cards[0].image, "https://anime3rb.com/images/blue-lock.webp");
+    }
+
+    #[test]
+    fn distinguishes_explicit_empty_results_from_missing_or_changed_markup() {
+        let empty = r#"<section class="no-results">No results found</section>"#;
+        assert!(parse_provider_cards(empty, ProviderCardKind::Catalog, "search")
+            .expect("explicit empty result is valid")
+            .is_empty());
+
+        let changed = r#"<main><div class="unrecognized"><span>Welcome</span></div></main>"#;
+        assert!(matches!(
+            parse_provider_cards(changed, ProviderCardKind::Catalog, "search"),
+            Err(ProviderError::LayoutChanged { flow: "search", .. })
+        ));
+    }
+
+    #[test]
+    fn accepts_lazy_episode_cards_with_www_urls() {
+        let html = r#"
+            <div class="episode-wrapper">
+                <a href="https://www.anime3rb.com/episode/one-piece/1200">
+                    <img data-original="/episodes/1200.webp" alt="One Piece الحلقة 1200">
+                    <div><h3>One Piece الحلقة 1200</h3></div>
+                </a>
+            </div>
+        "#;
+        let cards = parse_provider_cards(html, ProviderCardKind::Episode, "home episodes")
+            .expect("episode card should parse");
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].episode, Some(1200));
+        assert_eq!(cards[0].url, "https://anime3rb.com/episode/one-piece/1200");
+    }
+}
 
 #[cfg(test)]
 mod related_anime_tests {
@@ -3590,19 +3693,19 @@ mod provider_adapter_fixture_tests {
 
     #[test]
     fn provider_contract_fixtures_cover_home_browse_search_anime_and_episode() {
-        let home = parse_home_episode_cards(HOME);
+        let home = parse_home_episode_cards(HOME).expect("home episode cards parse");
         assert_eq!(home.len(), 2);
         assert_eq!(home[0].episode, Some(1200));
         assert_eq!(home[1].name, "Jujutsu Kaisen Episode 24");
 
-        let browse = parse_browse_page_html(BROWSE);
+        let browse = parse_browse_page_html(BROWSE).expect("browse page parses");
         assert_eq!(browse.items.len(), 2);
         assert_eq!(browse.items[0].name, "One Piece");
         assert_eq!(browse.selected_sort.as_deref(), Some("score"));
         assert_eq!(browse.ascending, Some(true));
         assert_eq!(browse.sort_options.len(), 2);
 
-        let search = extract_search_cards(SEARCH);
+        let search = extract_search_cards(SEARCH).expect("search cards parse");
         assert_eq!(search.len(), 2);
         assert_eq!(search[1].name, "Frieren");
 
