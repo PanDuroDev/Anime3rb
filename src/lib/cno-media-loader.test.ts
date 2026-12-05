@@ -79,6 +79,21 @@ describe("CnoMediaLoader", () => {
     expect(handlers.onSuccess.mock.calls[0][0].data).toBe(fragment);
   });
 
+  it("omits the range when hls.js only marks a zero offset", async () => {
+    vi.mocked(invoke).mockResolvedValue(new ArrayBuffer(8));
+    const handlers = callbacks();
+    new CnoFragmentLoader().load(
+      context({ type: LoaderContextType.MEDIA_FRAGMENT, rangeStart: 0, rangeEnd: 0 }) as FragmentLoaderContext,
+      CONFIG,
+      handlers,
+    );
+    await vi.waitFor(() => expect(handlers.onSuccess).toHaveBeenCalled());
+    expect(invoke).toHaveBeenCalledWith("cno_media", {
+      url: "https://v.lumenbox.top/hls/master.m3u8",
+      range: null,
+    });
+  });
+
   it("always decodes playlist class responses as text", async () => {
     vi.mocked(invoke).mockResolvedValue(bufferOf("#EXTM3U\n"));
     const handlers = callbacks();

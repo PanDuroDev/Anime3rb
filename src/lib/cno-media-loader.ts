@@ -75,7 +75,7 @@ class CnoMediaLoader<T extends LoaderContext = LoaderContext> implements Loader<
     this.stats.loading.start = start;
 
     const range =
-      context.rangeEnd !== undefined
+      context.rangeEnd
         ? `bytes=${context.rangeStart ?? 0}-${context.rangeEnd - 1}`
         : null;
 
