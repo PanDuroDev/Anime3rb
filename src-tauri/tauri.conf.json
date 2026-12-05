@@ -26,28 +26,28 @@
         "default-src": "'self'",
         "base-uri": "'self'",
         "object-src": "'none'",
-        "frame-src": "https://topcinema.media https://web.topcinema.cam https://web10.topcinema.cam https://anafast.org https://bysejikuar.com https://dsvplay.com https://hgcloud.to https://luluvdo.com https://mixdrop.top https://mp4plus.org https://mp5.okhd.site https://play.abyssplayer.com https://rty1.film77.xyz https://streamhls.to https://upzur.com https://vidara.to https://vidmoly.net https://vidoba.org https://vidspeed.org https://voe.sx",
+        "frame-src": "https://topcinema.media https://web.topcinema.cam https://web10.topcinema.cam https://anafast.org https://bysejikuar.com https://dsvplay.com https://hgcloud.to https://luluvdo.com https://mixdrop.top https://mp4plus.org https://mp5.okhd.site https://play.abyssplayer.com https://rty1.film77.xyz https://streamhls.to https://upzur.com https://vidara.to https://vidmoly.net https://vidoba.org https://vidspeed.org https://voe.sx https://vidfast.vc https://cinesrc.st",
         "form-action": "'self'",
         "script-src": "'self'",
         "style-src": "'self'",
         "style-src-attr": "'unsafe-inline'",
         "font-src": "'self' data:",
         "img-src": "'self' data: https://media.kitsu.app https://media.kitsu.io https://artworks.thetvdb.com https://image.tmdb.org https://cdn.anidb.net https://cdn.nogitsu.com https://thumbnails.vid3rb.com",
-        "media-src": "'self' https:",
+        "media-src": "'self' blob: https:",
         "connect-src": "'self' ipc: http://ipc.localhost https://api.github.com https://anime3rb.com https://*.anime3rb.com https://vid3rb.com https://*.vid3rb.com https://cno.to https://v.lumenbox.top"
       },
       "devCsp": {
         "default-src": "'self'",
         "base-uri": "'self'",
         "object-src": "'none'",
-        "frame-src": "https://topcinema.media https://web.topcinema.cam https://web10.topcinema.cam https://anafast.org https://bysejikuar.com https://dsvplay.com https://hgcloud.to https://luluvdo.com https://mixdrop.top https://mp4plus.org https://mp5.okhd.site https://play.abyssplayer.com https://rty1.film77.xyz https://streamhls.to https://upzur.com https://vidara.to https://vidmoly.net https://vidoba.org https://vidspeed.org https://voe.sx",
+        "frame-src": "https://topcinema.media https://web.topcinema.cam https://web10.topcinema.cam https://anafast.org https://bysejikuar.com https://dsvplay.com https://hgcloud.to https://luluvdo.com https://mixdrop.top https://mp4plus.org https://mp5.okhd.site https://play.abyssplayer.com https://rty1.film77.xyz https://streamhls.to https://upzur.com https://vidara.to https://vidmoly.net https://vidoba.org https://vidspeed.org https://voe.sx https://vidfast.vc https://cinesrc.st",
         "form-action": "'self'",
         "script-src": "'self'",
         "style-src": "'self' 'unsafe-inline'",
         "style-src-attr": "'unsafe-inline'",
         "font-src": "'self' data:",
         "img-src": "'self' data: https://media.kitsu.app https://media.kitsu.io https://artworks.thetvdb.com https://image.tmdb.org https://cdn.anidb.net https://cdn.nogitsu.com https://thumbnails.vid3rb.com",
-        "media-src": "'self' https:",
+        "media-src": "'self' blob: https:",
         "connect-src": "'self' ipc: http://ipc.localhost ws: https://api.github.com https://anime3rb.com https://*.anime3rb.com https://vid3rb.com https://*.vid3rb.com https://cno.to https://v.lumenbox.top"
       }
     }

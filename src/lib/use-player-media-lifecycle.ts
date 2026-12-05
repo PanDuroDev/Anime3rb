@@ -2,6 +2,12 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject
 import Hls from "hls.js";
 import hlsWorkerUrl from "hls.js/dist/hls.worker.js?url";
 import {
+  CnoFragmentLoader,
+  CnoMediaLoader,
+  CnoPlaylistLoader,
+  needsCnoMediaProxy,
+} from "./cno-media-loader";
+import {
   buildHlsRequest,
   classifyPlaybackSource,
   hasPlaybackRequestOverrides,
@@ -635,10 +641,19 @@ export function usePlayerMediaLifecycle({
         typeof AbortController === "function" &&
         typeof ReadableStream === "function";
       if (Hls.isSupported() && fetchLoaderSupported) {
+        const proxyCnoMedia = needsCnoMediaProxy(sourceData.src);
         const activeHls = new Hls({
           workerPath: hlsWorkerUrl,
           progressive: true,
-          fetchSetup: (context, initParams) => buildHlsRequest(context.url, initParams, sourceData),
+          ...(proxyCnoMedia
+            ? {
+                loader: CnoMediaLoader,
+                pLoader: CnoPlaylistLoader,
+                fLoader: CnoFragmentLoader,
+              }
+            : {
+                fetchSetup: (context, initParams) => buildHlsRequest(context.url, initParams, sourceData),
+              }),
         });
         activeHlsForCleanup = activeHls;
         hlsRef.current = activeHls;

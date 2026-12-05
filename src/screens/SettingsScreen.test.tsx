@@ -126,7 +126,7 @@ it("shows normalized provider health and refreshes it on demand", async () => {
 
   expect(await screen.findByRole("heading", { name: "Providers" })).toBeTruthy();
   expect(await screen.findByText("Healthy")).toBeTruthy();
-  expect(screen.getByText("Anime3rb")).toBeTruthy();
+  expect(screen.getAllByText("Anime3rb").length).toBeGreaterThan(0);
   expect(screen.getByText(/Last successful request:/)).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Refresh" }));

@@ -236,7 +236,7 @@ describe("critical Anime3rb renderer journeys", () => {
 
     assert.equal(homeMock.mock.calls.length, 1, "The Home screen should load once on launch.");
     assert.equal(searchMock.mock.calls.length, 2, "Search should fail once and succeed on retry.");
-    assert.deepEqual(searchMock.mock.calls[0][0], { query: "Fixture" });
+    assert.deepEqual(searchMock.mock.calls[0][0], { query: "Fixture", provider: "anime3rb" });
     assert.deepEqual(browseMock.mock.calls[0][0], { page: 1, genre: null, catalogType: null, sortValue: null, ascending: null });
     assert.equal(animeMock.mock.calls[0][0].url, animeFixture.url);
     assert.equal(episodeMock.mock.calls[0][0].url, animeFixture.episodes[0].url);
