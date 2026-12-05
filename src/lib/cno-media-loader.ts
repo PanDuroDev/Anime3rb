@@ -43,6 +43,7 @@ function isBinaryContext(context: LoaderContext): boolean {
 class CnoMediaLoader<T extends LoaderContext = LoaderContext> implements Loader<T> {
   context: T | null = null;
   stats = emptyStats();
+  protected binary: boolean | null = null;
   private controller: AbortController | null = null;
 
   constructor(_config?: HlsConfig) {}
@@ -74,8 +75,8 @@ class CnoMediaLoader<T extends LoaderContext = LoaderContext> implements Loader<
     this.stats.loading.start = start;
 
     const range =
-      context.rangeStart !== undefined
-        ? `bytes=${context.rangeStart}-${context.rangeEnd ?? ""}`
+      context.rangeEnd !== undefined
+        ? `bytes=${context.rangeStart ?? 0}-${context.rangeEnd - 1}`
         : null;
 
     invoke<ArrayBuffer>("cno_media", { url: context.url, range })
@@ -85,7 +86,8 @@ class CnoMediaLoader<T extends LoaderContext = LoaderContext> implements Loader<
           return;
         }
         const bytes = new Uint8Array(buffer);
-        const data = isBinaryContext(context) ? buffer : new TextDecoder().decode(bytes);
+        const binary = this.binary ?? isBinaryContext(context);
+        const data = binary ? buffer : new TextDecoder().decode(bytes);
         const end = Date.now();
         this.stats.loaded = bytes.byteLength;
         this.stats.total = bytes.byteLength;
@@ -110,6 +112,10 @@ class CnoMediaLoader<T extends LoaderContext = LoaderContext> implements Loader<
   }
 }
 
-export class CnoPlaylistLoader extends CnoMediaLoader<PlaylistLoaderContext> {}
-export class CnoFragmentLoader extends CnoMediaLoader<FragmentLoaderContext> {}
+export class CnoPlaylistLoader extends CnoMediaLoader<PlaylistLoaderContext> {
+  protected binary = false;
+}
+export class CnoFragmentLoader extends CnoMediaLoader<FragmentLoaderContext> {
+  protected binary = true;
+}
 export { CnoMediaLoader };

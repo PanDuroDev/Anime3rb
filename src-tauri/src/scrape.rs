@@ -1518,12 +1518,38 @@ fn livewire_endpoint(document: &Document) -> Option<String> {
                 .map(|matched| matched.as_str().to_string())
         })
         .or_else(|| {
+            // Livewire 3 ships the endpoint in a data attribute, not the JS text.
+            document.select("script").iter().find_map(|script| {
+                script.attrs().into_iter().find_map(|attribute| {
+                    endpoint
+                        .find(&attribute.value)
+                        .map(|matched| matched.as_str().to_string())
+                })
+            })
+        })
+        .or_else(|| {
             document.select("script").iter().find_map(|script| {
                 endpoint
                     .find(&script.text().to_string())
                     .map(|matched| matched.as_str().to_string())
             })
         })
+}
+
+#[cfg(test)]
+mod livewire_endpoint_tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_livewire_update_uri_from_script_attributes() {
+        let document = Document::from(
+            r#"<html><head><script src="https://anime3rb.com/livewire-daa1cdb1/livewire.min.js" data-update-uri="https://anime3rb.com/livewire-daa1cdb1/update"></script></head></html>"#,
+        );
+        assert_eq!(
+            livewire_endpoint(&document).as_deref(),
+            Some("livewire-daa1cdb1/update")
+        );
+    }
 }
 
 fn supports_catalog_sort_value(controls: &CatalogSortControls, value: &str) -> bool {

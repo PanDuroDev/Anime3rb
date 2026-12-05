@@ -362,13 +362,14 @@ fn validate_media_url(value: &str) -> Result<reqwest::Url, String> {
     Ok(url)
 }
 
-/// CNo's HLS CDN rejects requests carrying the webview Origin header, so
-/// playlists, keys and segments are fetched here without it.
+/// CNo's HLS CDN rejects the webview's tauri.localhost Origin, so playlists,
+/// keys and segments are fetched here with CNo's own Origin and Referer.
 #[tauri::command]
 pub async fn cno_media(url: String, range: Option<String>) -> Result<tauri::ipc::Response, String> {
     let url = validate_media_url(&url)?;
     let mut request = client()?
         .get(url)
+        .header("origin", "https://cno.to")
         .header("referer", "https://cno.to/")
         .header("accept", "*/*");
     if let Some(range) = range {

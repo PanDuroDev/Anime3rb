@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { LoaderContextType, type LoaderConfiguration, type LoaderContext } from "hls.js";
-import { CnoMediaLoader, needsCnoMediaProxy } from "./cno-media-loader";
+import { LoaderContextType, type FragmentLoaderContext, type LoaderConfiguration, type LoaderContext, type PlaylistLoaderContext } from "hls.js";
+import { CnoFragmentLoader, CnoMediaLoader, CnoPlaylistLoader, needsCnoMediaProxy } from "./cno-media-loader";
 
 const CONFIG = {} as LoaderConfiguration;
 
@@ -58,15 +58,15 @@ describe("CnoMediaLoader", () => {
     const fragment = new Uint8Array([1, 2, 3]).buffer;
     vi.mocked(invoke).mockResolvedValue(fragment);
     const handlers = callbacks();
-    const loader = new CnoMediaLoader();
+    const loader = new CnoFragmentLoader();
 
     loader.load(
       context({
         type: LoaderContextType.MEDIA_FRAGMENT,
-        responseType: "arraybuffer",
+        responseType: "",
         rangeStart: 0,
-        rangeEnd: 1023,
-      }),
+        rangeEnd: 1024,
+      }) as FragmentLoaderContext,
       CONFIG,
       handlers,
     );
@@ -77,6 +77,16 @@ describe("CnoMediaLoader", () => {
       range: "bytes=0-1023",
     });
     expect(handlers.onSuccess.mock.calls[0][0].data).toBe(fragment);
+  });
+
+  it("always decodes playlist class responses as text", async () => {
+    vi.mocked(invoke).mockResolvedValue(bufferOf("#EXTM3U\n"));
+    const handlers = callbacks();
+    const loader = new CnoPlaylistLoader();
+
+    loader.load(context({ responseType: "arraybuffer" }) as PlaylistLoaderContext, CONFIG, handlers);
+    await vi.waitFor(() => expect(handlers.onSuccess).toHaveBeenCalled());
+    expect(handlers.onSuccess.mock.calls[0][0].data).toBe("#EXTM3U\n");
   });
 
   it("reports proxy failures through onError", async () => {

@@ -30,6 +30,7 @@ import ScheduleScreen from "./screens/ScheduleScreen";
 import SettingsScreen from "./screens/SettingsScreen";
 import FavoritesScreen from "./screens/FavoritesScreen";
 import { useThemePreference } from "./lib/use-theme-preference";
+import { reconcileProviderSelection } from "./lib/api";
 
 type View =
   | { kind: "home" }
@@ -275,6 +276,10 @@ export default function App() {
                   ? `not-found:${view.path}`
                   : "home";
   const previousViewKey = useRef(activeViewKey);
+
+  useEffect(() => {
+    void reconcileProviderSelection();
+  }, []);
 
   useEffect(() => {
     if (previousViewKey.current === activeViewKey) return;

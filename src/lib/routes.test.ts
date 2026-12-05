@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { animeSlugFromUrl, parseRoute, serializeRoute } from "./routes";
+import { animeSlugFromUrl, parseRoute, providerUrlFromMediaId, serializeRoute } from "./routes";
 
 describe("parseRoute", () => {
   it.each([
@@ -243,5 +243,14 @@ describe("animeSlugFromUrl", () => {
     expect(animeSlugFromUrl("https://anime3rb.com/episode/one-piece/24")).toBeNull();
     expect(animeSlugFromUrl("https://example.com/titles/one-piece")).toBeNull();
     expect(animeSlugFromUrl("https://anime3rb.com/titles/one-piece?next=other")).toBeNull();
+  });
+});
+
+describe("providerUrlFromMediaId", () => {
+  it("resolves CNo movie and series ids", () => {
+    expect(providerUrlFromMediaId("cno", "cno:movie:969681")).toBe("https://cno.to/movie/969681");
+    expect(providerUrlFromMediaId("cno", "cno:tv:2287")).toBe("https://cno.to/tv/2287");
+    expect(providerUrlFromMediaId("cno", "cno:tv:abc")).toBeNull();
+    expect(providerUrlFromMediaId("cno", "anime3rb:one-piece")).toBeNull();
   });
 });

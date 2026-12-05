@@ -4,7 +4,12 @@ import { filterFreeSources } from "./quality-sources.js";
 import { readBackupConsistentValue } from "./backup-transaction.ts";
 import type { AudioTrack, MediaKind, PlaybackItem, ProviderEntry, ProviderHealth, SubtitleTrack, Transcript } from "./providers";
 import { cachedRequest } from "./request-cache";
-import { resolveProvider } from "./provider-selection";
+import {
+  DEFAULT_PROVIDER_ID,
+  getSelectedProvider,
+  resolveProvider,
+  setSelectedProvider,
+} from "./provider-selection";
 
 export type Card = {
   name: string;
@@ -139,6 +144,18 @@ export type Skips = {
 
 export const providerRegistry = () => invoke<ProviderEntry[]>("provider_registry");
 export const providerHealth = () => invoke<ProviderHealth[]>("provider_health");
+
+/** Never keep a saved provider that this build no longer registers. */
+export async function reconcileProviderSelection() {
+  try {
+    const providers = await providerRegistry();
+    if (!providers.some((provider) => provider.id === getSelectedProvider())) {
+      setSelectedProvider(DEFAULT_PROVIDER_ID);
+    }
+  } catch {
+    // Registry unavailable; keep the current selection.
+  }
+}
 
 export const home = (provider?: string) => {
   const providerId = resolveProvider(provider);

@@ -263,7 +263,7 @@ export default function SettingsScreen({
               value={selectedProvider}
               onChange={(event) => setSelectedProvider(event.target.value)}
             >
-              {providers.length === 0 && (
+              {!providers.some((provider) => provider.id === selectedProvider) && (
                 <option value={selectedProvider}>{selectedProvider}</option>
               )}
               {providers.map((provider) => (
