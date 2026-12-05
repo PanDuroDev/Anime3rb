@@ -23,7 +23,8 @@ export const EMBEDDED_PLAYER_HOSTS = {
     "vidspeed.org",
     "voe.sx",
   ],
-  cno: ["vidfast.vc", "cinesrc.st"],
+  cinesrc: ["cinesrc.st"],
+  vidfast: ["vidfast.vc"],
 } as const;
 
 export type EmbeddedPlaybackTarget = Extract<PlaybackTarget, { type: "embed" }>;

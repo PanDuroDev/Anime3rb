@@ -29,20 +29,28 @@ describe("embedded player allowlist", () => {
     }
   });
 
-  it("accepts only the exact HTTPS CNo hosts", () => {
-    for (const url of [
-      "https://vidfast.vc/movie/969681?autoPlay=true",
-      "https://cinesrc.st/embed/movie/969681?autoplay=true",
-    ]) {
-      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "cno", url })).toBe(true);
-    }
-    for (const url of [
-      "http://vidfast.vc/movie/1",
-      "https://vidfast.vc.attacker.example/movie/1",
-      "https://attacker.cinesrc.st/embed/1",
-      "https://vidfast.vc:8443/movie/1",
-    ]) {
-      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "cno", url })).toBe(false);
+  it("accepts only the exact HTTPS CNo embed hosts", () => {
+    expect(
+      isAllowedEmbeddedPlayerTarget({
+        type: "embed",
+        provider: "vidfast",
+        url: "https://vidfast.vc/movie/969681?autoPlay=true",
+      })
+    ).toBe(true);
+    expect(
+      isAllowedEmbeddedPlayerTarget({
+        type: "embed",
+        provider: "cinesrc",
+        url: "https://cinesrc.st/embed/movie/969681?autoplay=true",
+      })
+    ).toBe(true);
+    for (const [provider, url] of [
+      ["vidfast", "http://vidfast.vc/movie/1"],
+      ["vidfast", "https://vidfast.vc.attacker.example/movie/1"],
+      ["cinesrc", "https://attacker.cinesrc.st/embed/1"],
+      ["vidfast", "https://vidfast.vc:8443/movie/1"],
+    ] as const) {
+      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider, url })).toBe(false);
     }
   });
 

@@ -1,0 +1,115 @@
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  FragmentLoaderContext,
+  HlsConfig,
+  Loader,
+  LoaderCallbacks,
+  LoaderConfiguration,
+  LoaderContext,
+  LoaderStats,
+  PlaylistLoaderContext,
+} from "hls.js";
+
+const CNO_MEDIA_HOSTS = ["cno.to", "lumenbox.top"] as const;
+
+/** CNo's CDN rejects the webview Origin header, so these requests go through Rust. */
+export function needsCnoMediaProxy(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
+    return CNO_MEDIA_HOSTS.some(base => host === base || host.endsWith(`.${base}`));
+  } catch {
+    return false;
+  }
+}
+
+function emptyStats(): LoaderStats {
+  return {
+    aborted: false,
+    loaded: 0,
+    retry: 0,
+    total: 0,
+    chunkCount: 0,
+    bwEstimate: 0,
+    loading: { start: 0, first: 0, end: 0 },
+    parsing: { start: 0, end: 0 },
+    buffering: { start: 0, first: 0, end: 0 },
+  };
+}
+
+function isBinaryContext(context: LoaderContext): boolean {
+  return context.responseType === "arraybuffer" || context.type === "key" || context.type === "media-fragment";
+}
+
+class CnoMediaLoader<T extends LoaderContext = LoaderContext> implements Loader<T> {
+  context: T | null = null;
+  stats = emptyStats();
+  private controller: AbortController | null = null;
+
+  constructor(_config?: HlsConfig) {}
+
+  destroy() {
+    this.abort();
+    this.context = null;
+  }
+
+  abort() {
+    this.controller?.abort();
+    this.controller = null;
+  }
+
+  getCacheAge() {
+    return null;
+  }
+
+  getResponseHeader() {
+    return null;
+  }
+
+  load(context: T, _config: LoaderConfiguration, callbacks: LoaderCallbacks<T>) {
+    this.context = context;
+    this.stats = emptyStats();
+    const controller = new AbortController();
+    this.controller = controller;
+    const start = Date.now();
+    this.stats.loading.start = start;
+
+    const range =
+      context.rangeStart !== undefined
+        ? `bytes=${context.rangeStart}-${context.rangeEnd ?? ""}`
+        : null;
+
+    invoke<ArrayBuffer>("cno_media", { url: context.url, range })
+      .then(buffer => {
+        if (controller.signal.aborted) {
+          callbacks.onAbort?.(this.stats, context, null);
+          return;
+        }
+        const bytes = new Uint8Array(buffer);
+        const data = isBinaryContext(context) ? buffer : new TextDecoder().decode(bytes);
+        const end = Date.now();
+        this.stats.loaded = bytes.byteLength;
+        this.stats.total = bytes.byteLength;
+        this.stats.chunkCount = 1;
+        this.stats.loading.first = end;
+        this.stats.loading.end = end;
+        this.stats.bwEstimate = (bytes.byteLength * 8000) / Math.max(1, end - start);
+        callbacks.onProgress?.(this.stats, context, data, null);
+        callbacks.onSuccess({ url: context.url, data }, this.stats, context, null);
+      })
+      .catch(error => {
+        if (controller.signal.aborted) {
+          callbacks.onAbort?.(this.stats, context, null);
+          return;
+        }
+        const text = error instanceof Error ? error.message : String(error);
+        callbacks.onError({ code: 0, text }, context, null, this.stats);
+      })
+      .finally(() => {
+        if (this.controller === controller) this.controller = null;
+      });
+  }
+}
+
+export class CnoPlaylistLoader extends CnoMediaLoader<PlaylistLoaderContext> {}
+export class CnoFragmentLoader extends CnoMediaLoader<FragmentLoaderContext> {}
+export { CnoMediaLoader };

@@ -2503,6 +2503,8 @@ pub async fn subtitle_track(
 
 #[tauri::command]
 pub async fn image(url: String, provider: Option<String>) -> Result<String, String> {
+    let provider = provider
+        .or_else(|| providers::provider_for_image_url(&url).map(str::to_owned));
     providers::resolve(provider.as_deref())?.image(url).await
 }
 

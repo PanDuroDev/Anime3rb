@@ -8,7 +8,7 @@ use std::pin::Pin;
 use std::sync::OnceLock;
 use tauri::AppHandle;
 
-mod cno;
+pub mod cno;
 mod topcinema;
 
 pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
@@ -382,6 +382,17 @@ pub fn resolve(provider: Option<&str>) -> Result<&'static dyn ProviderAdapter, S
     registry().get(provider.unwrap_or(ANIME3RB_PROVIDER_ID))
 }
 
+/// Images have no provider argument in the webview, so route the hosts that
+/// only CNo uses to the CNo adapter.
+pub fn provider_for_image_url(url: &str) -> Option<&'static str> {
+    let host = reqwest::Url::parse(url).ok()?.host_str()?.to_owned();
+    if matches!(host.as_str(), "image.tmdb.org" | "media.themoviedb.org") {
+        cno::provider_enabled().then_some(cno::CNO_PROVIDER_ID)
+    } else {
+        None
+    }
+}
+
 /// Capability lookup for optional enrichment. Unknown providers still error;
 /// a known provider that lacks the capability returns `false`.
 pub fn supports(provider: Option<&str>, capability: Capability) -> Result<bool, String> {
@@ -709,11 +720,6 @@ mod contract_tests {
         assert_eq!(offer_value["resolution"], 1080);
         assert_no_provider_specific_keys(&offer_value);
     }
-}
-
-#[tauri::command]
-pub async fn cno_playlist(url: String) -> Result<String, String> {
-    cno::playlist_text(&url).await
 }
 
 #[tauri::command]

@@ -61,7 +61,7 @@ pub fn run() {
             scrape::image,
             providers::provider_registry,
             providers::provider_health,
-            providers::cno_playlist,
+            providers::cno::cno_media,
             skips::skips,
             backup::backup_read,
             backup::backup_write,
