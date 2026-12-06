@@ -2,6 +2,12 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject
 import Hls from "hls.js";
 import hlsWorkerUrl from "hls.js/dist/hls.worker.js?url";
 import {
+  CnoFragmentLoader,
+  CnoMediaLoader,
+  CnoPlaylistLoader,
+  needsCnoMediaProxy,
+} from "./cno-media-loader";
+import {
   buildHlsRequest,
   classifyPlaybackSource,
   hasPlaybackRequestOverrides,
@@ -57,6 +63,12 @@ export type PlayerSubtitleTrack = {
   index: number;
 };
 
+export type PlayerHlsLevel = {
+  index: number;
+  label: string;
+  height: number | null;
+};
+
 export type PlayerMediaLifecycle = {
   data: EpisodeData | null;
   current: EpisodeData["sources"][number] | undefined;
@@ -85,6 +97,9 @@ export type PlayerMediaLifecycle = {
   selectHlsAudioTrack: (index: number) => void;
   hlsSubtitleTracks: PlayerSubtitleTrack[];
   selectHlsSubtitleTrack: (index: number) => void;
+  hlsLevels: PlayerHlsLevel[];
+  hlsLevel: number;
+  selectHlsLevel: (index: number) => void;
 };
 
 /**
@@ -156,6 +171,8 @@ export function usePlayerMediaLifecycle({
   const [muted, setMuted] = useState(false);
   const [hlsAudioTracks, setHlsAudioTracks] = useState<PlayerAudioTrack[]>([]);
   const [hlsSubtitleTracks, setHlsSubtitleTracks] = useState<PlayerSubtitleTrack[]>([]);
+  const [hlsLevels, setHlsLevels] = useState<PlayerHlsLevel[]>([]);
+  const [hlsLevel, setHlsLevel] = useState(-1);
 
   activeEpisodeUrl.current = url;
   const current = data?.sources[source];
@@ -343,6 +360,13 @@ export function usePlayerMediaLifecycle({
       return;
     }
     activeHls.subtitleTrack = index;
+  }, []);
+
+  const selectHlsLevel = useCallback((index: number) => {
+    const activeHls = hlsRef.current;
+    if (!activeHls) return;
+    activeHls.currentLevel = index;
+    setHlsLevel(activeHls.currentLevel);
   }, []);
 
   const failSource = useCallback((
@@ -598,6 +622,8 @@ export function usePlayerMediaLifecycle({
       node.load();
     }
 
+    setHlsLevels([]);
+    setHlsLevel(-1);
     const kind = classifyPlaybackSource(sourceData);
     const hasRequestOverrides = hasPlaybackRequestOverrides(sourceData);
     if (kind === "dash") {
@@ -635,10 +661,19 @@ export function usePlayerMediaLifecycle({
         typeof AbortController === "function" &&
         typeof ReadableStream === "function";
       if (Hls.isSupported() && fetchLoaderSupported) {
+        const proxyCnoMedia = needsCnoMediaProxy(sourceData.src);
         const activeHls = new Hls({
           workerPath: hlsWorkerUrl,
           progressive: true,
-          fetchSetup: (context, initParams) => buildHlsRequest(context.url, initParams, sourceData),
+          ...(proxyCnoMedia
+            ? {
+                loader: CnoMediaLoader,
+                pLoader: CnoPlaylistLoader,
+                fLoader: CnoFragmentLoader,
+              }
+            : {
+                fetchSetup: (context, initParams) => buildHlsRequest(context.url, initParams, sourceData),
+              }),
         });
         activeHlsForCleanup = activeHls;
         hlsRef.current = activeHls;
@@ -661,6 +696,25 @@ export function usePlayerMediaLifecycle({
             isDefault: track.default === true,
             index,
           })));
+        });
+        activeHls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (hlsRef.current !== activeHls || dataEpisodeUrl.current !== url) return;
+          setHlsLevels(activeHls.levels
+            .map((level, index) => ({
+              index,
+              height: level.height > 0 ? level.height : null,
+              label: level.height > 0
+                ? `${level.height}p`
+                : level.bitrate > 0
+                  ? `${Math.round(level.bitrate / 1000)} kbps`
+                  : `Quality ${index + 1}`,
+            }))
+            .filter((level) => level.height !== null || activeHls.levels.length === 1));
+          setHlsLevel(activeHls.autoLevelEnabled ? -1 : activeHls.currentLevel);
+        });
+        activeHls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
+          if (hlsRef.current !== activeHls || dataEpisodeUrl.current !== url) return;
+          setHlsLevel(activeHls.autoLevelEnabled ? -1 : data.level);
         });
         activeHls.on(Hls.Events.MEDIA_ATTACHED, () => {
           if (hlsRef.current !== activeHls || dataEpisodeUrl.current !== url) return;
@@ -1104,5 +1158,8 @@ export function usePlayerMediaLifecycle({
     selectHlsAudioTrack,
     hlsSubtitleTracks,
     selectHlsSubtitleTrack,
+    hlsLevels,
+    hlsLevel,
+    selectHlsLevel,
   };
 }

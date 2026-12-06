@@ -76,6 +76,15 @@ fn is_challenge(
 }
 
 async fn get_json(path: &str) -> Result<Value, String> {
+    let result = get_json_inner(path).await;
+    match &result {
+        Ok(_) => crate::provider_reliability::record_success(CNO_PROVIDER_ID),
+        Err(error) => crate::provider_reliability::record_failure(CNO_PROVIDER_ID, error),
+    }
+    result
+}
+
+async fn get_json_inner(path: &str) -> Result<Value, String> {
     let response = client()?
         .get(format!("{BASE}{path}"))
         .header("accept", "application/json")
@@ -274,6 +283,126 @@ fn episode_url(series: u64, season: u32, episode: u32) -> String {
 
 fn title_key(kind: &str, id: u64) -> String {
     format!("{kind}/{id}")
+}
+
+const IMAGE_MAX_BYTES: usize = 6 * 1024 * 1024;
+
+fn validate_image_url(value: &str) -> Result<reqwest::Url, String> {
+    let url = reqwest::Url::parse(value).map_err(|_| "Unsupported CNo image URL".to_owned())?;
+    let host = url.host_str().unwrap_or_default();
+    if url.scheme() != "https"
+        || !matches!(host, "image.tmdb.org" | "media.themoviedb.org")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port_or_known_default() != Some(443)
+        || url.fragment().is_some()
+    {
+        return Err("Unsupported CNo image URL".to_owned());
+    }
+    Ok(url)
+}
+
+async fn fetch_image(url: &str) -> Result<String, String> {
+    let url = validate_image_url(url)?;
+    let response = client()?
+        .get(url)
+        .send()
+        .await
+        .map_err(|error| format!("CNo image request failed: {error}"))?;
+    if response
+        .content_length()
+        .is_some_and(|length| length > IMAGE_MAX_BYTES as u64)
+    {
+        return Err("CNo image exceeds the 6 MiB limit".to_owned());
+    }
+    let mime = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("image/jpeg")
+        .to_owned();
+    if !mime.to_ascii_lowercase().starts_with("image/") {
+        return Err(format!("Unexpected CNo image content type: {mime}"));
+    }
+    if !response.status().is_success() {
+        return Err(format!("CNo image request failed with HTTP {}", response.status()));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| format!("CNo image response could not be read: {error}"))?;
+    if bytes.is_empty() || bytes.len() > IMAGE_MAX_BYTES {
+        return Err("CNo image response was empty or too large".to_owned());
+    }
+    use base64::Engine;
+    Ok(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
+const MEDIA_MAX_BYTES: usize = 32 * 1024 * 1024;
+
+fn validate_media_url(value: &str) -> Result<reqwest::Url, String> {
+    let url = reqwest::Url::parse(value).map_err(|_| "Unsupported CNo media URL".to_owned())?;
+    let host = url.host_str().unwrap_or_default().trim_end_matches('.');
+    let allowed = host == "cno.to"
+        || host.ends_with(".cno.to")
+        || host == "lumenbox.top"
+        || host.ends_with(".lumenbox.top");
+    if url.scheme() != "https"
+        || !allowed
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port_or_known_default() != Some(443)
+        || url.fragment().is_some()
+    {
+        return Err("Unsupported CNo media URL".to_owned());
+    }
+    Ok(url)
+}
+
+/// CNo's HLS CDN rejects the webview's tauri.localhost Origin, so playlists,
+/// keys and segments are fetched here with CNo's own Origin and Referer.
+#[tauri::command]
+pub async fn cno_media(url: String, range: Option<String>) -> Result<tauri::ipc::Response, String> {
+    let url = validate_media_url(&url)?;
+    let mut request = client()?
+        .get(url)
+        .header("origin", "https://cno.to")
+        .header("referer", "https://cno.to/")
+        .header("accept", "*/*");
+    if let Some(range) = range {
+        let valid = range
+            .strip_prefix("bytes=")
+            .and_then(|value| value.split('-').next())
+            .is_some_and(|start| !start.is_empty() && start.chars().all(|c| c.is_ascii_digit()));
+        if !valid {
+            return Err("Unsupported range header".to_owned());
+        }
+        request = request.header("range", range);
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|error| format!("CNo media request failed: {error}"))?;
+    if response
+        .content_length()
+        .is_some_and(|length| length > MEDIA_MAX_BYTES as u64)
+    {
+        return Err("CNo media response exceeds the 32 MiB limit".to_owned());
+    }
+    if !response.status().is_success() {
+        return Err(format!("CNo media request failed with HTTP {}", response.status()));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| format!("CNo media response could not be read: {error}"))?;
+    if bytes.len() > MEDIA_MAX_BYTES {
+        return Err("CNo media response exceeds the 32 MiB limit".to_owned());
+    }
+    Ok(tauri::ipc::Response::new(bytes.to_vec()))
 }
 
 fn poster_url(poster: &str) -> String {
@@ -767,6 +896,10 @@ impl ProviderAdapter for CnoAdapter {
         }
     }
 
+    fn health_check(&self) -> AdapterFuture<'_, ()> {
+        Box::pin(async { fetch_home().await.map(|_| ()) })
+    }
+
     fn home(&self) -> AdapterFuture<'_, Home> {
         Box::pin(fetch_home())
     }
@@ -784,6 +917,10 @@ impl ProviderAdapter for CnoAdapter {
 
     fn episode(&self, _app: AppHandle, url: String) -> AdapterFuture<'_, EpisodeData> {
         Box::pin(async move { fetch_episode(&url).await })
+    }
+
+    fn image(&self, url: String) -> AdapterFuture<'_, String> {
+        Box::pin(async move { fetch_image(&url).await })
     }
 
     fn subtitle_track(&self, url: String, format: String) -> AdapterFuture<'_, String> {
@@ -827,6 +964,24 @@ mod tests {
     const SUBTITLES: &str = include_str!("../../tests/fixtures/cno/subtitles.json");
     const SUBTITLES_TV: &str = include_str!("../../tests/fixtures/cno/subtitles-tv.json");
     const MOVIE_AR_VTT: &str = include_str!("../../tests/fixtures/cno/movie-ar.vtt");
+
+    #[test]
+    fn image_urls_are_limited_to_tmdb_hosts() {
+        assert!(validate_image_url("https://image.tmdb.org/t/p/w500/poster.jpg").is_ok());
+        assert!(validate_image_url("https://media.themoviedb.org/t/p/w500/poster.jpg").is_ok());
+        assert!(validate_image_url("http://image.tmdb.org/t/p/w500/poster.jpg").is_err());
+        assert!(validate_image_url("https://image.tmdb.org.evil.test/poster.jpg").is_err());
+        assert!(validate_image_url("https://image.tmdb.org:8443/poster.jpg").is_err());
+    }
+
+    #[test]
+    fn media_urls_are_limited_to_cno_hosts() {
+        assert!(validate_media_url("https://cno.to/api/s/21/movie/1?v=3").is_ok());
+        assert!(validate_media_url("https://v.lumenbox.top/hls/master.m3u8").is_ok());
+        assert!(validate_media_url("https://evilcno.to/hls/master.m3u8").is_err());
+        assert!(validate_media_url("http://v.lumenbox.top/hls/master.m3u8").is_err());
+        assert!(validate_media_url("https://v.lumenbox.top/hls/master.m3u8#frag").is_err());
+    }
 
     fn value(source: &str) -> Value {
         serde_json::from_str(source).expect("fixture is valid JSON")
@@ -1056,4 +1211,5 @@ mod tests {
         .unwrap();
         assert!(parse_sources(entries).is_empty());
     }
+
 }

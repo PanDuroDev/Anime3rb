@@ -1,5 +1,8 @@
 import type { MediaKind } from "./providers";
 
+// Kept local so strip-types scripts can import this module without resolving providers.
+const CNO_PROVIDER_ID = "cno";
+
 export type MediaIdentity = {
   providerId?: string;
   mediaId?: string;
@@ -62,6 +65,30 @@ export function mediaIdentityFromUrl(urlValue: string): Required<Pick<MediaIdent
           mediaId,
           ...(episodeNumber !== null && Number.isSafeInteger(episodeNumber) && episodeNumber > 0
             ? { playbackItemId: mediaId + ":episode:unknown:" + episodeNumber }
+            : {}),
+        };
+      }
+    }
+    if (
+      url.protocol === "https:" &&
+      url.hostname === "cno.to" &&
+      !url.username &&
+      !url.password &&
+      !url.port
+    ) {
+      const work = url.pathname.match(/^\/(movie|tv)\/([0-9]{1,12})\/?$/i);
+      const episode = url.pathname.match(/^\/tv\/([0-9]{1,12})\/([0-9]{1,6})\/([0-9]{1,6})\/?$/i);
+      const kind = (work?.[1] ?? (episode ? "tv" : null))?.toLowerCase();
+      const id = work?.[2] ?? episode?.[1];
+      if (kind && id) {
+        const mediaId = `${CNO_PROVIDER_ID}:${kind}:${id}`;
+        const season = episode ? Number(episode[2]) : null;
+        const number = episode ? Number(episode[3]) : null;
+        return {
+          providerId: CNO_PROVIDER_ID,
+          mediaId,
+          ...(season && number && Number.isSafeInteger(season) && Number.isSafeInteger(number)
+            ? { playbackItemId: `${mediaId}:season:${season}:episode:${number}` }
             : {}),
         };
       }

@@ -1,4 +1,4 @@
-import { ANIME3RB_PROVIDER_ID, type MediaKind } from "./providers";
+import { ANIME3RB_PROVIDER_ID, CNO_PROVIDER_ID, type MediaKind } from "./providers";
 
 const SITE_HOSTS = new Set(["anime3rb.com", "www.anime3rb.com"]);
 const LOCAL_APP_HOSTS = new Set(["localhost", "127.0.0.1", "tauri.localhost"]);
@@ -17,7 +17,7 @@ const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
 const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/;
 const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const MAX_MEDIA_ID_LENGTH = 2048;
-const REGISTERED_PROVIDER_IDS = new Set([ANIME3RB_PROVIDER_ID]);
+const REGISTERED_PROVIDER_IDS = new Set([ANIME3RB_PROVIDER_ID, CNO_PROVIDER_ID]);
 
 export type AppRoute =
   | { kind: "home" }
@@ -92,6 +92,10 @@ function isValidMediaId(value: string): boolean {
 
 /** Resolve an Anime3rb provider-scoped work ID to its canonical title URL. */
 export function providerUrlFromMediaId(providerId: string, mediaId: string): string | null {
+  if (providerId === CNO_PROVIDER_ID) {
+    const match = mediaId.match(/^cno:(movie|tv):([0-9]{1,12})$/);
+    return match ? `https://cno.to/${match[1]}/${match[2]}` : null;
+  }
   if (providerId !== ANIME3RB_PROVIDER_ID || !mediaId.startsWith(providerId + ":")) {
     return null;
   }

@@ -11,6 +11,7 @@ import {
 import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
 import { providerHealth, readProgress } from "../lib/api";
 import type { ProviderHealth } from "../lib/providers";
+import { getSelectedProvider, setSelectedProvider, subscribeProvider } from "../lib/provider-selection";
 import {
   applyBackup,
   createBackup,
@@ -71,6 +72,7 @@ export default function SettingsScreen({
   const [providers, setProviders] = useState<ProviderHealth[]>([]);
   const [providersLoading, setProvidersLoading] = useState(true);
   const [providersError, setProvidersError] = useState<string | null>(null);
+  const [selectedProvider, setSelectedProviderId] = useState(getSelectedProvider);
   const currentAppearance = resolvedTheme === "dark" ? "Dark" : "Light";
 
   const refreshProviderHealth = async () => {
@@ -88,6 +90,11 @@ export default function SettingsScreen({
   useEffect(() => {
     void refreshProviderHealth();
   }, []);
+
+  useEffect(
+    () => subscribeProvider(() => setSelectedProviderId(getSelectedProvider())),
+    []
+  );
 
   const toggleCinematicLight = () => {
     const next = !cinematicLight;
@@ -241,6 +248,30 @@ export default function SettingsScreen({
             >
               Refresh
             </button>
+          </div>
+        </div>
+
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Content provider</h3>
+              <p>Home, search, browse and playback use the selected provider.</p>
+            </div>
+            <select
+              className="settings-action"
+              aria-label="Content provider"
+              value={selectedProvider}
+              onChange={(event) => setSelectedProvider(event.target.value)}
+            >
+              {!providers.some((provider) => provider.id === selectedProvider) && (
+                <option value={selectedProvider}>{selectedProvider}</option>
+              )}
+              {providers.map((provider) => (
+                <option key={provider.id} value={provider.id}>
+                  {provider.name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

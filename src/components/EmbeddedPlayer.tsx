@@ -46,6 +46,7 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
   const onProgressRef = useRef(onProgress);
   const lastProgress = useRef<{ position: number; duration: number } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const sandboxed = target.provider === "topcinema";
   onProgressRef.current = onProgress;
 
   const flushProgress = useCallback(() => {
@@ -64,12 +65,15 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
     setLoadFailed(false);
     lastProgress.current = null;
     if (!isAllowedEmbeddedPlayerTarget(target)) return;
+    // TopCinema providers post Player.js messages from an opaque sandbox.
+    // Vidfast and CineSrc refuse sandboxed frames / controls, so they run
+    // unsandboxed in their own origin.
+    const expectedOrigin = sandboxed ? "null" : new URL(target.url).origin;
 
     const onMessage = (event: MessageEvent<unknown>) => {
       const node = frame.current;
-      // allow-same-origin is intentionally absent. Sandboxed documents have
-      // an opaque "null" origin, so bind messages to the exact frame window.
-      if (!node?.contentWindow || event.source !== node.contentWindow || event.origin !== "null") return;
+      // Bind every message to the exact frame window as well as its origin.
+      if (!node?.contentWindow || event.source !== node.contentWindow || event.origin !== expectedOrigin) return;
 
       const message = asPlayerJsMessage(event.data);
       if (message?.context !== "player.js") return;
@@ -154,7 +158,7 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
       className="player-embed"
       src={target.url}
       title={title}
-      sandbox="allow-scripts allow-forms allow-presentation"
+      sandbox={sandboxed ? "allow-scripts allow-forms allow-presentation" : undefined}
       allow="autoplay; encrypted-media; fullscreen"
       allowFullScreen
       referrerPolicy="no-referrer"

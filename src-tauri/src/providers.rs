@@ -1,4 +1,6 @@
-use crate::provider_reliability::{health_snapshot as provider_health_snapshot, ProviderHealth};
+use crate::provider_reliability::{
+    health_snapshot as provider_health_snapshot, ProviderHealth, ProviderHealthState,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -6,7 +8,7 @@ use std::pin::Pin;
 use std::sync::OnceLock;
 use tauri::AppHandle;
 
-mod cno;
+pub mod cno;
 mod topcinema;
 
 pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
@@ -210,6 +212,11 @@ pub struct PlaybackOffer {
 pub trait ProviderAdapter: Send + Sync {
     fn entry(&self) -> ProviderEntry;
 
+    /// Optional active probe used when the provider has no recorded requests yet.
+    fn health_check(&self) -> AdapterFuture<'_, ()> {
+        Box::pin(async { Err("Provider does not implement a health check".to_owned()) })
+    }
+
     fn home(&self) -> AdapterFuture<'_, crate::scrape::Home> {
         Box::pin(async { Err("Provider does not implement home".to_owned()) })
     }
@@ -373,6 +380,17 @@ pub fn registry() -> &'static ProviderRegistry {
 /// Anime3rb behaviour for every current caller.
 pub fn resolve(provider: Option<&str>) -> Result<&'static dyn ProviderAdapter, String> {
     registry().get(provider.unwrap_or(ANIME3RB_PROVIDER_ID))
+}
+
+/// Images have no provider argument in the webview, so route the hosts that
+/// only CNo uses to the CNo adapter.
+pub fn provider_for_image_url(url: &str) -> Option<&'static str> {
+    let host = reqwest::Url::parse(url).ok()?.host_str()?.to_owned();
+    if matches!(host.as_str(), "image.tmdb.org" | "media.themoviedb.org") {
+        cno::provider_enabled().then_some(cno::CNO_PROVIDER_ID)
+    } else {
+        None
+    }
 }
 
 /// Capability lookup for optional enrichment. Unknown providers still error;
@@ -705,10 +723,17 @@ mod contract_tests {
 }
 
 #[tauri::command]
-pub fn provider_health() -> Vec<ProviderHealth> {
-    registry()
-        .entries()
-        .into_iter()
-        .map(|provider| provider_health_snapshot(&provider.id, &provider.name))
-        .collect()
+pub async fn provider_health() -> Vec<ProviderHealth> {
+    let mut health = Vec::new();
+    for provider in registry().entries() {
+        let mut snapshot = provider_health_snapshot(&provider.id, &provider.name);
+        if snapshot.status == ProviderHealthState::Unknown {
+            if let Ok(adapter) = registry().get(&provider.id) {
+                let _ = adapter.health_check().await;
+            }
+            snapshot = provider_health_snapshot(&provider.id, &provider.name);
+        }
+        health.push(snapshot);
+    }
+    health
 }
