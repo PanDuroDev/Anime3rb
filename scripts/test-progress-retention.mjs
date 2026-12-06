@@ -4,9 +4,16 @@ import ts from "typescript";
 
 const source = await readFile(new URL("../src/lib/progress-store.ts", import.meta.url), "utf8");
 const identitySource = await readFile(new URL("../src/lib/media-identity.ts", import.meta.url), "utf8");
-const identityOutput = ts.transpileModule(identitySource, {
+const providersSource = await readFile(new URL("../src/lib/providers.ts", import.meta.url), "utf8");
+const providersOutput = ts.transpileModule(providersSource, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
+const providersModuleUrl = `data:text/javascript;base64,${Buffer.from(providersOutput).toString("base64")}`;
+const identityOutput = ts
+  .transpileModule(identitySource, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  })
+  .outputText.replaceAll('"./providers"', `"${providersModuleUrl}"`);
 const identityModuleUrl = `data:text/javascript;base64,${Buffer.from(identityOutput).toString("base64")}`;
 const { outputText: rawOutputText, diagnostics = [] } = ts.transpileModule(source, {
   compilerOptions: {
