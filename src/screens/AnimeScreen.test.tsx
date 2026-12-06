@@ -43,6 +43,8 @@ const animeUrl = "https://anime3rb.com/titles/example";
 
 function createAnime(count = 3, url = animeUrl, name = "Example Anime"): Anime {
   return {
+    provider: "anime3rb",
+    kind: "series",
     name,
     url,
     image: "https://images.example.test/poster.webp",
@@ -107,6 +109,7 @@ it("renders a movie as standalone media without an episode list", async () => {
   );
 
   expect(await screen.findByRole("heading", { name: "Movie Example" })).toBeTruthy();
+  expect(mockFillerClassifications).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Play movie" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Episodes" })).toBeNull();
   expect(screen.queryByRole("button", { name: /Play episode/ })).toBeNull();
