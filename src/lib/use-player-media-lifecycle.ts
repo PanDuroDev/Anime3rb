@@ -73,6 +73,7 @@ export type PlayerMediaLifecycle = {
   data: EpisodeData | null;
   current: EpisodeData["sources"][number] | undefined;
   error: string;
+  reloadEpisode: () => void;
   playbackMessage: string;
   failedSources: number[];
   source: number;
@@ -154,6 +155,8 @@ export function usePlayerMediaLifecycle({
   const [failedSources, setFailedSources] = useState<number[]>([]);
   const [source, setSource] = useState(0);
   const [sourceRetryKey, setSourceRetryKey] = useState(0);
+  const [episodeRetryKey, setEpisodeRetryKey] = useState(0);
+  const reloadEpisode = useCallback(() => setEpisodeRetryKey((key) => key + 1), []);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -344,7 +347,7 @@ export function usePlayerMediaLifecycle({
     return () => {
       live = false;
     };
-  }, [url, providerId, clearStalledTimer, video]);
+  }, [url, providerId, clearStalledTimer, video, episodeRetryKey]);
 
   const selectHlsAudioTrack = useCallback((index: number) => {
     const activeHls = hlsRef.current;
@@ -459,7 +462,7 @@ export function usePlayerMediaLifecycle({
     });
   }, [failSource]);
 
-  const refreshEpisodeSources = useCallback(async () => {
+  const refreshEpisodeSources = useCallback(async (force = false) => {
     const episodeUrl = activeEpisodeUrl.current;
     const previousData = data;
     const selectionVersion = sourceSelectionVersionRef.current;
@@ -468,7 +471,7 @@ export function usePlayerMediaLifecycle({
       !node ||
       !previousData ||
       dataEpisodeUrl.current !== episodeUrl ||
-      sourceRefreshAttemptedRef.current ||
+      (!force && sourceRefreshAttemptedRef.current) ||
       sourceRefreshInFlightRef.current
     ) return;
 
@@ -492,6 +495,7 @@ export function usePlayerMediaLifecycle({
 
       if (!refreshed.sources.length || !hasFreshSourceUrls(previousData.sources, refreshed.sources)) {
         setBuffering(false);
+        sourceRefreshNeededRef.current = true;
         setPlaybackMessage("No fresh video URLs were returned. Select a quality or try Play again.");
         return;
       }
@@ -514,6 +518,7 @@ export function usePlayerMediaLifecycle({
       const first = refreshedOrder[0];
       if (first === undefined) {
         setBuffering(false);
+        sourceRefreshNeededRef.current = true;
         setPlaybackMessage("No playable video sources were found after refreshing.");
         return;
       }
@@ -541,6 +546,7 @@ export function usePlayerMediaLifecycle({
         playbackIntentRef.current = false;
         resumeAfterSourceSwitchRef.current = false;
         setBuffering(false);
+        sourceRefreshNeededRef.current = true;
         setPlaybackMessage("Could not refresh video sources. Select a quality or try again later.");
       }
     } finally {
@@ -1027,8 +1033,8 @@ export function usePlayerMediaLifecycle({
       node.currentTime = 0;
       requestPlay(node);
     } else if (node.paused) {
-      if (sourceRefreshNeededRef.current && !sourceRefreshAttemptedRef.current) {
-        void refreshEpisodeSources();
+      if (sourceRefreshNeededRef.current) {
+        void refreshEpisodeSources(true);
       } else if (failedSourcesRef.current.has(activeSourceRef.current)) {
         const failed = new Set(failedSourcesRef.current);
         failed.delete(activeSourceRef.current);
@@ -1134,6 +1140,7 @@ export function usePlayerMediaLifecycle({
     data,
     current,
     error,
+    reloadEpisode,
     playbackMessage,
     failedSources,
     source,

@@ -203,6 +203,7 @@ export default function Player({
     data,
     current,
     error,
+    reloadEpisode = () => {},
     playbackMessage,
     failedSources,
     source,
@@ -1259,6 +1260,25 @@ export default function Player({
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab") {
+        const panel = settingsPanel.current;
+        if (!panel) return;
+        const focusable = Array.from(panel.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )).filter((element) => !element.closest("[hidden]"));
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (event.shiftKey && (active === first || !panel.contains(active))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (active === last || !panel.contains(active))) {
+          event.preventDefault();
+          first.focus();
+        }
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -1494,7 +1514,19 @@ export default function Player({
         </video>
       )}
 
-      {error && <div className="player-error" role="alert">{error}</div>}
+      {error && (
+        <div className="player-error" role="alert">
+          <p>{error}</p>
+          <button className="btn player-error-retry" type="button" onClick={reloadEpisode}>
+            Try again
+          </button>
+        </div>
+      )}
+      {!isEmbeddedSource && (
+        <div className="player-mobile-time" aria-hidden="true">
+          {formatTime(time)} / {formatTime(duration)}
+        </div>
+      )}
       {playbackMessage && <div className="player-error player-message" role="status">{playbackMessage}</div>}
       {fullscreenError && <div className="player-error player-message" role="alert">{fullscreenError}</div>}
       {!data && !error && (
@@ -1687,7 +1719,7 @@ export default function Player({
             <Icon name="cinema" />
           </button>
           <button
-            className="btn"
+            className="btn pip-toggle"
             type="button"
             disabled={!pipSupported}
             title={!pipSupported
@@ -1736,6 +1768,7 @@ export default function Player({
               id="player-settings-panel"
               className="panel"
               role="dialog"
+              aria-modal="true"
               aria-label={
                 settingsPage === "quality"
                   ? "Quality settings"
@@ -2113,7 +2146,7 @@ export default function Player({
               )}
             </div>
           </div>
-          <button className="btn" type="button" onClick={lockControls} aria-label="Lock controls" aria-pressed={locked} title="Lock controls">
+          <button className="btn lock-toggle" type="button" onClick={lockControls} aria-label="Lock controls" aria-pressed={locked} title="Lock controls">
             <Icon name="lock" />
           </button>
           <button
