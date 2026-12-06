@@ -45,9 +45,24 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
   const frame = useRef<HTMLIFrameElement>(null);
   const onProgressRef = useRef(onProgress);
   const lastProgress = useRef<{ position: number; duration: number } | null>(null);
+  const loadTimer = useRef<number | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   const sandboxed = target.provider === "topcinema";
   onProgressRef.current = onProgress;
+
+  const clearLoadTimer = useCallback(() => {
+    if (loadTimer.current !== null) {
+      window.clearTimeout(loadTimer.current);
+      loadTimer.current = null;
+    }
+  }, []);
+
+  const retryFrame = useCallback(() => {
+    clearLoadTimer();
+    setLoadFailed(false);
+    setRetryKey((key) => key + 1);
+  }, [clearLoadTimer]);
 
   const flushProgress = useCallback(() => {
     const progress = lastProgress.current;
@@ -56,15 +71,18 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
   }, [episodeUrl]);
 
   const handleFrameFailure = useCallback(() => {
+    clearLoadTimer();
     flushProgress();
     lastProgress.current = null;
     setLoadFailed(true);
-  }, [flushProgress]);
+  }, [clearLoadTimer, flushProgress]);
 
   useEffect(() => {
     setLoadFailed(false);
     lastProgress.current = null;
     if (!isAllowedEmbeddedPlayerTarget(target)) return;
+    clearLoadTimer();
+    loadTimer.current = window.setTimeout(() => setLoadFailed(true), 20_000);
     // TopCinema providers post Player.js messages from an opaque sandbox.
     // Vidfast and CineSrc refuse sandboxed frames / controls, so they run
     // unsandboxed in their own origin.
@@ -127,6 +145,7 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
     window.addEventListener("pagehide", flushProgress);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      clearLoadTimer();
       window.removeEventListener("message", onMessage);
       window.removeEventListener("popstate", flushProgress);
       window.removeEventListener("pagehide", flushProgress);
@@ -134,7 +153,7 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
       flushProgress();
       lastProgress.current = null;
     };
-  }, [target.url, target.provider, handleFrameFailure, flushProgress]);
+  }, [target.url, target.provider, retryKey, clearLoadTimer, handleFrameFailure, flushProgress]);
 
   if (!isAllowedEmbeddedPlayerTarget(target)) {
     return (
@@ -147,13 +166,17 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
   if (loadFailed) {
     return (
       <div className="player-error" role="alert">
-        The embedded player could not be loaded. Check the connection or select another source.
+        <p>The embedded player could not be loaded. Check the connection or try again.</p>
+        <button className="btn player-error-retry" type="button" onClick={retryFrame}>
+          Try again
+        </button>
       </div>
     );
   }
 
   return (
     <iframe
+      key={retryKey}
       ref={frame}
       className="player-embed"
       src={target.url}
@@ -163,6 +186,7 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
       allowFullScreen
       referrerPolicy="no-referrer"
       loading="eager"
+      onLoad={clearLoadTimer}
       onError={handleFrameFailure}
     />
   );

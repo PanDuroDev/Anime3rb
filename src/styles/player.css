@@ -165,10 +165,31 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   inset: 0;
   display: grid;
   place-items: center;
+  gap: 12px;
   padding: 20px;
   color: var(--muted);
   text-align: center;
   pointer-events: none;
+}
+
+.player-error p {
+  margin: 0;
+  max-width: 38ch;
+}
+
+.player-error-retry {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, .35);
+  color: var(--white);
+  pointer-events: auto;
+}
+
+.player-error-retry:hover,
+.player-error-retry:focus-visible {
+  background: rgba(255, 255, 255, .14);
 }
 
 .player-message {
@@ -650,6 +671,10 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   white-space: nowrap;
   opacity: .82;
   min-width: 88px;
+}
+
+.player-mobile-time {
+  display: none;
 }
 .grow { flex: 1; }
 

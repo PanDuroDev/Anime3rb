@@ -115,8 +115,23 @@
     height: 44px;
   }
   .player .btn svg { width: 17px; height: 17px; }
+  .player .pip-toggle,
   .player .theater-toggle,
   .player .time { display: none; }
+  .player-mobile-time {
+    position: absolute;
+    top: 8px;
+    inset-inline-start: 8px;
+    z-index: 4;
+    display: block;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, .55);
+    color: var(--white);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
   .player.theater .theater-toggle { display: inline-flex; }
   .player .grow { flex: 1 1 0; min-width: 0; }
   .player .volume-wrap { flex: 0 0 auto; }
@@ -142,18 +157,19 @@
 }
 
 @media (max-width: 420px) {
-  /* Keep the six phone controls in one balanced row with full touch targets. */
+  /* Seven phone controls fit one row once picture-in-picture moves to desktop. */
   .player .row {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     justify-content: stretch;
     column-gap: 0;
     row-gap: 0;
   }
   .player.theater .row {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
   }
   .player .grow { display: none; }
+  .player .volume-wrap .volume { display: none; }
   .player .row > .btn,
   .player .row > .volume-wrap,
   .player .row > .settings { justify-self: center; }

@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { EmbeddedPlayer } from "./EmbeddedPlayer";
@@ -191,5 +191,20 @@ describe("EmbeddedPlayer", () => {
       }));
     });
     expect(screen.getByRole("alert").textContent).toContain("could not be loaded");
+  });
+
+  it("shows a retry after an embed load timeout and remounts the frame", () => {
+    vi.useFakeTimers();
+    try {
+      renderPlayer({ title: "Slow source" });
+      act(() => vi.advanceTimersByTime(20_000));
+      expect(screen.getByRole("alert").textContent).toContain("could not be loaded");
+      expect(screen.queryByTitle("Slow source")).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(screen.getByTitle("Slow source")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
