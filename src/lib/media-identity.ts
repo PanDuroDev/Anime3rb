@@ -1,4 +1,7 @@
-import { CNO_PROVIDER_ID, type MediaKind } from "./providers";
+import type { MediaKind } from "./providers";
+
+// Kept local so strip-types scripts can import this module without resolving providers.
+const CNO_PROVIDER_ID = "cno";
 
 export type MediaIdentity = {
   providerId?: string;
