@@ -226,6 +226,9 @@ export default function Player({
     selectHlsAudioTrack,
     hlsSubtitleTracks,
     selectHlsSubtitleTrack,
+    hlsLevels = [],
+    hlsLevel = -1,
+    selectHlsLevel = () => {},
   } = media;
   const isEmbeddedSource = current?.target?.type === "embed";
   const pipPlatformSupported = IS_DESKTOP && !window.Anime3rbAndroid;
@@ -240,6 +243,11 @@ export default function Player({
     [data?.sources, playerTrackProviderId],
   );
   const currentServer = current ? playbackServerIdentity(current, playerTrackProviderId) : null;
+  const nativeQualityOptions = useMemo(
+    () => hlsLevels.slice().sort((left, right) => (right.height ?? 0) - (left.height ?? 0)),
+    [hlsLevels],
+  );
+  const showNativeQualities = !isEmbeddedSource && nativeQualityOptions.length > 1;
 
   const nativeTextTracks = useMemo(() => {
     const tracks = video.current?.textTracks;
@@ -2029,7 +2037,47 @@ export default function Player({
                     </button>
                     <span className="panel-title">Quality</span>
                   </div>
-                  {serverOptions.length ? serverOptions.map((server) => (
+                  {showNativeQualities ? (
+                    <section
+                      className="playback-server-group"
+                      aria-label={`Qualities from ${currentServer?.displayName ?? "stream"}`}
+                    >
+                      <div className="playback-server-group-title">{currentServer?.displayName ?? "Stream"}</div>
+                      <button
+                        className={`option${hlsLevel < 0 ? " is-selected" : ""}`}
+                        type="button"
+                        aria-pressed={hlsLevel < 0}
+                        aria-label="Automatic quality"
+                        onClick={() => {
+                          selectHlsLevel(-1);
+                          setMenu(false);
+                          setSettingsPage("main");
+                          settingsButton.current?.focus();
+                        }}
+                      >
+                        <span>Auto</span>
+                        {hlsLevel < 0 ? <Icon name="check" size={16} /> : null}
+                      </button>
+                      {nativeQualityOptions.map((level) => (
+                        <button
+                          key={level.index}
+                          className={`option${hlsLevel === level.index ? " is-selected" : ""}`}
+                          type="button"
+                          aria-pressed={hlsLevel === level.index}
+                          aria-label={`Set quality ${level.label}`}
+                          onClick={() => {
+                            selectHlsLevel(level.index);
+                            setMenu(false);
+                            setSettingsPage("main");
+                            settingsButton.current?.focus();
+                          }}
+                        >
+                          <span>{level.label}</span>
+                          {hlsLevel === level.index ? <Icon name="check" size={16} /> : null}
+                        </button>
+                      ))}
+                    </section>
+                  ) : serverOptions.length ? serverOptions.map((server) => (
                     <section
                       className="playback-server-group"
                       key={server.key}

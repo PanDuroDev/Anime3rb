@@ -6,6 +6,9 @@ import Player from "./Player";
 const media = vi.hoisted(() => ({
   source: 0,
   selectSource: vi.fn(),
+  selectHlsLevel: vi.fn(),
+  hlsLevels: [] as { index: number; label: string; height: number | null }[],
+  hlsLevel: -1,
   sources: [
     {
       label: "720p",
@@ -65,6 +68,9 @@ vi.mock("../lib/use-player-media-lifecycle", () => ({
     selectHlsAudioTrack: vi.fn(),
     hlsSubtitleTracks: [],
     selectHlsSubtitleTrack: vi.fn(),
+    hlsLevels: media.hlsLevels,
+    hlsLevel: media.hlsLevel,
+    selectHlsLevel: media.selectHlsLevel,
   }),
 }));
 
@@ -114,7 +120,10 @@ function renderPlayer() {
 
 beforeEach(() => {
   media.source = 0;
+  media.hlsLevels = [];
+  media.hlsLevel = -1;
   media.selectSource.mockClear();
+  media.selectHlsLevel.mockClear();
 });
 
 it("shows distinct servers even when they provide the same quality", async () => {
@@ -131,6 +140,24 @@ it("shows distinct servers even when they provide the same quality", async () =>
 
   await user.click(screen.getByRole("radio", { name: "Use server cdn-b.example.test" }));
   expect(media.selectSource).toHaveBeenCalledWith(1);
+});
+
+it("lists native HLS qualities instead of server names", async () => {
+  const user = userEvent.setup();
+  media.hlsLevels = [
+    { index: 0, label: "480p", height: 480 },
+    { index: 1, label: "720p", height: 720 },
+    { index: 2, label: "1080p", height: 1080 },
+  ];
+  renderPlayer();
+
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  await user.click(screen.getByRole("button", { name: "Open quality settings" }));
+
+  expect(screen.getByRole("button", { name: "Automatic quality" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Set quality 1080p" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Set quality 720p" }));
+  expect(media.selectHlsLevel).toHaveBeenCalledWith(1);
 });
 
 it("groups quality entries under each server and retains unknown-quality servers", async () => {
