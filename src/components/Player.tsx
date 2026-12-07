@@ -140,6 +140,7 @@ export default function Player({
   const tapCandidate = useRef<{ pointerId: number; startX: number; startY: number; side: "left" | "right"; moved: boolean } | null>(null);
   const touchGesture = useRef<{ pointerId: number; startY: number; startVolume: number; active: boolean } | null>(null);
   const seekFeedbackTimer = useRef<number | null>(null);
+  const seekDrag = useRef(false);
   const tapTimer = useRef<number | null>(null);
   const pointerType = useRef("");
   const latestLocked = useRef(false);
@@ -171,6 +172,7 @@ export default function Player({
   const [fullscreenError, setFullscreenError] = useState("");
   const [seekFeedback, setSeekFeedback] = useState<"left" | "right" | null>(null);
   const [cues, setCues] = useState<Cue[]>([]);
+  const [seekPreview, setSeekPreview] = useState<number | null>(null);
   const [hover, setHover] = useState<{ x: number; time: number } | null>(null);
   const [ranges, setRanges] = useState<{ start: number; end: number }[]>([]);
   const [autoRanges, setAutoRanges] = useState<AutoSkipRange[]>([]);
@@ -231,6 +233,10 @@ export default function Player({
     hlsLevel = -1,
     selectHlsLevel = () => {},
   } = media;
+  useEffect(() => {
+    seekDrag.current = false;
+    setSeekPreview(null);
+  }, [url, source]);
   const isEmbeddedSource = current?.target?.type === "embed";
   const pipPlatformSupported = IS_DESKTOP && !window.Anime3rbAndroid;
   const pipUnavailableReason = isEmbeddedSource
@@ -1619,13 +1625,47 @@ export default function Player({
             min="0"
             max={duration || 0}
             step="0.1"
-            value={Math.min(time, duration || 0)}
+            value={seekPreview ?? Math.min(time, duration || 0)}
             aria-label="Seek"
-            aria-valuetext={formatTime(time) + " of " + formatTime(duration)}
+            aria-valuetext={formatTime(seekPreview ?? time) + " of " + formatTime(duration)}
+            onPointerDown={(event) => {
+              seekDrag.current = true;
+              setSeekPreview(Number(event.currentTarget.value));
+            }}
+            onPointerUp={(event) => {
+              if (!seekDrag.current) return;
+              seekDrag.current = false;
+              const node = video.current;
+              const targetTime = Number(event.currentTarget.value);
+              if (node && !latestLocked.current && Number.isFinite(targetTime)) {
+                node.currentTime = targetTime;
+                setTime(targetTime);
+              }
+              setSeekPreview(null);
+            }}
+            onPointerCancel={() => {
+              seekDrag.current = false;
+              setSeekPreview(null);
+            }}
+            onBlur={(event) => {
+              if (!seekDrag.current) return;
+              seekDrag.current = false;
+              const node = video.current;
+              const targetTime = Number(event.currentTarget.value);
+              if (node && !latestLocked.current && Number.isFinite(targetTime)) {
+                node.currentTime = targetTime;
+                setTime(targetTime);
+              }
+              setSeekPreview(null);
+            }}
             onChange={(event) => {
               const node = video.current;
               const targetTime = Number(event.currentTarget.value);
               if (!node || latestLocked.current || !Number.isFinite(targetTime)) return;
+              if (seekDrag.current) {
+                setSeekPreview(targetTime);
+                return;
+              }
               node.currentTime = targetTime;
               setTime(targetTime);
             }}

@@ -30,6 +30,7 @@ import {
 import {
   hasFreshSourceUrls,
   isRetryableMediaFailure,
+  isSignedSourceUrl,
   preserveSourceOrder,
   recordSourceFailure,
   shouldRefreshSources,
@@ -135,6 +136,8 @@ export function usePlayerMediaLifecycle({
   const sourceRefreshAttemptedRef = useRef(false);
   const sourceRefreshNeededRef = useRef(false);
   const sourceRefreshInFlightRef = useRef(false);
+  const retrySignedSourceRef = useRef<(index: number, kind: "network" | "other") => boolean>(() => false);
+  const failSourceRef = useRef<((index: number, kind: "network" | "other") => void) | null>(null);
   const sourceSelectionVersionRef = useRef(0);
   const pendingRefreshPositionRef = useRef<number | null>(null);
   const stalledTimerRef = useRef<number | null>(null);
@@ -381,6 +384,8 @@ export function usePlayerMediaLifecycle({
       failedIndex !== activeSourceRef.current
     ) return;
 
+    if (retrySignedSourceRef.current(failedIndex, failureKind)) return;
+
     const failureKinds = recordSourceFailure(sourceFailureKindsRef.current, failedIndex, failureKind);
     sourceFailureKindsRef.current = failureKinds;
     const failed = new Set(failedSourcesRef.current);
@@ -432,6 +437,7 @@ export function usePlayerMediaLifecycle({
       ? "All video sources failed. Tap Play to refresh the source list."
       : "Unable to play this video. Select another quality or tap Play to retry.");
   }, []);
+  failSourceRef.current = failSource;
 
   const requestPlay = useCallback((node: HTMLVideoElement | null = video.current) => {
     if (!node) return;
@@ -450,7 +456,10 @@ export function usePlayerMediaLifecycle({
         : "";
       if (name === "AbortError") return;
       if (name === "NotSupportedError") {
-        failSource(activeSourceRef.current);
+        failSource(
+          activeSourceRef.current,
+          isRetryableMediaFailure(4, "", activeSourceUrlRef.current) ? "network" : "other",
+        );
         return;
       }
 
@@ -462,7 +471,10 @@ export function usePlayerMediaLifecycle({
     });
   }, [failSource]);
 
-  const refreshEpisodeSources = useCallback(async (force = false) => {
+  const refreshEpisodeSources = useCallback(async (
+    force = false,
+    retrySourceIndex?: number,
+  ): Promise<boolean> => {
     const episodeUrl = activeEpisodeUrl.current;
     const previousData = data;
     const selectionVersion = sourceSelectionVersionRef.current;
@@ -473,7 +485,7 @@ export function usePlayerMediaLifecycle({
       dataEpisodeUrl.current !== episodeUrl ||
       (!force && sourceRefreshAttemptedRef.current) ||
       sourceRefreshInFlightRef.current
-    ) return;
+    ) return false;
 
     sourceRefreshAttemptedRef.current = true;
     sourceRefreshNeededRef.current = false;
@@ -491,13 +503,13 @@ export function usePlayerMediaLifecycle({
         activeEpisodeUrl.current !== episodeUrl ||
         dataEpisodeUrl.current !== episodeUrl ||
         sourceSelectionVersionRef.current !== selectionVersion
-      ) return;
+      ) return false;
 
       if (!refreshed.sources.length || !hasFreshSourceUrls(previousData.sources, refreshed.sources)) {
         setBuffering(false);
         sourceRefreshNeededRef.current = true;
         setPlaybackMessage("No fresh video URLs were returned. Select a quality or try Play again.");
-        return;
+        return false;
       }
 
       const preferenceProviderId = providerIdRef.current || ANIME3RB_PROVIDER_ID;
@@ -509,9 +521,15 @@ export function usePlayerMediaLifecycle({
         /Android/i.test(navigator.userAgent || ""),
         preferenceProviderId,
       );
+      const previousOrder = retrySourceIndex === undefined
+        ? sourceOrderRef.current
+        : [
+            retrySourceIndex,
+            ...sourceOrderRef.current.filter((index) => index !== retrySourceIndex),
+          ];
       const refreshedOrder = preserveSourceOrder(
         previousData.sources,
-        sourceOrderRef.current,
+        previousOrder,
         refreshed.sources,
         refreshedFallbackOrder,
       );
@@ -520,7 +538,7 @@ export function usePlayerMediaLifecycle({
         setBuffering(false);
         sourceRefreshNeededRef.current = true;
         setPlaybackMessage("No playable video sources were found after refreshing.");
-        return;
+        return false;
       }
 
       activeSourceUrlRef.current = "";
@@ -537,6 +555,7 @@ export function usePlayerMediaLifecycle({
       setSource(first);
       setSourceRetryKey((key) => key + 1);
       setPlaybackMessage("Fresh video sources loaded. Resuming playback…");
+      return true;
     } catch {
       if (
         activeEpisodeUrl.current === episodeUrl &&
@@ -549,10 +568,39 @@ export function usePlayerMediaLifecycle({
         sourceRefreshNeededRef.current = true;
         setPlaybackMessage("Could not refresh video sources. Select a quality or try again later.");
       }
+      return false;
     } finally {
       if (activeEpisodeUrl.current === episodeUrl) sourceRefreshInFlightRef.current = false;
     }
   }, [data, clearStalledTimer]);
+
+  const retrySignedSource = useCallback((
+    failedIndex: number,
+    failureKind: "network" | "other",
+  ): boolean => {
+    if (failureKind !== "network" || !isSignedSourceUrl(activeSourceUrlRef.current)) return false;
+    if (sourceRefreshInFlightRef.current) return true;
+    if (sourceRefreshAttemptedRef.current) return false;
+
+    const node = video.current;
+    if (!node) return false;
+    resumeAfterSourceSwitchRef.current = false;
+    playbackIntentRef.current = false;
+    if (!node.paused) node.pause();
+    setPlaying(false);
+    setBuffering(true);
+    setPlaybackMessage("Refreshing video source…");
+    void refreshEpisodeSources(true, failedIndex).then((refreshed) => {
+      if (refreshed) return;
+      if (
+        dataEpisodeUrl.current !== activeEpisodeUrl.current ||
+        failedIndex !== activeSourceRef.current
+      ) return;
+      failSourceRef.current?.(failedIndex, failureKind);
+    });
+    return true;
+  }, [refreshEpisodeSources]);
+  retrySignedSourceRef.current = retrySignedSource;
 
   useEffect(() => {
     if (!current || dataEpisodeUrl.current !== url) return;
@@ -942,7 +990,11 @@ export function usePlayerMediaLifecycle({
         return;
       }
 
-      const failureKind = isRetryableMediaFailure(node.error.code, node.error.message) ? "network" : "other";
+      const failureKind = isRetryableMediaFailure(
+        node.error.code,
+        node.error.message,
+        activeSourceUrlRef.current,
+      ) ? "network" : "other";
       failSource(activeSourceRef.current, failureKind);
     };
     const onAbort = () => {
@@ -1036,6 +1088,10 @@ export function usePlayerMediaLifecycle({
       if (sourceRefreshNeededRef.current) {
         void refreshEpisodeSources(true);
       } else if (failedSourcesRef.current.has(activeSourceRef.current)) {
+        if (isSignedSourceUrl(activeSourceUrlRef.current)) {
+          void refreshEpisodeSources(true, activeSourceRef.current);
+          return;
+        }
         const failed = new Set(failedSourcesRef.current);
         failed.delete(activeSourceRef.current);
         failedSourcesRef.current = failed;

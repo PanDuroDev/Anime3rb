@@ -1,11 +1,26 @@
 export type SourceFailureKind = "network" | "other";
 
+/** Signed provider URLs carry short-lived token/expires query parameters. */
+export function isSignedSourceUrl(src: string | null | undefined): boolean {
+  if (typeof src !== "string" || !src) return false;
+  try {
+    const url = new URL(src);
+    return url.searchParams.has("token") && url.searchParams.has("expires");
+  } catch {
+    return false;
+  }
+}
+
 /** Whether a media failure is consistent with an expired URL or network/CDN failure. */
 export function isRetryableMediaFailure(
   code: number | null | undefined,
-  message: string | null | undefined
+  message: string | null | undefined,
+  sourceUrl: string | null | undefined = null
 ): boolean {
   if (code === 2) return true; // MEDIA_ERR_NETWORK
+  // WebView2 maps an expired signed URL's 403 to MEDIA_ERR_SRC_NOT_SUPPORTED
+  // with an empty message, so the URL is the only remaining signal.
+  if (code === 4 && isSignedSourceUrl(sourceUrl)) return true;
   return typeof message === "string" &&
     /\b(?:HTTP(?:\s+status(?:\s+code)?)?|status(?:\s+code)?|response)\s*[:=]?\s*(?:401|403|404|408|410|425|429|5\d{2})\b/i.test(message);
 }
