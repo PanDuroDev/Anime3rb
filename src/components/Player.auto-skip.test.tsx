@@ -155,6 +155,29 @@ it("keeps the manual Skip button available when Auto Skip is disabled", async ()
   expect(video.currentTime).toBe(180);
 });
 
+it("commits a seek drag only when the pointer is released", () => {
+  const { video, getByRole } = renderPlayer();
+  const seek = getByRole("slider", { name: "Seek" }) as HTMLInputElement;
+
+  fireEvent.pointerDown(seek);
+  fireEvent.change(seek, { target: { value: "300" } });
+  fireEvent.change(seek, { target: { value: "900" } });
+  expect(video.currentTime).toBe(100);
+
+  fireEvent.pointerUp(seek);
+  expect(video.currentTime).toBe(900);
+  expect(media.setTime).toHaveBeenLastCalledWith(900);
+});
+
+it("commits a keyboard seek immediately", () => {
+  const { video, getByRole } = renderPlayer();
+  const seek = getByRole("slider", { name: "Seek" }) as HTMLInputElement;
+
+  fireEvent.change(seek, { target: { value: "240" } });
+  expect(video.currentTime).toBe(240);
+  expect(media.setTime).toHaveBeenLastCalledWith(240);
+});
+
 it("does not auto-seek when playback is paused or the marker end boundary has passed", async () => {
   writeAutoSkipOpeningPreference(true);
   const { video } = renderPlayer();

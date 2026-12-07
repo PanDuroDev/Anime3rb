@@ -396,6 +396,46 @@ it("falls back from a fatal active-source error without accepting a stale old-so
   view.unmount();
 });
 
+it("refreshes an expired signed source and retries the same quality", async () => {
+  const old1080 = "https://video.example.test/episode-1080.mp4?token=old&expires=1";
+  const old720 = "https://video.example.test/episode-720.mp4?token=old&expires=1";
+  const new1080 = "https://video.example.test/episode-1080.mp4?token=new&expires=2";
+  const new720 = "https://video.example.test/episode-720.mp4?token=new&expires=2";
+  vi.mocked(episode)
+    .mockResolvedValueOnce({
+      sources: [
+        { label: "1080p", res: 1080, premium: false, src: old1080 },
+        { label: "720p", res: 720, premium: false, src: old720 },
+      ],
+      poster: "",
+      thumbs: "",
+      thumbnail_page: "",
+    })
+    .mockResolvedValueOnce({
+      sources: [
+        { label: "1080p", res: 1080, premium: false, src: new1080 },
+        { label: "720p", res: 720, premium: false, src: new720 },
+      ],
+      poster: "",
+      thumbs: "",
+      thumbnail_page: "",
+    });
+
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(old1080));
+  fireEvent.click(screen.getByRole("button", { name: "Switch source" }));
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(old720));
+
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(video, "error", { code: 4, message: "" } as MediaError);
+  fireEvent.error(video);
+
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(new720));
+  expect(vi.mocked(episode)).toHaveBeenCalledTimes(2);
+  expect(screen.getByTestId("failed-sources").textContent).toBe("");
+  view.unmount();
+});
+
 it("does not attach the previous episode source while the next episode is loading", async () => {
   const nextEpisodeUrl = "https://anime3rb.com/episode/example/2";
   const nextEpisodeSource = "https://cdn.example.test/episode-2-720.mp4";
