@@ -1,4 +1,4 @@
-import { fireEvent, waitFor } from "@testing-library/react";
+import { act, fireEvent, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { writeAutoSkipOpeningPreference } from "../lib/auto-skip";
 import { render } from "../test/test-utils";
@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
 const media = vi.hoisted(() => ({
   time: 100,
   duration: 1200,
+  playing: false,
   setTime: vi.fn(),
   toggle: vi.fn(),
   seekBy: vi.fn(),
@@ -41,7 +42,7 @@ vi.mock("../lib/use-player-media-lifecycle", () => ({
     time: media.time,
     setTime: media.setTime,
     duration: media.duration,
-    playing: false,
+    playing: media.playing,
     buffering: false,
     buffered: 0,
     volume: 1,
@@ -107,6 +108,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   media.time = 100;
   media.duration = 1200;
+  media.playing = false;
   media.isCurrentEpisode.mockReturnValue(true);
   media.isLoadedEpisode.mockReturnValue(true);
   api.skips.mockResolvedValue({
@@ -176,6 +178,57 @@ it("commits a keyboard seek immediately", () => {
   fireEvent.change(seek, { target: { value: "240" } });
   expect(video.currentTime).toBe(240);
   expect(media.setTime).toHaveBeenLastCalledWith(240);
+});
+
+it("ignores a seek until the media duration is known", () => {
+  media.duration = 0;
+  const { video, getByRole } = renderPlayer();
+  Object.defineProperty(video, "duration", { configurable: true, value: 0 });
+  const seek = getByRole("slider", { name: "Seek" }) as HTMLInputElement;
+
+  fireEvent.change(seek, { target: { value: "240" } });
+  expect(video.currentTime).toBe(100);
+  expect(media.setTime).not.toHaveBeenCalled();
+});
+
+it("keeps play shortcuts working while the seek slider is focused", () => {
+  const { getByRole } = renderPlayer();
+  const seek = getByRole("slider", { name: "Seek" }) as HTMLInputElement;
+  seek.focus();
+
+  fireEvent.keyDown(seek, { key: " " });
+  expect(media.toggle).toHaveBeenCalled();
+
+  fireEvent.keyDown(seek, { key: "ArrowRight" });
+  expect(media.seekBy).toHaveBeenCalledOnce();
+  expect(media.seekBy).toHaveBeenCalledWith(5);
+});
+
+it("reveals hidden controls on a touch tap without toggling playback", () => {
+  vi.useFakeTimers();
+  try {
+    media.playing = true;
+    const { container } = renderPlayer();
+    const surface = container.querySelector<HTMLElement>(".player")!;
+    const tap = () => {
+      fireEvent.pointerDown(surface, { pointerType: "touch", pointerId: 1, clientX: 10, clientY: 10 });
+      fireEvent.pointerUp(surface, { pointerType: "touch", pointerId: 1, clientX: 10, clientY: 10 });
+    };
+
+    tap();
+    act(() => vi.advanceTimersByTime(300));
+    expect(media.toggle).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(2500));
+    expect(surface.classList.contains("hide")).toBe(true);
+
+    media.toggle.mockClear();
+    tap();
+    act(() => vi.advanceTimersByTime(400));
+    expect(surface.classList.contains("hide")).toBe(false);
+    expect(media.toggle).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("does not auto-seek when playback is paused or the marker end boundary has passed", async () => {

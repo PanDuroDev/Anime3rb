@@ -46,6 +46,7 @@ import {
   writeDesktopHaloPreference,
 } from "../lib/ambient";
 import { readAutoNextPreference } from "../lib/auto-next";
+import { armEpisodeAutoplay } from "../lib/episode-autoplay";
 import {
   autoSkipRangeKey,
   findAutoSkipRange,
@@ -136,8 +137,9 @@ export default function Player({
   const idle = useRef<number | null>(null);
   const cursorIdle = useRef<number | null>(null);
   const latestMenu = useRef(false);
+  const latestPlaying = useRef(false);
   const lastTouch = useRef<{ at: number; side: "left" | "right" } | null>(null);
-  const tapCandidate = useRef<{ pointerId: number; startX: number; startY: number; side: "left" | "right"; moved: boolean } | null>(null);
+  const tapCandidate = useRef<{ pointerId: number; startX: number; startY: number; side: "left" | "right"; moved: boolean; revealOnly: boolean } | null>(null);
   const touchGesture = useRef<{ pointerId: number; startY: number; startVolume: number; active: boolean } | null>(null);
   const seekFeedbackTimer = useRef<number | null>(null);
   const seekDrag = useRef(false);
@@ -471,6 +473,14 @@ export default function Player({
   };
 
 
+  const advanceEmbeddedEpisode = () => {
+    const nextEpisode = nextEpisodeRef.current;
+    if (!autoNextRef.current || !nextEpisode || handledEndedEpisodeRef.current === url) return;
+    handledEndedEpisodeRef.current = url;
+    armEpisodeAutoplay(nextEpisode.url);
+    onNextRef.current(nextEpisode);
+  };
+
   // Advance only for a genuine ended event from this episode's active media element.
   useEffect(() => {
     const node = video.current;
@@ -493,7 +503,10 @@ export default function Player({
       handledEndedEpisodeRef.current = url;
 
       const nextEpisode = nextEpisodeRef.current;
-      if (autoNextRef.current && nextEpisode) onNextRef.current(nextEpisode);
+      if (autoNextRef.current && nextEpisode) {
+        armEpisodeAutoplay(nextEpisode.url);
+        onNextRef.current(nextEpisode);
+      }
     };
 
     node.addEventListener("play", onPlay);
@@ -528,6 +541,7 @@ export default function Player({
   const ended = Boolean(video.current?.ended);
   latestLocked.current = locked;
   latestMenu.current = menu;
+  latestPlaying.current = playing;
   const glowOn = IS_DESKTOP && shouldGlow(desktopHalo, Boolean(current), fullscreen, theater);
 
   const restoreCinemaFullscreen = useCallback(async () => {
@@ -937,10 +951,10 @@ export default function Player({
       setCursorHidden(false);
       if (cursorIdle.current !== null) window.clearTimeout(cursorIdle.current);
       cursorIdle.current = null;
-      if (!latestMenu.current && !video.current?.paused) {
+      if (!latestMenu.current && latestPlaying.current) {
         cursorIdle.current = window.setTimeout(() => {
           cursorIdle.current = null;
-          if (!video.current?.paused && !latestLocked.current && !latestMenu.current) setCursorHidden(true);
+          if (latestPlaying.current && !latestLocked.current && !latestMenu.current) setCursorHidden(true);
         }, 2500);
       }
     }
@@ -948,10 +962,10 @@ export default function Player({
     idle.current = null;
     setHidden(false);
     if (latestMenu.current) return;
-    if (!video.current?.paused) {
+    if (latestPlaying.current) {
       idle.current = window.setTimeout(() => {
         idle.current = null;
-        if (!video.current?.paused && !latestLocked.current && !latestMenu.current) {
+        if (latestPlaying.current && !latestLocked.current && !latestMenu.current) {
           setHidden(true);
           setMenu(false);
         }
@@ -1133,13 +1147,15 @@ export default function Player({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const isSeekSlider = Boolean(target?.closest(".seek"));
       if (
         latestLocked.current ||
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
-        (event.target instanceof Element &&
-          event.target.closest(
+        (target && !isSeekSlider &&
+          target.closest(
             "input, textarea, select, button, a[href], summary, " +
             "[contenteditable]:not([contenteditable='false']), " +
             "[tabindex]:not([tabindex='-1']), " +
@@ -1344,8 +1360,22 @@ export default function Player({
     } as const;
   };
 
+  const seekTo = useCallback((targetTime: number) => {
+    const node = video.current;
+    const total = Number.isFinite(node?.duration) && (node?.duration ?? 0) > 0
+      ? node!.duration
+      : duration;
+    if (!node || latestLocked.current || !Number.isFinite(targetTime) || !Number.isFinite(total) || total <= 0) {
+      return;
+    }
+    const next = Math.min(Math.max(0, targetTime), total);
+    node.currentTime = next;
+    setTime(next);
+  }, [duration, setTime]);
+
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (latestLocked.current) return;
+    const wasHidden = hidden;
     pointerType.current = event.pointerType;
     // Pointer activity reveals the control bar immediately on every device.
     wake();
@@ -1376,6 +1406,7 @@ export default function Player({
       startY: event.clientY,
       side,
       moved: false,
+      revealOnly: wasHidden,
     };
     touchGesture.current = side === "right"
       ? { pointerId: event.pointerId, startY: event.clientY, startVolume: video.current?.volume ?? volume, active: false }
@@ -1435,6 +1466,8 @@ export default function Player({
       lastTouch.current = null;
     } else {
       lastTouch.current = { at: now, side: tap.side };
+      // A tap that only revealed hidden controls must not pause or play.
+      if (tap.revealOnly) return;
       // Wait out the double-tap window so the second tap can seek instead of toggling.
       if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
       tapTimer.current = window.setTimeout(() => {
@@ -1491,6 +1524,10 @@ export default function Player({
           title={isMediaOnly ? animeName : `${animeName}, episode ${episode.number}`}
           episodeUrl={url}
           onProgress={(position, total, forceSave, episodeUrl) => media.reportExternalProgress(position, total, forceSave, episodeUrl)}
+          onPlaybackStateChange={(state) => {
+            media.reportExternalPlaybackState(state === "playing");
+            if (state === "ended") advanceEmbeddedEpisode();
+          }}
         />
       ) : (
         <video
@@ -1589,7 +1626,10 @@ export default function Player({
             type="button"
             hidden={!showNext}
             onClick={() => {
-              if (!latestLocked.current && next) onNext(next);
+              if (!latestLocked.current && next) {
+                armEpisodeAutoplay(next.url);
+                onNext(next);
+              }
             }}
             title={next?.name}
           >
@@ -1635,12 +1675,7 @@ export default function Player({
             onPointerUp={(event) => {
               if (!seekDrag.current) return;
               seekDrag.current = false;
-              const node = video.current;
-              const targetTime = Number(event.currentTarget.value);
-              if (node && !latestLocked.current && Number.isFinite(targetTime)) {
-                node.currentTime = targetTime;
-                setTime(targetTime);
-              }
+              seekTo(Number(event.currentTarget.value));
               setSeekPreview(null);
             }}
             onPointerCancel={() => {
@@ -1650,24 +1685,16 @@ export default function Player({
             onBlur={(event) => {
               if (!seekDrag.current) return;
               seekDrag.current = false;
-              const node = video.current;
-              const targetTime = Number(event.currentTarget.value);
-              if (node && !latestLocked.current && Number.isFinite(targetTime)) {
-                node.currentTime = targetTime;
-                setTime(targetTime);
-              }
+              seekTo(Number(event.currentTarget.value));
               setSeekPreview(null);
             }}
             onChange={(event) => {
-              const node = video.current;
               const targetTime = Number(event.currentTarget.value);
-              if (!node || latestLocked.current || !Number.isFinite(targetTime)) return;
               if (seekDrag.current) {
-                setSeekPreview(targetTime);
+                if (Number.isFinite(targetTime)) setSeekPreview(targetTime);
                 return;
               }
-              node.currentTime = targetTime;
-              setTime(targetTime);
+              seekTo(targetTime);
             }}
           />
           <div className="chapters" aria-hidden="true">

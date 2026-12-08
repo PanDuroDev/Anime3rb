@@ -86,6 +86,27 @@ describe("EmbeddedPlayer", () => {
         value: "error",
         listener: "anime3rb-progress",
       },
+      {
+        context: "player.js",
+        version: "0.0.11",
+        method: "addEventListener",
+        value: "play",
+        listener: "anime3rb-playback",
+      },
+      {
+        context: "player.js",
+        version: "0.0.11",
+        method: "addEventListener",
+        value: "pause",
+        listener: "anime3rb-playback",
+      },
+      {
+        context: "player.js",
+        version: "0.0.11",
+        method: "addEventListener",
+        value: "ended",
+        listener: "anime3rb-playback",
+      },
     ]);
 
     act(() => {
@@ -125,6 +146,27 @@ describe("EmbeddedPlayer", () => {
       }));
     });
     expect(onProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports play, pause and ended states from the embedded Player.js", () => {
+    const onPlaybackStateChange = vi.fn();
+    renderPlayer({ title: "State source", onPlaybackStateChange });
+    const frame = screen.getByTitle("State source") as HTMLIFrameElement;
+    const source = frame.contentWindow;
+    if (!source) throw new Error("The iframe window is unavailable in this test.");
+
+    const dispatch = (event: string) => act(() => {
+      window.dispatchEvent(new MessageEvent("message", {
+        origin: "null",
+        source,
+        data: { context: "player.js", event },
+      }));
+    });
+    dispatch("play");
+    dispatch("pause");
+    dispatch("ended");
+
+    expect(onPlaybackStateChange.mock.calls).toEqual([["playing"], ["paused"], ["ended"]]);
   });
 
   it("reports the last known position for its own episode on teardown", () => {
