@@ -18,6 +18,7 @@ import type { EpisodeData, Progress, ThumbnailData } from "./api";
 import { isCurrentMediaSourceEvent, isFatalMediaError } from "./media-source-guard";
 import { hasBufferAdvanced, shouldFailStalledSource, MEDIA_STALL_TIMEOUT_MS } from "./media-stall";
 import { shouldResumeEpisode } from "./episode-progress.js";
+import { consumeEpisodeAutoplay } from "./episode-autoplay";
 import type { ProgressIdentityFields } from "./media-identity";
 import { ProgressCheckpoint } from "./progress-checkpoint";
 import {
@@ -95,6 +96,7 @@ export type PlayerMediaLifecycle = {
   isLoadedEpisode: (episodeUrl: string) => boolean;
   updateArtworkForEpisode: (episodeUrl: string, artwork: Pick<ThumbnailData, "poster" | "thumbs">) => void;
   reportExternalProgress: (position: number, duration: number, forceSave?: boolean, episodeUrl?: string) => void;
+  reportExternalPlaybackState: (playing: boolean) => void;
   hlsAudioTracks: PlayerAudioTrack[];
   selectHlsAudioTrack: (index: number) => void;
   hlsSubtitleTracks: PlayerSubtitleTrack[];
@@ -252,6 +254,11 @@ export function usePlayerMediaLifecycle({
     }
   }, [data, url, save]);
 
+  const reportExternalPlaybackState = useCallback((playing: boolean) => {
+    setPlaying(playing);
+    if (playing) setPlaybackMessage("");
+  }, []);
+
   const isCurrentEpisode = useCallback((episodeUrl: string) => (
     activeEpisodeUrl.current === episodeUrl
   ), []);
@@ -305,7 +312,8 @@ export function usePlayerMediaLifecycle({
     lastExternalPosition.current = null;
     lastUiTimeSecond.current = -1;
     const videoNode = video.current;
-    autoplayEpisodeRef.current = Boolean(videoNode && !videoNode.paused && !videoNode.ended);
+    const autoplayNext = consumeEpisodeAutoplay(url);
+    autoplayEpisodeRef.current = autoplayNext || Boolean(videoNode && !videoNode.paused && !videoNode.ended);
     playbackIntentRef.current = autoplayEpisodeRef.current;
     resumeAfterSourceSwitchRef.current = false;
     clearStalledTimer();
@@ -1023,7 +1031,11 @@ export function usePlayerMediaLifecycle({
       save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
     };
     const onVisibility = () => {
-      if (document.hidden) saveCurrentPosition();
+      if (!document.hidden) return;
+      saveCurrentPosition();
+      playbackIntentRef.current = false;
+      resumeAfterSourceSwitchRef.current = false;
+      if (!node.paused) node.pause();
     };
     const onVolume = () => {
       if (!isCurrentSource()) return;
@@ -1157,7 +1169,8 @@ export function usePlayerMediaLifecycle({
 
   const seekBy = useCallback((delta: number) => {
     const node = video.current;
-    if (node) node.currentTime = Math.min(Math.max(0, node.currentTime + delta), node.duration || 0);
+    if (!node || !Number.isFinite(node.duration) || node.duration <= 0) return;
+    node.currentTime = Math.min(Math.max(0, node.currentTime + delta), node.duration);
   }, []);
 
   const syncVolume = useCallback(() => {
@@ -1217,6 +1230,7 @@ export function usePlayerMediaLifecycle({
     isLoadedEpisode,
     updateArtworkForEpisode,
     reportExternalProgress,
+    reportExternalPlaybackState,
     hlsAudioTracks,
     selectHlsAudioTrack,
     hlsSubtitleTracks,

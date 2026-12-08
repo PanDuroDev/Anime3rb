@@ -3,6 +3,7 @@ import Player from "../components/Player";
 import EpisodeCard, { episodeTitle } from "../components/EpisodeCard";
 import { Icon } from "../components/Icon";
 import { readProgress, setEpisodeManualWatched, type Anime, type Episode } from "../lib/api";
+import { armEpisodeAutoplay } from "../lib/episode-autoplay";
 import { canonicalWorkIdFromMetadata, type ProgressIdentityFields } from "../lib/media-identity";
 import { ErrorState } from "../components/Catalog";
 import { WatchSkeleton } from "./ScreenStates";
@@ -176,10 +177,18 @@ export default function WatchScreen({
           <span>{episodeTitle(current.name, current.number)}</span>
         </div>
         <nav className="watch-nav" aria-label="Episode navigation">
-          <button className="ghost" type="button" disabled={!previous || !onSelectEpisode} onClick={() => previous && selectEpisode(previous.number, previous.seasonNumber)}>
+          <button className="ghost" type="button" disabled={!previous || !onSelectEpisode} onClick={() => {
+            if (!previous) return;
+            armEpisodeAutoplay(previous.url);
+            selectEpisode(previous.number, previous.seasonNumber);
+          }}>
             Previous
           </button>
-          <button className="ghost" type="button" disabled={!next || !onSelectEpisode} onClick={() => next && selectEpisode(next.number, next.seasonNumber)}>
+          <button className="ghost" type="button" disabled={!next || !onSelectEpisode} onClick={() => {
+            if (!next) return;
+            armEpisodeAutoplay(next.url);
+            selectEpisode(next.number, next.seasonNumber);
+          }}>
             Next
           </button>
         </nav>

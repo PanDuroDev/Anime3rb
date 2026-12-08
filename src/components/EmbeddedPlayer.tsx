@@ -21,11 +21,14 @@ type Props = {
     forceSave?: boolean,
     episodeUrl?: string,
   ) => void;
+  onPlaybackStateChange?: (state: "playing" | "paused" | "ended") => void;
 };
 
 const PLAYER_JS_VERSION = "0.0.11";
 const PROGRESS_LISTENER = "anime3rb-progress";
+const PLAYBACK_LISTENER = "anime3rb-playback";
 const PROGRESS_EVENTS = ["timeupdate", "error"];
+const PLAYBACK_EVENTS = ["play", "pause", "ended"];
 
 function asPlayerJsMessage(value: unknown): PlayerJsMessage | null {
   let candidate = value;
@@ -41,15 +44,17 @@ function asPlayerJsMessage(value: unknown): PlayerJsMessage | null {
     : null;
 }
 
-export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props) {
+export function EmbeddedPlayer({ target, title, episodeUrl, onProgress, onPlaybackStateChange }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const onProgressRef = useRef(onProgress);
+  const onPlaybackStateChangeRef = useRef(onPlaybackStateChange);
   const lastProgress = useRef<{ position: number; duration: number } | null>(null);
   const loadTimer = useRef<number | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const sandboxed = target.provider === "topcinema";
   onProgressRef.current = onProgress;
+  onPlaybackStateChangeRef.current = onPlaybackStateChange;
 
   const clearLoadTimer = useCallback(() => {
     if (loadTimer.current !== null) {
@@ -73,6 +78,7 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
   const handleFrameFailure = useCallback(() => {
     clearLoadTimer();
     flushProgress();
+    onPlaybackStateChangeRef.current?.("paused");
     lastProgress.current = null;
     setLoadFailed(true);
   }, [clearLoadTimer, flushProgress]);
@@ -104,15 +110,27 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress }: Props)
       if (message.event === "ready") {
         // Player.js commands are JSON strings. Opaque origins cannot be named
         // as a postMessage targetOrigin, so post to the exact frame window.
-        for (const name of PROGRESS_EVENTS) {
-          node.contentWindow?.postMessage(JSON.stringify({
-            context: "player.js",
-            version: PLAYER_JS_VERSION,
-            method: "addEventListener",
-            value: name,
-            listener: PROGRESS_LISTENER,
-          }), "*");
+        for (const [listener, events] of [
+          [PROGRESS_LISTENER, PROGRESS_EVENTS],
+          [PLAYBACK_LISTENER, PLAYBACK_EVENTS],
+        ] as const) {
+          for (const name of events) {
+            node.contentWindow?.postMessage(JSON.stringify({
+              context: "player.js",
+              version: PLAYER_JS_VERSION,
+              method: "addEventListener",
+              value: name,
+              listener,
+            }), "*");
+          }
         }
+        return;
+      }
+
+      if (message.event === "play" || message.event === "pause" || message.event === "ended") {
+        onPlaybackStateChangeRef.current?.(
+          message.event === "play" ? "playing" : message.event === "ended" ? "ended" : "paused",
+        );
         return;
       }
 

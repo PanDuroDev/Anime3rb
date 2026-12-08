@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { episode, progressEntryFor, progressFor, saveProgress } from "./api";
 import { act, render, screen, waitFor } from "../test/test-utils";
 import { usePlayerMediaLifecycle } from "./use-player-media-lifecycle";
+import { armEpisodeAutoplay } from "./episode-autoplay";
 import { readPreferredPlaybackServer } from "./source-servers";
 
 vi.mock("./api", () => ({
@@ -17,7 +18,11 @@ const sourceA = "https://cdn.example.test/episode-720.mp4";
 const sourceB = "https://cdn.example.test/episode-360.mp4";
 const noopProgressSaved = () => {};
 
-function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: string }) {
+function Harness({
+  url = "https://anime3rb.com/episode/example/1",
+}: {
+  url?: string;
+}) {
   const video = useRef<HTMLVideoElement | null>(null);
   const media = usePlayerMediaLifecycle({
     video,
@@ -42,6 +47,7 @@ function Harness({ url = "https://anime3rb.com/episode/example/1" }: { url?: str
       <button type="button" onClick={() => media.reportExternalProgress(15, 100)}>Report embedded progress</button>
       <button type="button" onClick={() => media.reportExternalProgress(5, 100)}>Seek embedded backward</button>
       <button type="button" onClick={() => media.reportExternalProgress(25, 100, true, "https://anime3rb.com/episode/example/1")}>Flush previous episode</button>
+      <button type="button" onClick={() => media.seekBy(10)}>Seek forward</button>
 
       <output data-testid="failed-sources">{media.failedSources.join(",")}</output>
     </>
@@ -433,6 +439,57 @@ it("refreshes an expired signed source and retries the same quality", async () =
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(new720));
   expect(vi.mocked(episode)).toHaveBeenCalledTimes(2);
   expect(screen.getByTestId("failed-sources").textContent).toBe("");
+  view.unmount();
+});
+
+it("does not seek before the media duration is known", async () => {
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(video, "currentTime", 25);
+  setMediaValue(video, "duration", 0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Seek forward" }));
+  expect(video.currentTime).toBe(25);
+
+  setMediaValue(video, "duration", 100);
+  fireEvent.click(screen.getByRole("button", { name: "Seek forward" }));
+  expect(video.currentTime).toBe(35);
+  view.unmount();
+});
+
+it("pauses native playback when the document becomes hidden", async () => {
+  const view = render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(video, "duration", 100);
+  setMediaValue(video, "currentTime", 30);
+  setMediaValue(video, "paused", false);
+
+  Object.defineProperty(document, "hidden", { configurable: true, value: true });
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  delete (document as { hidden?: unknown }).hidden;
+
+  expect(video.paused).toBe(true);
+  view.unmount();
+});
+
+it("autoplays the next episode when navigation requests it", async () => {
+  const firstEpisode = "https://anime3rb.com/episode/example/1";
+  const nextEpisode = "https://anime3rb.com/episode/example/2";
+  const view = render(<Harness url={firstEpisode} />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+
+  armEpisodeAutoplay(nextEpisode);
+  view.rerender(<Harness url={nextEpisode} />);
+
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  fireEvent.loadedMetadata(video);
+  await waitFor(() => expect(video.paused).toBe(false));
   view.unmount();
 });
 
