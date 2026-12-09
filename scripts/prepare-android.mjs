@@ -1,4 +1,4 @@
-import { access, copyFile, mkdir, readFile } from "node:fs/promises";
+import { access, copyFile, cp, mkdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,4 +30,9 @@ const destination = resolve(
 await mkdir(dirname(destination), { recursive: true });
 await copyFile(source, destination);
 
+const iconsSource = resolve(root, "src-tauri/icons/android");
+const resources = resolve(androidMain, "res");
+await cp(iconsSource, resources, { recursive: true, force: true });
+
 console.log(`Applied Android system-bar handling to ${destination}`);
+console.log(`Applied Android launcher icons to ${resources}`);
