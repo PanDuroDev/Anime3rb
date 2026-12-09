@@ -51,6 +51,7 @@ beforeEach(() => {
   tauriMocks.listen.mockResolvedValue(vi.fn());
   tauriMocks.getCurrentWindow.mockReturnValue({
     isFullscreen: vi.fn().mockResolvedValue(false),
+    isMaximized: vi.fn().mockResolvedValue(false),
     setFullscreen: vi.fn().mockResolvedValue(undefined),
     onResized: vi.fn().mockResolvedValue(vi.fn()),
   });
