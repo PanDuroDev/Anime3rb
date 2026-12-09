@@ -5,6 +5,8 @@ export type TrackPreferences = {
   audio: string | null;
 };
 
+export type StoredTrackPreferences = Record<string, TrackPreferences>;
+
 export type TrackChoiceLike = {
   id: string;
   language?: string | null;
@@ -16,6 +18,8 @@ export type TranscriptCue = {
   end: number;
   text: string;
 };
+
+import { getAccountStorage } from "./accounts";
 
 const STORAGE_KEY = "a3:track-preferences";
 
@@ -36,7 +40,7 @@ function validPreference(value: unknown): value is string | null {
 export function readTrackPreferences(providerId: string): TrackPreferences {
   const fallback: TrackPreferences = { subtitle: null, audio: null };
   try {
-    const serialized = globalThis.localStorage?.getItem(STORAGE_KEY);
+    const serialized = getAccountStorage().getItem(STORAGE_KEY);
     if (!serialized) return fallback;
     const parsed: unknown = JSON.parse(serialized);
     if (!isRecord(parsed) || !isRecord(parsed[providerId])) return fallback;
@@ -57,15 +61,41 @@ export function writeTrackPreference(
 ): void {
   if (!providerId || providerId.length > 128 || !validPreference(trackId)) return;
   try {
-    const serialized = globalThis.localStorage?.getItem(STORAGE_KEY);
+    const serialized = getAccountStorage().getItem(STORAGE_KEY);
     const parsed: unknown = serialized ? JSON.parse(serialized) : {};
     const root: Record<string, unknown> = isRecord(parsed) ? parsed : {};
     const existing = isRecord(root[providerId]) ? root[providerId] : {};
     root[providerId] = { ...existing, [kind]: trackId };
-    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(root));
+    getAccountStorage().setItem(STORAGE_KEY, JSON.stringify(root));
   } catch {
     // Storage can be disabled or full; track selection must still work in memory.
   }
+}
+
+/** Read all provider-specific track selections for the active profile. */
+export function readAllTrackPreferences(): StoredTrackPreferences {
+  try {
+    const serialized = getAccountStorage().getItem(STORAGE_KEY);
+    if (!serialized) return {};
+    const parsed: unknown = JSON.parse(serialized);
+    if (!isRecord(parsed)) return {};
+    const result: StoredTrackPreferences = {};
+    for (const [providerId, value] of Object.entries(parsed)) {
+      if (!providerId || providerId.length > 128 || !isRecord(value)) continue;
+      result[providerId] = {
+        subtitle: validPreference(value.subtitle) ? value.subtitle : null,
+        audio: validPreference(value.audio) ? value.audio : null,
+      };
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+/** Replace the complete profile-scoped provider track selection snapshot. */
+export function replaceTrackPreferences(preferences: StoredTrackPreferences): void {
+  getAccountStorage().setItem(STORAGE_KEY, JSON.stringify(preferences));
 }
 
 /**

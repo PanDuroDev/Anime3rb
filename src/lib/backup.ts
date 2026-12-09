@@ -8,6 +8,7 @@ import {
   PREFERENCES_STORAGE_KEY,
   type AppPreferences,
 } from "./preferences";
+import type { StoredTrackPreferences } from "./media-tracks";
 import {
   PERSONAL_LIBRARY_STORAGE_KEY,
   PERSONAL_LIBRARY_VERSION,
@@ -17,7 +18,7 @@ import {
 } from "./personal-library";
 
 export const BACKUP_FORMAT = "anime3rb-backup";
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
 export const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
 
 /** The user-owned data a backup carries. Nothing transient belongs here. */
@@ -25,12 +26,15 @@ export interface BackupData {
   preferences: AppPreferences;
   library: PersonalLibraryRecord[];
   progress: Progress[];
+  trackPreferences: StoredTrackPreferences;
+  volume: number;
 }
 
 export interface BackupFile extends BackupData {
   format: typeof BACKUP_FORMAT;
   version: number;
   exportedAt: string;
+  profile: { scope: "active-profile" | "legacy" };
 }
 
 export interface BackupRecordIssue {
@@ -93,7 +97,38 @@ function sanitizePreferences(value: unknown): AppPreferences {
     locale: value.locale === "ar" || value.locale === "en"
       ? value.locale
       : DEFAULT_PREFERENCES.locale,
+    sleepMode: typeof value.sleepMode === "boolean" ? value.sleepMode : DEFAULT_PREFERENCES.sleepMode,
+    sleepStartVolume: typeof value.sleepStartVolume === "number" && Number.isFinite(value.sleepStartVolume) && value.sleepStartVolume >= 0 && value.sleepStartVolume <= 1
+      ? value.sleepStartVolume : DEFAULT_PREFERENCES.sleepStartVolume,
+    sleepEpisodeLimit: typeof value.sleepEpisodeLimit === "number" && Number.isSafeInteger(value.sleepEpisodeLimit) && value.sleepEpisodeLimit >= 1 && value.sleepEpisodeLimit <= 100
+      ? value.sleepEpisodeLimit : DEFAULT_PREFERENCES.sleepEpisodeLimit,
   };
+}
+
+function sanitizeTrackPreferences(value: unknown): StoredTrackPreferences {
+  if (!isRecord(value)) return {};
+  const result: StoredTrackPreferences = {};
+  for (const [providerId, stored] of Object.entries(value)) {
+    if (!providerId || providerId.length > 128 || !isRecord(stored)) continue;
+    const clean = (candidate: unknown): string | null =>
+      candidate === null || (
+        typeof candidate === "string" &&
+        candidate.length > 0 &&
+        candidate.length <= 512 &&
+        !candidate.includes("\u0000")
+      ) ? candidate as string | null : null;
+    result[providerId] = {
+      subtitle: clean(stored.subtitle),
+      audio: clean(stored.audio),
+    };
+  }
+  return result;
+}
+
+function sanitizeVolume(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
+    ? value
+    : 1;
 }
 
 function sanitizeLibraryRecord(value: unknown): PersonalLibraryRecord {
@@ -120,13 +155,16 @@ export function createBackup(
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     exportedAt: new Date(now).toISOString(),
-    preferences: { ...data.preferences },
+    profile: { scope: "active-profile" },
+    preferences: { ...data.preferences, theme: DEFAULT_PREFERENCES.theme, locale: DEFAULT_PREFERENCES.locale },
     library: data.library.map((record) => ({
       ...record,
       lists: [...record.lists],
       sources: record.sources.map((source) => ({ ...source })),
     })),
     progress: data.progress.map((entry) => ({ ...entry })),
+    trackPreferences: sanitizeTrackPreferences(data.trackPreferences),
+    volume: sanitizeVolume(data.volume),
   };
 }
 
@@ -173,6 +211,10 @@ export function parseBackup(text: string): ParsedBackupFile {
   if (parsed.version > BACKUP_VERSION) {
     throw new Error("That backup was created by a newer Anime3rb version.");
   }
+  if (parsed.version >= 3 &&
+      (!isRecord(parsed.profile) || parsed.profile.scope !== "active-profile")) {
+    throw new Error("That backup has an invalid profile scope.");
+  }
   if (!Array.isArray(parsed.library) || !Array.isArray(parsed.progress)) {
     throw new Error("That backup is missing saved titles or watch progress.");
   }
@@ -185,9 +227,16 @@ export function parseBackup(text: string): ParsedBackupFile {
     format: BACKUP_FORMAT,
     version: parsed.version,
     exportedAt: typeof parsed.exportedAt === "string" ? parsed.exportedAt : "",
+    profile: parsed.version >= 3 && isRecord(parsed.profile) && parsed.profile.scope === "active-profile"
+      ? { scope: "active-profile" }
+      : { scope: "legacy" },
     preferences: sanitizePreferences(parsed.preferences),
     library,
     progress,
+    trackPreferences: parsed.version >= 3
+      ? sanitizeTrackPreferences(parsed.trackPreferences)
+      : {},
+    volume: parsed.version >= 3 ? sanitizeVolume(parsed.volume) : 1,
     importReport: {
       skippedLibrary: issues.filter((issue) => issue.collection === "library").length,
       skippedProgress: issues.filter((issue) => issue.collection === "progress").length,
@@ -248,7 +297,7 @@ function mergeProgressEntries(a: Progress, b: Progress): Progress {
   return { ...selected, time: Math.max(a.time, b.time), at: Math.max(a.at, b.at) };
 }
 
-export function mergeBackups(current: BackupData, incoming: BackupData): BackupData {
+export function mergeBackups(current: BackupData, incoming: BackupData & { profile?: BackupFile["profile"] }): BackupData {
   const library: PersonalLibraryRecord[] = [];
   for (const record of [...current.library, ...incoming.library]) {
     const index = library.findIndex((candidate) => sameMediaIdentity(candidate, record));
@@ -287,7 +336,30 @@ export function mergeBackups(current: BackupData, incoming: BackupData): BackupD
       playbackIdentityKey(a, a.url).localeCompare(playbackIdentityKey(b, b.url)) ||
       stableProgressEntryKey(a).localeCompare(stableProgressEntryKey(b))
     ),
+    trackPreferences: incoming.profile?.scope === "legacy"
+      ? sanitizeTrackPreferences(current.trackPreferences)
+      : sanitizeTrackPreferences(incoming.trackPreferences),
+    volume: incoming.profile?.scope === "legacy"
+      ? sanitizeVolume(current.volume)
+      : sanitizeVolume(incoming.volume),
   };
+}
+
+/** Prepare an import without discarding profile dimensions absent from older backups. */
+export function prepareBackupImport(
+  current: BackupData,
+  incoming: ParsedBackupFile,
+  policy: ImportPolicy,
+): BackupData {
+  if (policy === "merge") return mergeBackups(current, incoming);
+  if (incoming.profile.scope === "legacy") {
+    return {
+      ...incoming,
+      trackPreferences: sanitizeTrackPreferences(current.trackPreferences),
+      volume: sanitizeVolume(current.volume),
+    };
+  }
+  return incoming;
 }
 
 /** Store all backup sections under one recoverable journaled commit. */
@@ -302,6 +374,8 @@ export function applyBackup(data: BackupData, storage: BackupStorage): void {
       JSON.stringify({ version: PERSONAL_LIBRARY_VERSION, records: data.library }),
     ],
     [PROGRESS_STORAGE_KEY, JSON.stringify({ version: PROGRESS_STORAGE_VERSION, records: data.progress })],
+    ["a3:track-preferences", JSON.stringify(sanitizeTrackPreferences(data.trackPreferences))],
+    ["a3:volume", String(sanitizeVolume(data.volume))],
   ];
   applyBackupStorageTransaction(writes, storage);
 }

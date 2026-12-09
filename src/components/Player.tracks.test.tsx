@@ -143,14 +143,14 @@ it("lists provider tracks, persists an explicit choice, and seeks from the trans
   await user.click(englishAudio);
   await waitFor(() => expect(english.getAttribute("aria-checked")).toBe("true"));
   expect(englishAudio.getAttribute("aria-checked")).toBe("true");
-  const stored = JSON.parse(localStorage.getItem("a3:track-preferences") ?? "{}");
+  const stored = JSON.parse(localStorage.getItem("a3:account:guest:track-preferences") ?? "{}");
   expect(stored.anime3rb).toMatchObject({
     subtitle: "external:en-vtt",
     audio: "audio:native:en-audio",
   });
 
   await user.click(screen.getByRole("radio", { name: "Off" }));
-  await waitFor(() => expect(JSON.parse(localStorage.getItem("a3:track-preferences") ?? "{}")
+  await waitFor(() => expect(JSON.parse(localStorage.getItem("a3:account:guest:track-preferences") ?? "{}")
     .anime3rb.subtitle).toBe("off"));
 
   // An explicit Off survives a remount even when the provider advertises a default track.

@@ -31,6 +31,18 @@ import SettingsScreen from "./screens/SettingsScreen";
 import FavoritesScreen from "./screens/FavoritesScreen";
 import { useThemePreference } from "./lib/use-theme-preference";
 import { reconcileProviderSelection } from "./lib/api";
+import AccountScreen from "./screens/AccountScreen";
+import { ProfileAvatarImage } from "./components/ProfileAvatar";
+import {
+  accountInitials,
+  getAccountsStatus,
+  isProfilePickerRequired,
+  listLocalAccounts,
+  signOut as signOutAccount,
+  subscribeAccounts,
+  sweepOrphanAssets,
+  sweepOrphanProfileKeys,
+} from "./lib/accounts";
 
 type View =
   | { kind: "home" }
@@ -45,6 +57,10 @@ type View =
   | { kind: "schedule" }
   | { kind: "favorites" }
   | { kind: "settings" }
+  | { kind: "signin"; accountId?: string }
+  | { kind: "signup" }
+  | { kind: "profiles" }
+  | { kind: "account" }
   | { kind: "not-found"; path: string };
 
 const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
@@ -72,6 +88,16 @@ function viewFromRoute(route: AppRoute): View {
       return { kind: "favorites" };
     case "settings":
       return { kind: "settings" };
+    case "signin":
+      return route.accountId
+        ? { kind: "signin", accountId: route.accountId }
+        : { kind: "signin" };
+    case "signup":
+      return { kind: "signup" };
+    case "profiles":
+      return { kind: "profiles" };
+    case "account":
+      return { kind: "account" };
     case "anime": {
       const identity = mediaIdentityFromUrl(route.url);
       return {
@@ -174,6 +200,16 @@ function routeFromView(view: View): AppRoute {
       return { kind: "favorites" };
     case "settings":
       return { kind: "settings" };
+    case "signin":
+      return view.accountId
+        ? { kind: "signin", accountId: view.accountId }
+        : { kind: "signin" };
+    case "signup":
+      return { kind: "signup" };
+    case "profiles":
+      return { kind: "profiles" };
+    case "account":
+      return { kind: "account" };
     case "anime":
       return view.providerId && view.mediaId
         ? {
@@ -235,14 +271,24 @@ function stateWithNavigationId(state: unknown, id: number): Record<string, unkno
 export default function App() {
   const { themePreference, resolvedTheme, setThemePreference } = useThemePreference();
   const initialNavigationId = readNavigationId(window.history.state) ?? 0;
-  const [navigation, setNavigation] = useState<NavigationHistory<View>>(() =>
-    createNavigationHistory<View>(viewFromRoute(parseRoute(window.location.href))),
-  );
+  const [navigation, setNavigation] = useState<NavigationHistory<View>>(() => {
+    const route = parseRoute(window.location.href);
+    const initialView: View = route.kind === "home" && isProfilePickerRequired()
+      ? { kind: "profiles" }
+      : viewFromRoute(route);
+    return createNavigationHistory<View>(initialView);
+  });
   const navigationRef = useRef(navigation);
   const entryIdsRef = useRef<number[]>([initialNavigationId]);
   const nextEntryIdRef = useRef(initialNavigationId + 1);
   const exitRequested = useRef(false);
   const [query, setQuery] = useState("");
+  const [accountRevision, setAccountRevision] = useState(0);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuToggleRef = useRef<HTMLButtonElement>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+  const accountStatus = getAccountsStatus();
+  const currentAccount = accountStatus.corrupt ? null : accountStatus.current;
   const [navigationMenuOpen, setNavigationMenuOpen] = useState(false);
   const navigationMenuOpenRef = useRef(false);
   const navigationMenuToggleRef = useRef<HTMLButtonElement>(null);
@@ -270,8 +316,16 @@ export default function App() {
             ? "history"
             : view.kind === "settings"
               ? "settings"
-              : view.kind === "provider-not-found"
-                ? `provider-not-found:${view.providerId}:${view.path}`
+              : view.kind === "signin"
+                ? "signin:" + (view.accountId ?? "")
+                : view.kind === "signup"
+                  ? "signup"
+                  : view.kind === "profiles"
+                    ? "profiles"
+                    : view.kind === "account"
+                      ? "account"
+                      : view.kind === "provider-not-found"
+                        ? `provider-not-found:${view.providerId}:${view.path}`
                 : view.kind === "not-found"
                   ? `not-found:${view.path}`
                   : "home";
@@ -281,11 +335,55 @@ export default function App() {
     void reconcileProviderSelection();
   }, []);
 
+  useEffect(() => subscribeAccounts(() => setAccountRevision((value) => value + 1)), []);
+
+  useEffect(() => {
+    sweepOrphanProfileKeys();
+    void sweepOrphanAssets();
+  }, []);
+
   useEffect(() => {
     if (previousViewKey.current === activeViewKey) return;
     previousViewKey.current = activeViewKey;
     mainRef.current?.focus({ preventScroll: true });
   }, [activeViewKey]);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    accountMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setAccountMenuOpen(false);
+        accountMenuToggleRef.current?.focus();
+        return;
+      }
+      if (event.key === "Tab") { setAccountMenuOpen(false); return; }
+      const menu = accountMenuRef.current;
+      if (!menu) return;
+      const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])'));
+      if (!items.length) return;
+      const index = items.indexOf(document.activeElement as HTMLButtonElement);
+      let next = -1;
+      if (event.key === "ArrowDown") next = (index + 1 + items.length) % items.length;
+      else if (event.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = items.length - 1;
+      if (next >= 0) { event.preventDefault(); items[next].focus(); }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (accountMenuRef.current?.contains(target) || accountMenuToggleRef.current?.contains(target)) return;
+      setAccountMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [accountMenuOpen]);
 
   const closeNavigationMenu = useCallback((restoreFocus = true) => {
     restoreNavigationMenuFocusRef.current = restoreFocus;
@@ -393,6 +491,17 @@ export default function App() {
     commitNavigation(updated);
     if (operation === "push") window.scrollTo({ top: 0 });
   }, [commitNavigation]);
+
+  const openAccountRoute = useCallback((kind: "signin" | "signup" | "profiles" | "account", accountId?: string) => {
+    setAccountMenuOpen(false);
+    go(kind === "signin" && accountId ? { kind: "signin", accountId } : { kind });
+  }, [go]);
+
+  const performSignOut = useCallback(() => {
+    signOutAccount();
+    setAccountMenuOpen(false);
+    go({ kind: listLocalAccounts().length > 0 ? "profiles" : "home" });
+  }, [go]);
 
   const back = useCallback((): boolean => {
     if (navigationMenuOpenRef.current) {
@@ -660,17 +769,35 @@ export default function App() {
             </button>
           </form>
         )}
-        <button
-          ref={navigationMenuToggleRef}
-          className="navigation-menu-toggle"
-          type="button"
-          aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
-          aria-expanded={navigationMenuOpen}
-          aria-controls="app-navigation"
-          onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}
-        >
-          <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
-        </button>
+        <div className="topbar-actions">
+          <button ref={accountMenuToggleRef} className="account-menu-toggle" type="button"
+            aria-label="Account menu" aria-haspopup="menu" aria-expanded={accountMenuOpen}
+            aria-controls="account-menu" onClick={() => setAccountMenuOpen((open) => !open)}>
+            {currentAccount
+              ? <ProfileAvatarImage avatar={currentAccount.avatar} still initials={accountInitials(currentAccount.displayName, currentAccount.email)} />
+              : <span>!</span>}
+          </button>
+          {accountMenuOpen && (
+            <div id="account-menu" className="account-menu-popover" role="menu" aria-label="Account menu" ref={accountMenuRef}>
+              <div className="account-menu-current">
+                <strong>{accountStatus.corrupt ? "Account data error" : currentAccount?.displayName ?? "Guest"}</strong>
+                <small>{accountStatus.corrupt ? "Export or repair account data" : currentAccount?.email || "Guest profile"}</small>
+              </div>
+              <button type="button" role="menuitem" onClick={() => openAccountRoute("profiles")}>Switch profile</button>
+              <button type="button" role="menuitem" onClick={() => openAccountRoute("signup")}>Add account</button>
+              <button type="button" role="menuitem" onClick={() => openAccountRoute("account")}>Account settings</button>
+              {currentAccount?.kind === "account"
+                ? <button type="button" role="menuitem" onClick={performSignOut}>Sign out</button>
+                : <button type="button" role="menuitem" onClick={() => openAccountRoute("signin")}>Sign in</button>}
+            </div>
+          )}
+          <button ref={navigationMenuToggleRef} className="navigation-menu-toggle" type="button"
+            aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={navigationMenuOpen} aria-controls="app-navigation"
+            onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}>
+            <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
+          </button>
+        </div>
       </header>
 
       {navigationMenuOpen && (
@@ -770,7 +897,7 @@ export default function App() {
         </div>
       )}
 
-      <main id="main-content" ref={mainRef} tabIndex={-1}>
+      <main id="main-content" ref={mainRef} tabIndex={-1} key={accountStatus.corrupt ? "corrupt" : currentAccount?.id ?? "guest"} data-account-revision={accountRevision}>
         {view.kind === "provider-not-found" && (
           <section className="empty-state state-error" role="alert">
             <h1>Provider unavailable</h1>
@@ -835,6 +962,19 @@ export default function App() {
             themePreference={themePreference}
             resolvedTheme={resolvedTheme}
             onThemePreferenceChange={setThemePreference}
+            onOpenAccount={() => go({ kind: "account" })}
+          />
+        )}
+        {(view.kind === "signin" || view.kind === "signup" || view.kind === "profiles" || view.kind === "account") && (
+          <AccountScreen
+            page={view.kind}
+            accountId={view.kind === "signin" ? view.accountId : undefined}
+            onNavigate={(page, accountId) =>
+              page === "home"
+                ? go({ kind: "home" })
+                : page === "signin" && accountId
+                  ? go({ kind: "signin", accountId })
+                  : go({ kind: page })}
           />
         )}
         {view.kind === "search" && <SearchScreen query={view.query} open={openCard} />}

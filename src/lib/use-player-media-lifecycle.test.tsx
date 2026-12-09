@@ -185,7 +185,7 @@ it("tracks embedded progress without loading the iframe URL as a video or markin
     url: "https://anime3rb.com/episode/example/1",
     time: 15,
     duration: 100,
-  }));
+  }), "guest");
   expect(screen.getByTestId("failed-sources").textContent).toBe("");
 });
 
@@ -211,13 +211,13 @@ it("persists a backward embedded seek immediately instead of waiting for the nex
   await waitFor(() => expect(vi.mocked(saveProgress)).toHaveBeenLastCalledWith(expect.objectContaining({
     time: 15,
     duration: 100,
-  })));
+  }), "guest"));
 
   fireEvent.click(screen.getByRole("button", { name: "Seek embedded backward" }));
   await waitFor(() => expect(vi.mocked(saveProgress)).toHaveBeenLastCalledWith(expect.objectContaining({
     time: 5,
     duration: 100,
-  })));
+  }), "guest"));
 });
 
 it("flushes an outgoing episode's embedded checkpoint under its own URL", async () => {
@@ -245,7 +245,7 @@ it("flushes an outgoing episode's embedded checkpoint under its own URL", async 
     url: "https://anime3rb.com/episode/example/1",
     time: 25,
     duration: 100,
-  })));
+  }), "guest"));
 });
 
 it("saves the final direct-media position when the player unmounts", async () => {
@@ -263,7 +263,7 @@ it("saves the final direct-media position when the player unmounts", async () =>
     url: "https://anime3rb.com/episode/example/1",
     time: 42,
     duration: 100,
-  }));
+  }), "guest");
 });
 
 it("resumes an automatically completed episode when it is manually marked unwatched", async () => {

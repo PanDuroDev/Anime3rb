@@ -27,6 +27,7 @@ const en = {
   "state.errorDetail": "{message}",
   "settings.title": "Settings",
   "settings.eyebrow": "Personalize your app",
+  "profiles.title": "Who's watching?",
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -50,6 +51,7 @@ const ar: Partial<Record<TranslationKey, string>> = {
   "state.errorDetail": "{message}",
   "settings.title": "الإعدادات",
   "settings.eyebrow": "خصص تطبيقك",
+  "profiles.title": "من يشاهد؟",
 };
 
 export const RESOURCES: Readonly<Record<Locale, Partial<Record<TranslationKey, string>>>> =

@@ -284,4 +284,17 @@ describe("provider-aware personal library", () => {
       expect(unknown.readRaw()).toBe(raw);
     }
   });
+  it("refreshes its snapshot when another window changes the profile library", () => {
+    const { storage } = createMemoryStorage();
+    const store = createPersonalLibraryStore(storage);
+    expect(store.read()).toEqual([]);
+
+    storage.setItem("a3:personal-library", JSON.stringify({
+      version: PERSONAL_LIBRARY_VERSION,
+      records: [{ ...animeExpected }],
+    }));
+
+    expect(store.refresh()).toEqual([animeExpected]);
+  });
+
 });

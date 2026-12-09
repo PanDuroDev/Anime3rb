@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { version as appVersion } from "../../package.json";
 import UpdateWindow from "../components/UpdateWindow";
 import {
@@ -15,14 +15,22 @@ import { getSelectedProvider, setSelectedProvider, subscribeProvider } from "../
 import {
   applyBackup,
   createBackup,
-  mergeBackups,
   parseBackup,
+  prepareBackupImport,
   summarizeBackup,
   type ParsedBackupFile,
   type ImportPolicy,
 } from "../lib/backup";
 import { pickBackupFile, readBackupFile, writeBackupFile } from "../lib/backup-file";
 import { readPersonalLibrary } from "../lib/personal-library";
+import { getAccountStorage } from "../lib/accounts";
+import {
+  getPickerBackground,
+  resetPickerBackground,
+  setPickerBackground,
+} from "../lib/avatar-assets";
+import { processPickerBackgroundFile } from "../lib/avatar-image";
+import { readAllTrackPreferences } from "../lib/media-tracks";
 import { readPreferences, setPreference, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
 import {
   readAutoSkipEndingPreference,
@@ -35,7 +43,15 @@ type SettingsScreenProps = {
   themePreference: ThemePreference;
   resolvedTheme: ResolvedTheme;
   onThemePreferenceChange: (preference: ThemePreference) => void;
+  onOpenAccount?: () => void;
 };
+
+function readProfileVolume(): number {
+  const stored = getAccountStorage().getItem("a3:volume");
+  if (stored === null) return 1;
+  const value = Number(stored);
+  return Number.isFinite(value) && value >= 0 && value <= 1 ? value : 1;
+}
 
 function healthLabel(status: ProviderHealth["status"]): string {
   switch (status) {
@@ -56,6 +72,7 @@ export default function SettingsScreen({
   themePreference,
   resolvedTheme,
   onThemePreferenceChange,
+  onOpenAccount,
 }: SettingsScreenProps) {
   const [cinematicLight, setCinematicLight] = useState(readAmbientPreference);
   const [desktopHalo, setDesktopHalo] = useState(readDesktopHaloPreference);
@@ -73,7 +90,56 @@ export default function SettingsScreen({
   const [providersLoading, setProvidersLoading] = useState(true);
   const [providersError, setProvidersError] = useState<string | null>(null);
   const [selectedProvider, setSelectedProviderId] = useState(getSelectedProvider);
+  const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
+  const [backgroundRevision, setBackgroundRevision] = useState(0);
+  const [backgroundError, setBackgroundError] = useState("");
   const currentAppearance = resolvedTheme === "dark" ? "Dark" : "Light";
+
+  useEffect(() => {
+    let disposed = false;
+    let objectUrl: string | null = null;
+    void getPickerBackground().then((asset) => {
+      if (disposed || !asset) return;
+      objectUrl = URL.createObjectURL(asset.blob);
+      setBackgroundUrl(objectUrl);
+    });
+    return () => {
+      disposed = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      setBackgroundUrl(null);
+    };
+  }, [backgroundRevision]);
+
+  const onPickerBackgroundChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBackgroundError("");
+    try {
+      const processed = await processPickerBackgroundFile(file);
+      await setPickerBackground({
+        blob: processed.blob,
+        mime: processed.mime,
+        width: processed.width,
+        height: processed.height,
+        animated: false,
+        updatedAt: Date.now(),
+      });
+      setBackgroundRevision((value) => value + 1);
+    } catch (caught) {
+      setBackgroundError(caught instanceof Error ? caught.message : "Could not use that background.");
+    }
+  };
+
+  const clearPickerBackground = async () => {
+    setBackgroundError("");
+    try {
+      await resetPickerBackground();
+      setBackgroundRevision((value) => value + 1);
+    } catch (caught) {
+      setBackgroundError(caught instanceof Error ? caught.message : "Could not reset the background.");
+    }
+  };
 
   const refreshProviderHealth = async () => {
     setProvidersLoading(true);
@@ -145,6 +211,8 @@ export default function SettingsScreen({
         preferences: readPreferences(),
         library: readPersonalLibrary(),
         progress: readProgress(),
+        trackPreferences: readAllTrackPreferences(),
+        volume: readProfileVolume(),
       });
       if (await writeBackupFile(JSON.stringify(backup, null, 2))) {
         setNotice("Backup saved.");
@@ -178,8 +246,10 @@ export default function SettingsScreen({
         preferences: readPreferences(),
         library: readPersonalLibrary(),
         progress: readProgress(),
+        trackPreferences: readAllTrackPreferences(),
+        volume: readProfileVolume(),
       };
-      applyBackup(policy === "merge" ? mergeBackups(current, pendingBackup) : pendingBackup, localStorage);
+      applyBackup(prepareBackupImport(current, pendingBackup, policy), getAccountStorage());
       const skipped = pendingBackup.importReport.skippedLibrary + pendingBackup.importReport.skippedProgress;
       setNotice(skipped > 0
         ? "Backup imported. Skipped " + skipped + " invalid record" + (skipped === 1 ? "" : "s") + ". Reloading…"
@@ -231,6 +301,33 @@ export default function SettingsScreen({
             ? `System appearance is currently using ${currentAppearance} mode.`
             : `Current appearance: ${currentAppearance} mode.`}
         </p>
+
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Profile picker background</h3>
+              <p>
+                Shown behind the profile picker on this device. Static JPEG, PNG or WebP up to 1.5 MB.
+                A scrim keeps profile names readable.
+              </p>
+            </div>
+            <div className="settings-actions">
+              <input
+                className="settings-file-input"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-label="Profile picker background image"
+                onChange={(event) => void onPickerBackgroundChange(event)}
+              />
+              {backgroundUrl && (
+                <button className="settings-action" type="button" onClick={() => void clearPickerBackground()}>
+                  Remove background
+                </button>
+              )}
+            </div>
+          </div>
+          {backgroundError && <p className="settings-note" role="alert">{backgroundError}</p>}
+        </div>
       </section>
 
       <section className="settings-section" aria-labelledby="settings-providers-title">
@@ -445,6 +542,28 @@ export default function SettingsScreen({
         </div>
       </section>
 
+      {onOpenAccount && (
+        <section className="settings-section" aria-labelledby="settings-account-title">
+          <div className="settings-section-heading">
+            <div>
+              <h2 id="settings-account-title">Account</h2>
+              <p>Manage local profiles and this device’s account data.</p>
+            </div>
+          </div>
+          <div className="settings-card">
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <h3>Local profiles</h3>
+                <p>Switch profiles, update your avatar, sign out, or permanently delete your account and its local data.</p>
+              </div>
+              <div className="settings-actions">
+                <button className="settings-action" type="button" onClick={onOpenAccount}>Manage account</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="settings-section" aria-labelledby="settings-updates-title">
         <div className="settings-section-heading">
           <div>
@@ -479,7 +598,7 @@ export default function SettingsScreen({
           <div className="settings-section-heading">
             <div>
               <h2 id="settings-data-title">Data</h2>
-              <p>Keep a local backup of your library, watch progress and preferences.</p>
+              <p>Keep a local backup of this profile’s library, watch progress and playback preferences.</p>
             </div>
           </div>
 
@@ -488,7 +607,7 @@ export default function SettingsScreen({
               <div className="settings-row">
                 <div className="settings-row-copy">
                   <h3>Backup file</h3>
-                  <p>A single JSON file. It never includes video links, sessions or your downloads.</p>
+                  <p>A profile-scoped JSON file. It never includes account credentials, password hashes, profile pictures, the picker background or your downloads.</p>
                 </div>
                 <div className="settings-actions">
                   <button className="settings-action" type="button" disabled={busy} onClick={exportBackup}>

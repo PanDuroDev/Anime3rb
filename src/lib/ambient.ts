@@ -1,7 +1,6 @@
 import {
   getPreference,
   setPreference,
-  LEGACY_CINEMATIC_LIGHT_STORAGE_KEY,
 } from "./preferences.ts";
 
 export type AmbientState = {
@@ -36,12 +35,6 @@ export function readAmbientPreference(): boolean {
 
 export function writeAmbientPreference(enabled: boolean): void {
   setPreference("cinematicLight", enabled);
-  // Keep the previous key readable when users roll back to an older build.
-  try {
-    localStorage.setItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY, enabled ? "on" : "off");
-  } catch {
-    // Storage can be unavailable; the preference store degrades safely.
-  }
 }
 
 /** Read whether the separate halo window should glow outside the app window. */

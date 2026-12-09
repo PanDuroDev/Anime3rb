@@ -1,4 +1,5 @@
 import { readBackupConsistentValue } from "./backup-transaction.ts";
+import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
 import {
   mediaIdentityKey,
   normalizeMediaIdentity,
@@ -47,6 +48,7 @@ export interface PersonalLibraryStorage {
 
 export interface PersonalLibraryStore {
   read(): PersonalLibraryRecord[];
+  refresh(): PersonalLibraryRecord[];
   add(input: PersonalLibraryRecordInput): PersonalLibraryRecord;
   update(target: string, changes: PersonalLibraryRecordUpdate): PersonalLibraryRecord | null;
   remove(target: PersonalLibraryTarget): boolean;
@@ -393,6 +395,13 @@ export function createPersonalLibraryStore(
       return cloneRecords(load());
     },
 
+    refresh() {
+      loaded = false;
+      readOnly = false;
+      records = [];
+      return cloneRecords(load());
+    },
+
     add(input) {
       const rawUrl = typeof input.url === "string" ? input.url.trim() : "";
       const name = input.name.trim();
@@ -465,24 +474,35 @@ export function createPersonalLibraryStore(
   };
 }
 
-const browserStorage: PersonalLibraryStorage = {
-  getItem(key) {
-    try {
-      return typeof globalThis.localStorage === "undefined" ? null : readBackupConsistentValue(globalThis.localStorage, key);
-    } catch {
-      return null;
-    }
-  },
-  setItem(key, value) {
-    globalThis.localStorage.setItem(key, value);
-  },
-};
-
-const defaultPersonalLibraryStore = createPersonalLibraryStore(browserStorage);
-export const readPersonalLibrary = () => defaultPersonalLibraryStore.read();
-export const addPersonalLibraryRecord = (input: PersonalLibraryRecordInput) =>
-  defaultPersonalLibraryStore.add(input);
-export const updatePersonalLibraryRecord = (url: string, changes: PersonalLibraryRecordUpdate) =>
-  defaultPersonalLibraryStore.update(url, changes);
-export const removePersonalLibraryRecord = (target: PersonalLibraryTarget) =>
-  defaultPersonalLibraryStore.remove(target);
+const personalLibraryStores = new Map<string, PersonalLibraryStore>();
+function personalLibraryStoreFor(accountId = getCurrentAccountId()): PersonalLibraryStore {
+  const existing = personalLibraryStores.get(accountId);
+  if (existing) return existing;
+  const scoped = getAccountStorage(accountId);
+  const storage: PersonalLibraryStorage = {
+    getItem(key) {
+      try { return readBackupConsistentValue(scoped, key); } catch { return null; }
+    },
+    setItem(key, value) { scoped.setItem(key, value); },
+  };
+  const store = createPersonalLibraryStore(storage);
+  personalLibraryStores.set(accountId, store);
+  if (typeof window !== "undefined") {
+    const profileKey = "a3:account:" + accountId + ":personal-library";
+    const refresh = (event?: StorageEvent) => {
+      if (event && event.key !== profileKey && event.key !== "a3:accounts" && event.key !== null) return;
+      store.refresh();
+      window.dispatchEvent(new Event("anime3rb:personal-library-change"));
+    };
+    window.addEventListener("storage", refresh);
+    window.addEventListener(ACCOUNT_CHANGE_EVENT, () => refresh());
+  }
+  return store;
+}
+export const readPersonalLibrary = (accountId?: string) => personalLibraryStoreFor(accountId).read();
+export const addPersonalLibraryRecord = (input: PersonalLibraryRecordInput, accountId?: string) =>
+  personalLibraryStoreFor(accountId).add(input);
+export const updatePersonalLibraryRecord = (url: string, changes: PersonalLibraryRecordUpdate, accountId?: string) =>
+  personalLibraryStoreFor(accountId).update(url, changes);
+export const removePersonalLibraryRecord = (target: PersonalLibraryTarget, accountId?: string) =>
+  personalLibraryStoreFor(accountId).remove(target);

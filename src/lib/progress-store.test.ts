@@ -25,6 +25,24 @@ const progress = {
 };
 
 describe("provider-aware progress storage", () => {
+  it("refreshes its snapshot when another window changes the stored profile progress", () => {
+    const { storage } = memoryStorage();
+    const store = createProgressStore(storage);
+    expect(store.read()).toEqual([]);
+
+    storage.setItem("a3:progress", JSON.stringify({
+      version: PROGRESS_STORAGE_VERSION,
+      records: [progress],
+    }));
+
+    expect(store.refresh()).toEqual([{
+      ...progress,
+      providerId: "anime3rb",
+      mediaId: "anime3rb:one-piece",
+      playbackItemId: "anime3rb:one-piece:episode:unknown:12",
+    }]);
+  });
+
   it("migrates the v1 array without losing playback or manual status", () => {
     const oldRecord = { ...progress, manualWatched: false };
     const { storage, readRaw } = memoryStorage(JSON.stringify([oldRecord]));

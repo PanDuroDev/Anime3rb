@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { PREFERENCES_STORAGE_KEY } from "./preferences";
+import { DEVICE_PREFERENCES_STORAGE_KEY } from "./preferences";
 import { useThemePreference } from "./use-theme-preference";
 
 const originalMatchMedia = window.matchMedia;
@@ -58,7 +58,7 @@ describe("useThemePreference", () => {
     expect(result.current.themePreference).toBe("light");
     expect(result.current.resolvedTheme).toBe("light");
     expect(document.documentElement.dataset.theme).toBe("light");
-    expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null").preferences.theme)
+    expect(JSON.parse(localStorage.getItem(DEVICE_PREFERENCES_STORAGE_KEY) ?? "null").theme)
       .toBe("light");
   });
 
