@@ -109,6 +109,21 @@
   gap: 12px;
 }
 
+/* Desktop: the controls are pinned to the window corner, so reserve that
+   physical strip while the centered .app is still close to the window edge.
+   The clamp follows the app's centering so the header does not jump. */
+@media (min-width: 901px) and (max-width: 1730px) {
+  .topbar {
+    padding-left: clamp(24px, calc(100px - (100vw - 1560px) / 2), 100px);
+  }
+}
+
+@media (min-width: 901px) {
+  .topbar-start > .window-controls {
+    display: none;
+  }
+}
+
 .navigation-menu-layer {
   position: fixed;
   inset: 0;

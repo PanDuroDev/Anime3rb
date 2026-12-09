@@ -631,16 +631,22 @@ export default function App() {
     view.kind === "home" || view.kind === "search" || view.kind === "browse";
 
   return (
-    <div className="app">
-      <a className="skip-link" href="#main-content">Skip to main content</a>
-      <header className="topbar" data-tauri-drag-region>
-        <div className="topbar-start" data-tauri-drag-region>
-          {IS_DESKTOP && <WindowControls />}
-          <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
-            <span className="brand-dot"><Icon name="play" size={15} /></span>
-            <span className="brand-name">Anime<b>3rb</b></span>
-          </button>
-        </div>
+    <>
+      <div className="app">
+        <a className="skip-link" href="#main-content">Skip to main content</a>
+        {IS_DESKTOP && (
+          <div className="window-chrome">
+            <WindowControls />
+          </div>
+        )}
+        <header className="topbar" data-tauri-drag-region>
+          <div className="topbar-start" data-tauri-drag-region>
+            {IS_DESKTOP && <WindowControls />}
+            <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
+              <span className="brand-dot"><Icon name="play" size={15} /></span>
+              <span className="brand-name">Anime<b>3rb</b></span>
+            </button>
+          </div>
         {showGlobalSearch && (
           <form className="searchbox" role="search" aria-label="Anime search" onSubmit={submit}>
             <input
@@ -908,6 +914,7 @@ export default function App() {
         )}
       </main>
       <UpdateBanner />
-    </div>
+      </div>
+    </>
   );
 }

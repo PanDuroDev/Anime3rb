@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Icon } from "./Icon";
@@ -15,6 +16,29 @@ function run(action: "minimize" | "toggleMaximize" | "close") {
 
 /** Square macOS-style window controls; icons show on hover. */
 export function WindowControls({ onClose, maximize = true }: WindowControlsProps) {
+  const [maximized, setMaximized] = useState(false);
+
+  useEffect(() => {
+    if (!maximize || !isTauri()) return;
+    const appWindow = getCurrentWindow();
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    const sync = () => {
+      void appWindow.isMaximized()
+        .then((value) => { if (active) setMaximized(value); })
+        .catch(() => {});
+    };
+    sync();
+    void appWindow.onResized(sync).then((stop) => {
+      if (active) unlisten = stop;
+      else stop();
+    }).catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [maximize]);
+
   return (
     <div className="window-controls">
       <button
@@ -37,10 +61,10 @@ export function WindowControls({ onClose, maximize = true }: WindowControlsProps
         <button
           type="button"
           className="window-control is-maximize"
-          aria-label="Maximize"
+          aria-label={maximized ? "Restore" : "Maximize"}
           onClick={() => run("toggleMaximize")}
         >
-          <Icon name="fullscreen" size={9} />
+          <Icon name={maximized ? "fullscreen-exit" : "fullscreen"} size={9} />
         </button>
       )}
     </div>

@@ -1,20 +1,60 @@
-/* Square macOS-style traffic lights; the glyph appears on hover. */
+/* Pinned to the physical window corner; fixed positioning escapes the
+   centered .app and its max-width. */
+.window-chrome {
+  position: fixed;
+  top: 6px;
+  left: 6px;
+  z-index: 30; /* Above the sticky topbar (20), below the player (1000). */
+  display: none;
+  pointer-events: none;
+}
+
+.window-chrome .window-controls {
+  pointer-events: auto;
+}
+
+@media (min-width: 901px) {
+  .window-chrome {
+    display: block;
+  }
+}
+
+/* The player owns the screen in true fullscreen; cinema already hides all
+   .app children except main. */
+body:has(.player.is-native-fullscreen) .window-chrome {
+  display: none;
+}
+
+/* Square macOS-style traffic lights; the glyph appears on hover. The button is
+   a 24px hit target around a 12px dot. */
 .window-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
 }
 
 .window-control {
   display: grid;
   place-items: center;
-  width: 12px;
-  height: 12px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 0;
+  background: none;
   color: rgba(0, 0, 0, .62);
   transition: filter 120ms ease;
+}
+
+.window-control::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--window-control-dot);
+}
+
+.window-control::before,
+.window-control svg {
+  grid-area: 1 / 1;
 }
 
 .window-control svg { opacity: 0; transition: opacity 120ms ease; }
@@ -29,6 +69,6 @@
   outline-offset: 2px;
 }
 
-.window-control.is-close { background: #ff5f57; }
-.window-control.is-minimize { background: #febc2e; }
-.window-control.is-maximize { background: #28c840; }
+.window-control.is-close { --window-control-dot: #ff5f57; }
+.window-control.is-minimize { --window-control-dot: #febc2e; }
+.window-control.is-maximize { --window-control-dot: #28c840; }
