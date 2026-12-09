@@ -25,17 +25,20 @@ describe("avatar image validation", () => {
   });
 
   it("accepts supported avatars and rejects SVG or oversized files", () => {
-    expect(() => validateAvatarFile(file("image/png"))).not.toThrow();
-    expect(() => validateAvatarFile(file("image/gif"))).not.toThrow();
+    for (const type of ["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif", "image/bmp"]) {
+      expect(() => validateAvatarFile(file(type))).not.toThrow();
+    }
     expect(() => validateAvatarFile(file("image/svg+xml"))).toThrow(/SVG/);
-    expect(() => validateAvatarFile(file("image/avif"))).toThrow(/JPEG, PNG/);
+    expect(() => validateAvatarFile(file("application/octet-stream"))).toThrow(/JPEG, PNG/);
     expect(() => validateAvatarFile(file("image/png", 0))).toThrow(/empty/);
-    expect(() => validateAvatarFile(file("image/png", AVATAR_MAX_UPLOAD_BYTES + 1))).toThrow(/1.5 MB/);
+    expect(() => validateAvatarFile(file("image/png", AVATAR_MAX_UPLOAD_BYTES + 1))).toThrow(/20 MB/);
   });
 
-  it("rejects animated or unsupported picker backgrounds", () => {
-    expect(() => validateBackgroundFile(file("image/webp"))).not.toThrow();
-    expect(() => validateBackgroundFile(file("image/gif"))).toThrow(/static/);
-    expect(() => validateBackgroundFile(file("image/avif"))).toThrow(/static/);
+  it("accepts every supported picker background format, including GIF", () => {
+    for (const type of ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/bmp"]) {
+      expect(() => validateBackgroundFile(file(type))).not.toThrow();
+    }
+    expect(() => validateBackgroundFile(file("image/svg+xml"))).toThrow(/SVG/);
+    expect(() => validateBackgroundFile(file("image/gif", AVATAR_MAX_UPLOAD_BYTES + 1))).toThrow(/20 MB/);
   });
 });

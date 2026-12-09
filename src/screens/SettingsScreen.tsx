@@ -26,6 +26,7 @@ import { readPersonalLibrary } from "../lib/personal-library";
 import { getAccountStorage } from "../lib/accounts";
 import {
   getPickerBackground,
+  getPickerBackgroundPoster,
   resetPickerBackground,
   setPickerBackground,
 } from "../lib/avatar-assets";
@@ -98,9 +99,15 @@ export default function SettingsScreen({
   useEffect(() => {
     let disposed = false;
     let objectUrl: string | null = null;
-    void getPickerBackground().then((asset) => {
-      if (disposed || !asset) return;
-      objectUrl = URL.createObjectURL(asset.blob);
+    void Promise.all([getPickerBackground(), getPickerBackgroundPoster()]).then(([asset, poster]) => {
+      if (disposed) return;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const chosen = reduced && poster ? poster : asset;
+      if (!chosen) {
+        setBackgroundUrl(null);
+        return;
+      }
+      objectUrl = URL.createObjectURL(chosen.blob);
       setBackgroundUrl(objectUrl);
     });
     return () => {
@@ -117,14 +124,24 @@ export default function SettingsScreen({
     setBackgroundError("");
     try {
       const processed = await processPickerBackgroundFile(file);
-      await setPickerBackground({
-        blob: processed.blob,
-        mime: processed.mime,
-        width: processed.width,
-        height: processed.height,
-        animated: false,
-        updatedAt: Date.now(),
-      });
+      await setPickerBackground(
+        {
+          blob: processed.image.blob,
+          mime: processed.image.mime,
+          width: processed.image.width,
+          height: processed.image.height,
+          animated: processed.image.animated,
+          updatedAt: Date.now(),
+        },
+        processed.poster && {
+          blob: processed.poster.blob,
+          mime: processed.poster.mime,
+          width: processed.poster.width,
+          height: processed.poster.height,
+          animated: false,
+          updatedAt: Date.now(),
+        },
+      );
       setBackgroundRevision((value) => value + 1);
     } catch (caught) {
       setBackgroundError(caught instanceof Error ? caught.message : "Could not use that background.");
@@ -307,7 +324,7 @@ export default function SettingsScreen({
             <div className="settings-row-copy">
               <h3>Profile picker background</h3>
               <p>
-                Shown behind the profile picker on this device. Static JPEG, PNG or WebP up to 1.5 MB.
+                Shown behind the profile picker on this device. JPEG, PNG, WebP, GIF (animated included), AVIF or BMP up to 20 MB.
                 A scrim keeps profile names readable.
               </p>
             </div>
@@ -315,7 +332,7 @@ export default function SettingsScreen({
               <input
                 className="settings-file-input"
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"
                 aria-label="Profile picker background image"
                 onChange={(event) => void onPickerBackgroundChange(event)}
               />
