@@ -34,6 +34,10 @@ export type AppRoute =
   | { kind: "schedule" }
   | { kind: "favorites" }
   | { kind: "settings" }
+  | { kind: "signin" }
+  | { kind: "signup" }
+  | { kind: "profiles" }
+  | { kind: "account" }
   | { kind: "not-found"; path: string };
 
 function notFound(path: string): AppRoute {
@@ -148,6 +152,11 @@ function parseAppUrl(url: URL): AppRoute {
 
   if (segments.length === 1 && segments[0] === "settings") {
     return url.search ? notFound(url.pathname) : { kind: "settings" };
+  }
+ 
+  if (segments.length === 1 && ["signin", "signup", "profiles", "account"].includes(segments[0])) {
+    if (url.search) return notFound(url.pathname);
+    return { kind: segments[0] as "signin" | "signup" | "profiles" | "account" };
   }
 
   if (segments.length === 1 && segments[0] === "browse") {
@@ -384,6 +393,14 @@ export function serializeRoute(route: AppRoute): string | null {
       return "/favorites";
     case "settings":
       return "/settings";
+    case "signin":
+      return "/signin";
+    case "signup":
+      return "/signup";
+    case "profiles":
+      return "/profiles";
+    case "account":
+      return "/account";
     case "browse": {
       if (
         !Number.isSafeInteger(route.page) ||

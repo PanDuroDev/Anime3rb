@@ -11,6 +11,7 @@ import {
   type PersonalLibraryTarget,
 } from "./personal-library";
 import type { MediaIdentity } from "./media-identity";
+import { subscribeAccounts } from "./accounts";
 
 export type PersonalLibraryAnime = MediaIdentity & {
   url: string;
@@ -48,9 +49,11 @@ export function usePersonalLibrary() {
       if (event.key !== null && event.key !== PERSONAL_LIBRARY_STORAGE_KEY) return;
       refresh();
     };
+    const unsubscribeAccounts = subscribeAccounts(onChange);
     window.addEventListener(CHANGE_EVENT, onChange);
     window.addEventListener("storage", onStorage);
     return () => {
+      unsubscribeAccounts();
       window.removeEventListener(CHANGE_EVENT, onChange);
       window.removeEventListener("storage", onStorage);
     };

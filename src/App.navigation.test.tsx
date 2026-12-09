@@ -140,6 +140,43 @@ it("keeps the app menu as the only page navigation in the shared header", async 
   expect(header.querySelector(".topnav")).toBeNull();
 });
 
+it("opens an accessible account menu beside the app menu and restores focus on Escape", async () => {
+  configureRequests();
+  const user = userEvent.setup();
+  render(<App />);
+
+  const trigger = screen.getByRole("button", { name: "Account menu" });
+  await user.click(trigger);
+  const menu = screen.getByRole("menu", { name: "Account menu" });
+  expect(within(menu).getByText("Guest profile")).toBeTruthy();
+  expect(within(menu).getByRole("menuitem", { name: "Switch profile" })).toBeTruthy();
+  expect(within(menu).getByRole("menuitem", { name: "Add account" })).toBeTruthy();
+  expect(within(menu).getByRole("menuitem", { name: "Account settings" })).toBeTruthy();
+  const switchItem = within(menu).getByRole("menuitem", { name: "Switch profile" });
+  const addItem = within(menu).getByRole("menuitem", { name: "Add account" });
+  expect(document.activeElement).toBe(switchItem);
+  await user.keyboard("{ArrowDown}");
+  expect(document.activeElement).toBe(addItem);
+  await user.keyboard("{ArrowUp}");
+  expect(document.activeElement).toBe(switchItem);
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("menu", { name: "Account menu" })).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+});
+
+it("opens a direct sign-in route and navigates to sign-up without putting credentials in the URL", async () => {
+  configureRequests();
+  window.history.replaceState(null, "", "/signin");
+  const user = userEvent.setup();
+  render(<App />);
+
+  expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Create a new account" }));
+  expect(await screen.findByRole("heading", { name: "Create an account" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/signup");
+  expect(window.location.search).toBe("");
+});
+
 it("moves focus to the main landmark after card navigation", async () => {
   configureRequests();
   const user = userEvent.setup();

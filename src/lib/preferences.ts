@@ -1,38 +1,33 @@
 import { readBackupConsistentValue } from "./backup-transaction.ts";
+import { getAccountStorage } from "./accounts";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
-
-/** Interface languages the app can render. */
 export type Locale = "en" | "ar";
-
 export const SUPPORTED_LOCALES: readonly Locale[] = Object.freeze(["en", "ar"]);
 
 export interface AppPreferences {
-  /** Video-matched glow rendered behind the complete app while watching. */
   cinematicLight: boolean;
-  /** Video-matched halo rendered outside the desktop app window. */
   desktopHalo: boolean;
-  /** Advance to the next verified catalogue episode when playback ends. */
   autoNext: boolean;
-  /** Preferred application appearance. */
   theme: ThemePreference;
-  /** Automatically skip verified, pure opening markers during playback. */
   autoSkipOpening: boolean;
-  /** Automatically skip verified, pure ending markers during playback. */
   autoSkipEnding: boolean;
-  /** Hide titles explicitly labelled as adult by their metadata source. */
   hideAdultContent: boolean;
-  /** Interface language, persisted across launches. */
   locale: Locale;
+  /** Reserved profile fields for the future sleep-mode feature. */
+  sleepMode: boolean;
+  sleepStartVolume: number;
+  sleepEpisodeLimit: number;
 }
-
 export type PreferenceKey = keyof AppPreferences;
-
 export const PREFERENCES_STORAGE_KEY = "a3:preferences";
 export const LEGACY_CINEMATIC_LIGHT_STORAGE_KEY = "a3:cinematic-light";
-export const PREFERENCES_SCHEMA_VERSION = 1;
+export const DEVICE_PREFERENCES_STORAGE_KEY = "a3:device:preferences";
+export const PREFERENCES_SCHEMA_VERSION = 2;
 
+type DevicePreferences = { theme: ThemePreference; locale: Locale };
+const DEFAULT_DEVICE_PREFERENCES: DevicePreferences = { theme: "dark", locale: "en" };
 export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   cinematicLight: true,
   desktopHalo: true,
@@ -41,117 +36,128 @@ export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   autoSkipOpening: false,
   autoSkipEnding: false,
   hideAdultContent: true,
-  /** Interface language. English is the only shipped interface today. */
   locale: "en",
+  sleepMode: false,
+  sleepStartVolume: 1,
+  sleepEpisodeLimit: 1,
 });
-
-interface StoredPreferencesV1 {
-  schemaVersion: 1;
+interface StoredPreferencesV2 {
+  schemaVersion: number;
   preferences: AppPreferences;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-
-function defaults(): AppPreferences {
-  return { ...DEFAULT_PREFERENCES };
+function isLocale(value: unknown): value is Locale { return value === "en" || value === "ar"; }
+function isTheme(value: unknown): value is ThemePreference {
+  return value === "light" || value === "dark" || value === "system";
 }
-
-function isLocale(value: unknown): value is Locale {
-  return value === "en" || value === "ar";
-}
-
 function decodePreferences(serialized: string): AppPreferences | null {
   try {
     const parsed: unknown = JSON.parse(serialized);
-    if (
-      !isRecord(parsed) ||
-      parsed.schemaVersion !== PREFERENCES_SCHEMA_VERSION ||
-      !isRecord(parsed.preferences)
-    ) return null;
-
-    const theme = parsed.preferences.theme;
-    const cinematicLight = typeof parsed.preferences.cinematicLight === "boolean"
-      ? parsed.preferences.cinematicLight
-      : DEFAULT_PREFERENCES.cinematicLight;
+    if (!isRecord(parsed) || (parsed.schemaVersion !== 1 && parsed.schemaVersion !== 2) ||
+      !isRecord(parsed.preferences)) return null;
+    const value = parsed.preferences;
+    const cinematicLight = typeof value.cinematicLight === "boolean"
+      ? value.cinematicLight : DEFAULT_PREFERENCES.cinematicLight;
+    const sleepStartVolume = typeof value.sleepStartVolume === "number" &&
+      Number.isFinite(value.sleepStartVolume) && value.sleepStartVolume >= 0 && value.sleepStartVolume <= 1
+      ? value.sleepStartVolume : DEFAULT_PREFERENCES.sleepStartVolume;
+    const sleepEpisodeLimit = typeof value.sleepEpisodeLimit === "number" &&
+      Number.isSafeInteger(value.sleepEpisodeLimit) && value.sleepEpisodeLimit >= 1 && value.sleepEpisodeLimit <= 100
+      ? value.sleepEpisodeLimit : DEFAULT_PREFERENCES.sleepEpisodeLimit;
     return {
       cinematicLight,
-      desktopHalo: typeof parsed.preferences.desktopHalo === "boolean"
-        ? parsed.preferences.desktopHalo
-        : cinematicLight,
-      autoNext: typeof parsed.preferences.autoNext === "boolean"
-        ? parsed.preferences.autoNext
-        : DEFAULT_PREFERENCES.autoNext,
-      theme: theme === "light" || theme === "dark" || theme === "system"
-        ? theme
-        : DEFAULT_PREFERENCES.theme,
-      autoSkipOpening: typeof parsed.preferences.autoSkipOpening === "boolean"
-        ? parsed.preferences.autoSkipOpening
-        : DEFAULT_PREFERENCES.autoSkipOpening,
-      autoSkipEnding: typeof parsed.preferences.autoSkipEnding === "boolean"
-        ? parsed.preferences.autoSkipEnding
-        : DEFAULT_PREFERENCES.autoSkipEnding,
-      hideAdultContent: typeof parsed.preferences.hideAdultContent === "boolean"
-        ? parsed.preferences.hideAdultContent
-        : DEFAULT_PREFERENCES.hideAdultContent,
-      locale: isLocale(parsed.preferences.locale)
-        ? parsed.preferences.locale
-        : DEFAULT_PREFERENCES.locale,
+      desktopHalo: typeof value.desktopHalo === "boolean" ? value.desktopHalo : cinematicLight,
+      autoNext: typeof value.autoNext === "boolean" ? value.autoNext : DEFAULT_PREFERENCES.autoNext,
+      theme: isTheme(value.theme) ? value.theme : DEFAULT_PREFERENCES.theme,
+      autoSkipOpening: typeof value.autoSkipOpening === "boolean" ? value.autoSkipOpening : DEFAULT_PREFERENCES.autoSkipOpening,
+      autoSkipEnding: typeof value.autoSkipEnding === "boolean" ? value.autoSkipEnding : DEFAULT_PREFERENCES.autoSkipEnding,
+      hideAdultContent: typeof value.hideAdultContent === "boolean" ? value.hideAdultContent : DEFAULT_PREFERENCES.hideAdultContent,
+      locale: isLocale(value.locale) ? value.locale : DEFAULT_PREFERENCES.locale,
+      sleepMode: typeof value.sleepMode === "boolean" ? value.sleepMode : DEFAULT_PREFERENCES.sleepMode,
+      sleepStartVolume,
+      sleepEpisodeLimit,
     };
   } catch {
     return null;
   }
 }
 
+function readDevicePreferences(fallback: DevicePreferences): DevicePreferences {
+  try {
+    const raw = globalThis.localStorage?.getItem(DEVICE_PREFERENCES_STORAGE_KEY);
+    if (!raw) return { ...fallback };
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return { ...fallback };
+    return {
+      theme: isTheme(parsed.theme) ? parsed.theme : fallback.theme,
+      locale: isLocale(parsed.locale) ? parsed.locale : fallback.locale,
+    };
+  } catch {
+    return { ...fallback };
+  }
+}
+function persistDevicePreferences(value: DevicePreferences): void {
+  try {
+    globalThis.localStorage?.setItem(DEVICE_PREFERENCES_STORAGE_KEY, JSON.stringify(value));
+  } catch {
+    // Device-wide presentation preferences must not interrupt playback.
+  }
+}
 function persistPreferences(preferences: AppPreferences): void {
-  const stored: StoredPreferencesV1 = {
+  const stored: StoredPreferencesV2 = {
     schemaVersion: PREFERENCES_SCHEMA_VERSION,
-    preferences,
+    preferences: { ...preferences, theme: DEFAULT_PREFERENCES.theme, locale: DEFAULT_PREFERENCES.locale },
   };
   try {
-    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(stored));
+    getAccountStorage().setItem(
+      PREFERENCES_STORAGE_KEY,
+      JSON.stringify(stored),
+    );
   } catch {
-    // Disabled storage or quota errors must not break playback.
+    // A late profile write is rejected by the account adapter.
   }
 }
 
-/** Read validated preferences and migrate the original Cinematic light key once. */
+/** Profile viewing preferences are namespaced; theme and locale stay on-device. */
 export function readPreferences(): AppPreferences {
-  let serialized: string | null;
+  let profilePreferences = { ...DEFAULT_PREFERENCES };
   try {
-    serialized = readBackupConsistentValue(localStorage, PREFERENCES_STORAGE_KEY);
+    const storage = getAccountStorage();
+    const serialized = readBackupConsistentValue(storage, PREFERENCES_STORAGE_KEY);
+    if (serialized !== null) {
+      profilePreferences = decodePreferences(serialized) ?? profilePreferences;
+    } else {
+      const legacyValue = storage.getItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY);
+      if (legacyValue !== null) {
+        profilePreferences.cinematicLight = legacyValue !== "off";
+        profilePreferences.desktopHalo = legacyValue !== "off";
+      }
+    }
   } catch {
-    return defaults();
+    // Preserve safe defaults if account data is unavailable or corrupt.
   }
-
-  if (serialized !== null) return decodePreferences(serialized) ?? defaults();
-
-  let legacyValue: string | null;
-  try {
-    legacyValue = localStorage.getItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY);
-  } catch {
-    return defaults();
-  }
-  if (legacyValue === null) return defaults();
-
-  const migrated: AppPreferences = {
-    ...DEFAULT_PREFERENCES,
-    // The old reader treated every value except "off" as enabled.
-    cinematicLight: legacyValue !== "off",
-    desktopHalo: legacyValue !== "off",
-  };
-  persistPreferences(migrated);
-  return migrated;
+  const device = readDevicePreferences({
+    theme: profilePreferences.theme,
+    locale: profilePreferences.locale,
+  });
+  return { ...profilePreferences, ...device };
 }
 
 export function getPreference<K extends PreferenceKey>(key: K): AppPreferences[K] {
   return readPreferences()[key];
 }
-
-export function setPreference<K extends PreferenceKey>(
-  key: K,
-  value: AppPreferences[K],
-): void {
-  persistPreferences({ ...readPreferences(), [key]: value });
+export function setPreference<K extends PreferenceKey>(key: K, value: AppPreferences[K]): void {
+  const current = readPreferences();
+  if (key === "theme" || key === "locale") {
+    const next = {
+      theme: key === "theme" ? value as ThemePreference : current.theme,
+      locale: key === "locale" ? value as Locale : current.locale,
+    };
+    persistDevicePreferences(next);
+    return;
+  }
+  persistPreferences({ ...current, [key]: value });
 }

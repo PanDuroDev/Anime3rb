@@ -14,6 +14,7 @@ import {
 } from "./playback-source";
 import { resolvePlaybackTarget } from "./embedded-player";
 import { episode as fetchEpisode, progressEntryFor, progressFor, saveProgress } from "./api";
+import { FLUSH_PROGRESS_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
 import type { EpisodeData, Progress, ThumbnailData } from "./api";
 import { isCurrentMediaSourceEvent, isFatalMediaError } from "./media-source-guard";
 import { hasBufferAdvanced, shouldFailStalledSource, MEDIA_STALL_TIMEOUT_MS } from "./media-stall";
@@ -121,6 +122,7 @@ export function usePlayerMediaLifecycle({
   providerId,
   onProgressSaved,
 }: PlayerMediaLifecycleOptions): PlayerMediaLifecycle {
+  const accountIdRef = useRef(getCurrentAccountId());
   const progressIdentityRef = useRef(progressIdentity);
   progressIdentityRef.current = progressIdentity;
   const providerIdRef = useRef(providerId);
@@ -169,7 +171,7 @@ export function usePlayerMediaLifecycle({
   const [buffered, setBuffered] = useState(0);
   const [volume, setVolume] = useState(() => {
     try {
-      const saved = localStorage.getItem("a3:volume");
+      const saved = getAccountStorage(accountIdRef.current).getItem("a3:volume");
       const value = saved === null ? 1 : Number(saved);
       return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
     } catch {
@@ -200,7 +202,7 @@ export function usePlayerMediaLifecycle({
       image: animeImage,
       name: progressName ?? "Episode " + episodeNumber,
       ...progressIdentityRef.current,
-    });
+    }, accountIdRef.current);
     onProgressSaved();
   }, [url, animeName, animeImage, episodeNumber, progressName, onProgressSaved]);
 
@@ -253,6 +255,27 @@ export function usePlayerMediaLifecycle({
       }, episodeUrl);
     }
   }, [data, url, save]);
+
+  // Sign-out/account switches flush the mounted media element before the active
+  // namespace changes. Saves remain pinned to the profile captured at mount.
+  useEffect(() => {
+    const flush = (event: Event) => {
+      const detail = (event as CustomEvent<{ accountId?: string }>).detail;
+      if (!detail || detail.accountId !== accountIdRef.current) return;
+      const node = video.current;
+      const position = node && Number.isFinite(node.currentTime)
+        ? node.currentTime
+        : lastExternalPosition.current;
+      const total = node && Number.isFinite(node.duration) && node.duration > 0
+        ? node.duration
+        : duration;
+      if (position !== null && total > 0 && position >= 0) {
+        reportExternalProgress(position, total, true, activeEpisodeUrl.current);
+      }
+    };
+    window.addEventListener(FLUSH_PROGRESS_EVENT, flush);
+    return () => window.removeEventListener(FLUSH_PROGRESS_EVENT, flush);
+  }, [duration, reportExternalProgress, video]);
 
   const reportExternalPlaybackState = useCallback((playing: boolean) => {
     setPlaying(playing);
@@ -1042,7 +1065,7 @@ export function usePlayerMediaLifecycle({
       setVolume(node.volume);
       setMuted(node.muted);
       try {
-        localStorage.setItem("a3:volume", String(node.volume));
+        getAccountStorage(accountIdRef.current).setItem("a3:volume", String(node.volume));
       } catch {
         // Storage can be unavailable in restricted WebView contexts.
       }
@@ -1179,7 +1202,7 @@ export function usePlayerMediaLifecycle({
     setVolume(node.volume);
     setMuted(node.muted);
     try {
-      localStorage.setItem("a3:volume", String(node.volume));
+      getAccountStorage(accountIdRef.current).setItem("a3:volume", String(node.volume));
     } catch {
       // Storage can be unavailable in restricted WebView contexts.
     }

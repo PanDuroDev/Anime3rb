@@ -24,6 +24,7 @@ export interface ProgressStorage {
 
 export interface ProgressStore {
   read(): StoredProgress[];
+  refresh(): StoredProgress[];
   save(entry: StoredProgress): StoredProgress;
   remove(target: string | ProgressIdentityFields): boolean;
   find(url: string, identity?: ProgressIdentityFields): StoredProgress | undefined;
@@ -178,6 +179,13 @@ export function createProgressStore(
 
   return {
     read() {
+      return read().map(cloneProgress);
+    },
+
+    refresh() {
+      loaded = false;
+      readOnly = false;
+      records = [];
       return read().map(cloneProgress);
     },
 

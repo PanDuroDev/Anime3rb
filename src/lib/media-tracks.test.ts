@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { getAccountStorage } from "./accounts";
 import {
   chooseTrackId,
   parseTranscriptVtt,
+  readAllTrackPreferences,
   readTrackPreferences,
   writeTrackPreference,
 } from "./media-tracks";
@@ -22,6 +24,13 @@ describe("provider-scoped track preferences", () => {
       subtitle: "en-vtt",
       audio: null,
     });
+  });
+
+  it("stores track choices under the active profile and reads the complete snapshot", () => {
+    writeTrackPreference("anime3rb", "subtitle", "ar-vtt");
+    expect(readAllTrackPreferences()).toEqual({ anime3rb: { subtitle: "ar-vtt", audio: null } });
+    expect(getAccountStorage().getItem("a3:track-preferences")).not.toBeNull();
+    expect(localStorage.getItem("a3:track-preferences")).toBeNull();
   });
 
   it("keeps explicit subtitle Off separate from an unset preference", () => {

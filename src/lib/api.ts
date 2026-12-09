@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { createProgressStore, type StoredProgress, type ProgressStorage } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
 import { readBackupConsistentValue } from "./backup-transaction.ts";
+import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
 import type { AudioTrack, MediaKind, PlaybackItem, ProviderEntry, ProviderHealth, SubtitleTrack, Transcript } from "./providers";
 import { cachedRequest } from "./request-cache";
 import {
@@ -413,32 +414,49 @@ export type Progress = StoredProgress;
 
 export const PROGRESS_STORAGE_KEY = "a3:progress";
 
-const browserProgressStorage: ProgressStorage = {
-  getItem(key) {
-    try {
-      return typeof globalThis.localStorage === "undefined" ? null : readBackupConsistentValue(globalThis.localStorage, key);
-    } catch {
-      return null;
-    }
-  },
-  setItem(key, value) {
-    globalThis.localStorage.setItem(key, value);
-  },
-};
-
-const defaultProgressStore = createProgressStore(browserProgressStorage);
-
-export const readProgress = (): Progress[] => defaultProgressStore.read();
-
-export const saveProgress = (entry: Progress) => defaultProgressStore.save(entry);
+const progressStores = new Map<string, ReturnType<typeof createProgressStore>>();
+function progressStoreFor(accountId = getCurrentAccountId()) {
+  const existing = progressStores.get(accountId);
+  if (existing) return existing;
+  const scoped = getAccountStorage(accountId);
+  const storage: ProgressStorage = {
+    getItem(key) {
+      try {
+        return readBackupConsistentValue(scoped, key);
+      } catch {
+        return null;
+      }
+    },
+    setItem(key, value) {
+      scoped.setItem(key, value);
+    },
+  };
+  const store = createProgressStore(storage);
+  progressStores.set(accountId, store);
+  if (typeof window !== "undefined") {
+    const profileKey = "a3:account:" + accountId + ":progress";
+    const refresh = (event?: StorageEvent) => {
+      if (event && event.key !== profileKey && event.key !== "a3:accounts" && event.key !== null) return;
+      store.refresh();
+      window.dispatchEvent(new Event("anime3rb:progress-change"));
+    };
+    window.addEventListener("storage", refresh);
+    window.addEventListener(ACCOUNT_CHANGE_EVENT, () => refresh());
+  }
+  return store;
+}
+export const readProgress = (accountId?: string): Progress[] => progressStoreFor(accountId).read();
+export const saveProgress = (entry: Progress, accountId?: string) => progressStoreFor(accountId).save(entry);
 
 export const setEpisodeManualWatched = (
   details: Pick<Progress, "url" | "name" | "anime" | "image"> &
     Partial<Pick<Progress, "providerId" | "mediaId" | "canonicalWorkId" | "playbackItemId" | "canonicalPlaybackItemId" | "mediaUrl">>,
   watched: boolean,
+  accountId?: string,
 ) => {
-  const existing = defaultProgressStore.find(details.url, details);
-  saveProgress({
+  const store = progressStoreFor(accountId);
+  const existing = store.find(details.url, details);
+  store.save({
     ...(existing ?? {}),
     ...details,
     time: existing?.time ?? 0,
@@ -448,12 +466,12 @@ export const setEpisodeManualWatched = (
   });
 };
 
-export const removeProgress = (url: string) => defaultProgressStore.remove(url);
+export const removeProgress = (url: string, accountId?: string) => progressStoreFor(accountId).remove(url);
 
 export const progressEntryFor = (
   url: string,
   identity?: Pick<Progress, "providerId" | "mediaId" | "canonicalWorkId" | "playbackItemId" | "canonicalPlaybackItemId" | "mediaUrl">,
-) => defaultProgressStore.find(url, identity);
+) => progressStoreFor().find(url, identity);
 
 export const progressFor = (
   url: string,

@@ -5,6 +5,7 @@ import {
   createBackup,
   mergeBackups,
   parseBackup,
+  prepareBackupImport,
   summarizeBackup,
   type BackupData,
 } from "./backup";
@@ -12,6 +13,7 @@ import { PREFERENCES_STORAGE_KEY } from "./preferences";
 import { PERSONAL_LIBRARY_STORAGE_KEY } from "./personal-library";
 import { PROGRESS_STORAGE_KEY } from "./api";
 import { readBackupConsistentValue } from "./backup-transaction";
+import { getAccountStorage } from "./accounts";
 
 const data: BackupData = {
   preferences: {
@@ -23,7 +25,12 @@ const data: BackupData = {
     autoSkipEnding: true,
     hideAdultContent: true,
     locale: "en",
+    sleepMode: false,
+    sleepStartVolume: 1,
+    sleepEpisodeLimit: 1,
   },
+  trackPreferences: { anime3rb: { subtitle: "ar-vtt", audio: "ja" } },
+  volume: 0.65,
   library: [
     {
       url: "https://anime3rb.com/titles/one-piece",
@@ -74,9 +81,14 @@ describe("parseBackup", () => {
     const parsed = parseBackup(JSON.stringify(file));
 
     expect(parsed.exportedAt).toBe("2026-01-01T00:00:00.000Z");
+    expect(parsed.profile).toEqual({ scope: "active-profile" });
+    expect(parsed.preferences.theme).toBe("dark");
+    expect(parsed.preferences.locale).toBe("en");
     expect(parsed.preferences).toEqual(data.preferences);
     expect(parsed.library).toEqual(data.library);
     expect(parsed.progress).toEqual(data.progress);
+    expect(parsed.trackPreferences).toEqual(data.trackPreferences);
+    expect(parsed.volume).toBe(data.volume);
   });
 
   it("rejects a file that is not an Anime3rb backup", () => {
@@ -84,9 +96,13 @@ describe("parseBackup", () => {
     expect(() => parseBackup(JSON.stringify({ format: "other" }))).toThrow(/not an Anime3rb backup/);
   });
 
-  it("exports provider-aware v2 identities", () => {
+  it("exports provider-aware v3 profile-scoped identities without account credentials", () => {
     const file = createBackup(data);
-    expect(file.version).toBe(2);
+    expect(file.version).toBe(3);
+    expect(file.profile).toEqual({ scope: "active-profile" });
+    expect(JSON.stringify(file)).not.toMatch(/password|passwordHash|salt|credential/i);
+    expect(file.trackPreferences).toEqual(data.trackPreferences);
+    expect(file.volume).toBe(data.volume);
     expect(file.library[0]).toMatchObject({
       providerId: "anime3rb",
       mediaId: "anime3rb:one-piece",
@@ -104,11 +120,33 @@ describe("parseBackup", () => {
     const { hideAdultContent: _hidden, ...olderPreferences } = file.preferences;
     const parsed = parseBackup(JSON.stringify({ ...file, preferences: olderPreferences }));
     expect(parsed.preferences.hideAdultContent).toBe(true);
+    expect(parsed.trackPreferences).toEqual(data.trackPreferences);
+    expect(parsed.volume).toBe(data.volume);
+  });
+
+  it("rejects malformed profile scope in current backups and accepts legacy scopes", () => {
+    const file = createBackup(data);
+    expect(() => parseBackup(JSON.stringify({ ...file, profile: { scope: "all-profiles" } }))).toThrow(/profile scope/);
+    expect(parseBackup(JSON.stringify({ ...file, version: 2 })).profile).toEqual({ scope: "legacy" });
+  });
+
+  it("keeps current track and volume choices when merging a legacy backup", () => {
+    const legacy = parseBackup(JSON.stringify({ ...createBackup(data), version: 2 }));
+    const merged = mergeBackups(data, legacy);
+    expect(merged.trackPreferences).toEqual(data.trackPreferences);
+    expect(merged.volume).toBe(data.volume);
+  });
+
+  it("preserves newer profile fields when replacing with a legacy backup", () => {
+    const legacy = parseBackup(JSON.stringify({ ...createBackup(data), version: 2 }));
+    const prepared = prepareBackupImport(data, legacy, "replace");
+    expect(prepared.trackPreferences).toEqual(data.trackPreferences);
+    expect(prepared.volume).toBe(data.volume);
   });
 
   it("rejects a backup from a newer app version", () => {
     const file = createBackup(data);
-    expect(() => parseBackup(JSON.stringify({ ...file, version: 3 }))).toThrow(/newer Anime3rb version/);
+    expect(() => parseBackup(JSON.stringify({ ...file, version: 4 }))).toThrow(/newer Anime3rb version/);
   });
 
   it("imports v1 rows and upgrades their inferred provider identities", () => {
@@ -128,6 +166,8 @@ describe("parseBackup", () => {
     };
     const parsed = parseBackup(JSON.stringify(v1));
     expect(parsed.version).toBe(1);
+    expect(parsed.trackPreferences).toEqual({});
+    expect(parsed.volume).toBe(1);
     expect(parsed.importReport).toEqual({ skippedLibrary: 0, skippedProgress: 0, issues: [] });
     expect(parsed.library[0]).toMatchObject({ providerId: "anime3rb", mediaId: "anime3rb:one-piece" });
     expect(parsed.progress[0]).toMatchObject({
@@ -275,7 +315,7 @@ describe("applyBackup", () => {
     applyBackup(data, storage);
 
     expect(JSON.parse(storage.getItem(PREFERENCES_STORAGE_KEY) ?? "{}")).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       preferences: data.preferences,
     });
     expect(JSON.parse(storage.getItem(PERSONAL_LIBRARY_STORAGE_KEY) ?? "{}")).toEqual({
@@ -286,6 +326,34 @@ describe("applyBackup", () => {
       version: 2,
       records: data.progress,
     });
+    expect(JSON.parse(storage.getItem("a3:track-preferences") ?? "{}")).toEqual(data.trackPreferences);
+    expect(storage.getItem("a3:volume")).toBe(String(data.volume));
+  });
+
+
+  it("imports only profile data into the active namespace and never restores credentials", () => {
+    localStorage.clear();
+    const storage = getAccountStorage();
+    const backup = createBackup(data);
+    applyBackup(parseBackup(JSON.stringify({
+      ...backup,
+      credentials: { passwordHash: "must-not-be-imported", salt: "also-secret" },
+      accounts: [{ email: "deleted@example.com", password: "never-import" }],
+    })), storage);
+
+    expect(storage.getItem(PREFERENCES_STORAGE_KEY)).not.toBeNull();
+    expect(storage.getItem(PERSONAL_LIBRARY_STORAGE_KEY)).not.toBeNull();
+    expect(storage.getItem(PROGRESS_STORAGE_KEY)).not.toBeNull();
+    expect(storage.getItem("a3:track-preferences")).not.toBeNull();
+    expect(storage.getItem("a3:volume")).toBe(String(data.volume));
+    expect(localStorage.getItem(PREFERENCES_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(PERSONAL_LIBRARY_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(PROGRESS_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem("a3:track-preferences")).toBeNull();
+    expect(localStorage.getItem("a3:volume")).toBeNull();
+    expect(localStorage.getItem("a3:account:guest:backup-transaction")).toBeNull();
+    expect(localStorage.getItem("a3:accounts")).not.toContain("must-not-be-imported");
+    expect(localStorage.getItem("a3:accounts")).not.toContain("never-import");
   });
 
   it("restores the previous data when a write fails", () => {
