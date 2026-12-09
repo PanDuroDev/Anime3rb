@@ -4,7 +4,7 @@
 **Issue:** [#244 — Specify visual foundations, control sizing, and accessibility](https://github.com/PanDuroDev/Anime3rb/issues/244)  
 **Parent product brief:** [#242 — Plan an adaptive macOS-inspired redesign](https://github.com/PanDuroDev/Anime3rb/issues/242)  
 **Related layout boundary:** [#243 — Define adaptive desktop, tablet, and phone layouts](https://github.com/PanDuroDev/Anime3rb/issues/243)  
-**Audit baseline:** \`main\` at \`ee2003270debc041e48a457a3fd2dff937f3e7f4\` (release 0.6.4)  
+**Audit baseline:** `main` at `ee2003270debc041e48a457a3fd2dff937f3e7f4` (release 0.6.4)  
 **Prepared:** 2026-12-10
 
 > This document is a design specification, not an implementation or a claim of WCAG conformance by the running application. Token contrast values are calculated from the proposed opaque sRGB color pairs below. Runtime rendering, focus behavior, zoom, hit rectangles, device scaling, Arabic shaping, and media overlays still require implementation and device verification.
@@ -244,7 +244,7 @@ These are authoritative platform references. They are deliberately not converted
 | iOS / iPadOS | 44×44 | 28×28 | Apple pt |
 | Android | 48×48 recommended | 48×48 recommended | Android dp; Google also advises about 8dp spacing between separate targets |
 
-Apple HIG lists 28×28pt default / 20×20pt minimum for macOS and 44×44pt default / 28×28pt minimum for iOS and iPadOS. Android Accessibility recommends at least 48×48dp and suggests 8dp or more between touch targets.
+Apple HIG lists 28×28pt default / 20×20pt minimum for macOS and 44×44pt default / 28×28pt minimum for iOS and iPadOS. Android Accessibility recommends at least 48×48dp and suggests 8dp or more between touch targets. iOS/iPadOS are design references only: #242 records Android as the configured mobile target and does not establish a current iOS build/release path.
 
 ### 5.2 WebView CSS targets
 
