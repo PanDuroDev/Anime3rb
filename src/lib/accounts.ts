@@ -1,8 +1,20 @@
+import { deleteAvatarAssets, sweepOrphanAvatarAssets } from "./avatar-assets.ts";
+import { isBundledAvatarId } from "./avatars.ts";
+
 export const ACCOUNTS_STORAGE_KEY = "a3:accounts";
 export const ACCOUNT_CHANGE_EVENT = "anime3rb:accounts-change";
 export const FLUSH_PROGRESS_EVENT = "anime3rb:flush-progress";
 export const GUEST_ACCOUNT_ID = "guest";
 export const PROFILE_STORAGE_PREFIX = "a3:account:";
+export const MAX_LOCAL_ACCOUNTS = 8;
+export const MAX_DISPLAY_NAME_LENGTH = 60;
+
+const ACCOUNT_ID_PATTERN = /^[a-z0-9-]{1,64}$/i;
+const UPLOAD_ASSET_KEY_PATTERN = /^avatar:[a-z0-9-]{1,64}$/i;
+const UPLOAD_POSTER_KEY_PATTERN = /^avatar-poster:[a-z0-9-]{1,64}$/i;
+const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/;
+const CONTROL_CHARACTERS_GLOBAL = /[\u0000-\u001f\u007f]/g;
+
 
 const PROFILE_KEYS = new Set([
   "a3:progress",
@@ -29,6 +41,9 @@ const AVATAR_COLORS = ["#315b83", "#6a4b83", "#356b5b", "#8a5739", "#58637d", "#
 
 export type ProfileAvatar =
   | { kind: "initials"; initials: string; color: string }
+  | { kind: "bundled"; id: string }
+  | { kind: "upload"; assetKey: string; posterKey?: string }
+  /** Inline avatar kept for accounts created before the IndexedDB pipeline. */
   | { kind: "image"; dataUrl: string };
 
 export type PasswordCredential = {
@@ -104,6 +119,27 @@ export function validatePassword(password: string): string | null {
   return null;
 }
 
+/** Display names are plain text: trim, drop control characters and cap length. */
+export function normalizeDisplayName(displayName: string): string {
+  return displayName.replace(CONTROL_CHARACTERS_GLOBAL, "").trim().slice(0, MAX_DISPLAY_NAME_LENGTH);
+}
+
+export function validateDisplayName(displayName: string): string | null {
+  if (!displayName.trim()) return "Enter a display name.";
+  if (displayName.trim().length > MAX_DISPLAY_NAME_LENGTH) {
+    return "Use a display name of " + MAX_DISPLAY_NAME_LENGTH + " characters or fewer.";
+  }
+  return null;
+}
+
+export function isAccountId(value: unknown): value is string {
+  return typeof value === "string" && ACCOUNT_ID_PATTERN.test(value);
+}
+
+function isSupportedIterations(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= 2_000_000;
+}
+
 export function accountInitials(displayName: string, email = ""): string {
   const source = displayName.trim() || email.trim().split("@")[0] || "Guest";
   const words = source.split(/[\s._-]+/).filter(Boolean);
@@ -140,7 +176,7 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function base64ToBytes(value: string): Uint8Array | null {
+function base64ToBytes(value: string): Uint8Array<ArrayBuffer> | null {
   try {
     const binary = atob(value);
     const bytes = new Uint8Array(binary.length);
@@ -191,11 +227,8 @@ function constantTimeEqual(left: Uint8Array, right: Uint8Array): boolean {
 }
 
 export async function verifyPassword(password: string, credential: PasswordCredential): Promise<boolean> {
-  if (
-    !Number.isSafeInteger(credential.iterations) ||
-    credential.iterations < 1 ||
-    credential.iterations > 2_000_000
-  ) return false;
+  if (typeof password !== "string" || password.length === 0 || password.length > 128) return false;
+  if (!isSupportedIterations(credential.iterations)) return false;
   const salt = base64ToBytes(credential.salt);
   const expected = base64ToBytes(credential.hash);
   if (!salt || salt.length !== PASSWORD_SALT_BYTES || !expected || expected.length !== PASSWORD_HASH_BYTES) return false;
@@ -225,14 +258,21 @@ function validAvatar(value: unknown): value is ProfileAvatar {
       value.initials.length <= 2 && typeof value.color === "string" &&
       /^#[0-9a-f]{6}$/i.test(value.color);
   }
+  if (value.kind === "bundled") return isBundledAvatarId(value.id);
+  if (value.kind === "upload") {
+    return typeof value.assetKey === "string" && UPLOAD_ASSET_KEY_PATTERN.test(value.assetKey) &&
+      (value.posterKey === undefined || (typeof value.posterKey === "string" && UPLOAD_POSTER_KEY_PATTERN.test(value.posterKey)));
+  }
   return value.kind === "image" && typeof value.dataUrl === "string" && isAllowedAvatarDataUrl(value.dataUrl);
 }
 
 function validAccount(value: unknown): value is LocalAccount {
-  if (!isRecord(value) || typeof value.id !== "string" || !/^[a-z0-9-]{1,64}$/i.test(value.id)) return false;
+  if (!isRecord(value) || !isAccountId(value.id)) return false;
   if (value.kind !== "account" && value.kind !== "guest") return false;
   if (typeof value.email !== "string" || typeof value.emailNormalized !== "string" ||
       typeof value.displayName !== "string" || !value.displayName.trim() ||
+      value.displayName.length > MAX_DISPLAY_NAME_LENGTH ||
+      CONTROL_CHARACTER_PATTERN.test(value.displayName) ||
       !validAvatar(value.avatar) || typeof value.createdAt !== "number" ||
       !Number.isFinite(value.createdAt) || typeof value.lastLoginAt !== "number" ||
       !Number.isFinite(value.lastLoginAt)) return false;
@@ -241,9 +281,7 @@ function validAccount(value: unknown): value is LocalAccount {
   if (!isRecord(value.password) ||
       Object.keys(value.password).sort().join(",") !== "hash,iterations,salt" ||
       typeof value.password.salt !== "string" || typeof value.password.hash !== "string" ||
-      typeof value.password.iterations !== "number" ||
-      !Number.isSafeInteger(value.password.iterations) ||
-      value.password.iterations !== PASSWORD_ITERATIONS ||
+      !isSupportedIterations(value.password.iterations) ||
       !base64ToBytes(value.password.salt) || base64ToBytes(value.password.salt)?.length !== PASSWORD_SALT_BYTES ||
       !base64ToBytes(value.password.hash) || base64ToBytes(value.password.hash)?.length !== PASSWORD_HASH_BYTES) return false;
   return true;
@@ -303,7 +341,7 @@ function migrationDevicePreferences(raw: string): string {
   } catch {
     // The original value is still copied byte-for-byte into the guest profile.
   }
-  return JSON.stringify({ schemaVersion: 1, preferences: { theme, locale } });
+  return JSON.stringify({ theme, locale });
 }
 
 let volatileStore: AccountsStore | null = null;
@@ -499,11 +537,16 @@ export async function createAccount(input: {
   if (input.password !== input.confirmPassword) throw new Error("Passwords do not match.");
   const email = input.email.trim();
   const emailNormalized = normalizeEmail(email);
-  const displayName = input.displayName?.trim() || email.split("@")[0];
-  if (displayName.length > 60) throw new Error("Display name must be 60 characters or fewer.");
+  const displayNameSource = input.displayName?.trim() || email.split("@")[0];
+  const displayNameError = validateDisplayName(displayNameSource);
+  if (displayNameError) throw new Error(displayNameError);
+  const displayName = normalizeDisplayName(displayNameSource);
 
   const initial = readStore();
   const initialActiveId = initial.activeAccountId ?? initial.guestAccountId;
+  if (initial.accounts.filter((account) => account.kind === "account").length >= MAX_LOCAL_ACCOUNTS) {
+    throw new Error("This device already has the maximum of " + MAX_LOCAL_ACCOUNTS + " profiles.");
+  }
   if (initial.accounts.some((account) => account.kind === "account" && account.emailNormalized === emailNormalized)) {
     throw new Error("An account with this email already exists.");
   }
@@ -522,6 +565,9 @@ export async function createAccount(input: {
   };
   try {
     const latest = readStore();
+    if (latest.accounts.filter((item) => item.kind === "account").length >= MAX_LOCAL_ACCOUNTS) {
+      throw new Error("This device already has the maximum of " + MAX_LOCAL_ACCOUNTS + " profiles.");
+    }
     if (latest.accounts.some((item) => item.kind === "account" && item.emailNormalized === emailNormalized)) {
       throw new Error("An account with this email already exists.");
     }
@@ -534,7 +580,7 @@ export async function createAccount(input: {
       accounts: [...latest.accounts, account],
     });
   } catch (error) {
-    if (error instanceof Error && error.message.includes("already exists")) throw error;
+    if (error instanceof Error && (error.message.includes("already exists") || error.message.includes("maximum"))) throw error;
     throw error instanceof Error && error.message.startsWith("Could not save")
       ? error
       : new Error("Could not create the account. Check the device's available storage and try again.");
@@ -581,6 +627,59 @@ export async function signIn(email: string, password: string): Promise<LocalAcco
   return cloneAccount(updated);
 }
 
+/** Sign in to a profile picked from the switch list, without an email form. */
+export async function signInToAccount(accountId: string, password: string): Promise<LocalAccount> {
+  const store = readStore();
+  const account = store.accounts.find((item) => item.id === accountId && item.kind === "account");
+  const valid = account?.password
+    ? await verifyPassword(password, account.password)
+    : (await verifyPassword(password, DUMMY_CREDENTIAL), false);
+  if (!valid || !account?.password) {
+    await failureDelay("id:" + accountId);
+    throw new Error(GENERIC_SIGN_IN_ERROR);
+  }
+  failedAttempts.delete("id:" + accountId);
+  const latest = readStore();
+  const latestAccount = latest.accounts.find((item) => item.id === account.id && item.kind === "account");
+  if (!latestAccount?.password ||
+      latestAccount.password.salt !== account.password.salt ||
+      latestAccount.password.hash !== account.password.hash ||
+      latestAccount.password.iterations !== account.password.iterations) {
+    throw new Error(GENERIC_SIGN_IN_ERROR);
+  }
+  if ((latest.activeAccountId ?? latest.guestAccountId) !== account.id) flushActiveAccountProgress();
+  const updated = { ...latestAccount, lastLoginAt: Date.now() };
+  persistStore({
+    ...latest,
+    activeAccountId: account.id,
+    accounts: latest.accounts.map((item) => item.id === account.id ? updated : item),
+  });
+  return cloneAccount(updated);
+}
+
+export async function changePassword(currentPassword: string, newPassword: string, confirmPassword: string): Promise<void> {
+  const passwordError = validatePassword(newPassword);
+  if (passwordError) throw new Error(passwordError);
+  if (newPassword !== confirmPassword) throw new Error("Passwords do not match.");
+  const store = readStore();
+  const current = store.accounts.find((account) => account.id === store.activeAccountId && account.kind === "account");
+  if (!current?.password || !(await verifyPassword(currentPassword, current.password))) {
+    throw new Error("Current password is incorrect.");
+  }
+  const credential = await hashPassword(newPassword);
+  const latest = readStore();
+  const latestCurrent = latest.accounts.find((account) => account.id === current.id && account.kind === "account");
+  if (!latestCurrent?.password || latestCurrent.password.hash !== current.password.hash) {
+    throw new Error("The active profile changed. Try again.");
+  }
+  persistStore({
+    ...latest,
+    accounts: latest.accounts.map((account) =>
+      account.id === current.id ? { ...account, password: credential } : account
+    ),
+  });
+}
+
 export function signOut(): void {
   flushActiveAccountProgress();
   const store = readStore();
@@ -615,7 +714,47 @@ export async function deleteCurrentAccount(password: string, confirmed: boolean)
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
     .filter((key): key is string => Boolean(key?.startsWith(prefix)));
   for (const key of keys) storage.removeItem(key);
+  const leftover = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+    .filter((key) => Boolean(key?.startsWith(prefix)));
+  if (leftover.length) {
+    throw new Error("Some profile data could not be removed. Delete the account again to finish cleanup.");
+  }
+  await deleteAvatarAssets(current.id);
   emitAccountsChanged();
+}
+
+/** Remove profile keys that belong to an account no longer in the index. */
+export function sweepOrphanProfileKeys(store?: AccountsStore): void {
+  try {
+    const current = store ?? readStore();
+    const storage = localStorageOrThrow();
+    const known = new Set(current.accounts.map((account) => account.id));
+    const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+      .filter((key): key is string => Boolean(key?.startsWith(PROFILE_STORAGE_PREFIX)));
+    for (const key of keys) {
+      const rest = key.slice(PROFILE_STORAGE_PREFIX.length);
+      const separator = rest.indexOf(":");
+      const accountId = separator < 0 ? rest : rest.slice(0, separator);
+      if (!known.has(accountId)) storage.removeItem(key);
+    }
+  } catch {
+    // Corrupt account data must not break startup; repair stays user-driven.
+  }
+}
+
+export function sweepOrphanAssets(store?: AccountsStore): Promise<void> {
+  try {
+    const current = store ?? readStore();
+    return sweepOrphanAvatarAssets(current.accounts.map((account) => account.id));
+  } catch {
+    return Promise.resolve();
+  }
+}
+
+export function isProfilePickerRequired(): boolean {
+  const status = getAccountsStatus();
+  if (status.corrupt) return false;
+  return status.accounts.some((account) => account.kind === "account") && status.current.kind === "guest";
 }
 
 export function updateCurrentProfile(changes: { displayName?: string; avatar?: ProfileAvatar }, expectedAccountId?: string): LocalAccount {
@@ -626,9 +765,12 @@ export function updateCurrentProfile(changes: { displayName?: string; avatar?: P
   }
   const current = store.accounts.find((account) => account.id === id);
   if (!current) throw new AccountsCorruptError(localStorageOrThrow().getItem(ACCOUNTS_STORAGE_KEY));
-  const displayName = changes.displayName?.trim() ?? current.displayName;
-  if (!displayName || displayName.length > 60) throw new Error("Display name must be between 1 and 60 characters.");
-  if (changes.avatar && !validAvatar(changes.avatar)) throw new Error("Choose a supported image under 100 KB.");
+  const displayName = changes.displayName !== undefined ? normalizeDisplayName(changes.displayName) : current.displayName;
+  if (changes.displayName !== undefined) {
+    const displayNameError = validateDisplayName(changes.displayName.trim());
+    if (displayNameError) throw new Error(displayNameError);
+  }
+  if (changes.avatar && !validAvatar(changes.avatar)) throw new Error("Choose a supported avatar.");
   const updated = {
     ...current,
     displayName,

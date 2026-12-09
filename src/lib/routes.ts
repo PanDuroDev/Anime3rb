@@ -17,6 +17,7 @@ const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
 const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/;
 const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const MAX_MEDIA_ID_LENGTH = 2048;
+const ACCOUNT_ID_PATTERN = /^[a-z0-9-]{1,64}$/i;
 const REGISTERED_PROVIDER_IDS = new Set([ANIME3RB_PROVIDER_ID, CNO_PROVIDER_ID]);
 
 export type AppRoute =
@@ -34,7 +35,7 @@ export type AppRoute =
   | { kind: "schedule" }
   | { kind: "favorites" }
   | { kind: "settings" }
-  | { kind: "signin" }
+  | { kind: "signin"; accountId?: string }
   | { kind: "signup" }
   | { kind: "profiles" }
   | { kind: "account" }
@@ -154,9 +155,21 @@ function parseAppUrl(url: URL): AppRoute {
     return url.search ? notFound(url.pathname) : { kind: "settings" };
   }
  
-  if (segments.length === 1 && ["signin", "signup", "profiles", "account"].includes(segments[0])) {
+  if (segments.length === 1 && segments[0] === "signin") {
+    if (!hasOnlyQueryKeys(url, ["account"])) return notFound(url.pathname);
+    const accountValues = url.searchParams.getAll("account");
+    if (accountValues.length > 1) return notFound(url.pathname);
+    if (accountValues.length === 1 && !ACCOUNT_ID_PATTERN.test(accountValues[0])) {
+      return notFound(url.pathname);
+    }
+    return accountValues.length
+      ? { kind: "signin", accountId: accountValues[0] }
+      : { kind: "signin" };
+  }
+
+  if (segments.length === 1 && ["signup", "profiles", "account"].includes(segments[0])) {
     if (url.search) return notFound(url.pathname);
-    return { kind: segments[0] as "signin" | "signup" | "profiles" | "account" };
+    return { kind: segments[0] as "signup" | "profiles" | "account" };
   }
 
   if (segments.length === 1 && segments[0] === "browse") {
@@ -394,7 +407,9 @@ export function serializeRoute(route: AppRoute): string | null {
     case "settings":
       return "/settings";
     case "signin":
-      return "/signin";
+      return route.accountId
+        ? "/signin?account=" + encodeURIComponent(route.accountId)
+        : "/signin";
     case "signup":
       return "/signup";
     case "profiles":

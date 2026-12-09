@@ -1,5 +1,5 @@
 import { readBackupConsistentValue } from "./backup-transaction.ts";
-import { getAccountStorage } from "./accounts";
+import { getAccountStorage } from "./accounts.ts";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
@@ -27,7 +27,6 @@ export const DEVICE_PREFERENCES_STORAGE_KEY = "a3:device:preferences";
 export const PREFERENCES_SCHEMA_VERSION = 2;
 
 type DevicePreferences = { theme: ThemePreference; locale: Locale };
-const DEFAULT_DEVICE_PREFERENCES: DevicePreferences = { theme: "dark", locale: "en" };
 export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   cinematicLight: true,
   desktopHalo: true,

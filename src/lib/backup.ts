@@ -233,8 +233,10 @@ export function parseBackup(text: string): ParsedBackupFile {
     preferences: sanitizePreferences(parsed.preferences),
     library,
     progress,
-    trackPreferences: sanitizeTrackPreferences(parsed.trackPreferences),
-    volume: sanitizeVolume(parsed.volume),
+    trackPreferences: parsed.version >= 3
+      ? sanitizeTrackPreferences(parsed.trackPreferences)
+      : {},
+    volume: parsed.version >= 3 ? sanitizeVolume(parsed.volume) : 1,
     importReport: {
       skippedLibrary: issues.filter((issue) => issue.collection === "library").length,
       skippedProgress: issues.filter((issue) => issue.collection === "progress").length,

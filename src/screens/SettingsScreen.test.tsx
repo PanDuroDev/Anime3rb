@@ -12,6 +12,7 @@ import {
   readAutoSkipOpeningPreference,
 } from "../lib/auto-skip";
 import { PREFERENCES_STORAGE_KEY, readPreferences } from "../lib/preferences";
+import { getAccountStorage } from "../lib/accounts";
 import { render, screen, userEvent } from "../test/test-utils";
 import SettingsScreen from "./SettingsScreen";
 
@@ -88,18 +89,17 @@ it("shows all settings and preserves theme and playback choices across remounts"
   expect(readAutoSkipOpeningPreference()).toBe(true);
   expect(readAutoSkipEndingPreference()).toBe(true);
 
-  expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
-    schemaVersion: 1,
-    preferences: {
-      cinematicLight: false,
-      desktopHalo: false,
-      autoNext: true,
-      theme: "dark",
-      autoSkipOpening: true,
-      autoSkipEnding: true,
-      hideAdultContent: false,
-      locale: "en",
-    },
+  const stored = JSON.parse(getAccountStorage().getItem(PREFERENCES_STORAGE_KEY) ?? "null");
+  expect(stored.schemaVersion).toBe(2);
+  expect(stored.preferences).toMatchObject({
+    cinematicLight: false,
+    desktopHalo: false,
+    autoNext: true,
+    theme: "dark",
+    autoSkipOpening: true,
+    autoSkipEnding: true,
+    hideAdultContent: false,
+    locale: "en",
   });
 
   firstRender.unmount();

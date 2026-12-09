@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ACCOUNTS_STORAGE_KEY,
   AccountsCorruptError,
+  changePassword,
   createAccount,
   deleteCurrentAccount,
   getAccountStorage,
@@ -12,11 +13,17 @@ import {
   initializeAccounts,
   createInitialAvatar,
   isAllowedAvatarDataUrl,
+  MAX_LOCAL_ACCOUNTS,
+  normalizeDisplayName,
   repairCorruptAccounts,
   normalizeEmail,
   resetAccountsForTests,
   signIn,
+  signInToAccount,
   signOut,
+  sweepOrphanProfileKeys,
+  updateCurrentProfile,
+  validateDisplayName,
   validateEmail,
   validatePassword,
   verifyPassword,
@@ -31,7 +38,7 @@ beforeEach(() => {
 describe("local account credentials", () => {
   it("generates deterministic initials and accepts only small raster avatar data URLs", () => {
     expect(createInitialAvatar("Dev Bread", "dev@example.com")).toEqual(createInitialAvatar("Dev Bread", "dev@example.com"));
-    expect(createInitialAvatar("Dev Bread").initials).toBe("DB");
+    expect(createInitialAvatar("Dev Bread")).toMatchObject({ kind: "initials", initials: "DB" });
     expect(isAllowedAvatarDataUrl("data:image/png;base64," + btoa("small-image"))).toBe(true);
     expect(isAllowedAvatarDataUrl("data:image/svg+xml;base64," + btoa("<svg/>"))).toBe(false);
     expect(isAllowedAvatarDataUrl("data:image/png;base64," + btoa("x".repeat(100 * 1024 + 1)))).toBe(false);
@@ -203,5 +210,81 @@ describe("legacy profile migration and corruption handling", () => {
     if (status.corrupt) expect(status.rawData).toBe(corrupt);
     expect(localStorage.getItem(ACCOUNTS_STORAGE_KEY)).toBe(corrupt);
     expect(() => initializeAccounts()).toThrow(AccountsCorruptError);
+  });
+});
+
+describe("profile picker support", () => {
+  it("signs in by profile id without requiring an email lookup", async () => {
+    const account = await createAccount({
+      email: "picker@example.com",
+      password: "picker-pass",
+      confirmPassword: "picker-pass",
+    });
+    signOut();
+    expect(getCurrentAccountId()).toBe("guest");
+    await expect(signInToAccount(account.id, "wrong-pass")).rejects.toThrow("Email or password is incorrect.");
+    await signInToAccount(account.id, "picker-pass");
+    expect(getCurrentAccountId()).toBe(account.id);
+  });
+
+  it("changes the password only after verifying the current one", async () => {
+    const account = await createAccount({
+      email: "change@example.com",
+      password: "old-pass-1",
+      confirmPassword: "old-pass-1",
+    });
+    await expect(changePassword("wrong-pass", "new-pass-1", "new-pass-1")).rejects.toThrow(/incorrect/);
+    await expect(changePassword("old-pass-1", "short", "short")).rejects.toThrow(/8 characters/);
+    await changePassword("old-pass-1", "new-pass-1", "new-pass-1");
+    signOut();
+    await expect(signIn(account.email, "old-pass-1")).rejects.toThrow(/incorrect/);
+    await signIn(account.email, "new-pass-1");
+    expect(getCurrentAccountId()).toBe(account.id);
+  });
+
+  it("enforces the eight profile limit", async () => {
+    for (let index = 0; index < MAX_LOCAL_ACCOUNTS; index += 1) {
+      await createAccount({
+        email: `profile-${index}@example.com`,
+        password: "same-pass",
+        confirmPassword: "same-pass",
+      });
+    }
+    await expect(createAccount({
+      email: "overflow@example.com",
+      password: "same-pass",
+      confirmPassword: "same-pass",
+    })).rejects.toThrow(/maximum of 8 profiles/);
+    const status = getAccountsStatus();
+    expect(status.corrupt).toBe(false);
+    if (!status.corrupt) {
+      expect(status.accounts.filter((item) => item.kind === "account")).toHaveLength(MAX_LOCAL_ACCOUNTS);
+    }
+  });
+
+  it("normalizes display names and strips control characters", () => {
+    expect(normalizeDisplayName("  Dev\u0000 Bread\u001f  ")).toBe("Dev Bread");
+    expect(normalizeDisplayName("x".repeat(80))).toHaveLength(60);
+    expect(validateDisplayName("   ")).toMatch(/display name/);
+  });
+
+  it("updates bundled and upload avatars and removes orphan profile keys", async () => {
+    const account = await createAccount({
+      email: "avatar@example.com",
+      password: "avatar-pass",
+      confirmPassword: "avatar-pass",
+    });
+    expect(updateCurrentProfile({ displayName: "New Name" }).displayName).toBe("New Name");
+    expect(updateCurrentProfile({ avatar: { kind: "bundled", id: "fox" } }).avatar).toEqual({ kind: "bundled", id: "fox" });
+    expect(updateCurrentProfile({
+      avatar: { kind: "upload", assetKey: `avatar:${account.id}`, posterKey: `avatar-poster:${account.id}` },
+    }).avatar).toMatchObject({ kind: "upload" });
+    expect(() => updateCurrentProfile({ avatar: { kind: "bundled", id: "not-a-glyph" } })).toThrow(/supported avatar/);
+
+    localStorage.setItem("a3:account:ghost:progress", "orphan");
+    localStorage.setItem(`a3:account:${account.id}:progress`, "kept");
+    sweepOrphanProfileKeys();
+    expect(localStorage.getItem("a3:account:ghost:progress")).toBeNull();
+    expect(getAccountStorage(account.id).getItem("a3:progress")).toBe("kept");
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { version as appVersion } from "../../package.json";
 import UpdateWindow from "../components/UpdateWindow";
 import {
@@ -24,6 +24,12 @@ import {
 import { pickBackupFile, readBackupFile, writeBackupFile } from "../lib/backup-file";
 import { readPersonalLibrary } from "../lib/personal-library";
 import { getAccountStorage } from "../lib/accounts";
+import {
+  getPickerBackground,
+  resetPickerBackground,
+  setPickerBackground,
+} from "../lib/avatar-assets";
+import { processPickerBackgroundFile } from "../lib/avatar-image";
 import { readAllTrackPreferences } from "../lib/media-tracks";
 import { readPreferences, setPreference, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
 import {
@@ -84,7 +90,56 @@ export default function SettingsScreen({
   const [providersLoading, setProvidersLoading] = useState(true);
   const [providersError, setProvidersError] = useState<string | null>(null);
   const [selectedProvider, setSelectedProviderId] = useState(getSelectedProvider);
+  const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
+  const [backgroundRevision, setBackgroundRevision] = useState(0);
+  const [backgroundError, setBackgroundError] = useState("");
   const currentAppearance = resolvedTheme === "dark" ? "Dark" : "Light";
+
+  useEffect(() => {
+    let disposed = false;
+    let objectUrl: string | null = null;
+    void getPickerBackground().then((asset) => {
+      if (disposed || !asset) return;
+      objectUrl = URL.createObjectURL(asset.blob);
+      setBackgroundUrl(objectUrl);
+    });
+    return () => {
+      disposed = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      setBackgroundUrl(null);
+    };
+  }, [backgroundRevision]);
+
+  const onPickerBackgroundChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBackgroundError("");
+    try {
+      const processed = await processPickerBackgroundFile(file);
+      await setPickerBackground({
+        blob: processed.blob,
+        mime: processed.mime,
+        width: processed.width,
+        height: processed.height,
+        animated: false,
+        updatedAt: Date.now(),
+      });
+      setBackgroundRevision((value) => value + 1);
+    } catch (caught) {
+      setBackgroundError(caught instanceof Error ? caught.message : "Could not use that background.");
+    }
+  };
+
+  const clearPickerBackground = async () => {
+    setBackgroundError("");
+    try {
+      await resetPickerBackground();
+      setBackgroundRevision((value) => value + 1);
+    } catch (caught) {
+      setBackgroundError(caught instanceof Error ? caught.message : "Could not reset the background.");
+    }
+  };
 
   const refreshProviderHealth = async () => {
     setProvidersLoading(true);
@@ -246,6 +301,33 @@ export default function SettingsScreen({
             ? `System appearance is currently using ${currentAppearance} mode.`
             : `Current appearance: ${currentAppearance} mode.`}
         </p>
+
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Profile picker background</h3>
+              <p>
+                Shown behind the profile picker on this device. Static JPEG, PNG or WebP up to 1.5 MB.
+                A scrim keeps profile names readable.
+              </p>
+            </div>
+            <div className="settings-actions">
+              <input
+                className="settings-file-input"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                aria-label="Profile picker background image"
+                onChange={(event) => void onPickerBackgroundChange(event)}
+              />
+              {backgroundUrl && (
+                <button className="settings-action" type="button" onClick={() => void clearPickerBackground()}>
+                  Remove background
+                </button>
+              )}
+            </div>
+          </div>
+          {backgroundError && <p className="settings-note" role="alert">{backgroundError}</p>}
+        </div>
       </section>
 
       <section className="settings-section" aria-labelledby="settings-providers-title">

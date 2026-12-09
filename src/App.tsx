@@ -32,7 +32,16 @@ import FavoritesScreen from "./screens/FavoritesScreen";
 import { useThemePreference } from "./lib/use-theme-preference";
 import { reconcileProviderSelection } from "./lib/api";
 import AccountScreen from "./screens/AccountScreen";
-import { getAccountsStatus, signOut as signOutAccount, subscribeAccounts } from "./lib/accounts";
+import { ProfileAvatarImage } from "./components/ProfileAvatar";
+import {
+  getAccountsStatus,
+  isProfilePickerRequired,
+  listLocalAccounts,
+  signOut as signOutAccount,
+  subscribeAccounts,
+  sweepOrphanAssets,
+  sweepOrphanProfileKeys,
+} from "./lib/accounts";
 
 type View =
   | { kind: "home" }
@@ -47,7 +56,7 @@ type View =
   | { kind: "schedule" }
   | { kind: "favorites" }
   | { kind: "settings" }
-  | { kind: "signin" }
+  | { kind: "signin"; accountId?: string }
   | { kind: "signup" }
   | { kind: "profiles" }
   | { kind: "account" }
@@ -79,7 +88,9 @@ function viewFromRoute(route: AppRoute): View {
     case "settings":
       return { kind: "settings" };
     case "signin":
-      return { kind: "signin" };
+      return route.accountId
+        ? { kind: "signin", accountId: route.accountId }
+        : { kind: "signin" };
     case "signup":
       return { kind: "signup" };
     case "profiles":
@@ -189,7 +200,9 @@ function routeFromView(view: View): AppRoute {
     case "settings":
       return { kind: "settings" };
     case "signin":
-      return { kind: "signin" };
+      return view.accountId
+        ? { kind: "signin", accountId: view.accountId }
+        : { kind: "signin" };
     case "signup":
       return { kind: "signup" };
     case "profiles":
@@ -257,9 +270,13 @@ function stateWithNavigationId(state: unknown, id: number): Record<string, unkno
 export default function App() {
   const { themePreference, resolvedTheme, setThemePreference } = useThemePreference();
   const initialNavigationId = readNavigationId(window.history.state) ?? 0;
-  const [navigation, setNavigation] = useState<NavigationHistory<View>>(() =>
-    createNavigationHistory<View>(viewFromRoute(parseRoute(window.location.href))),
-  );
+  const [navigation, setNavigation] = useState<NavigationHistory<View>>(() => {
+    const route = parseRoute(window.location.href);
+    const initialView: View = route.kind === "home" && isProfilePickerRequired()
+      ? { kind: "profiles" }
+      : viewFromRoute(route);
+    return createNavigationHistory<View>(initialView);
+  });
   const navigationRef = useRef(navigation);
   const entryIdsRef = useRef<number[]>([initialNavigationId]);
   const nextEntryIdRef = useRef(initialNavigationId + 1);
@@ -299,7 +316,7 @@ export default function App() {
             : view.kind === "settings"
               ? "settings"
               : view.kind === "signin"
-                ? "signin"
+                ? "signin:" + (view.accountId ?? "")
                 : view.kind === "signup"
                   ? "signup"
                   : view.kind === "profiles"
@@ -318,6 +335,11 @@ export default function App() {
   }, []);
 
   useEffect(() => subscribeAccounts(() => setAccountRevision((value) => value + 1)), []);
+
+  useEffect(() => {
+    sweepOrphanProfileKeys();
+    void sweepOrphanAssets();
+  }, []);
 
   useEffect(() => {
     if (previousViewKey.current === activeViewKey) return;
@@ -469,15 +491,15 @@ export default function App() {
     if (operation === "push") window.scrollTo({ top: 0 });
   }, [commitNavigation]);
 
-  const openAccountRoute = useCallback((kind: "signin" | "signup" | "profiles" | "account") => {
+  const openAccountRoute = useCallback((kind: "signin" | "signup" | "profiles" | "account", accountId?: string) => {
     setAccountMenuOpen(false);
-    go({ kind });
+    go(kind === "signin" && accountId ? { kind: "signin", accountId } : { kind });
   }, [go]);
 
   const performSignOut = useCallback(() => {
     signOutAccount();
     setAccountMenuOpen(false);
-    go({ kind: "home" });
+    go({ kind: listLocalAccounts().length > 0 ? "profiles" : "home" });
   }, [go]);
 
   const back = useCallback((): boolean => {
@@ -750,11 +772,9 @@ export default function App() {
           <button ref={accountMenuToggleRef} className="account-menu-toggle" type="button"
             aria-label="Account menu" aria-haspopup="menu" aria-expanded={accountMenuOpen}
             aria-controls="account-menu" onClick={() => setAccountMenuOpen((open) => !open)}>
-            {currentAccount?.avatar.kind === "image"
-              ? <img src={currentAccount.avatar.dataUrl} alt="" />
-              : <span style={{ backgroundColor: currentAccount?.avatar.kind === "initials" ? currentAccount.avatar.color : "var(--soft)" }}>
-                  {currentAccount?.avatar.kind === "initials" ? currentAccount.avatar.initials : "!"}
-                </span>}
+            {currentAccount
+              ? <ProfileAvatarImage avatar={currentAccount.avatar} still />
+              : <span>!</span>}
           </button>
           {accountMenuOpen && (
             <div id="account-menu" className="account-menu-popover" role="menu" aria-label="Account menu" ref={accountMenuRef}>
@@ -947,7 +967,13 @@ export default function App() {
         {(view.kind === "signin" || view.kind === "signup" || view.kind === "profiles" || view.kind === "account") && (
           <AccountScreen
             page={view.kind}
-            onNavigate={(page) => page === "home" ? go({ kind: "home" }) : go({ kind: page })}
+            accountId={view.kind === "signin" ? view.accountId : undefined}
+            onNavigate={(page, accountId) =>
+              page === "home"
+                ? go({ kind: "home" })
+                : page === "signin" && accountId
+                  ? go({ kind: "signin", accountId })
+                  : go({ kind: page })}
           />
         )}
         {view.kind === "search" && <SearchScreen query={view.query} open={openCard} />}
