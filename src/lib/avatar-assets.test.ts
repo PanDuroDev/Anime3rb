@@ -7,6 +7,7 @@ import {
   deleteAvatarAssets,
   getAsset,
   getPickerBackground,
+  getPickerBackgroundPoster,
   listAssetKeys,
   putAsset,
   resetAssetsForTests,
@@ -63,16 +64,21 @@ describe("avatar asset storage", () => {
     await deleteAvatarAssets("test-keep");
   });
 
-  it("stores and resets the device-wide picker background", async () => {
-    await setPickerBackground({
-      blob: new Blob(["background"], { type: "image/webp" }),
-      mime: "image/webp",
+  it("stores and resets the device-wide picker background with its poster", async () => {
+    const background = {
+      blob: new Blob(["background"], { type: "image/gif" }),
+      mime: "image/gif",
       width: 1920,
       height: 1080,
-      animated: false,
+      animated: true,
       updatedAt: 2,
-    });
-    expect(await getPickerBackground()).toMatchObject({ mime: "image/webp", width: 1920 });
+    };
+    const poster = { ...background, blob: new Blob(["poster"], { type: "image/webp" }), mime: "image/webp", animated: false };
+    await setPickerBackground(background, poster);
+    expect(await getPickerBackground()).toMatchObject({ mime: "image/gif", animated: true });
+    expect(await getPickerBackgroundPoster()).toMatchObject({ mime: "image/webp", animated: false });
+    await setPickerBackground(poster);
+    expect(await getPickerBackgroundPoster()).toBeNull();
     await resetPickerBackground();
     expect(await getPickerBackground()).toBeNull();
   });

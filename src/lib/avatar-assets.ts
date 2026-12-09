@@ -7,6 +7,7 @@ export const ASSETS_STORE_NAME = "assets";
 export const AVATAR_ASSET_PREFIX = "avatar:";
 export const AVATAR_POSTER_PREFIX = "avatar-poster:";
 export const PICKER_BACKGROUND_KEY = "picker-background";
+export const PICKER_BACKGROUND_POSTER_KEY = "picker-background-poster";
 
 export type StoredAsset = {
   key: string;
@@ -133,16 +134,28 @@ export async function sweepOrphanAvatarAssets(accountIds: readonly string[]): Pr
     .map((key) => deleteAsset(key)));
 }
 
-export async function setPickerBackground(asset: Omit<StoredAsset, "key">): Promise<void> {
+export async function setPickerBackground(
+  asset: Omit<StoredAsset, "key">,
+  poster?: Omit<StoredAsset, "key"> | null,
+): Promise<void> {
   await putAsset({ ...asset, key: PICKER_BACKGROUND_KEY });
+  if (poster) await putAsset({ ...poster, key: PICKER_BACKGROUND_POSTER_KEY });
+  else await deleteAsset(PICKER_BACKGROUND_POSTER_KEY);
 }
 
 export async function getPickerBackground(): Promise<StoredAsset | null> {
   return getAsset(PICKER_BACKGROUND_KEY);
 }
 
+export async function getPickerBackgroundPoster(): Promise<StoredAsset | null> {
+  return getAsset(PICKER_BACKGROUND_POSTER_KEY);
+}
+
 export async function resetPickerBackground(): Promise<void> {
-  await deleteAsset(PICKER_BACKGROUND_KEY);
+  await Promise.all([
+    deleteAsset(PICKER_BACKGROUND_KEY),
+    deleteAsset(PICKER_BACKGROUND_POSTER_KEY),
+  ]);
 }
 
 export function resetAssetsForTests(): void {

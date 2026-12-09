@@ -1,11 +1,15 @@
-export const AVATAR_MAX_UPLOAD_BYTES = 1.5 * 1024 * 1024;
-export const AVATAR_MAX_DIMENSION = 4096;
+export const AVATAR_MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+export const AVATAR_MAX_DIMENSION = 8192;
 export const AVATAR_OUTPUT_SIZE = 512;
 export const BACKGROUND_OUTPUT_WIDTH = 1920;
 export const BACKGROUND_OUTPUT_HEIGHT = 1080;
 
-const AVATAR_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-const BACKGROUND_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const AVATAR_MIME_TYPES = new Set([
+  "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/bmp",
+]);
+const BACKGROUND_MIME_TYPES = new Set([
+  "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif", "image/bmp",
+]);
 
 export class AvatarImageError extends Error {
   constructor(message: string) {
@@ -23,6 +27,11 @@ export type ProcessedImage = {
 };
 
 export type ProcessedAvatar = {
+  image: ProcessedImage;
+  poster: ProcessedImage | null;
+};
+
+export type ProcessedPickerBackground = {
   image: ProcessedImage;
   poster: ProcessedImage | null;
 };
@@ -55,14 +64,14 @@ export function isAnimatedWebp(bytes: Uint8Array): boolean {
 
 export function validateAvatarFile(file: Pick<File, "type" | "size">): void {
   if (file.type === "image/svg+xml" || file.type.includes("svg")) {
-    throw new AvatarImageError("SVG images are not supported. Choose a JPEG, PNG, WebP or GIF image.");
+    throw new AvatarImageError("SVG images are not supported. Choose a JPEG, PNG, WebP, GIF, AVIF or BMP image.");
   }
   if (!AVATAR_MIME_TYPES.has(file.type)) {
-    throw new AvatarImageError("Choose a JPEG, PNG, WebP or GIF image.");
+    throw new AvatarImageError("Choose a JPEG, PNG, WebP, GIF, AVIF or BMP image.");
   }
   if (file.size <= 0) throw new AvatarImageError("That image file is empty.");
   if (file.size > AVATAR_MAX_UPLOAD_BYTES) {
-    throw new AvatarImageError("Choose an image no larger than 1.5 MB.");
+    throw new AvatarImageError("Choose an image no larger than 20 MB.");
   }
 }
 
@@ -71,11 +80,11 @@ export function validateBackgroundFile(file: Pick<File, "type" | "size">): void 
     throw new AvatarImageError("SVG backgrounds are not supported.");
   }
   if (!BACKGROUND_MIME_TYPES.has(file.type)) {
-    throw new AvatarImageError("Choose a static JPEG, PNG or WebP background.");
+    throw new AvatarImageError("Choose a JPEG, PNG, WebP, GIF, AVIF or BMP background.");
   }
   if (file.size <= 0) throw new AvatarImageError("That image file is empty.");
   if (file.size > AVATAR_MAX_UPLOAD_BYTES) {
-    throw new AvatarImageError("Choose a background no larger than 1.5 MB.");
+    throw new AvatarImageError("Choose a background no larger than 20 MB.");
   }
 }
 
@@ -160,7 +169,7 @@ function checkDimensions(width: number, height: number): void {
     throw new AvatarImageError("That image could not be decoded.");
   }
   if (width > AVATAR_MAX_DIMENSION || height > AVATAR_MAX_DIMENSION) {
-    throw new AvatarImageError("Choose an image no larger than 4096 by 4096 pixels.");
+    throw new AvatarImageError("Choose an image no larger than 8192 by 8192 pixels.");
   }
 }
 
@@ -215,13 +224,12 @@ export async function processAvatarFile(file: File): Promise<ProcessedAvatar> {
   }
 }
 
-/** Static, device-wide picker wallpaper. Animated formats are rejected. */
-export async function processPickerBackgroundFile(file: File): Promise<ProcessedImage> {
+/** Device-wide picker wallpaper; animated GIF/WebP keeps its poster for reduced motion. */
+export async function processPickerBackgroundFile(file: File): Promise<ProcessedPickerBackground> {
   validateBackgroundFile(file);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  if (file.type === "image/webp" && isAnimatedWebp(bytes)) {
-    throw new AvatarImageError("Animated backgrounds are not supported. Choose a static image.");
-  }
+  const animated = file.type === "image/gif"
+    || (file.type === "image/webp" && isAnimatedWebp(bytes));
   const decoded = await decodeImage(file);
   try {
     checkDimensions(decoded.width, decoded.height);
@@ -234,7 +242,25 @@ export async function processPickerBackgroundFile(file: File): Promise<Processed
       "image/webp",
       0.85,
     );
-    return { ...rendered, width: BACKGROUND_OUTPUT_WIDTH, height: BACKGROUND_OUTPUT_HEIGHT, animated: false };
+    const poster = {
+      ...rendered,
+      width: BACKGROUND_OUTPUT_WIDTH,
+      height: BACKGROUND_OUTPUT_HEIGHT,
+      animated: false,
+    };
+    if (animated) {
+      return {
+        image: {
+          blob: file,
+          mime: file.type,
+          width: decoded.width,
+          height: decoded.height,
+          animated: true,
+        },
+        poster,
+      };
+    }
+    return { image: poster, poster: null };
   } finally {
     decoded.release();
   }

@@ -295,8 +295,8 @@ button.account-profile-choice { width: 100%; cursor: pointer; }
 .avatar-choice:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .avatar-choice[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* The picker always sits on a dark scrim, so its text uses fixed light colors in both themes. */
-.profile-picker { position: relative; min-height: 68vh; margin: 4px -24px -24px; padding: clamp(28px, 6vw, 72px) 24px 48px; background-color: var(--bg); background-position: center; background-size: cover; color: #f5f5f5; }
-.profile-picker::before { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .65), rgba(0, 0, 0, .85)); content: ""; }
+.profile-picker { position: fixed; inset: 0; z-index: 25; overflow-y: auto; min-height: 100dvh; padding: max(clamp(48px, 9vh, 96px), env(safe-area-inset-top)) clamp(16px, 6vw, 80px) 48px; background-color: var(--bg); background-position: center; background-size: cover; color: #f5f5f5; }
+.profile-picker::before { position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(0, 0, 0, .65), rgba(0, 0, 0, .85)); content: ""; }
 .profile-picker.has-background::before { background: linear-gradient(180deg, rgba(0, 0, 0, .55), rgba(0, 0, 0, .85)); }
 .profile-picker-inner { position: relative; width: min(100%, 860px); margin: 0 auto; }
 .profile-picker h1 { margin: 0; color: #fff; font-size: clamp(30px, 5vw, 46px); font-weight: 700; letter-spacing: -.04em; }
@@ -316,7 +316,7 @@ button.account-profile-choice { width: 100%; cursor: pointer; }
 .profile-tile-add .account-avatar { border-color: rgba(255, 255, 255, .3); background: rgba(255, 255, 255, .1); color: #fff; }
 .profile-tile:disabled { opacity: .55; cursor: default; }
 @media (max-width: 760px) {
-  .profile-picker { margin-inline: -14px; padding-inline: 14px; }
+  .profile-picker { padding-inline: 14px; }
   .profile-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .profile-tile { padding: 12px 8px; }
   .profile-tile .account-avatar-large { width: 60px; height: 60px; flex-basis: 60px; }

@@ -26,6 +26,7 @@ import {
   deleteAsset,
   deleteAvatarAssets,
   getPickerBackground,
+  getPickerBackgroundPoster,
   putAsset,
   resetPickerBackground,
   setPickerBackground,
@@ -97,9 +98,15 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
   useEffect(() => {
     let disposed = false;
     let objectUrl: string | null = null;
-    void getPickerBackground().then((asset) => {
-      if (disposed || !asset) return;
-      objectUrl = URL.createObjectURL(asset.blob);
+    void Promise.all([getPickerBackground(), getPickerBackgroundPoster()]).then(([asset, poster]) => {
+      if (disposed) return;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const chosen = reduced && poster ? poster : asset;
+      if (!chosen) {
+        setBackgroundUrl(null);
+        return;
+      }
+      objectUrl = URL.createObjectURL(chosen.blob);
       setBackgroundUrl(objectUrl);
     });
     return () => {
@@ -260,14 +267,24 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
     setNotice("");
     try {
       const processed = await processPickerBackgroundFile(file);
-      await setPickerBackground({
-        blob: processed.blob,
-        mime: processed.mime,
-        width: processed.width,
-        height: processed.height,
-        animated: false,
-        updatedAt: Date.now(),
-      });
+      await setPickerBackground(
+        {
+          blob: processed.image.blob,
+          mime: processed.image.mime,
+          width: processed.image.width,
+          height: processed.image.height,
+          animated: processed.image.animated,
+          updatedAt: Date.now(),
+        },
+        processed.poster && {
+          blob: processed.poster.blob,
+          mime: processed.poster.mime,
+          width: processed.poster.width,
+          height: processed.poster.height,
+          animated: false,
+          updatedAt: Date.now(),
+        },
+      );
       setNotice("Profile picker background updated.");
       setRevision((value) => value + 1);
     } catch (caught) {
@@ -519,7 +536,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
               <input maxLength={60} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
             </label>
             <div className="account-field">
-              <span>Profile picture <small>Choose a bundled avatar or upload a raster image up to 1.5 MB</small></span>
+              <span>Profile picture <small>Choose a bundled avatar or upload an image up to 20 MB</small></span>
               <div className="avatar-choice-grid" role="group" aria-label="Bundled avatars">
                 {BUNDLED_AVATARS.map((avatar) => (
                   <button
@@ -535,8 +552,8 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
                 ))}
               </div>
               <label className="account-field">
-                <span>Upload image <small>JPEG, PNG, WebP or GIF</small></span>
-                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={avatarBusy} onChange={(event) => void onAvatarFile(event)} />
+                <span>Upload image <small>JPEG, PNG, WebP, GIF, AVIF or BMP</small></span>
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" disabled={avatarBusy} onChange={(event) => void onAvatarFile(event)} />
               </label>
               <button className="account-text-button" type="button" onClick={resetAvatar}>Reset to initials</button>
             </div>
@@ -571,11 +588,11 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
             <h2>Profile picker background</h2>
             <p className="account-local-note">
               This wallpaper is shared by every profile on this device and stored in local image storage.
-              Static JPEG, PNG or WebP up to 1.5 MB. A scrim keeps profile names readable.
+              JPEG, PNG, WebP, GIF (animated included), AVIF or BMP up to 20 MB. A scrim keeps profile names readable.
             </p>
             <label className="account-field">
               <span>Background image</span>
-              <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void onBackgroundFile(event)} />
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" onChange={(event) => void onBackgroundFile(event)} />
             </label>
             {backgroundUrl && (
               <button className="account-text-button" type="button" onClick={() => void clearBackground()}>Remove background</button>
