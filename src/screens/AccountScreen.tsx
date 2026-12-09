@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type Ke
 import { Icon } from "../components/Icon";
 import { ProfileAvatarImage } from "../components/ProfileAvatar";
 import {
+  accountInitials,
   createAccount,
   changePassword,
   createInitialAvatar,
@@ -31,6 +32,7 @@ import {
 } from "../lib/avatar-assets";
 import { processAvatarFile, processPickerBackgroundFile } from "../lib/avatar-image";
 import { BUNDLED_AVATARS } from "../lib/avatars";
+import { t } from "../lib/i18n";
 
 export type AccountPage = "signin" | "signup" | "profiles" | "account";
 type AccountScreenProps = {
@@ -53,7 +55,7 @@ function profileLabel(account: LocalAccount): string {
   return account.displayName || account.email || "Guest";
 }
 
-export default function AccountScreen({ page, accountId, onNavigate }: AccountScreenProps) {
+export default function AccountScreen({ page: requestedPage, accountId, onNavigate }: AccountScreenProps) {
   const [revision, setRevision] = useState(0);
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
@@ -73,6 +75,10 @@ export default function AccountScreen({ page, accountId, onNavigate }: AccountSc
   useEffect(() => subscribeAccounts(() => setRevision((value) => value + 1)), []);
   const status = useMemo(() => getAccountsStatus(), [revision]);
   const profiles = useMemo(() => status.corrupt ? [] : status.accounts.filter((item) => item.kind === "account"), [status]);
+  // No saved profile yet: the picker has nothing to show, so lead with sign-up.
+  const page: AccountPage = !status.corrupt && requestedPage === "profiles" && profiles.length === 0
+    ? "signup"
+    : requestedPage;
   const current = status.corrupt ? null : status.current;
   const signedOutProfiles = useMemo(() => profiles.filter((profile) => profile.id !== current?.id), [profiles, current?.id]);
   const selectedProfile = accountId ? profiles.find((profile) => profile.id === accountId) : undefined;
@@ -373,7 +379,7 @@ export default function AccountScreen({ page, accountId, onNavigate }: AccountSc
       >
         <div className="profile-picker-inner">
           <p className="settings-eyebrow">Local profiles</p>
-          <h1 id="account-title">Who&apos;s watching?</h1>
+          <h1 id="account-title">{t("profiles.title")}</h1>
           <p className="account-intro">Pick a profile on this device. Passwords are checked locally.</p>
           <div className="profile-picker-grid" role="group" aria-label="Profiles" onKeyDown={movePickerFocus}>
             {profiles.map((profile) => {
@@ -383,13 +389,14 @@ export default function AccountScreen({ page, accountId, onNavigate }: AccountSc
                   className="profile-tile"
                   type="button"
                   key={profile.id}
-                  aria-label={`${profile.displayName} profile, password required${isCurrent ? ", current profile" : ""}`}
+                  aria-label={`${profile.displayName} profile, ${isCurrent ? "current profile" : "password required"}`}
                   onClick={() => onNavigate(isCurrent ? "home" : "signin", isCurrent ? undefined : profile.id)}
                 >
-                  <ProfileAvatarImage avatar={profile.avatar} large />
+                  <ProfileAvatarImage avatar={profile.avatar} large initials={accountInitials(profile.displayName, profile.email)} />
                   <span className="profile-tile-name">{profile.displayName}</span>
-                  <small>{isCurrent ? "Current profile" : profile.email}</small>
-                  <span className="profile-tile-lock" aria-hidden="true"><Icon name="lock" size={13} /></span>
+                  {/* Email stays out of the picker; it is shown only on sign-in and in account settings. */}
+                  <small>{isCurrent ? "Watching" : "Signed out"}</small>
+                  {!isCurrent && <span className="profile-tile-lock" aria-label="Password required"><Icon name="lock" size={13} /></span>}
                 </button>
               );
             })}
@@ -460,7 +467,7 @@ export default function AccountScreen({ page, accountId, onNavigate }: AccountSc
           {selectedProfile && (
             <div className="account-card">
               <div className="account-current">
-                <ProfileAvatarImage avatar={selectedProfile.avatar} large />
+                <ProfileAvatarImage avatar={selectedProfile.avatar} large initials={accountInitials(selectedProfile.displayName, selectedProfile.email)} />
                 <div><strong>{selectedProfile.displayName}</strong><small>{selectedProfile.email}</small></div>
               </div>
             </div>
@@ -470,7 +477,7 @@ export default function AccountScreen({ page, accountId, onNavigate }: AccountSc
               <h2>Saved accounts on this device</h2>
               {signedOutProfiles.map((profile) => (
                 <button className="account-profile-choice" type="button" key={profile.id} onClick={() => onNavigate("signin", profile.id)}>
-                  <ProfileAvatarImage avatar={profile.avatar} />
+                  <ProfileAvatarImage avatar={profile.avatar} initials={accountInitials(profile.displayName, profile.email)} />
                   <span><strong>{profile.displayName}</strong><small>{profile.email}</small></span>
                 </button>
               ))}
@@ -504,7 +511,7 @@ export default function AccountScreen({ page, accountId, onNavigate }: AccountSc
         <div className="account-layout">
           <div className="account-card">
             <div className="account-current">
-              <ProfileAvatarImage avatar={current.avatar} large />
+              <ProfileAvatarImage avatar={current.avatar} large initials={accountInitials(current.displayName, current.email)} />
               <div><strong>{profileLabel(current)}</strong><small>{current.kind === "guest" ? "Guest profile" : current.email}</small></div>
             </div>
             <label className="account-field">

@@ -276,6 +276,9 @@ describe("profile picker support", () => {
     });
     expect(updateCurrentProfile({ displayName: "New Name" }).displayName).toBe("New Name");
     expect(updateCurrentProfile({ avatar: { kind: "bundled", id: "fox" } }).avatar).toEqual({ kind: "bundled", id: "fox" });
+    expect(updateCurrentProfile({ displayName: "Renamed" }).avatar).toEqual({ kind: "bundled", id: "fox" });
+    expect(updateCurrentProfile({ avatar: createInitialAvatar("Old Name") }).avatar).toMatchObject({ kind: "initials" });
+    expect(updateCurrentProfile({ displayName: "Zed" }).avatar).toMatchObject({ kind: "initials", initials: "ZE" });
     expect(updateCurrentProfile({
       avatar: { kind: "upload", assetKey: `avatar:${account.id}`, posterKey: `avatar-poster:${account.id}` },
     }).avatar).toMatchObject({ kind: "upload" });

@@ -22,8 +22,16 @@ it("shows the profile picker and routes a chosen profile to sign-in", async () =
   render(<AccountScreen page="profiles" onNavigate={onNavigate} />);
 
   expect(screen.getByRole("heading", { name: "Who's watching?" })).toBeTruthy();
+  expect(screen.queryByText(account.email)).toBeNull();
+  expect(screen.getByText("Signed out")).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: /Dev Bread/ }));
   expect(onNavigate).toHaveBeenCalledWith("signin", account.id);
+});
+
+it("leads with sign-up when the picker has no saved profiles", () => {
+  render(<AccountScreen page="profiles" onNavigate={vi.fn()} />);
+  expect(screen.getByRole("heading", { name: "Create an account" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "Who's watching?" })).toBeNull();
 });
 
 it("prefills the sign-in step for a picked profile", async () => {

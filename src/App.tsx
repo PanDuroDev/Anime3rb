@@ -34,6 +34,7 @@ import { reconcileProviderSelection } from "./lib/api";
 import AccountScreen from "./screens/AccountScreen";
 import { ProfileAvatarImage } from "./components/ProfileAvatar";
 import {
+  accountInitials,
   getAccountsStatus,
   isProfilePickerRequired,
   listLocalAccounts,
@@ -773,7 +774,7 @@ export default function App() {
             aria-label="Account menu" aria-haspopup="menu" aria-expanded={accountMenuOpen}
             aria-controls="account-menu" onClick={() => setAccountMenuOpen((open) => !open)}>
             {currentAccount
-              ? <ProfileAvatarImage avatar={currentAccount.avatar} still />
+              ? <ProfileAvatarImage avatar={currentAccount.avatar} still initials={accountInitials(currentAccount.displayName, currentAccount.email)} />
               : <span>!</span>}
           </button>
           {accountMenuOpen && (

@@ -774,7 +774,10 @@ export function updateCurrentProfile(changes: { displayName?: string; avatar?: P
   const updated = {
     ...current,
     displayName,
-    avatar: changes.avatar ?? (changes.displayName ? createInitialAvatar(displayName, current.email) : current.avatar),
+    // Only regenerate the generated initials; a chosen or uploaded avatar must survive a rename.
+    avatar: changes.avatar ?? (changes.displayName && current.avatar.kind === "initials"
+      ? createInitialAvatar(displayName, current.email)
+      : current.avatar),
   };
   withStore((latest) => ({
     ...latest,

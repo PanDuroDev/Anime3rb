@@ -607,7 +607,7 @@ export default function SettingsScreen({
               <div className="settings-row">
                 <div className="settings-row-copy">
                   <h3>Backup file</h3>
-                  <p>A profile-scoped JSON file. It never includes account credentials, password hashes or your downloads.</p>
+                  <p>A profile-scoped JSON file. It never includes account credentials, password hashes, profile pictures, the picker background or your downloads.</p>
                 </div>
                 <div className="settings-actions">
                   <button className="settings-action" type="button" disabled={busy} onClick={exportBackup}>

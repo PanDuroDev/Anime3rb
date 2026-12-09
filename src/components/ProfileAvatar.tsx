@@ -24,18 +24,35 @@ export function useAssetUrl(key: string | undefined): string | null {
   return url;
 }
 
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
+  useEffect(() => {
+    const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!query) return;
+    const update = () => setReduced(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return reduced;
+}
+
 type ProfileAvatarImageProps = {
   avatar: ProfileAvatar;
   large?: boolean;
   className?: string;
   /** Use the static poster for uploaded animated avatars (header). */
   still?: boolean;
+  /** Shown while an upload loads and when its IndexedDB asset is missing. */
+  initials?: string;
 };
 
 /** Renders every ProfileAvatar variant with the shared avatar box styles. */
-export function ProfileAvatarImage({ avatar, large = false, className = "", still = false }: ProfileAvatarImageProps) {
+export function ProfileAvatarImage({ avatar, large = false, className = "", still = false, initials }: ProfileAvatarImageProps) {
+  const reducedMotion = usePrefersReducedMotion();
+  const preferStill = still || (reducedMotion && avatar.kind === "upload" && Boolean(avatar.posterKey));
   const uploadKey = avatar.kind === "upload"
-    ? (still ? avatar.posterKey ?? avatar.assetKey : avatar.assetKey)
+    ? (preferStill ? avatar.posterKey ?? avatar.assetKey : avatar.assetKey)
     : undefined;
   const uploadUrl = useAssetUrl(uploadKey);
   const classes = ["account-avatar", large ? "account-avatar-large" : "", className].filter(Boolean).join(" ");
@@ -46,7 +63,7 @@ export function ProfileAvatarImage({ avatar, large = false, className = "", stil
   if (avatar.kind === "upload") {
     return (
       <span className={classes}>
-        {uploadUrl ? <img src={uploadUrl} alt="" /> : <span aria-hidden="true">…</span>}
+        {uploadUrl ? <img src={uploadUrl} alt="" /> : <span aria-hidden="true">{initials?.slice(0, 2).toLocaleUpperCase() || "…"}</span>}
       </span>
     );
   }
