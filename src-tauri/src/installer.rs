@@ -164,7 +164,12 @@ pub fn style_window(app: &tauri::App) {
         if uninstall { 440.0 } else { 560.0 },
     ));
     #[cfg(windows)]
-    square_corners(&window);
+    {
+        // The main Windows window disables native shadow for its custom CSS
+        // radius. Restore the installer's normal native shadow and square frame.
+        let _ = window.set_shadow(true);
+        square_corners(&window);
+    }
     let _ = window.center();
 }
 
@@ -202,13 +207,6 @@ fn set_window_corner_preference(window: &tauri::WebviewWindow, preference: u32) 
 pub fn square_corners(window: &tauri::WebviewWindow) {
     const DWMWCP_DONOTROUND: u32 = 1;
     set_window_corner_preference(window, DWMWCP_DONOTROUND);
-}
-
-/// Opt the main app window into the Windows 11 native rounded-corner treatment.
-#[cfg(windows)]
-pub fn round_corners(window: &tauri::WebviewWindow) {
-    const DWMWCP_ROUND: u32 = 2;
-    set_window_corner_preference(window, DWMWCP_ROUND);
 }
 
 #[tauri::command]
