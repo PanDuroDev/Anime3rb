@@ -106,42 +106,42 @@ Ratios below were calculated using the WCAG relative-luminance contrast formula 
 
 | Theme | Foreground | Background | Measured ratio | Applicable target | Result |
 |---|---|---|---:|---:|---|
-| Dark | #F5F5F5 primary | #090909 canvas | 18.26:1 | 4.5:1 normal text | Pass |
-| Dark | #F5F5F5 primary | #111111 default surface | 17.32:1 | 4.5:1 normal text | Pass |
-| Dark | #F5F5F5 primary | #181818 raised surface | 16.29:1 | 4.5:1 normal text | Pass |
-| Dark | #C0C0C0 secondary | #181818 raised surface | 9.76:1 | 4.5:1 normal text | Pass |
-| Dark | #B3B3B3 placeholder | #181818 field | 8.47:1 | 4.5:1 normal text | Pass |
-| Dark | #B3B3B3 muted | #202020 subtle surface | 7.77:1 | 4.5:1 normal text | Pass |
-| Dark | #8C8C8C disabled | #202020 subtle surface | 4.85:1 | Voluntary readability target; inactive-control contrast is exempt | Pass (advisory) |
-| Dark | #090909 accent foreground | #F5F5F5 accent | 18.26:1 | 4.5:1 normal text | Pass |
-| Dark | #090909 accent foreground | #E0E0E0 hover | 15.08:1 | 4.5:1 normal text | Pass |
-| Dark | #F5F5F5 selected foreground | #303030 selected surface | 12.11:1 | 4.5:1 normal text | Pass |
-| Dark | #F5F5F5 focus ring | #111111 default surface | 17.32:1 | 3:1 meaningful non-text indicator | Pass |
-| Dark | #F5F5F5 focus ring | #202020 subtle surface | 14.94:1 | 3:1 meaningful non-text indicator | Pass |
-| Dark | #777777 strong border | #111111 default surface | 4.22:1 | 3:1 meaningful control boundary | Pass |
-| Dark | #777777 strong border | #202020 subtle surface | 3.64:1 | 3:1 meaningful control boundary | Pass |
-| Dark | #A4E6B6 success | #183123 success background | 9.70:1 | 4.5:1 normal text | Pass |
-| Dark | #FFD27A warning | #352A12 warning background | 9.89:1 | 4.5:1 normal text | Pass |
-| Dark | #FF9B9B error | #381C1C error background | 7.71:1 | 4.5:1 normal text | Pass |
-| Dark | #F5F5F5 progress fill | #383838 progress track | 10.76:1 | 3:1 meaningful graphical indicator | Pass |
-| Light | #151515 primary | #FFFFFF canvas | 18.26:1 | 4.5:1 normal text | Pass |
-| Light | #151515 primary | #F7F7F7 default surface | 17.05:1 | 4.5:1 normal text | Pass |
-| Light | #151515 primary | #EEEEEE raised surface | 15.74:1 | 4.5:1 normal text | Pass |
-| Light | #545454 secondary | #F7F7F7 default surface | 7.07:1 | 4.5:1 normal text | Pass |
-| Light | #666666 placeholder | #FFFFFF field | 5.74:1 | 4.5:1 normal text | Pass |
-| Light | #595959 muted | #EEEEEE raised surface | 6.04:1 | 4.5:1 normal text | Pass |
-| Light | #686868 disabled | #EEEEEE raised surface | 4.80:1 | Voluntary readability target; inactive-control contrast is exempt | Pass (advisory) |
-| Light | #FFFFFF accent foreground | #151515 accent | 18.26:1 | 4.5:1 normal text | Pass |
-| Light | #FFFFFF accent foreground | #303030 hover | 13.20:1 | 4.5:1 normal text | Pass |
-| Light | #151515 selected foreground | #E5E5E5 selected surface | 14.50:1 | 4.5:1 normal text | Pass |
-| Light | #151515 focus ring | #FFFFFF canvas | 18.26:1 | 3:1 meaningful non-text indicator | Pass |
-| Light | #151515 focus ring | #EEEEEE raised surface | 15.74:1 | 3:1 meaningful non-text indicator | Pass |
-| Light | #767676 strong border | #F7F7F7 default surface | 4.24:1 | 3:1 meaningful control boundary | Pass |
-| Light | #767676 strong border | #EEEEEE raised surface | 3.91:1 | 3:1 meaningful control boundary | Pass |
-| Light | #176B3A success | #EAF6EE success background | 5.91:1 | 4.5:1 normal text | Pass |
-| Light | #805000 warning | #FFF4D9 warning background | 6.26:1 | 4.5:1 normal text | Pass |
-| Light | #B42318 error | #FDEDEA error background | 5.78:1 | 4.5:1 normal text | Pass |
-| Light | #151515 progress fill | #D4D4D4 progress track | 12.32:1 | 3:1 meaningful graphical indicator | Pass |
+| Dark | #F5F5F5 primary | #090909 canvas | 18.53:1 | 4.5:1 normal text | Pass |
+| Dark | #F5F5F5 primary | #111111 default surface | 15.44:1 | 4.5:1 normal text | Pass |
+| Dark | #F5F5F5 primary | #181818 raised surface | 13.96:1 | 4.5:1 normal text | Pass |
+| Dark | #C0C0C0 secondary | #181818 raised surface | 9.10:1 | 4.5:1 normal text | Pass |
+| Dark | #B3B3B3 placeholder | #181818 field | 8.07:1 | 4.5:1 normal text | Pass |
+| Dark | #B3B3B3 muted | #202020 subtle surface | 7.13:1 | 4.5:1 normal text | Pass |
+| Dark | #8C8C8C disabled | #202020 subtle surface | 4.77:1 | Voluntary readability target; inactive-control contrast is exempt | Pass (advisory) |
+| Dark | #090909 accent foreground | #F5F5F5 accent | 18.53:1 | 4.5:1 normal text | Pass |
+| Dark | #090909 accent foreground | #E0E0E0 hover | 15.79:1 | 4.5:1 normal text | Pass |
+| Dark | #F5F5F5 selected foreground | #303030 selected surface | 9.47:1 | 4.5:1 normal text | Pass |
+| Dark | #F5F5F5 focus ring | #111111 default surface | 15.44:1 | 3:1 meaningful non-text indicator | Pass |
+| Dark | #F5F5F5 focus ring | #202020 subtle surface | 12.33:1 | 3:1 meaningful non-text indicator | Pass |
+| Dark | #777777 strong border | #111111 default surface | 4.65:1 | 3:1 meaningful control boundary | Pass |
+| Dark | #777777 strong border | #202020 subtle surface | 3.72:1 | 3:1 meaningful control boundary | Pass |
+| Dark | #A4E6B6 success | #183123 success background | 8.03:1 | 4.5:1 normal text | Pass |
+| Dark | #FFD27A warning | #352A12 warning background | 8.16:1 | 4.5:1 normal text | Pass |
+| Dark | #FF9B9B error | #381C1C error background | 6.86:1 | 4.5:1 normal text | Pass |
+| Dark | #F5F5F5 progress fill | #383838 progress track | 8.30:1 | 3:1 meaningful graphical indicator | Pass |
+| Light | #151515 primary | #FFFFFF canvas | 15.68:1 | 4.5:1 normal text | Pass |
+| Light | #151515 primary | #F7F7F7 default surface | 14.81:1 | 4.5:1 normal text | Pass |
+| Light | #151515 primary | #EEEEEE raised surface | 13.86:1 | 4.5:1 normal text | Pass |
+| Light | #545454 secondary | #F7F7F7 default surface | 5.42:1 | 4.5:1 normal text | Pass |
+| Light | #626262 placeholder | #FFFFFF field | 4.70:1 | 4.5:1 normal text | Pass |
+| Light | #595959 muted | #EEEEEE raised surface | 4.72:1 | 4.5:1 normal text | Pass |
+| Light | #686868 disabled | #EEEEEE raised surface | 3.83:1 | Voluntary readability target; inactive-control contrast is exempt | Pass (advisory) |
+| Light | #FFFFFF accent foreground | #151515 accent | 15.68:1 | 4.5:1 normal text | Pass |
+| Light | #FFFFFF accent foreground | #303030 hover | 10.18:1 | 4.5:1 normal text | Pass |
+| Light | #151515 selected foreground | #E5E5E5 selected surface | 12.94:1 | 4.5:1 normal text | Pass |
+| Light | #151515 focus ring | #FFFFFF canvas | 15.68:1 | 3:1 meaningful non-text indicator | Pass |
+| Light | #151515 focus ring | #EEEEEE raised surface | 13.86:1 | 3:1 meaningful non-text indicator | Pass |
+| Light | #767676 strong border | #F7F7F7 default surface | 3.41:1 | 3:1 meaningful control boundary | Pass |
+| Light | #767676 strong border | #EEEEEE raised surface | 3.19:1 | 3:1 meaningful control boundary | Pass |
+| Light | #176B3A success | #EAF6EE success background | 4.72:1 | 4.5:1 normal text | Pass |
+| Light | #805000 warning | #FFF4D9 warning background | 4.95:1 | 4.5:1 normal text | Pass |
+| Light | #B42318 error | #FDEDEA error background | 5.08:1 | 4.5:1 normal text | Pass |
+| Light | #151515 progress fill | #D4D4D4 progress track | 11.29:1 | 3:1 meaningful graphical indicator | Pass |
 
 **Artwork calculation:** white caption text over an 82%-opaque black scrim composited on a worst-case pure-white artwork pixel produces approximately #2E2E2E behind the text, giving 13.58:1. This validates that specific theoretical overlay composition only. It does not validate every poster, crop, gradient stop, animation frame, or player overlay. Actual overlay rectangles must be tested against representative bright and dark media during implementation.
 
