@@ -41,5 +41,5 @@ it("opens compact Favorites and Watchlist actions from a phone card context gest
   expect(readPersonalLibrary().some((entry) => entry.name === "Long Press Fixture")).toBe(true);
   fireEvent.contextMenu(card);
   await userEvent.click(screen.getByRole("menuitem", { name: "Add to Favorites" }));
-  expect(readPersonalLibrary().some((entry) => entry.name === "Long Press Fixture" && entry.list === "favorites")).toBe(true);
+  expect(readPersonalLibrary().some((entry) => entry.name === "Long Press Fixture" && entry.lists.includes("favorites"))).toBe(true);
 });
