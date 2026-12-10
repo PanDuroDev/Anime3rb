@@ -1,6 +1,11 @@
 /* ---------- Watch page ---------- */
 
-.watch-page { padding-top: 8px; }
+.watch-page {
+  padding-top: 8px;
+  min-width: 0;
+  container-name: watch-content;
+  container-type: inline-size;
+}
 
 .watch-bar {
   display: flex;
@@ -22,7 +27,12 @@
 
 .watch-bar .back svg { transform: rotate(180deg); fill: currentColor; }
 
-.watch-title { display: grid; gap: 2px; min-width: 0; }
+.watch-title {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+}
 
 .watch-title h1 { margin: 0; font-size: 20px; letter-spacing: -.015em; }
 
@@ -34,22 +44,28 @@
   text-overflow: ellipsis;
 }
 
-.watch-nav { display: flex; gap: 8px; margin-inline-start: auto; }
+.watch-nav {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
 
 .watch-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
 
 .watch-side {
-  position: sticky;
-  top: 76px;
+  position: relative;
+  top: auto;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 0;
-  max-height: calc(100vh - 96px);
+  max-height: none;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -561,4 +577,75 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ep-card.is-sidebar:hover .ep-thumb img { transform: none; }
+}
+
+
+/* Use the actual Watch content region, not the outer window width, for the split. */
+@container watch-content (min-width: 880px) {
+  .watch-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
+  }
+
+  .watch-side {
+    position: sticky;
+    top: 76px;
+    max-height: calc(100dvh - 96px);
+  }
+}
+
+/* Short landscape viewports need a stacked page and a naturally scrollable episode panel. */
+@media (max-height: 480px) {
+  .watch-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .watch-side {
+    position: relative;
+    top: auto;
+    max-height: none;
+  }
+}
+
+.watch-main,
+.watch-side {
+  min-width: 0;
+}
+
+.watch-page .watch-side .episode-skeleton {
+  border: 0;
+  border-block-end: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+@media (max-width: 560px) {
+  .watch-bar {
+    flex-wrap: wrap;
+  }
+
+  .watch-title {
+    flex-basis: calc(100% - 56px);
+  }
+
+  .watch-nav {
+    width: 100%;
+    margin-inline-start: 0;
+    padding-inline-start: 48px;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .watch-bar .back,
+  .watch-nav .ghost,
+  .side-episode-search input,
+  .side-pagination .ghost,
+  .ep-card.is-sidebar .ep-status-toggle {
+    min-height: 48px;
+  }
+
+  .watch-bar .back,
+  .ep-card.is-sidebar .ep-status-toggle {
+    width: 48px;
+    height: 48px;
+  }
 }
