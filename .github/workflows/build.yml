@@ -217,6 +217,9 @@ jobs:
       - name: Validate installer branding art
         run: npm run test:installer-art
 
+      - name: Validate Windows executable icon rebuild tracking
+        run: npm run test:windows-app-icon
+
       - name: Test player design token isolation
         run: npm run test:player-design-isolation
 
