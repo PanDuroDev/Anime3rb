@@ -28,15 +28,16 @@ pub fn run() {
         .setup(move |_app| {
             #[cfg(desktop)]
             {
-                #[cfg(windows)]
-                {
-                    use tauri::Manager;
-                    if let Some(window) = _app.get_webview_window("main") {
-                        installer::square_corners(&window);
-                    }
-                }
                 if installer_mode {
                     installer::style_window(_app);
+                } else {
+                    #[cfg(windows)]
+                    {
+                        use tauri::Manager;
+                        if let Some(window) = _app.get_webview_window("main") {
+                            installer::round_corners(&window);
+                        }
+                    }
                 }
                 _app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
