@@ -1,7 +1,6 @@
-/* Catalogue-only presentation layer.
-   This file consumes the shared design tokens established in #137.
-   The fallbacks keep this PR visually stable while #137 is still pending.
-   Player markup and player styles are intentionally outside this scope. */
+/* Catalogue and discovery presentation consuming the shared #249 design contracts.
+   The catalogue wrappers stay visually transparent; each title has one actionable card.
+   Player presentation is owned by the separate player stylesheet. */
 
 .home-page,
 .catalog-page {
@@ -117,7 +116,7 @@
 .home-page .poster,
 .catalog-page .poster {
   border: 1px solid var(--line);
-  border-radius: var(--radius-md, 0);
+  border-radius: var(--radius-media);
   background: var(--surface);
   transition:
     border-color var(--transition-fast, 180ms ease),
@@ -332,8 +331,9 @@
   overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--line);
+  border-radius: var(--radius-popover);
   background: var(--panel);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
+  box-shadow: var(--shadow-popover);
   scrollbar-width: thin;
   scrollbar-color: var(--muted) transparent;
 }
@@ -447,5 +447,30 @@
   .catalog-page .catalog-watchlist,
   .catalog-page .favorite-toggle {
     transition: none !important;
+  }
+}
+
+
+/* Shared controls meet the #242 hit-area contract on touch and hybrid inputs. */
+@media (hover: none), (pointer: coarse) {
+  .home-page .rail-arrow,
+  .catalog-page .rail-arrow,
+  .home-page .rail-remove,
+  .home-page .rail-watchlist,
+  .catalog-page .catalog-watchlist,
+  .home-page .favorite-toggle,
+  .catalog-page .favorite-toggle,
+  .browse-page .browse-select-trigger,
+  .browse-page .browse-filters > .ghost,
+  .browse-page .browse-filter-error .ghost {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .home-page .rail-arrow,
+  .catalog-page .rail-arrow {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
   }
 }
