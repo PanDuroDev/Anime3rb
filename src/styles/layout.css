@@ -32,10 +32,6 @@
   --app-gutter: 14px;
 }
 
-.app[data-shell="phone"] .app-main {
-  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--space-5));
-}
-
 /* ---------- Persistent sidebar and compact rail ---------- */
 
 .app-sidebar {
