@@ -354,7 +354,7 @@
 
 .navigation-menu-toggle,
 .navigation-menu-close {
-  border-radius: 8px;
+  border-radius: 12px;
 }
 
 .account-menu-toggle span,
@@ -523,17 +523,21 @@
 
 .navigation-menu-link svg { flex: 0 0 var(--icon-touch); }
 
-.navigation-menu-link:hover,
-.navigation-menu-link.is-active {
+.navigation-menu-link:hover:not(.is-active) {
   border-color: var(--line);
   background: var(--soft);
   color: var(--text);
 }
 
 .navigation-menu-link.is-active {
+  border-color: transparent;
   background: var(--selection-surface);
   color: var(--selection-text);
-  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Phone drawer rows use the same rounded-rectangle language as the desktop menu. */
+.app[data-shell="phone"] .navigation-menu-link {
+  border-radius: 8px;
 }
 
 /* ---------- Floating iOS-inspired phone bottom navigation ---------- */

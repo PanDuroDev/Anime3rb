@@ -3,6 +3,12 @@ import { readFileSync } from "node:fs";
 
 const layoutCss = readFileSync(new URL("../src/styles/layout.css", import.meta.url), "utf8");
 const controlsCss = readFileSync(new URL("../src/styles/window-controls.css", import.meta.url), "utf8");
+const catalogCss = readFileSync(new URL("../src/styles/catalog.css", import.meta.url), "utf8");
+const appRust = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+const installerRust = readFileSync(new URL("../src-tauri/src/installer.rs", import.meta.url), "utf8");
+const appTsx = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+const foundationCss = readFileSync(new URL("../src/styles/foundation.css", import.meta.url), "utf8");
+const windowsConfig = JSON.parse(readFileSync(new URL("../src-tauri/tauri.windows.conf.json", import.meta.url), "utf8"));
 
 assert.match(
   layoutCss,
@@ -60,9 +66,65 @@ assert.match(
   /\.window-control:hover svg,\s*\.window-control:focus-visible svg\s*\{[^}]*opacity:\s*1;[^}]*color:\s*#fff;/s,
   "the individual hovered or focused icon is white",
 );
-assert.ok(
-  !controlsCss.includes(".window-controls:hover .window-control svg"),
-  "hovering the group must not reveal all three icons together",
+assert.match(
+  controlsCss,
+  /\.window-controls:hover \.window-control svg\s*\{[^}]*opacity:\s*1;/s,
+  "hovering anywhere over the traffic-light group reveals all three glyphs",
 );
 
-console.log("Window-control rail layout regression checks passed.");
+assert.match(
+  layoutCss,
+  /\.navigation-menu-toggle,\s*\.navigation-menu-close\s*\{\s*border-radius:\s*12px;/s,
+  "Menu and Close use visibly rounded-square 12px corners rather than circular controls",
+);
+assert.match(
+  layoutCss,
+  /\.app\[data-shell="phone"\] \.navigation-menu-link\s*\{\s*border-radius:\s*8px;/s,
+  "phone navigation drawer rows retain rounded corners",
+);
+const activeMenuRule = layoutCss.match(/\.navigation-menu-link\.is-active\s*\{([^}]*)\}/s);
+assert.ok(activeMenuRule, "the active navigation row has a dedicated style");
+assert.match(activeMenuRule[1], /border-color:\s*transparent;/, "the active row has no visible edge stripe");
+assert.ok(!/box-shadow\s*:/.test(activeMenuRule[1]), "active menu rows do not use an inset selection stripe");
+
+const sectionHeadingRule = catalogCss.match(/\.home-page \.section-head\.rail-head,\s*\.catalog-page \.section-head\s*\{([^}]*)\}/s);
+assert.ok(sectionHeadingRule, "home rails and catalogue section headings share the same heading rule");
+assert.ok(
+  !/border-(?:block-end|bottom)\s*:/.test(sectionHeadingRule[1]),
+  "section headings do not draw a divider line between their titles and anime cards",
+);
+assert.match(
+  sectionHeadingRule[1],
+  /padding-block-end:\s*var\(--space-2, 8px\);/,
+  "the spacing below section titles is preserved after removing the divider",
+);
+
+assert.match(
+  appTsx,
+  /data-tauri-windows=\{[\s\S]*?isTauri\(\)[\s\S]*?Windows/i,
+  "only the native Windows Tauri app receives the custom window-radius marker",
+);
+assert.match(
+  foundationCss,
+  /html:has\(\.app\[data-tauri-windows="true"\]\),\s*body:has\(\.app\[data-tauri-windows="true"\]\)\s*\{\s*background:\s*transparent;/s,
+  "the document canvas is transparent around the clipped Windows app surface",
+);
+assert.match(
+  foundationCss,
+  /\.app\[data-tauri-windows="true"\]\s*\{[^}]*border-radius:\s*12px;[^}]*overflow:\s*hidden;/s,
+  "the Windows app surface is clipped to an exact 12px radius",
+);
+assert.equal(windowsConfig.app.windows.length, 1, "the Windows override defines the main app window");
+assert.equal(windowsConfig.app.windows[0].transparent, true, "the Windows main window uses a transparent native surface");
+assert.equal(windowsConfig.app.windows[0].shadow, false, "the Windows main window avoids a rectangular native shadow");
+assert.equal(windowsConfig.app.windows[0].noRedirectionBitmap, true, "the transparent Windows window avoids the initial redirection bitmap flash");
+assert.equal(windowsConfig.app.windows[0].decorations, false, "the Windows main window stays frameless");
+
+assert.ok(!/round_corners/.test(appRust + installerRust), "the implementation no longer relies on the system-defined DWM radius");
+assert.match(
+  installerRust,
+  /pub fn style_window[\s\S]*?window\.set_shadow\(true\)[\s\S]*?square_corners\(&window\)/,
+  "the installer restores its native shadow and square-corner treatment",
+);
+
+console.log("Window chrome and catalogue section-heading regression checks passed.");

@@ -909,6 +909,9 @@ export default function App() {
         className="app"
         data-shell={shellMode}
         data-tauri-desktop={IS_DESKTOP ? "true" : "false"}
+        data-tauri-windows={
+          IS_DESKTOP && isTauri() && /Windows/i.test(navigator.userAgent) ? "true" : "false"
+        }
       >
         <a className="skip-link" href="#main-content">Skip to main content</a>
         {IS_DESKTOP && (

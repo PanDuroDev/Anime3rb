@@ -28,13 +28,6 @@ pub fn run() {
         .setup(move |_app| {
             #[cfg(desktop)]
             {
-                #[cfg(windows)]
-                {
-                    use tauri::Manager;
-                    if let Some(window) = _app.get_webview_window("main") {
-                        installer::square_corners(&window);
-                    }
-                }
                 if installer_mode {
                     installer::style_window(_app);
                 }

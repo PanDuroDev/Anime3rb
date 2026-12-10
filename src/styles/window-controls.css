@@ -72,6 +72,11 @@ body:has(.player.is-native-fullscreen) .window-chrome {
   color: #fff;
 }
 
+/* macOS reveals all traffic-light glyphs while the pointer is over the group. */
+.window-controls:hover .window-control svg {
+  opacity: 1;
+}
+
 .window-control:hover { filter: brightness(1.06); }
 
 .window-control:focus-visible {
