@@ -394,6 +394,30 @@ No implementation issues are created by this document. The ownership map is a pr
 
 ## 8. Open decisions and risks for #242
 
+### 8.1 Unresolved cross-reference conflicts — parent decision required
+
+The review compared the radius/shape guidance directly instead of treating the merged child document as an automatic override of the parent brief. The differences below are recorded for #242 to decide. **No radius value or exception is selected by this PR.**
+
+| Conflict | #242 reference | #244 reference | Why the wording conflicts or remains ambiguous | Required decision in #242 |
+|---|---|---|---|---|
+| Menu/popover container versus menu controls | §3, “Corner radius and shape”: “Popovers: 6–8px.” The same section keeps inputs, standard buttons, and icon buttons square by default. | §4.3: `shape.control = 0px` explicitly includes “menus”; §6 maps “Menu/popover” to a raised surface, border when needed, and popover elevation, but does not define a separate container radius. | #242 gives the floating popover a 6–8px radius; #244's shared control shape includes menus at 0px. It is unclear whether “menus” means the opener/item controls, the floating menu container, or both. | Explicitly define the radius of the popup container separately from its opener button and option rows, or choose another single rule. One **candidate only** is to keep the menu-opening buttons and menu items square (0px) while allowing the floating popover container itself to use the #242 6–8px radius. This is not a final design decision and must be approved in #242. |
+| Content/episode card and poster shape | §3, “Corner radius and shape”: content/episode cards use 6–8px where image/content clipping benefits; the catalogue guidance also specifies a 6–8px poster radius. | §4.3 defines both `shape.surface = 0px` for shared panels/content surfaces and `shape.card = 0px` for cards. | The parent allows rounded content/card clipping, while the child defines shared surface/card shapes as square. The two references do not say whether the radius applies to the outer actionable tile, the artwork clipping only, or both. | Decide separately whether the outer card/tile and its poster/artwork clipping share one shape or have distinct semantic shapes. Do not assume that the #244 square token silently removes the #242 6–8px content-card/artwork guidance. |
+| Dialog container shape | §3, “Corner radius and shape”: dialogs use 8–12px. | §4.3 sets `shape.surface = 0px` for shared panels/content surfaces; §6 maps dialogs to default/raised surfaces and a measured boundary but does not state a dialog-specific radius. | A dialog is a surfaced overlay, but #244 does not explicitly say whether the general zero-radius surface token overrides the parent's dialog-specific radius. | Confirm whether dialogs retain their own 8–12px semantic exception or use the shared zero-radius surface shape. Keep this separate from the 6–8px popover decision. |
+
+### 8.2 Cross-reference checks that appear compatible
+
+These points were checked because their values differ in precision or wording, but the source documents do not establish a direct contradiction:
+
+| Topic | Comparison | Audit result |
+|---|---|---|
+| Responsive shell thresholds | #242 §3 describes approximate starting ranges around 1100px and 768px and explicitly calls them initial hypotheses. #243 §2.2 refines these into proposed shell transitions at 1120px, 832px, and 720px, with separate content thresholds at 880px and 640px. | Refinement, not a direct conflict: #242 labels its ranges as starting points and #243 provides the more detailed proposal. Keep all values provisional until #242 accepts them; do not create a second breakpoint set here. |
+| WebView hit-area targets | #242 §2 suggests desktop icon-button hit areas of 28–32 CSS px and phone touch areas of 44–48 CSS px as starting targets. #244 §5.3 proposes 32×32 CSS px desktop minimums and 48×48 CSS px touch minimums, and separates hit area from visible artwork. | Compatible narrowing of the starting range, not a unit conversion. #244 explicitly warns that CSS px, Apple pt, and Android dp are not interchangeable. Final project targets remain subject to #242 approval and device verification. |
+| Switch track shape | #242 §5 asks for a rounded switch track and circular thumb. #244 §4.3 keeps `shape.control = 0px` for switches but separately reserves `shape.pill` for a semantically appropriate capsule/track. | The references provide a possible semantic mapping: a pill shape may apply to the track only, while the containing button/hit target remains a square control. This is a compatible exception, not permission to round the whole switch control; implementation should follow the explicit token map after #242 approval. |
+| Player isolation and local radii | #242's Watch/player section asks that player radii be aligned deliberately and describes player-specific visual treatments. #244 §1 and §6 keep player colors, radius, typography, controls, and overlays inside the player subsystem rather than inheriting app tokens automatically. | Compatible boundary: the player can be reviewed as its own visual subsystem without routing it through global app shape tokens. Preserve the existing player isolation and do not change playback behavior. |
+| Phone Library grouping and contextual search | #242 proposes evaluating a small set of frequent destinations and grouping less-frequent library destinations. #243 §4 proposes Home, Browse, Schedule, and a Library group that opens only the existing History, Favorites, and Watchlist routes; search remains contextual to Home/Search/Browse. | Compatible refinement of the product brief. The Library group must not introduce a route or synthetic navigation destination. |
+
+### 8.3 Remaining product and implementation risks
+
 | Item | Current status | Required resolution |
 |---|---|---|
 | #243 proposed shell transitions and phone Library grouping | Merged proposal, not formally reviewed in GitHub | Confirm the thresholds and grouping in #242 before implementation. The grouping must use existing destinations only. |
