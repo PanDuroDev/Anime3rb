@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 
 const layoutCss = readFileSync(new URL("../src/styles/layout.css", import.meta.url), "utf8");
 const controlsCss = readFileSync(new URL("../src/styles/window-controls.css", import.meta.url), "utf8");
+const appRust = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+const installerRust = readFileSync(new URL("../src-tauri/src/installer.rs", import.meta.url), "utf8");
 
 assert.match(
   layoutCss,
@@ -60,9 +62,45 @@ assert.match(
   /\.window-control:hover svg,\s*\.window-control:focus-visible svg\s*\{[^}]*opacity:\s*1;[^}]*color:\s*#fff;/s,
   "the individual hovered or focused icon is white",
 );
-assert.ok(
-  !controlsCss.includes(".window-controls:hover .window-control svg"),
-  "hovering the group must not reveal all three icons together",
+assert.match(
+  controlsCss,
+  /\.window-controls:hover \.window-control svg\s*\{[^}]*opacity:\s*1;/s,
+  "hovering anywhere over the traffic-light group reveals all three glyphs",
+);
+
+assert.match(
+  layoutCss,
+  /\.navigation-menu-toggle,\s*\.navigation-menu-close\s*\{\s*border-radius:\s*6px;/s,
+  "the menu and close buttons use a rounded rectangle, not a circular shape",
+);
+assert.match(
+  layoutCss,
+  /\.app\[data-shell="phone"\] \.navigation-menu-link\s*\{\s*border-radius:\s*0;/s,
+  "phone navigation drawer rows keep square corners",
+);
+const activeMenuRule = layoutCss.match(/\.navigation-menu-link\.is-active\s*\{([^}]*)\}/s);
+assert.ok(activeMenuRule, "the active navigation row has a dedicated style");
+assert.ok(!/box-shadow\s*:/.test(activeMenuRule[1]), "active menu rows do not show the left selection stripe");
+
+assert.match(
+  appRust,
+  /installer::round_corners\(&window\)/,
+  "the main desktop window opts into native rounded corners",
+);
+assert.match(
+  installerRust,
+  /const DWMWCP_ROUND:\s*u32\s*=\s*2;/,
+  "the main app uses the Windows DWM rounded-corner preference",
+);
+assert.match(
+  installerRust,
+  /pub fn round_corners\(window: &tauri::WebviewWindow\)/,
+  "the rounded-corner helper is available for the main window",
+);
+assert.match(
+  installerRust,
+  /pub fn style_window[\s\S]*?square_corners\(&window\)/,
+  "the installer retains its existing square-corner styling",
 );
 
 console.log("Window-control rail layout regression checks passed.");
