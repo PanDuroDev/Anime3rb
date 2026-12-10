@@ -106,13 +106,35 @@ assert.match(
 );
 assert.match(
   foundationCss,
-  /html:has\(\.app\[data-tauri-windows="true"\]\),\s*body:has\(\.app\[data-tauri-windows="true"\]\)\s*\{\s*background:\s*transparent;/s,
-  "the document canvas is transparent around the clipped Windows app surface",
+  /html:has\(\.app\[data-tauri-windows="true"\]\),\s*body:has\(\.app\[data-tauri-windows="true"\]\)\s*\{[^}]*height:\s*100%;[^}]*overflow:\s*clip;[^}]*background:\s*transparent;/s,
+  "the Windows document viewport is fixed, clipped without creating a scroll container, and transparent",
 );
 assert.match(
   foundationCss,
-  /\.app\[data-tauri-windows="true"\]\s*\{[^}]*border-radius:\s*12px;[^}]*overflow:\s*hidden;/s,
-  "the Windows app surface is clipped to an exact 12px radius",
+  /body:has\(\.app\[data-tauri-windows="true"\]\) #root\s*\{[^}]*height:\s*100%;[^}]*min-height:\s*0;[^}]*overflow:\s*clip;/s,
+  "the Windows root fills the native viewport without becoming a page scroll root",
+);
+const windowsSurfaceRule = foundationCss.match(/\.app\[data-tauri-windows="true"\]\s*\{([^}]*)\}/s);
+assert.ok(windowsSurfaceRule, "the Windows app surface has a dedicated viewport rule");
+assert.match(windowsSurfaceRule[1], /height:\s*100dvh;/, "the Windows app surface fills the native window height");
+assert.match(windowsSurfaceRule[1], /border-radius:\s*12px;/, "the Windows app surface retains its exact 12px radius");
+assert.match(windowsSurfaceRule[1], /overflow:\s*clip;/, "rounded corners clip content without creating a scroll container");
+assert.ok(!/overflow:\s*hidden/.test(windowsSurfaceRule[1]), "the rounded app surface does not trap sticky descendants in an overflow-hidden scroll root");
+
+assert.match(
+  layoutCss,
+  /\.app\[data-tauri-windows="true"\] \.app-shell\s*\{[^}]*height:\s*100%;[^}]*min-height:\s*0;/s,
+  "the Windows app shell is constrained to the native viewport",
+);
+assert.match(
+  layoutCss,
+  /\.app\[data-tauri-windows="true"\] \.app-main\s*\{[^}]*height:\s*100%;[^}]*min-height:\s*0;/s,
+  "the Windows main column can shrink within the fixed shell",
+);
+assert.match(
+  layoutCss,
+  /\.app\[data-tauri-windows="true"\] #main-content\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior-y:\s*contain;/s,
+  "only the active page content owns vertical scrolling inside the app",
 );
 assert.equal(windowsConfig.app.windows.length, 1, "the Windows override defines the main app window");
 assert.equal(windowsConfig.app.windows[0].transparent, true, "the Windows main window uses a transparent native surface");
@@ -127,4 +149,4 @@ assert.match(
   "the installer restores its native shadow and square-corner treatment",
 );
 
-console.log("Window chrome and catalogue section-heading regression checks passed.");
+console.log("Window chrome, contained scrolling, and catalogue heading regression checks passed.");

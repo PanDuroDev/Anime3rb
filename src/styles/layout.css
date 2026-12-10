@@ -882,3 +882,28 @@
   .browse-sort-controls { order: 3; width: 100%; margin-inline-start: 0; }
   .browse-head .rail-controls { margin-inline-start: auto; }
 }
+
+/* Native Windows desktop windows use one viewport-sized shell. The document
+   itself is clipped by foundation.css; only the active page region scrolls. */
+.app[data-tauri-windows="true"] {
+  overflow: clip;
+}
+
+.app[data-tauri-windows="true"] .app-shell {
+  height: 100%;
+  min-height: 0;
+}
+
+.app[data-tauri-windows="true"] .app-main {
+  height: 100%;
+  min-height: 0;
+}
+
+.app[data-tauri-windows="true"] #main-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
