@@ -389,40 +389,40 @@ export default function SettingsScreen({
           </div>
 
           <div className="settings-provider-health" aria-live="polite" aria-busy={providersLoading}>
-          {providersLoading && (
-            <p className="settings-note" role="status">Checking provider health…</p>
-          )}
-          {providersError && (
-            <p className="settings-note is-error" role="alert">{providersError}</p>
-          )}
-          {!providersLoading && !providersError && providers.length === 0 && (
-            <p className="settings-note">No providers are registered.</p>
-          )}
-          {providers.map((provider) => (
-            <div className="settings-row" key={provider.id}>
-              <div className="settings-row-copy">
-                <h3>{provider.name}</h3>
-                <p>
-                  <span className={`provider-health-state is-${provider.status}`}>
-                    {healthLabel(provider.status)}
-                  </span>
-                  {provider.consecutiveFailures > 0
-                    ? ` · ${provider.consecutiveFailures} consecutive ${provider.consecutiveFailures === 1 ? "failure" : "failures"}`
-                    : ""}
-                </p>
-                {provider.lastSuccessAt !== null && (
-                  <p>Last successful request: {new Date(provider.lastSuccessAt).toLocaleString()}</p>
-                )}
-                {provider.lastFailureAt !== null && (
-                  <p>Last failed request: {new Date(provider.lastFailureAt).toLocaleString()}</p>
-                )}
-                {provider.lastError && <p className="provider-health-error">{provider.lastError}</p>}
-                {provider.circuitOpenUntil !== null && (
-                  <p>Circuit open until: {new Date(provider.circuitOpenUntil).toLocaleTimeString()}</p>
-                )}
+            {providersLoading && (
+              <p className="settings-note" role="status">Checking provider health…</p>
+            )}
+            {providersError && (
+              <p className="settings-note is-error" role="alert">{providersError}</p>
+            )}
+            {!providersLoading && !providersError && providers.length === 0 && (
+              <p className="settings-note">No providers are registered.</p>
+            )}
+            {providers.map((provider) => (
+              <div className="settings-row" key={provider.id}>
+                <div className="settings-row-copy">
+                  <h3>{provider.name}</h3>
+                  <p>
+                    <span className={`provider-health-state is-${provider.status}`}>
+                      {healthLabel(provider.status)}
+                    </span>
+                    {provider.consecutiveFailures > 0
+                      ? ` · ${provider.consecutiveFailures} consecutive ${provider.consecutiveFailures === 1 ? "failure" : "failures"}`
+                      : ""}
+                  </p>
+                  {provider.lastSuccessAt !== null && (
+                    <p>Last successful request: {new Date(provider.lastSuccessAt).toLocaleString()}</p>
+                  )}
+                  {provider.lastFailureAt !== null && (
+                    <p>Last failed request: {new Date(provider.lastFailureAt).toLocaleString()}</p>
+                  )}
+                  {provider.lastError && <p className="provider-health-error">{provider.lastError}</p>}
+                  {provider.circuitOpenUntil !== null && (
+                    <p>Circuit open until: {new Date(provider.circuitOpenUntil).toLocaleTimeString()}</p>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
           </div>
         </div>
       </section>
