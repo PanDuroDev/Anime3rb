@@ -298,27 +298,27 @@ export default function SettingsScreen({
 
         <div className="settings-card settings-appearance-card">
           <div className="theme-options" role="group" aria-label="Theme">
-          {THEME_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              className="theme-option"
-              type="button"
-              aria-pressed={themePreference === option.value}
-              onClick={() => onThemePreferenceChange(option.value)}
-            >
-              <span className={`theme-option-preview is-${option.value}`} aria-hidden="true">
-                <i /><i /><i />
-              </span>
-              <span className="theme-option-title">{option.title}</span>
-              <span className="theme-option-description">{option.description}</span>
-            </button>
-          ))}
-        </div>
-        <p className="settings-current" aria-live="polite">
-          {themePreference === "system"
-            ? `System appearance is currently using ${currentAppearance} mode.`
-            : `Current appearance: ${currentAppearance} mode.`}
-        </p>
+            {THEME_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                className="theme-option"
+                type="button"
+                aria-pressed={themePreference === option.value}
+                onClick={() => onThemePreferenceChange(option.value)}
+              >
+                <span className={`theme-option-preview is-${option.value}`} aria-hidden="true">
+                  <i /><i /><i />
+                </span>
+                <span className="theme-option-title">{option.title}</span>
+                <span className="theme-option-description">{option.description}</span>
+              </button>
+            ))}
+          </div>
+          <p className="settings-current" aria-live="polite">
+            {themePreference === "system"
+              ? `System appearance is currently using ${currentAppearance} mode.`
+              : `Current appearance: ${currentAppearance} mode.`}
+          </p>
 
           <div className="settings-row">
             <div className="settings-row-copy">
@@ -388,8 +388,7 @@ export default function SettingsScreen({
             </select>
           </div>
 
-
-        <div className="settings-provider-health" aria-live="polite" aria-busy={providersLoading}>
+          <div className="settings-provider-health" aria-live="polite" aria-busy={providersLoading}>
           {providersLoading && (
             <p className="settings-note" role="status">Checking provider health…</p>
           )}
@@ -424,7 +423,7 @@ export default function SettingsScreen({
               </div>
             </div>
           ))}
-        </div>
+          </div>
         </div>
       </section>
 
