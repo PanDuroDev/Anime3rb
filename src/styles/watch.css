@@ -649,3 +649,14 @@
     height: 48px;
   }
 }
+
+
+/* Keep the player and its loading frame inside the Watch content region. */
+.watch-page .watch-main {
+  margin-inline: 0;
+  min-width: 0;
+}
+
+.watch-page .watch-player-skeleton {
+  border-radius: 8px;
+}
