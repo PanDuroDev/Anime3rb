@@ -125,7 +125,7 @@
   outline-offset: 2px;
 }
 
-.favorites-page .favorites-loading {
+.favorites-page .empty-state.favorites-loading {
   min-height: 160px;
   display: flex;
   align-items: center;
