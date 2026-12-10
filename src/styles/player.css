@@ -1018,3 +1018,26 @@ html[data-anime3rb-cinema="true"] .watch-bar {
     height: 24px;
   }
 }
+
+
+/* Keep the light-theme playback palette neutral despite the legacy foundation bridge. */
+:root[data-theme="light"] .player {
+  --accent: #f1f1f1;
+  --accent-contrast: #0f0f0f;
+  --accent-tint: rgba(241, 241, 241, .14);
+  --accent-tint-strong: rgba(241, 241, 241, .24);
+  --focus-ring: #ffffff;
+}
+
+/* Later shell responsive rules shrink a few controls; preserve the 48px touch target. */
+@media (hover: none), (pointer: coarse) {
+  .player .controls .btn {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
+  }
+
+  .player .controls .pills .pill {
+    min-height: 48px;
+  }
+}
