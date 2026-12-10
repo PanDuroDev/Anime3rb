@@ -584,8 +584,12 @@
   align-items: center;
   padding: 3px 9px;
   border: 1px solid var(--line);
-  background: var(--panel);
+  border-radius: var(--radius-badge);
+  background: var(--surface-raised);
   color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
 
@@ -595,10 +599,12 @@
   align-items: center;
   padding: 3px 9px;
   border: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
+  border-radius: var(--radius-badge);
+  background: var(--panel);
+  color: var(--text);
   font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
 }
 
 .anime-extra-meta {
@@ -1041,15 +1047,6 @@
   font-size: 13px;
 }
 
-.related-anime .poster {
-  border: 1px solid var(--line);
-  border-radius: 0;
-}
-
-.related-anime .card:focus-visible .poster {
-  outline-offset: 3px;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .ep-card.is-grid:hover {
     background: var(--surface-2, var(--soft));
@@ -1078,74 +1075,6 @@
 @media (prefers-reduced-motion: reduce) {
   .ep-card.is-grid:hover .ep-thumb img { transform: none; }
 }
-
-/* Related-anime quick actions share one square, neutral button treatment. */
-.related-anime .catalog-card .catalog-watchlist,
-.related-anime .catalog-card .card-favorite {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 36px;
-  border: 1px solid var(--line);
-  border-radius: 0;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: none;
-  transition:
-    color var(--transition-fast),
-    border-color var(--transition-fast),
-    background-color var(--transition-fast),
-    opacity var(--transition-fast);
-}
-
-.related-anime .catalog-card .catalog-watchlist {
-  padding: 0 10px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.related-anime .catalog-card .card-favorite {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  padding: 0;
-}
-
-.related-anime .catalog-card .catalog-watchlist:hover,
-.related-anime .catalog-card .catalog-watchlist[aria-pressed="true"],
-.related-anime .catalog-card .card-favorite:hover,
-.related-anime .catalog-card .card-favorite[aria-pressed="true"] {
-  transform: none;
-  border-color: var(--line-strong);
-  background: var(--surface-2, var(--soft));
-  color: var(--text);
-}
-
-.related-anime .catalog-card .catalog-watchlist:focus-visible,
-.related-anime .catalog-card .card-favorite:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.related-anime .catalog-card .catalog-watchlist:active,
-.related-anime .catalog-card .card-favorite:active {
-  transform: translateY(1px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .related-anime .catalog-card .catalog-watchlist,
-  .related-anime .catalog-card .card-favorite {
-    transition: none;
-  }
-
-  .related-anime .catalog-card .catalog-watchlist:active,
-  .related-anime .catalog-card .card-favorite:active {
-    transform: none;
-  }
-}
-
-
 
 @media (hover: none), (pointer: coarse) {
   .anime-actions .primary,
