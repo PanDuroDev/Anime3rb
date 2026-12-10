@@ -478,16 +478,16 @@ button.account-profile-choice { width: 100%; cursor: pointer; }
   .topbar-actions { gap: 5px; }
 }
 
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .settings-action,
-  .settings-file-input { min-height: 48px; }
-  .settings-file-input::file-selector-button { min-height: 48px; }
-  .settings-switch { min-width: 56px; min-height: 48px; }
+  .settings-file-input { min-height: var(--control-height-touch); }
+  .settings-file-input::file-selector-button { min-height: var(--control-height-touch); }
+  .settings-switch { min-width: 56px; min-height: var(--hit-touch); }
   .theme-option { min-height: 80px; }
-  .account-field input { min-height: 48px; }
-  .account-text-button { min-height: 48px; }
-  .account-confirm { min-height: 48px; align-items: center; padding-block: 8px; }
+  .account-field input { min-height: var(--control-height-touch); }
+  .account-text-button { min-height: var(--hit-touch); }
+  .account-confirm { min-height: var(--hit-touch); align-items: center; padding-block: 8px; }
   .account-profile-choice { min-height: 60px; }
-  .avatar-choice { min-width: 48px; min-height: 48px; }
+  .avatar-choice { min-width: var(--hit-touch); min-height: var(--hit-touch); }
   .profile-tile { min-height: 148px; }
 }

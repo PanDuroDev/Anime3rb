@@ -105,7 +105,7 @@
   }
   .watchlist-entry { gap: 8px; padding: 9px; }
 }
-@media (pointer: coarse) { .watchlist-remove { min-height: 48px; } }
+@media (any-pointer: coarse) { .watchlist-remove { min-height: var(--control-height-touch); } }
 @media (prefers-reduced-motion: reduce) {
   .watchlist-entry,
   .watchlist-remove { transition: none; }

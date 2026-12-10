@@ -240,10 +240,10 @@
   .update-window-head { padding: 12px 14px; }
   .update-window-body { padding: 14px; }
 }
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .update-install,
-  .update-later { min-height: 48px; }
-  .update-window-close { width: 48px; height: 48px; flex-basis: 48px; }
+  .update-later { min-height: var(--control-height-touch); }
+  .update-window-close { width: var(--hit-touch); height: var(--hit-touch); flex-basis: var(--hit-touch); }
 }
 @media (prefers-reduced-motion: reduce) {
   .update-progress-track i { transition: none; }

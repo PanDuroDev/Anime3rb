@@ -235,9 +235,9 @@
   .schedule-loading-lines { flex-basis: 100%; margin-inline-start: 40px; }
   .schedule-retry { margin-inline-start: 40px; }
 }
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .schedule-entry-toggle { min-height: 76px; }
-  .schedule-retry { min-height: 48px; }
+  .schedule-retry { min-height: var(--control-height-touch); }
 }
 @media (prefers-reduced-motion: reduce) {
   .schedule-loading-lines span { animation: none; }

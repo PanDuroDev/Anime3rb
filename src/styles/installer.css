@@ -158,10 +158,10 @@
   .installer-body,
   .installer-done { margin-block: 10px; padding-block: 16px; }
 }
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .installer-dir input,
   .installer-dir button,
   .installer-check,
   .installer-actions .update-install,
-  .installer-actions .update-later { min-height: 48px; }
+  .installer-actions .update-later { min-height: var(--control-height-touch); }
 }
