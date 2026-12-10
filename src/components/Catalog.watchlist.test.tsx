@@ -37,8 +37,8 @@ it("opens compact Favorites and Watchlist actions from a phone card context gest
   }]} open={vi.fn()} />);
   const cardTitle = await screen.findByText("Long Press Fixture", { exact: true });
   const card = cardTitle.closest("button");
-  expect(card).not.toBeNull();
-  fireEvent.contextMenu(card!);
+  if (!card) throw new Error("Expected the anime card button to exist");
+  fireEvent.contextMenu(card);
   expect(screen.getByRole("menu", { name: "Actions for Long Press Fixture" })).toBeTruthy();
   await userEvent.click(screen.getByRole("menuitem", { name: "Add to Watchlist" }));
   expect(readPersonalLibrary().some((entry) => entry.name === "Long Press Fixture")).toBe(true);
