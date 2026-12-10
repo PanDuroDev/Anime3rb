@@ -1,8 +1,14 @@
-/* ---------- Anime page ---------- */
+/* ---------- Anime details and episode catalogue ---------- */
+
+.anime-page {
+  min-width: 0;
+  container-name: anime-content;
+  container-type: inline-size;
+}
 
 .anime-head {
   display: grid;
-  grid-template-columns: 180px 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   margin: 8px 0 8px;
   padding: 22px;
@@ -520,7 +526,7 @@
    Keep all existing data, navigation and playback behavior in the React components. */
 
 .anime-head {
-  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(18px, 2.4vw, 30px);
   margin: 8px 0 0;
   padding: clamp(18px, 2.6vw, 28px);
@@ -529,11 +535,24 @@
   box-shadow: none;
 }
 
+/* Split artwork and details only when the actual details region can support both. */
+@container anime-content (min-width: 640px) {
+  .anime-head {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+
+  .anime-extra-meta {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  }
+}
+
 .poster-lg {
+  width: min(100%, 180px);
   max-width: 180px;
   max-height: none;
+  justify-self: start;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-media);
   background: var(--soft);
 }
 
@@ -583,19 +602,23 @@
 }
 
 .anime-extra-meta {
-  gap: 7px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
   margin: 12px 0 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .anime-extra-meta-item {
-  min-width: 84px;
+  min-width: 0;
   gap: 4px;
-  padding: 9px 11px;
+  padding: 10px 12px;
+  border: 0;
+  border-block-end: 1px solid var(--line);
   border-radius: 0;
-  background: var(--panel);
+  background: transparent;
 }
 
 .anime-extra-meta-item dt {
@@ -610,18 +633,25 @@
 }
 
 .anime-extra-meta-source {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
   font-size: 12px;
 }
 
 @media (max-width: 600px) {
   .anime-extra-meta {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-    padding: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .anime-extra-meta-item { min-width: 0; padding: 7px 8px; }
-  .anime-extra-meta-source { grid-column: 1 / -1; }
+
+  .anime-extra-meta-item {
+    min-width: 0;
+    padding: 8px 10px;
+  }
+
+  .anime-extra-meta-source {
+    grid-column: 1 / -1;
+    padding: 8px 10px;
+  }
 }
 
 .desc {
@@ -768,7 +798,7 @@
   min-height: 20px;
   padding: 2px 7px;
   border-color: var(--line-strong);
-  border-radius: 0;
+  border-radius: var(--radius-badge);
   background: var(--surface-2, var(--soft));
   color: var(--text-2, var(--muted));
   font-size: 10px;
@@ -863,7 +893,7 @@
   min-height: 20px;
   padding: 2px 7px;
   border: 1px solid var(--line-strong);
-  border-radius: 0;
+  border-radius: var(--radius-badge);
   background: var(--surface-2, var(--soft));
   color: var(--text);
   font-size: 10px;
@@ -963,8 +993,8 @@
 @media (hover: none), (pointer: coarse) {
   .ep-card.is-grid .ep-status-toggle {
     flex: none;
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
   }
 }
 
@@ -1115,3 +1145,20 @@
   }
 }
 
+
+
+@media (hover: none), (pointer: coarse) {
+  .anime-actions .primary,
+  .anime-actions .ghost,
+  .episode-search input,
+  .season-select select,
+  .episode-page-arrow {
+    min-height: 48px;
+  }
+
+  .episode-page-arrow {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
+  }
+}
