@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { CardGrid } from "./Catalog";
 import { readPersonalLibrary, removePersonalLibraryRecord } from "../lib/personal-library";
-import { fireEvent, render, screen, userEvent } from "../test/test-utils";
+import { render, screen, userEvent } from "../test/test-utils";
+import { fireEvent } from "@testing-library/react";
 
 vi.mock("./Img", () => ({
   Img: ({ src }: { src?: string }) => <span>{src || "missing artwork"}</span>,
