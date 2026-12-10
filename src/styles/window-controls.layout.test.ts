@@ -1,9 +1,6 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import layoutCss from "./layout.css?raw";
+import controlsCss from "./window-controls.css?raw";
 import { expect, it } from "vitest";
-
-const layoutCss = readFileSync(fileURLToPath(new URL("./layout.css", import.meta.url)), "utf8");
-const controlsCss = readFileSync(fileURLToPath(new URL("./window-controls.css", import.meta.url)), "utf8");
 
 it("places the rail header across the full app width and starts the sidebar below it", () => {
   expect(layoutCss).toMatch(/\.app\[data-shell="rail"\]\[data-tauri-desktop="true"\]\s*\{\s*--rail-header-height:\s*60px;/s);
