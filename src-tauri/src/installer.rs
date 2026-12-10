@@ -168,13 +168,11 @@ pub fn style_window(app: &tauri::App) {
     let _ = window.center();
 }
 
-/// Windows 11 rounds every window by default; the app design is square.
 #[cfg(windows)]
-pub fn square_corners(window: &tauri::WebviewWindow) {
+fn set_window_corner_preference(window: &tauri::WebviewWindow, preference: u32) {
     use std::ffi::c_void;
 
     const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
-    const DWMWCP_DONOTROUND: u32 = 1;
 
     #[link(name = "dwmapi")]
     unsafe extern "system" {
@@ -189,7 +187,6 @@ pub fn square_corners(window: &tauri::WebviewWindow) {
     let Ok(hwnd) = window.hwnd() else {
         return;
     };
-    let preference = DWMWCP_DONOTROUND;
     unsafe {
         DwmSetWindowAttribute(
             hwnd.0 as isize,
@@ -198,6 +195,20 @@ pub fn square_corners(window: &tauri::WebviewWindow) {
             std::mem::size_of::<u32>() as u32,
         );
     }
+}
+
+/// Keep the dedicated installer UI square.
+#[cfg(windows)]
+pub fn square_corners(window: &tauri::WebviewWindow) {
+    const DWMWCP_DONOTROUND: u32 = 1;
+    set_window_corner_preference(window, DWMWCP_DONOTROUND);
+}
+
+/// Opt the main app window into the Windows 11 native rounded-corner treatment.
+#[cfg(windows)]
+pub fn round_corners(window: &tauri::WebviewWindow) {
+    const DWMWCP_ROUND: u32 = 2;
+    set_window_corner_preference(window, DWMWCP_ROUND);
 }
 
 #[tauri::command]
