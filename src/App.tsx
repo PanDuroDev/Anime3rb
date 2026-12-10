@@ -33,6 +33,7 @@ import { useThemePreference } from "./lib/use-theme-preference";
 import { reconcileProviderSelection } from "./lib/api";
 import AccountScreen from "./screens/AccountScreen";
 import { ProfileAvatarImage } from "./components/ProfileAvatar";
+import appLogo from "../src-tauri/icons/128x128.png";
 import {
   accountInitials,
   getAccountsStatus,
@@ -948,7 +949,7 @@ export default function App() {
               <div className="topbar-start" data-tauri-drag-region>
                 {IS_DESKTOP && <WindowControls />}
                 <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
-                  <span className="brand-dot"><Icon name="play" size={15} /></span>
+                  <img className="brand-logo" src={appLogo} alt="" aria-hidden="true" />
                   <span className="brand-name">Anime<b>3rb</b></span>
                 </button>
               </div>
@@ -960,8 +961,8 @@ export default function App() {
                     placeholder="Search anime…"
                     aria-label="Search"
                   />
-                  <button type="submit" aria-label="Submit search">
-                    <Icon name="arrowRight" size={18} />
+                  <button type="submit" aria-label="Search">
+                    <Icon name="search" size={18} />
                   </button>
                 </form>
               )}
