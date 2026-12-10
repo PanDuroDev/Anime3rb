@@ -523,8 +523,7 @@
 
 .navigation-menu-link svg { flex: 0 0 var(--icon-touch); }
 
-.navigation-menu-link:hover,
-.navigation-menu-link.is-active {
+.navigation-menu-link:hover:not(.is-active) {
   border-color: var(--line);
   background: var(--soft);
   color: var(--text);
