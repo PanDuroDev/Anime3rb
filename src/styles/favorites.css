@@ -101,7 +101,7 @@
   opacity: 1;
   pointer-events: auto;
   border-color: var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-media);
   background: rgba(0, 0, 0, .78);
   color: #fff;
   box-shadow: none;
@@ -294,7 +294,7 @@
   background: var(--soft);
 }
 
-/* The labelled details-page action follows the same square button language as Watchlist. */
+/* The labelled favorite action matches the rounded details-page action group. */
 .anime-actions .anime-favorite {
   display: inline-flex;
   align-items: center;
@@ -303,7 +303,7 @@
   min-height: 42px;
   padding: 8px 14px;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-media);
   background: transparent;
   color: var(--text);
   box-shadow: none;
