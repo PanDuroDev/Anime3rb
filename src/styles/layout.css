@@ -326,7 +326,6 @@
   font-weight: var(--font-weight-bold);
 }
 
-.account-menu-toggle:hover,
 .navigation-menu-toggle:hover,
 .navigation-menu-close:hover {
   border-color: var(--line-strong);
