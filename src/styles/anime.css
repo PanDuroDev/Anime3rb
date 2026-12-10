@@ -584,7 +584,7 @@
   align-items: center;
   padding: 3px 9px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-badge);
+  border-radius: var(--radius-media);
   background: var(--surface-raised);
   color: var(--text);
   font-size: 12px;
@@ -599,7 +599,7 @@
   align-items: center;
   padding: 3px 9px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-badge);
+  border-radius: var(--radius-media);
   background: var(--panel);
   color: var(--text);
   font-size: 12px;
@@ -675,7 +675,7 @@
 .anime-actions .ghost {
   min-height: 42px;
   padding: 8px 14px;
-  border-radius: 0;
+  border-radius: var(--radius-media);
   font-size: 13px;
 }
 
