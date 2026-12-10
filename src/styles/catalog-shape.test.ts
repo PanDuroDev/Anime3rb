@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const cardsCss = readFileSync(new URL("./cards.css", import.meta.url), "utf8");
-const catalogCss = readFileSync(new URL("./catalog.css", import.meta.url), "utf8");
-const favoritesCss = readFileSync(new URL("./favorites.css", import.meta.url), "utf8");
-const animeCss = readFileSync(new URL("./anime.css", import.meta.url), "utf8");
-const foundationCss = readFileSync(new URL("./foundation.css", import.meta.url), "utf8");
-const appStyles = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+const cardsCss = readFileSync("src/styles/cards.css", "utf8");
+const catalogCss = readFileSync("src/styles/catalog.css", "utf8");
+const favoritesCss = readFileSync("src/styles/favorites.css", "utf8");
+const animeCss = readFileSync("src/styles/anime.css", "utf8");
+const foundationCss = readFileSync("src/styles/foundation.css", "utf8");
+const appStyles = readFileSync("src/styles.css", "utf8");
 
 function ruleBody(stylesheet: string, selector: string): string {
   const selectorIndex = stylesheet.indexOf(selector);
