@@ -73,7 +73,7 @@ The values below are candidate semantic tokens for review. They preserve the neu
 | color.text.secondary | #545454 | #C0C0C0 | Supporting copy and descriptions | Default and raised surfaces |
 | color.text.muted | #595959 | #B3B3B3 | Metadata and secondary labels | Subtle surface |
 | color.text.placeholder | #626262 | #B3B3B3 | Input placeholders; never use as the only field label | Light field #FFFFFF / dark field #181818 |
-| color.text.disabled | #626262 | #8C8C8C | Disabled labels/icons | Subtle surface; voluntarily kept readable even though inactive controls are exempt from the WCAG contrast criteria |
+| color.text.disabled | #595959 | #8C8C8C | Disabled labels/icons | Subtle surface; voluntarily kept readable even though inactive controls are exempt from the WCAG contrast criteria |
 | color.accent.default | #151515 | #F5F5F5 | Primary action surface and neutral emphasis | Inverted accent foreground |
 | color.accent.foreground | #FFFFFF | #090909 | Text/icons on the accent surface | Accent default |
 | color.accent.hover | #303030 | #E0E0E0 | Hover/pressed-adjacent neutral surface | White foreground in light; #090909 foreground in dark |
@@ -130,7 +130,7 @@ Ratios below were calculated using the WCAG relative-luminance contrast formula 
 | Light | #545454 secondary | #F7F7F7 default surface | 5.42:1 | 4.5:1 normal text | Pass |
 | Light | #626262 placeholder | #FFFFFF field | 4.70:1 | 4.5:1 normal text | Pass |
 | Light | #595959 muted | #EEEEEE raised surface | 4.72:1 | 4.5:1 normal text | Pass |
-| Light | #626262 disabled | #EEEEEE raised surface | 4.15:1 | Voluntary readability target; inactive-control contrast is exempt | Pass (advisory) |
+| Light | #595959 disabled | #EEEEEE raised surface | 4.72:1 | Voluntary readability target; inactive-control contrast is exempt | Pass (advisory) |
 | Light | #FFFFFF accent foreground | #151515 accent | 15.68:1 | 4.5:1 normal text | Pass |
 | Light | #FFFFFF accent foreground | #303030 hover | 10.18:1 | 4.5:1 normal text | Pass |
 | Light | #151515 selected foreground | #E5E5E5 selected surface | 12.94:1 | 4.5:1 normal text | Pass |
