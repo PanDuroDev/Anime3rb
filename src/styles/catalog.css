@@ -32,7 +32,6 @@
   gap: var(--space-3, 12px);
   margin-block: var(--space-6, 32px) var(--space-3, 12px);
   padding-block-end: var(--space-2, 8px);
-  border-block-end: 1px solid var(--line);
 }
 
 .home-page .section-head.rail-head h2,
