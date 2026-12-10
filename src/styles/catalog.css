@@ -158,12 +158,20 @@
 .catalog-page .badge,
 .favorites-page .badge,
 .related-anime .badge {
-  border: 1px solid rgba(255, 255, 255, .24);
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, .28);
   border-radius: var(--radius-badge);
-  background: rgba(0, 0, 0, .84);
+  background: rgba(0, 0, 0, .76);
   color: #fff;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .home-page .pbar i {
