@@ -960,8 +960,8 @@ export default function App() {
                     placeholder="Search anime…"
                     aria-label="Search"
                   />
-                  <button type="submit" aria-label="Submit search">
-                    <Icon name="arrowRight" size={18} />
+                  <button type="submit" aria-label="Search">
+                    <Icon name="search" size={18} />
                   </button>
                 </form>
               )}
