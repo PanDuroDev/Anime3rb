@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 
 const layoutCss = readFileSync(new URL("../src/styles/layout.css", import.meta.url), "utf8");
 const controlsCss = readFileSync(new URL("../src/styles/window-controls.css", import.meta.url), "utf8");
+const catalogCss = readFileSync(new URL("../src/styles/catalog.css", import.meta.url), "utf8");
 const appRust = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
 const installerRust = readFileSync(new URL("../src-tauri/src/installer.rs", import.meta.url), "utf8");
 const appTsx = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
@@ -86,6 +87,18 @@ assert.ok(activeMenuRule, "the active navigation row has a dedicated style");
 assert.match(activeMenuRule[1], /border-color:\s*transparent;/, "the active row has no visible edge stripe");
 assert.ok(!/box-shadow\s*:/.test(activeMenuRule[1]), "active menu rows do not use an inset selection stripe");
 
+const sectionHeadingRule = catalogCss.match(/\.home-page \.section-head\.rail-head,\s*\.catalog-page \.section-head\s*\{([^}]*)\}/s);
+assert.ok(sectionHeadingRule, "home rails and catalogue section headings share the same heading rule");
+assert.ok(
+  !/border-(?:block-end|bottom)\s*:/.test(sectionHeadingRule[1]),
+  "section headings do not draw a divider line between their titles and anime cards",
+);
+assert.match(
+  sectionHeadingRule[1],
+  /padding-block-end:\s*var\(--space-2, 8px\);/,
+  "the spacing below section titles is preserved after removing the divider",
+);
+
 assert.match(
   appTsx,
   /data-tauri-windows=\{[\s\S]*?isTauri\(\)[\s\S]*?Windows/i,
@@ -114,4 +127,4 @@ assert.match(
   "the installer restores its native shadow and square-corner treatment",
 );
 
-console.log("Window-control rail layout regression checks passed.");
+console.log("Window chrome and catalogue section-heading regression checks passed.");
