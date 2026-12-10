@@ -161,8 +161,12 @@
 /* At rail widths, place the toolbar above both the rail and page content.
    The sidebar and page then begin below it, leaving the window controls in
    the toolbar instead of floating over navigation icons. */
+.app[data-shell="rail"][data-tauri-desktop="true"] {
+  --rail-header-height: 60px;
+}
+
 .app[data-shell="rail"][data-tauri-desktop="true"] .app-shell {
-  grid-template-rows: var(--topbar-height) minmax(0, 1fr);
+  grid-template-rows: var(--rail-header-height) minmax(0, 1fr);
 }
 
 .app[data-shell="rail"][data-tauri-desktop="true"] .app-main {
@@ -172,6 +176,7 @@
 .app[data-shell="rail"][data-tauri-desktop="true"] .topbar {
   grid-column: 1 / -1;
   grid-row: 1;
+  min-height: var(--rail-header-height);
   margin-inline: 0;
   padding-inline: var(--app-gutter);
 }
@@ -187,8 +192,8 @@
 .app[data-shell="rail"][data-tauri-desktop="true"] .app-sidebar {
   grid-column: 1;
   grid-row: 2;
-  top: var(--topbar-height);
-  height: calc(100dvh - var(--topbar-height));
+  top: var(--rail-header-height);
+  height: calc(100dvh - var(--rail-header-height));
   padding-top: var(--space-4);
 }
 
