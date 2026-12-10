@@ -72,8 +72,8 @@ The values below are candidate semantic tokens for review. They preserve the neu
 | color.text.primary | #151515 | #F5F5F5 | Headings, body copy, primary labels | Canvas, default, and raised surfaces |
 | color.text.secondary | #545454 | #C0C0C0 | Supporting copy and descriptions | Default and raised surfaces |
 | color.text.muted | #595959 | #B3B3B3 | Metadata and secondary labels | Subtle surface |
-| color.text.placeholder | #666666 | #B3B3B3 | Input placeholders; never use as the only field label | Light field #FFFFFF / dark field #181818 |
-| color.text.disabled | #686868 | #8C8C8C | Disabled labels/icons | Subtle surface; voluntarily kept readable even though inactive controls are exempt from the WCAG contrast criteria |
+| color.text.placeholder | #626262 | #B3B3B3 | Input placeholders; never use as the only field label | Light field #FFFFFF / dark field #181818 |
+| color.text.disabled | #626262 | #8C8C8C | Disabled labels/icons | Subtle surface; voluntarily kept readable even though inactive controls are exempt from the WCAG contrast criteria |
 | color.accent.default | #151515 | #F5F5F5 | Primary action surface and neutral emphasis | Inverted accent foreground |
 | color.accent.foreground | #FFFFFF | #090909 | Text/icons on the accent surface | Accent default |
 | color.accent.hover | #303030 | #E0E0E0 | Hover/pressed-adjacent neutral surface | White foreground in light; #090909 foreground in dark |
