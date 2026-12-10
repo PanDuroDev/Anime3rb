@@ -104,9 +104,15 @@ function configureAndroidBack() {
   };
 }
 
+function setViewport(width: number, height: number) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: width });
+  Object.defineProperty(window, "innerHeight", { configurable: true, writable: true, value: height });
+}
+
 beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, "", "/");
+  setViewport(1024, 768);
   mockGetCurrent.mockResolvedValue(null);
   mockOnOpenUrl.mockResolvedValue(vi.fn());
 });
@@ -583,4 +589,132 @@ it("uses Android Back to close the app drawer before navigating or exiting", asy
   } finally {
     android.restoreUserAgent();
   }
+});
+
+it("switches the shell immediately above and below the 1120, 832, and 720 thresholds", async () => {
+  configureRequests();
+  const cases = [
+    [1440, 900, "desktop"],
+    [1120, 900, "desktop"],
+    [1119, 900, "rail"],
+    [832, 900, "rail"],
+    [831, 900, "tablet"],
+    [721, 900, "tablet"],
+    [720, 900, "phone"],
+    [360, 800, "phone"],
+  ] as const;
+
+  for (const [width, height, shell] of cases) {
+    setViewport(width, height);
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+
+    const app = document.querySelector(".app") as HTMLElement;
+    expect(app.dataset.shell, `${width}x${height}`).toBe(shell);
+    expect(document.querySelector(".app-sidebar") !== null, `${width}x${height}`)
+      .toBe(shell === "desktop" || shell === "rail");
+    expect(screen.queryByRole("navigation", { name: "Primary" }) !== null, `${width}x${height}`)
+      .toBe(shell === "phone");
+    unmount();
+  }
+});
+
+it("uses the overlay drawer instead of the rail on a short viewport", async () => {
+  configureRequests();
+  setViewport(1000, 480);
+
+  const first = render(<App />);
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  expect((document.querySelector(".app") as HTMLElement).dataset.shell).toBe("tablet");
+  expect(document.querySelector(".app-sidebar")).toBeNull();
+  first.unmount();
+
+  setViewport(1000, 481);
+  const second = render(<App />);
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  expect((document.querySelector(".app") as HTMLElement).dataset.shell).toBe("rail");
+  expect(document.querySelector(".app-sidebar")).not.toBeNull();
+  second.unmount();
+
+  setViewport(720, 400);
+  render(<App />);
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  expect((document.querySelector(".app") as HTMLElement).dataset.shell).toBe("phone");
+  expect(screen.getByRole("navigation", { name: "Primary" })).toBeTruthy();
+});
+
+it("preserves the current route and focus while resizing across shell thresholds", async () => {
+  configureRequests();
+  setViewport(1440, 900);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  await user.click(screen.getByRole("button", { name: "Browse" }));
+  expect(await screen.findByRole("heading", { name: "All anime" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/browse");
+
+  const brand = screen.getByRole("button", { name: "Anime3rb home" });
+  brand.focus();
+  expect(document.activeElement).toBe(brand);
+
+  for (const [width, height] of [[720, 900], [831, 900], [1119, 900], [1280, 900]] as const) {
+    setViewport(width, height);
+    await act(async () => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(window.location.pathname, `${width}x${height}`).toBe("/browse");
+    expect(screen.getByRole("heading", { name: "All anime" })).toBeTruthy();
+    expect(document.activeElement, `${width}x${height}`).toBe(brand);
+  }
+});
+
+it("keeps phone primary entries to Home, Browse, Schedule, and a non-navigating Library group", async () => {
+  configureRequests();
+  setViewport(390, 844);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  const bottomNav = screen.getByRole("navigation", { name: "Primary" });
+  expect(within(bottomNav).getAllByRole("button").map((button) => button.textContent))
+    .toEqual(["Home", "Browse", "Schedule", "Library"]);
+
+  const historyLength = window.history.length;
+  await user.click(within(bottomNav).getByRole("button", { name: "Library" }));
+
+  const libraryMenu = screen.getByRole("menu", { name: "Library" });
+  expect(window.location.pathname).toBe("/");
+  expect(window.history.length).toBe(historyLength);
+  expect(screen.getByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+  expect(document.activeElement).toBe(within(libraryMenu).getByRole("menuitem", { name: "History" }));
+
+  await user.click(within(libraryMenu).getByRole("menuitem", { name: "History" }));
+  expect(await screen.findByRole("heading", { name: "Watch history" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/history");
+  expect(screen.queryByRole("menu", { name: "Library" })).toBeNull();
+  expect(
+    within(screen.getByRole("navigation", { name: "Primary" }))
+      .getByRole("button", { name: "Library" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
+});
+
+it("keeps Settings reachable from the phone account menu", async () => {
+  configureRequests();
+  setViewport(390, 844);
+  const user = userEvent.setup();
+  render(<App />);
+
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Account menu" }));
+  await user.click(
+    within(screen.getByRole("menu", { name: "Account menu" }))
+      .getByRole("menuitem", { name: "Settings" }),
+  );
+
+  expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/settings");
 });

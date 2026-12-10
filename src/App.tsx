@@ -63,6 +63,75 @@ type View =
   | { kind: "account" }
   | { kind: "not-found"; path: string };
 
+type ShellMode = "desktop" | "rail" | "tablet" | "phone";
+
+type NavigationDestination =
+  | "home"
+  | "browse"
+  | "schedule"
+  | "history"
+  | "favorites"
+  | "watchlist"
+  | "settings";
+
+type NavigationItem = {
+  destination: NavigationDestination;
+  label: string;
+  icon: string;
+};
+
+const NAVIGATION_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<NavigationItem> }> = [
+  {
+    label: "Discover",
+    items: [
+      { destination: "home", label: "Home", icon: "home" },
+      { destination: "browse", label: "Browse", icon: "compass" },
+      { destination: "schedule", label: "Schedule", icon: "calendar" },
+    ],
+  },
+  {
+    label: "Library",
+    items: [
+      { destination: "history", label: "History", icon: "history" },
+      { destination: "favorites", label: "Favorites", icon: "heart" },
+      { destination: "watchlist", label: "Watchlist", icon: "bookmark" },
+    ],
+  },
+  {
+    label: "Preferences",
+    items: [{ destination: "settings", label: "Settings", icon: "settings" }],
+  },
+];
+
+const LIBRARY_DESTINATIONS: ReadonlyArray<NavigationItem> = [
+  { destination: "history", label: "History", icon: "history" },
+  { destination: "favorites", label: "Favorites", icon: "heart" },
+  { destination: "watchlist", label: "Watchlist", icon: "bookmark" },
+];
+
+const PHONE_NAV_ITEMS: ReadonlyArray<NavigationItem> = [
+  { destination: "home", label: "Home", icon: "home" },
+  { destination: "browse", label: "Browse", icon: "compass" },
+  { destination: "schedule", label: "Schedule", icon: "calendar" },
+];
+
+/**
+ * Shell transitions are driven by the available app width (CSS px), not a
+ * device label. A short viewport in the rail range uses the overlay drawer so
+ * a wide, short phone/tablet window is never mistaken for a desktop sidebar.
+ */
+function shellModeFor(width: number, height: number): ShellMode {
+  if (width <= 720) return "phone";
+  if (height <= 480 && width < 1120) return "tablet";
+  if (width >= 1120) return "desktop";
+  if (width >= 832) return "rail";
+  return "tablet";
+}
+
+function isLibraryDestination(kind: View["kind"]): boolean {
+  return kind === "history" || kind === "favorites" || kind === "watchlist";
+}
+
 const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
 
 function viewFromRoute(route: AppRoute): View {
@@ -283,6 +352,10 @@ export default function App() {
   const nextEntryIdRef = useRef(initialNavigationId + 1);
   const exitRequested = useRef(false);
   const [query, setQuery] = useState("");
+  const [viewportSize, setViewportSize] = useState(() => ({
+    width: typeof window === "undefined" ? 1280 : window.innerWidth,
+    height: typeof window === "undefined" ? 800 : window.innerHeight,
+  }));
   const [accountRevision, setAccountRevision] = useState(0);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuToggleRef = useRef<HTMLButtonElement>(null);
@@ -294,7 +367,11 @@ export default function App() {
   const navigationMenuToggleRef = useRef<HTMLButtonElement>(null);
   const navigationMenuDialogRef = useRef<HTMLElement>(null);
   const restoreNavigationMenuFocusRef = useRef(true);
+  const [libraryMenuOpen, setLibraryMenuOpen] = useState(false);
+  const libraryMenuToggleRef = useRef<HTMLButtonElement>(null);
+  const libraryMenuRef = useRef<HTMLDivElement>(null);
   const view = currentNavigation(navigation);
+  const shellMode = shellModeFor(viewportSize.width, viewportSize.height);
   const mainRef = useRef<HTMLElement>(null);
   const activeViewKey = view.kind === "watchlist"
     ? "watchlist"
@@ -330,6 +407,14 @@ export default function App() {
                   ? `not-found:${view.path}`
                   : "home";
   const previousViewKey = useRef(activeViewKey);
+
+  useEffect(() => {
+    const updateViewport = () => {
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener("resize", updateViewport);
+    return () => window.removeEventListener("resize", updateViewport);
+  }, []);
 
   useEffect(() => {
     void reconcileProviderSelection();
@@ -384,6 +469,35 @@ export default function App() {
       document.removeEventListener("pointerdown", onPointerDown);
     };
   }, [accountMenuOpen]);
+
+  useEffect(() => {
+    if (!libraryMenuOpen) return;
+
+    libraryMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setLibraryMenuOpen(false);
+      libraryMenuToggleRef.current?.focus();
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (
+        libraryMenuRef.current?.contains(target) ||
+        libraryMenuToggleRef.current?.contains(target)
+      ) return;
+      setLibraryMenuOpen(false);
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [libraryMenuOpen]);
 
   const closeNavigationMenu = useCallback((restoreFocus = true) => {
     restoreNavigationMenuFocusRef.current = restoreFocus;
@@ -492,6 +606,49 @@ export default function App() {
     if (operation === "push") window.scrollTo({ top: 0 });
   }, [commitNavigation]);
 
+  const navigateTo = useCallback((destination: NavigationDestination) => {
+    const current = currentNavigation(navigationRef.current);
+    switch (destination) {
+      case "home":
+        go({ kind: "home" });
+        break;
+      case "browse":
+        go(
+          { kind: "browse", page: 1, genre: null, catalogType: null },
+          current.kind === "browse" ? "replace" : "push",
+        );
+        break;
+      case "history":
+        go({ kind: "history" }, current.kind === "history" ? "replace" : "push");
+        break;
+      case "favorites":
+        go({ kind: "favorites" }, current.kind === "favorites" ? "replace" : "push");
+        break;
+      case "watchlist":
+        go({ kind: "watchlist" });
+        break;
+      case "schedule":
+        go({ kind: "schedule" }, current.kind === "schedule" ? "replace" : "push");
+        break;
+      case "settings":
+        go({ kind: "settings" }, current.kind === "settings" ? "replace" : "push");
+        break;
+    }
+  }, [go]);
+
+  const selectDrawerDestination = useCallback((destination: NavigationDestination) => {
+    closeNavigationMenu(false);
+    navigateTo(destination);
+  }, [closeNavigationMenu, navigateTo]);
+
+  const previousShellModeRef = useRef(shellMode);
+  useEffect(() => {
+    if (previousShellModeRef.current === shellMode) return;
+    previousShellModeRef.current = shellMode;
+    if (navigationMenuOpenRef.current) closeNavigationMenu(false);
+    setLibraryMenuOpen(false);
+  }, [shellMode, closeNavigationMenu]);
+
   const openAccountRoute = useCallback((kind: "signin" | "signup" | "profiles" | "account", accountId?: string) => {
     setAccountMenuOpen(false);
     go(kind === "signin" && accountId ? { kind: "signin", accountId } : { kind });
@@ -504,6 +661,12 @@ export default function App() {
   }, [go]);
 
   const back = useCallback((): boolean => {
+    if (libraryMenuOpen) {
+      setLibraryMenuOpen(false);
+      libraryMenuToggleRef.current?.focus();
+      return true;
+    }
+
     if (navigationMenuOpenRef.current) {
       closeNavigationMenu(true);
       return true;
@@ -560,7 +723,7 @@ export default function App() {
     exitRequested.current = false;
     window.scrollTo({ top: 0 });
     return true;
-  }, [commitNavigation, closeNavigationMenu]);
+  }, [commitNavigation, closeNavigationMenu, libraryMenuOpen]);
 
   useEffect(() => {
     const current = currentNavigation(navigationRef.current);
@@ -741,161 +904,158 @@ export default function App() {
 
   return (
     <>
-      <div className="app">
+      <div
+        className="app"
+        data-shell={shellMode}
+        data-tauri-desktop={IS_DESKTOP ? "true" : "false"}
+      >
         <a className="skip-link" href="#main-content">Skip to main content</a>
         {IS_DESKTOP && (
           <div className="window-chrome">
             <WindowControls />
           </div>
         )}
-        <header className="topbar" data-tauri-drag-region>
-          <div className="topbar-start" data-tauri-drag-region>
-            {IS_DESKTOP && <WindowControls />}
-            <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
-              <span className="brand-dot"><Icon name="play" size={15} /></span>
-              <span className="brand-name">Anime<b>3rb</b></span>
-            </button>
-          </div>
-        {showGlobalSearch && (
-          <form className="searchbox" role="search" aria-label="Anime search" onSubmit={submit}>
-            <input
-              value={searchInputValue}
-              onChange={(event) => updateSearchInput(event.target.value)}
-              placeholder="Search anime…"
-              aria-label="Search"
-            />
-            <button type="submit" aria-label="Submit search">
-              <Icon name="arrowRight" size={18} />
-            </button>
-          </form>
-        )}
-        <div className="topbar-actions">
-          <button ref={accountMenuToggleRef} className="account-menu-toggle" type="button"
-            aria-label="Account menu" aria-haspopup="menu" aria-expanded={accountMenuOpen}
-            aria-controls="account-menu" onClick={() => setAccountMenuOpen((open) => !open)}>
-            {currentAccount
-              ? <ProfileAvatarImage avatar={currentAccount.avatar} still initials={accountInitials(currentAccount.displayName, currentAccount.email)} />
-              : <span>!</span>}
-          </button>
-          {accountMenuOpen && (
-            <div id="account-menu" className="account-menu-popover" role="menu" aria-label="Account menu" ref={accountMenuRef}>
-              <div className="account-menu-current">
-                <strong>{accountStatus.corrupt ? "Account data error" : currentAccount?.displayName ?? "Guest"}</strong>
-                <small>{accountStatus.corrupt ? "Export or repair account data" : currentAccount?.email || "Guest profile"}</small>
-              </div>
-              <button type="button" role="menuitem" onClick={() => openAccountRoute("profiles")}>Switch profile</button>
-              <button type="button" role="menuitem" onClick={() => openAccountRoute("signup")}>Add account</button>
-              <button type="button" role="menuitem" onClick={() => openAccountRoute("account")}>Account settings</button>
-              {currentAccount?.kind === "account"
-                ? <button type="button" role="menuitem" onClick={performSignOut}>Sign out</button>
-                : <button type="button" role="menuitem" onClick={() => openAccountRoute("signin")}>Sign in</button>}
-            </div>
+        <div className="app-shell">
+          {(shellMode === "desktop" || shellMode === "rail") && (
+            <aside className="app-sidebar">
+              <nav className="sidebar-groups" aria-label="App pages">
+                {NAVIGATION_GROUPS.map((group) => (
+                  <div className="sidebar-group" key={group.label}>
+                    <p className="sidebar-group-label">{group.label}</p>
+                    <div className="sidebar-links">
+                      {group.items.map((item) => (
+                        <button
+                          key={item.destination}
+                          type="button"
+                          className={`sidebar-link${view.kind === item.destination ? " is-active" : ""}`}
+                          aria-current={view.kind === item.destination ? "page" : undefined}
+                          title={item.label}
+                          onClick={() => navigateTo(item.destination)}
+                        >
+                          <Icon name={item.icon} size={20} />
+                          <span className="sidebar-link-label">{item.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </nav>
+            </aside>
           )}
-          <button ref={navigationMenuToggleRef} className="navigation-menu-toggle" type="button"
-            aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
-            aria-expanded={navigationMenuOpen} aria-controls="app-navigation"
-            onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}>
-            <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
-          </button>
-        </div>
-      </header>
 
-      {navigationMenuOpen && (
-        <div className="navigation-menu-layer">
-          <button
-            className="navigation-menu-backdrop"
-            type="button"
-            aria-label="Close navigation"
-            tabIndex={-1}
-            onClick={() => closeNavigationMenu(true)}
-          />
-          <aside
-            id="app-navigation"
-            className="navigation-menu-drawer"
-            ref={navigationMenuDialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="App navigation"
-            tabIndex={-1}
-          >
-            <div className="navigation-menu-header">
-              <span>Menu</span>
-              <button
-                className="navigation-menu-close"
-                type="button"
-                aria-label="Close navigation"
-                onClick={() => closeNavigationMenu(true)}
-              >
-                <Icon name="close" size={20} />
-              </button>
-            </div>
-            <nav className="navigation-menu-links" aria-label="App pages">
-              <button
-                className={`navigation-menu-link${view.kind === "home" ? " is-active" : ""}`}
-                aria-current={view.kind === "home" ? "page" : undefined}
-                type="button"
-                onClick={() => { closeNavigationMenu(false); go({ kind: "home" }); }}
-              >
-                <Icon name="home" size={20} /><span>Home</span>
-              </button>
-              <button
-                className={`navigation-menu-link${view.kind === "browse" ? " is-active" : ""}`}
-                aria-current={view.kind === "browse" ? "page" : undefined}
-                type="button"
-                onClick={() => {
-                  closeNavigationMenu(false);
-                  go(
-                    { kind: "browse", page: 1, genre: null, catalogType: null },
-                    view.kind === "browse" ? "replace" : "push",
-                  );
-                }}
-              >
-                <Icon name="compass" size={20} /><span>Browse</span>
-              </button>
-              <button
-                className={`navigation-menu-link${view.kind === "history" ? " is-active" : ""}`}
-                aria-current={view.kind === "history" ? "page" : undefined}
-                type="button"
-                onClick={() => { closeNavigationMenu(false); go({ kind: "history" }, view.kind === "history" ? "replace" : "push"); }}
-              >
-                <Icon name="history" size={20} /><span>History</span>
-              </button>
-              <button
-                className={`navigation-menu-link${view.kind === "favorites" ? " is-active" : ""}`}
-                aria-current={view.kind === "favorites" ? "page" : undefined}
-                type="button"
-                onClick={() => { closeNavigationMenu(false); go({ kind: "favorites" }, view.kind === "favorites" ? "replace" : "push"); }}
-              >
-                <Icon name="heart" size={20} /><span>Favorites</span>
-              </button>
-              <button
-                className={`navigation-menu-link${view.kind === "watchlist" ? " is-active" : ""}`}
-                aria-current={view.kind === "watchlist" ? "page" : undefined}
-                type="button"
-                onClick={() => { closeNavigationMenu(false); go({ kind: "watchlist" }); }}
-              >
-                <Icon name="bookmark" size={20} /><span>Watchlist</span>
-              </button>
-              <button
-                className={`navigation-menu-link${view.kind === "schedule" ? " is-active" : ""}`}
-                aria-current={view.kind === "schedule" ? "page" : undefined}
-                type="button"
-                onClick={() => { closeNavigationMenu(false); go({ kind: "schedule" }, view.kind === "schedule" ? "replace" : "push"); }}
-              >
-                <Icon name="calendar" size={20} /><span>Schedule</span>
-              </button>
-              <button
-                className={`navigation-menu-link${view.kind === "settings" ? " is-active" : ""}`}
-                aria-current={view.kind === "settings" ? "page" : undefined}
-                type="button"
-                onClick={() => { closeNavigationMenu(false); go({ kind: "settings" }, view.kind === "settings" ? "replace" : "push"); }}
-              >
-                <Icon name="settings" size={20} /><span>Settings</span>
-              </button>
-            </nav>
-          </aside>
-        </div>
-      )}
+          <div className="app-main">
+            <header className="topbar" data-tauri-drag-region>
+              <div className="topbar-start" data-tauri-drag-region>
+                {IS_DESKTOP && <WindowControls />}
+                <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
+                  <span className="brand-dot"><Icon name="play" size={15} /></span>
+                  <span className="brand-name">Anime<b>3rb</b></span>
+                </button>
+              </div>
+              {showGlobalSearch && (
+                <form className="searchbox" role="search" aria-label="Anime search" onSubmit={submit}>
+                  <input
+                    value={searchInputValue}
+                    onChange={(event) => updateSearchInput(event.target.value)}
+                    placeholder="Search anime…"
+                    aria-label="Search"
+                  />
+                  <button type="submit" aria-label="Submit search">
+                    <Icon name="arrowRight" size={18} />
+                  </button>
+                </form>
+              )}
+              <div className="topbar-actions">
+                <button ref={accountMenuToggleRef} className="account-menu-toggle" type="button"
+                  aria-label="Account menu" aria-haspopup="menu" aria-expanded={accountMenuOpen}
+                  aria-controls="account-menu" onClick={() => setAccountMenuOpen((open) => !open)}>
+                  {currentAccount
+                    ? <ProfileAvatarImage avatar={currentAccount.avatar} still initials={accountInitials(currentAccount.displayName, currentAccount.email)} />
+                    : <span>!</span>}
+                </button>
+                {accountMenuOpen && (
+                  <div id="account-menu" className="account-menu-popover" role="menu" aria-label="Account menu" ref={accountMenuRef}>
+                    <div className="account-menu-current">
+                      <strong>{accountStatus.corrupt ? "Account data error" : currentAccount?.displayName ?? "Guest"}</strong>
+                      <small>{accountStatus.corrupt ? "Export or repair account data" : currentAccount?.email || "Guest profile"}</small>
+                    </div>
+                    <button type="button" role="menuitem" onClick={() => openAccountRoute("profiles")}>Switch profile</button>
+                    <button type="button" role="menuitem" onClick={() => openAccountRoute("signup")}>Add account</button>
+                    <button type="button" role="menuitem" onClick={() => openAccountRoute("account")}>Account settings</button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        navigateTo("settings");
+                      }}
+                    >
+                      Settings
+                    </button>
+                    {currentAccount?.kind === "account"
+                      ? <button type="button" role="menuitem" onClick={performSignOut}>Sign out</button>
+                      : <button type="button" role="menuitem" onClick={() => openAccountRoute("signin")}>Sign in</button>}
+                  </div>
+                )}
+                <button ref={navigationMenuToggleRef} className="navigation-menu-toggle" type="button"
+                  aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
+                  aria-expanded={navigationMenuOpen} aria-controls="app-navigation"
+                  onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}>
+                  <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
+                </button>
+              </div>
+            </header>
+
+            {navigationMenuOpen && (
+              <div className="navigation-menu-layer">
+                <button
+                  className="navigation-menu-backdrop"
+                  type="button"
+                  aria-label="Close navigation"
+                  tabIndex={-1}
+                  onClick={() => closeNavigationMenu(true)}
+                />
+                <aside
+                  id="app-navigation"
+                  className="navigation-menu-drawer"
+                  ref={navigationMenuDialogRef}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="App navigation"
+                  tabIndex={-1}
+                >
+                  <div className="navigation-menu-header">
+                    <span>Menu</span>
+                    <button
+                      className="navigation-menu-close"
+                      type="button"
+                      aria-label="Close navigation"
+                      onClick={() => closeNavigationMenu(true)}
+                    >
+                      <Icon name="close" size={20} />
+                    </button>
+                  </div>
+                  <nav className="navigation-menu-links" aria-label="App pages">
+                    {NAVIGATION_GROUPS.map((group) => (
+                      <div className="navigation-menu-group" key={group.label}>
+                        <p className="navigation-menu-group-label">{group.label}</p>
+                        {group.items.map((item) => (
+                          <button
+                            key={item.destination}
+                            className={`navigation-menu-link${view.kind === item.destination ? " is-active" : ""}`}
+                            aria-current={view.kind === item.destination ? "page" : undefined}
+                            type="button"
+                            onClick={() => selectDrawerDestination(item.destination)}
+                          >
+                            <Icon name={item.icon} size={20} /><span>{item.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                  </nav>
+                </aside>
+              </div>
+            )}
 
       <main id="main-content" ref={mainRef} tabIndex={-1} key={accountStatus.corrupt ? "corrupt" : currentAccount?.id ?? "guest"} data-account-revision={accountRevision}>
         {view.kind === "provider-not-found" && (
@@ -1052,8 +1212,65 @@ export default function App() {
             onBack={back}
           />
         )}
-      </main>
-      <UpdateBanner />
+            </main>
+            <UpdateBanner />
+          </div>
+        </div>
+
+        {shellMode === "phone" && (
+          <>
+            {libraryMenuOpen && (
+              <div id="library-menu" className="library-menu" role="menu" aria-label="Library" ref={libraryMenuRef}>
+                {LIBRARY_DESTINATIONS.map((item) => (
+                  <button
+                    key={item.destination}
+                    type="button"
+                    role="menuitem"
+                    className={view.kind === item.destination ? "is-active" : undefined}
+                    aria-current={view.kind === item.destination ? "page" : undefined}
+                    onClick={() => {
+                      setLibraryMenuOpen(false);
+                      navigateTo(item.destination);
+                    }}
+                  >
+                    <Icon name={item.icon} size={20} />
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <nav className="bottom-nav" aria-label="Primary">
+              {PHONE_NAV_ITEMS.map((item) => (
+                <button
+                  key={item.destination}
+                  type="button"
+                  className={`bottom-nav-item${view.kind === item.destination ? " is-active" : ""}`}
+                  aria-current={view.kind === item.destination ? "page" : undefined}
+                  onClick={() => {
+                    setLibraryMenuOpen(false);
+                    navigateTo(item.destination);
+                  }}
+                >
+                  <Icon name={item.icon} size={22} />
+                  <span>{item.label}</span>
+                </button>
+              ))}
+              <button
+                ref={libraryMenuToggleRef}
+                type="button"
+                className={`bottom-nav-item${isLibraryDestination(view.kind) ? " is-active" : ""}`}
+                aria-current={isLibraryDestination(view.kind) ? "page" : undefined}
+                aria-haspopup="menu"
+                aria-expanded={libraryMenuOpen}
+                aria-controls="library-menu"
+                onClick={() => setLibraryMenuOpen((open) => !open)}
+              >
+                <Icon name="bookmark" size={22} />
+                <span>Library</span>
+              </button>
+            </nav>
+          </>
+        )}
       </div>
     </>
   );
