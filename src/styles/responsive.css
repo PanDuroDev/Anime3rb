@@ -1,3 +1,10 @@
+/* ---------- Shell-level responsive integration ---------- */
+
+/* Content rules below still assume the historical 14px phone/tablet gutter. */
+@media (max-width: 760px) {
+  .app { --app-gutter: 14px; }
+}
+
 /* ---------- Small screens ---------- */
 
 .pager {
@@ -11,18 +18,6 @@
 @media (max-width: 760px) {
   .skeleton-detail-poster { max-width: 110px; }
   .watch-player-skeleton { border-radius: 10px; }
-  .app { padding-inline: 14px; }
-  .topbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px 14px;
-    margin-inline: -14px;
-    padding: 12px 14px;
-  }
-  .brand-name { display: none; }
-  .searchbox { grid-column: 1 / -1; grid-row: 2; max-width: none; margin: 0; }
-  .topbar-actions { grid-column: 2; grid-row: 1; }
-  .navigation-menu-toggle { grid-column: auto; grid-row: auto; }
-  .topbar-start { grid-column: 1; grid-row: 1; }
   .rail-item { flex-basis: 128px; width: 128px; }
   .anime-head { grid-template-columns: 110px 1fr; gap: 14px; padding: 14px; }
   .anime-info h1 { font-size: 20px; }
@@ -49,9 +44,6 @@
   .panel { max-height: 45vh; }
   .unlock { top: 8px; inset-inline-end: 8px; min-height: 48px; }
 }
-
-.ghost:disabled { opacity: 0.45; cursor: default; border-color: var(--line); color: var(--muted); }
-
 
 @media (hover: none), (pointer: coarse) {
   .rail-remove { opacity: 1; pointer-events: auto; }

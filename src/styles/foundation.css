@@ -1,22 +1,24 @@
 :root {
   color-scheme: dark;
 
-  /* RustPath-inspired monochrome palette. Keep semantic token names stable
-     so screen components can adopt the new system without changing behavior. */
-  --bg: #090909;
-  --bg-deep: #090909;
-  --surface: #111111;
-  --surface-raised: #111111;
-  --panel: #181818;
-  --soft: #202020;
-  --line: #303030;
-  --line-soft: #242424;
-  --line-strong: #555555;
-  --text: #f5f5f5;
-  --muted: #c0c0c0;
+  /* Canonical #242 neutral/monochrome palette. Semantic colors are reserved
+     for status; ordinary actions, selection and focus stay monochrome. */
+  --bg: #1c1c1e;
+  --bg-deep: #232326;
+  --surface: #2c2c2e;
+  --surface-raised: #3a3a3c;
+  --panel: #3a3a3c;
+  --soft: #48484a;
+  --line: rgba(255, 255, 255, .12);
+  --line-soft: rgba(255, 255, 255, .08);
+  --line-strong: #a0a0a0;
+  --text: #f5f5f7;
+  --muted: #bdbdc1;
+  --placeholder: #bdbdc1;
+  --disabled: #bdbdc1;
 
-  /* Keep the RustPath font preference, with platform-local fallbacks only. */
-  --font: "IBM Plex Sans Arabic", Arial, Tahoma, system-ui, sans-serif;
+  /* Keep the platform font preference, with local Arabic-capable fallbacks. */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "IBM Plex Sans Arabic", Tahoma, Arial, sans-serif;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.8125rem;
   --font-size-md: 0.875rem;
@@ -24,6 +26,8 @@
   --font-size-lg: 1.0625rem;
   --font-size-xl: 1.1875rem;
   --font-size-2xl: 1.5rem;
+  --font-size-page: 1.75rem;
+  --font-size-display: 2rem;
   --line-height-tight: 1.35;
   --line-height-normal: 1.6;
   --line-height-relaxed: 1.85;
@@ -31,29 +35,49 @@
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
-  --accent: #f5f5f5;
-  --accent-hover: #dedede;
-  --accent-tint: rgba(245, 245, 245, .08);
-  --accent-tint-strong: rgba(245, 245, 245, .16);
-  --accent-soft-text: #d0d0d0;
-  --accent-text: #f5f5f5;
-  --accent-contrast: #090909;
-  --accent-surface: #181818;
-  --focus-ring: #f5f5f5;
+  --accent: #f5f5f7;
+  --accent-hover: #e0e0e4;
+  --accent-tint: rgba(245, 245, 247, .10);
+  --accent-tint-strong: rgba(245, 245, 247, .18);
+  --accent-soft-text: #bdbdc1;
+  --accent-text: #f5f5f7;
+  --accent-contrast: #1c1c1e;
+  --accent-surface: #3a3a3c;
+  --selection-surface: #3a3a3c;
+  --selection-text: #f5f5f7;
+  --focus-ring: #f5f5f7;
   --white: #ffffff;
   --black: #000000;
-  --skeleton-highlight: #2a2a2a;
-  --scrollbar-thumb: #454545;
-  --scrollbar-thumb-hover: #666666;
-  --topbar-bg: rgba(9, 9, 9, .9);
-  --accent-glow: rgba(245, 245, 245, .08);
+  --status-success-fg: #a4e6b6;
+  --status-success-bg: #183123;
+  --status-warning-fg: #ffd27a;
+  --status-warning-bg: #352a12;
+  --status-error-fg: #ff9b9b;
+  --status-error-bg: #381c1c;
+  --progress-fill: #f5f5f7;
+  --progress-track: #555557;
+  --artwork-scrim: rgba(0, 0, 0, .82);
+  --skeleton-highlight: #48484a;
+  --scrollbar-thumb: #555557;
+  --scrollbar-thumb-hover: #6e6e70;
+  --topbar-bg: rgba(28, 28, 30, .92);
+  --topbar-solid: #1c1c1e;
+  --accent-glow: rgba(245, 245, 247, .08);
 
-  /* Shared square-first shape, spacing and elevation scale */
+  /* Shared 4px spacing scale, control sizing and shape/elevation contract. */
   --radius-xs: 0px;
   --radius-sm: 0px;
   --radius-md: 0px;
   --radius-lg: 0px;
   --radius-xl: 0px;
+  --radius-control: 0px;
+  --radius-surface: 0px;
+  --radius-card: 0px;
+  --radius-popover: 8px;
+  --radius-dialog: 10px;
+  --radius-media: 8px;
+  --radius-badge: 6px;
+  --radius-avatar: 50%;
   --radius-pill: 999px;
   --space-1: 4px;
   --space-2: 8px;
@@ -68,40 +92,65 @@
   --control-height-md: 40px;
   --control-height-lg: 44px;
   --control-height-touch: 48px;
-  --shadow-popover: none;
+  --hit-desktop: 32px;
+  --hit-touch: 48px;
+  --icon-desktop: 18px;
+  --icon-touch: 20px;
+  --sidebar-width: 232px;
+  --rail-width: 64px;
+  --topbar-height: 52px;
+  --bottom-nav-height: 56px;
+  --app-gutter: 24px;
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, .32);
+  --shadow-dialog: 0 12px 32px rgba(0, 0, 0, .40);
   --transition-fast: 180ms ease;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #ffffff;
-  --bg-deep: #ffffff;
-  --surface: #f7f7f7;
-  --surface-raised: #f7f7f7;
-  --panel: #eeeeee;
-  --soft: #eeeeee;
-  --line: #d4d4d4;
-  --line-soft: #e5e5e5;
-  --line-strong: #999999;
-  --text: #151515;
-  --muted: #545454;
-  --accent: #151515;
-  --accent-hover: #303030;
-  --accent-tint: rgba(17, 17, 17, .06);
-  --accent-tint-strong: rgba(17, 17, 17, .12);
-  --accent-soft-text: #545454;
-  --accent-text: #151515;
+  --bg: #f5f5f7;
+  --bg-deep: #f9f9fb;
+  --surface: #ffffff;
+  --surface-raised: #f2f2f7;
+  --panel: #f2f2f7;
+  --soft: #e9e9ef;
+  --line: rgba(0, 0, 0, .10);
+  --line-soft: rgba(0, 0, 0, .06);
+  --line-strong: #767676;
+  --text: #1d1d1f;
+  --muted: #68686d;
+  --placeholder: #68686d;
+  --disabled: #68686d;
+  --accent: #1d1d1f;
+  --accent-hover: #303033;
+  --accent-tint: rgba(29, 29, 31, .05);
+  --accent-tint-strong: rgba(29, 29, 31, .11);
+  --accent-soft-text: #68686d;
+  --accent-text: #1d1d1f;
   --accent-contrast: #ffffff;
-  --accent-surface: #eeeeee;
-  --focus-ring: #151515;
+  --accent-surface: #e5e5ea;
+  --selection-surface: #e5e5ea;
+  --selection-text: #1d1d1f;
+  --focus-ring: #1d1d1f;
   --white: #ffffff;
   --black: #000000;
-  --skeleton-highlight: #e5e5e5;
-  --scrollbar-thumb: #b8b8b8;
-  --scrollbar-thumb-hover: #888888;
-  --topbar-bg: rgba(255, 255, 255, .9);
-  --accent-glow: rgba(17, 17, 17, .06);
-  --shadow-popover: none;
+  --status-success-fg: #176b3a;
+  --status-success-bg: #eaf6ee;
+  --status-warning-fg: #805000;
+  --status-warning-bg: #fff4d9;
+  --status-error-fg: #b42318;
+  --status-error-bg: #fdedea;
+  --progress-fill: #1d1d1f;
+  --progress-track: #d4d4d4;
+  --artwork-scrim: rgba(0, 0, 0, .82);
+  --skeleton-highlight: #e9e9ef;
+  --scrollbar-thumb: #c7c7cc;
+  --scrollbar-thumb-hover: #9e9ea4;
+  --topbar-bg: rgba(249, 249, 251, .92);
+  --topbar-solid: #f9f9fb;
+  --accent-glow: rgba(29, 29, 31, .05);
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, .12);
+  --shadow-dialog: 0 12px 32px rgba(0, 0, 0, .16);
 }
 
 * { box-sizing: border-box; }
@@ -165,16 +214,7 @@ textarea:focus-visible,
   outline-offset: 2px;
 }
 button:disabled { cursor: default; }
-button:disabled { cursor: default; }
 input { font: inherit; }
-
-.app {
-  position: relative;
-  isolation: isolate;
-  max-width: 1560px;
-  margin: 0 auto;
-  padding: 0 24px 64px;
-}
 
 
 /* Visually hidden content remains available to assistive technology. */
