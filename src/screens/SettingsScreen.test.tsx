@@ -1,9 +1,20 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { providerHealth } from "../lib/api";
+import { providerHealth, readProgress } from "../lib/api";
 
 vi.mock("../lib/api", () => ({
   providerHealth: vi.fn().mockResolvedValue([]),
   readProgress: vi.fn(),
+}));
+
+vi.mock("../lib/backup", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/backup")>();
+  return { ...actual, applyBackup: vi.fn() };
+});
+
+vi.mock("../lib/backup-file", () => ({
+  pickBackupFile: vi.fn(),
+  readBackupFile: vi.fn(),
+  writeBackupFile: vi.fn(),
 }));
 import { readAmbientPreference, readDesktopHaloPreference } from "../lib/ambient";
 import { readAutoNextPreference } from "../lib/auto-next";
@@ -11,10 +22,14 @@ import {
   readAutoSkipEndingPreference,
   readAutoSkipOpeningPreference,
 } from "../lib/auto-skip";
+import { applyBackup, createBackup } from "../lib/backup";
+import { pickBackupFile, readBackupFile, writeBackupFile } from "../lib/backup-file";
 import { PREFERENCES_STORAGE_KEY, readPreferences } from "../lib/preferences";
 import { getAccountStorage } from "../lib/accounts";
 import { render, screen, userEvent } from "../test/test-utils";
 import SettingsScreen from "./SettingsScreen";
+
+const mockReadProgress = vi.mocked(readProgress);
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -30,6 +45,10 @@ beforeEach(() => {
     circuitOpenUntil: null,
   }]);
   localStorage.clear();
+  mockReadProgress.mockReturnValue([]);
+  vi.mocked(pickBackupFile).mockResolvedValue(null);
+  vi.mocked(readBackupFile).mockResolvedValue("");
+  vi.mocked(writeBackupFile).mockResolvedValue(false);
 });
 
 it("shows all settings and preserves theme and playback choices across remounts", async () => {
@@ -169,4 +188,74 @@ it("shows degraded and unavailable states with provider diagnostics", async () =
   expect(screen.getByText("Unavailable")).toBeTruthy();
   expect(screen.getByText("HTTP 503")).toBeTruthy();
   expect(screen.getByText("circuit open")).toBeTruthy();
+});
+
+
+it("previews a backup, explains Merge and Replace, and cancels without applying it", async () => {
+  const user = userEvent.setup();
+  const backup = createBackup({
+    preferences: readPreferences(),
+    library: [],
+    progress: [],
+    trackPreferences: {},
+    volume: 1,
+  });
+  vi.mocked(pickBackupFile).mockResolvedValue("/backups/anime3rb.json");
+  vi.mocked(readBackupFile).mockResolvedValue(JSON.stringify({
+    ...backup,
+    library: [{ name: "Invalid record without an identity" }],
+  }));
+
+  render(
+    <SettingsScreen
+      themePreference="dark"
+      resolvedTheme="dark"
+      onThemePreferenceChange={vi.fn()}
+    />,
+  );
+
+  await user.click(screen.getByRole("button", { name: "Import" }));
+
+  expect(await screen.findByText("Backup contents")).toBeTruthy();
+  expect(screen.getByText(/Invalid records will be skipped: 1 saved-title/)).toBeTruthy();
+  const merge = screen.getByRole("button", { name: "Merge" });
+  const replace = screen.getByRole("button", { name: "Replace" });
+  expect(merge.getAttribute("aria-pressed")).toBe("true");
+  expect(replace.getAttribute("aria-pressed")).toBe("false");
+  expect(screen.getByText(/Merge keeps provider-aware titles/)).toBeTruthy();
+
+  await user.click(replace);
+  expect(replace.getAttribute("aria-pressed")).toBe("true");
+  expect(merge.getAttribute("aria-pressed")).toBe("false");
+  expect(screen.getByText(/Replace clears the titles and progress/)).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByText("Backup contents")).toBeNull();
+  expect(applyBackup).not.toHaveBeenCalled();
+});
+
+it("exports a profile-scoped backup and reports the saved result", async () => {
+  const user = userEvent.setup();
+  vi.mocked(writeBackupFile).mockResolvedValue(true);
+
+  render(
+    <SettingsScreen
+      themePreference="dark"
+      resolvedTheme="dark"
+      onThemePreferenceChange={vi.fn()}
+    />,
+  );
+
+  await user.click(screen.getByRole("button", { name: "Export" }));
+
+  expect(await screen.findByText("Backup saved.")).toBeTruthy();
+  expect(writeBackupFile).toHaveBeenCalledTimes(1);
+  const exported = JSON.parse(vi.mocked(writeBackupFile).mock.calls[0][0]);
+  expect(exported).toMatchObject({
+    format: "anime3rb-backup",
+    version: 3,
+    profile: { scope: "active-profile" },
+    library: [],
+    progress: [],
+  });
 });
