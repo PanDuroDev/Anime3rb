@@ -1162,3 +1162,29 @@
     height: 48px;
   }
 }
+
+
+/* These higher-specificity container rules intentionally supersede legacy viewport rules. */
+@container anime-content (max-width: 639px) {
+  .anime-page .anime-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container anime-content (min-width: 640px) {
+  .anime-page .anime-head {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+
+  .anime-page .skeleton-detail-poster {
+    max-width: 180px;
+  }
+}
+
+.anime-page .skeleton-detail-poster {
+  max-width: 180px;
+}
+
+.anime-page .anime-info h1 {
+  font-size: clamp(24px, 3vw, 34px);
+}
