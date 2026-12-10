@@ -139,7 +139,7 @@ export default function BrowseScreen({
             Reset filters
           </button>
           {filterState.status === "loading" ? (
-            <p className="browse-filter-note" role="status">Loading available catalog filtersâ€¦</p>
+            <p className="browse-filter-note" role="status">Loading available catalog filters…</p>
           ) : filterState.status === "error" ? (
             <div className="browse-filter-error" role="alert">
               <span>Available filters could not be loaded: {filterState.message}</span>
