@@ -130,7 +130,7 @@ Ratios below were calculated using the WCAG relative-luminance contrast formula 
 | Light | #545454 secondary | #F7F7F7 default surface | 5.42:1 | 4.5:1 normal text | Pass |
 | Light | #626262 placeholder | #FFFFFF field | 4.70:1 | 4.5:1 normal text | Pass |
 | Light | #595959 muted | #EEEEEE raised surface | 4.72:1 | 4.5:1 normal text | Pass |
-| Light | #686868 disabled | #EEEEEE raised surface | 3.83:1 | Voluntary readability target; inactive-control contrast is exempt | Pass (advisory) |
+| Light | #626262 disabled | #EEEEEE raised surface | 4.15:1 | Voluntary readability target; inactive-control contrast is exempt | Pass (advisory) |
 | Light | #FFFFFF accent foreground | #151515 accent | 15.68:1 | 4.5:1 normal text | Pass |
 | Light | #FFFFFF accent foreground | #303030 hover | 10.18:1 | 4.5:1 normal text | Pass |
 | Light | #151515 selected foreground | #E5E5E5 selected surface | 12.94:1 | 4.5:1 normal text | Pass |
