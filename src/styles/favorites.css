@@ -125,21 +125,19 @@
   outline-offset: 2px;
 }
 
-.favorites-loading {
+.favorites-page .favorites-loading {
   min-height: 160px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   margin: 0;
-  border: 1px solid var(--line);
-  background: var(--surface);
   color: var(--muted);
   font-size: 13px;
 }
 
-.favorites-loading::before {
-  content: "";
+.favorites-page .favorites-loading-mark {
+  flex: 0 0 10px;
   width: 10px;
   height: 10px;
   border: 1px solid var(--line-strong);
