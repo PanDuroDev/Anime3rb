@@ -21,15 +21,15 @@ function ruleBody(stylesheet: string, selector: string): string {
 }
 
 function expectMediaRadius(stylesheet: string, selector: string) {
-  expect(ruleBody(stylesheet, selector)).toMatch(
-    /border-radius:\\s*var\\(--radius-media\\);/
+  expect(ruleBody(stylesheet, selector)).toContain(
+    "border-radius: var(--radius-media);"
   );
 }
 
 describe("catalogue and Anime details corner contracts", () => {
   it("keeps the shared media radius at 8px without changing global square controls", () => {
-    expect(foundationCss).toMatch(/--radius-media:\\s*8px;/);
-    expect(foundationCss).toMatch(/--radius-control:\\s*0px;/);
+    expect(foundationCss).toContain("--radius-media: 8px;");
+    expect(foundationCss).toContain("--radius-control: 0px;");
   });
 
   it("rounds episode-count badges on Home, catalogue, Favorites, and Related anime", () => {
