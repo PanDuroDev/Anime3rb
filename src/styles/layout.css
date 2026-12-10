@@ -194,15 +194,13 @@
 .brand b { color: var(--text); font-weight: var(--font-weight-bold); }
 .brand-name { display: inline; }
 
-.brand-dot {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 0;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  font-size: 12px;
+.brand-logo {
+  display: block;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: 8px;
 }
 
 .topbar-start {
