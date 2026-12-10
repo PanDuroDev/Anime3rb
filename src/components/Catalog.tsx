@@ -122,8 +122,34 @@ function useVisibleCatalogItems(items: Card[]): Card[] | null {
   return resolved?.key === key && resolved.hideAdultContent ? resolved.items : null;
 }
 
+function CardContextMenu({ anime, onClose }: { anime: PersonalLibraryAnime; onClose: () => void }) {
+  const library = usePersonalLibrary();
+  const favorite = library.has("favorites", anime);
+  const watchlisted = library.has("watchlist", anime);
+  return (
+    <div className="card-context-menu" role="menu" aria-label={`Actions for ${anime.name}`}>
+      <button type="button" role="menuitem" onClick={() => {
+        favorite ? library.remove("favorites", anime) : library.add("favorites", anime);
+        onClose();
+      }}>
+        <Icon name="heart" size={16} />
+        {favorite ? "Remove from Favorites" : "Add to Favorites"}
+      </button>
+      <button type="button" role="menuitem" onClick={() => {
+        watchlisted ? library.remove("watchlist", anime) : library.add("watchlist", anime);
+        onClose();
+      }}>
+        <Icon name="bookmark" size={16} />
+        {watchlisted ? "Remove from Watchlist" : "Add to Watchlist"}
+      </button>
+      <button className="card-context-dismiss" type="button" onClick={onClose}>Close</button>
+    </div>
+  );
+}
+
 export function CardGrid({ items, open }: { items: Card[]; open: (url: string) => void }) {
   const library = usePersonalLibrary();
+  const [contextMenuKey, setContextMenuKey] = useState<string | null>(null);
   const visibleItems = useVisibleCatalogItems(items);
 
   if (visibleItems === null) {
@@ -148,17 +174,24 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
     <div className="grid">
       {visibleItems.map((item) => {
         const savedAnime = watchlistAnimeForCard(item);
+        const cardKey = mediaIdentityKey(item, item.url);
         const inWatchlist = savedAnime ? library.has("watchlist", savedAnime) : false;
         return (
-          <div className="catalog-card" key={mediaIdentityKey(item, item.url)}>
+          <div className="catalog-card" key={cardKey}>
             <button
+              onContextMenu={(event) => {
+                if (window.matchMedia("(pointer: coarse)").matches && savedAnime) {
+                  event.preventDefault();
+                  setContextMenuKey(cardKey);
+                }
+              }}
               className="card"
               type="button"
               disabled={Boolean(item.providerId && item.providerId !== "anime3rb")}
               title={item.providerId && item.providerId !== "anime3rb"
                 ? "Provider-specific navigation is not available yet"
                 : undefined}
-              onClick={() => open(item.url)}
+              onClick={() => { setContextMenuKey(null); open(item.url); }}
             >
               <span className="poster">
                 <Img src={item.image} />
@@ -185,6 +218,9 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
             {!item.episode && savedAnime && (
               <FavoriteButton anime={savedAnime} className="card-favorite" />
             )}
+            {savedAnime && contextMenuKey === cardKey && (
+              <CardContextMenu anime={savedAnime} onClose={() => setContextMenuKey(null)} />
+            )}
           </div>
         );
       })}
@@ -208,6 +244,7 @@ export function Rail({
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
+  const [contextMenuKey, setContextMenuKey] = useState<string | null>(null);
   const library = usePersonalLibrary();
   const visibleItems = useVisibleCatalogItems(items);
 
@@ -297,13 +334,19 @@ export function Rail({
             return (
               <div className="rail-item" key={item.url}>
                 <button
+                  onContextMenu={(event) => {
+                    if (window.matchMedia("(pointer: coarse)").matches && savedAnime) {
+                      event.preventDefault();
+                      setContextMenuKey(item.url);
+                    }
+                  }}
                   className="rail-card"
                   type="button"
                   disabled={Boolean(item.providerId && item.providerId !== "anime3rb")}
                   title={item.providerId && item.providerId !== "anime3rb"
                     ? "Provider-specific navigation is not available yet"
                     : undefined}
-                  onClick={() => open(item)}
+                  onClick={() => { setContextMenuKey(null); open(item); }}
                 >
                   <span className="poster">
                     <Img src={item.image} />
@@ -336,6 +379,9 @@ export function Rail({
                 )}
                 {!item.episode && savedAnime && (
                   <FavoriteButton anime={savedAnime} className="rail-favorite" />
+                )}
+                {savedAnime && contextMenuKey === item.url && (
+                  <CardContextMenu anime={savedAnime} onClose={() => setContextMenuKey(null)} />
                 )}
                 {onRemove && (
                   <button
