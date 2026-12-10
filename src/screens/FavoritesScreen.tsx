@@ -19,7 +19,10 @@ export default function FavoritesScreen({ open }: { open: (url: string) => void 
             <h1 id="favorites-heading">Favorites</h1>
           </div>
         </header>
-        <p className="favorites-loading" role="status">Loading favorites…</p>
+        <div className="empty-state compact favorites-loading" role="status" aria-busy="true">
+          <span className="skeleton-line favorites-loading-mark" aria-hidden="true" />
+          <p>Loading favorites…</p>
+        </div>
       </section>
     );
   }
