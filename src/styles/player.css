@@ -7,11 +7,17 @@
 }
 
 .player {
+  /* Keep the isolated playback controls monochrome while leaving their behavior untouched. */
+  --accent: #f1f1f1;
+  --accent-contrast: #0f0f0f;
+  --accent-tint: rgba(241, 241, 241, .14);
+  --accent-tint-strong: rgba(241, 241, 241, .24);
+  --focus-ring: #ffffff;
   position: relative;
   aspect-ratio: 16 / 9;
   /* Menus and seek-preview frames must be able to extend beyond the video frame. */
   overflow: visible;
-  border-radius: 0;
+  border-radius: 8px;
   background: var(--black);
   cursor: pointer;
   user-select: none;
@@ -137,7 +143,7 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  border-radius: 0;
+  border-radius: inherit;
   background: var(--black);
   touch-action: none;
   clip-path: inset(0);
@@ -235,6 +241,7 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   width: 100%;
   height: 100%;
   border: 0;
+  border-radius: inherit;
   background: var(--black);
 }
 
@@ -970,4 +977,44 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: .02em;
+}
+
+
+/* The video frame is rounded inline and returns to edge-to-edge fullscreen. */
+.player:fullscreen video,
+.player:-webkit-full-screen video,
+.player.is-native-fullscreen video,
+.player.theater video,
+.player:fullscreen .player-embed,
+.player:-webkit-full-screen .player-embed,
+.player.is-native-fullscreen .player-embed,
+.player.theater .player-embed {
+  border-radius: 0;
+}
+
+/* Touch and hybrid devices get full-size targets without changing desktop geometry. */
+@media (hover: none), (pointer: coarse) {
+  .player .btn {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
+  }
+
+  .player .pill,
+  .unlock,
+  .player .panel-back,
+  .player .option,
+  .player-error-retry {
+    min-height: 48px;
+  }
+
+  .player .panel-back {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
+  }
+
+  .seek {
+    height: 24px;
+  }
 }
