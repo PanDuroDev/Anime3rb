@@ -676,6 +676,11 @@
   background: var(--surface-2, var(--soft));
 }
 
+.watch-page .ep-card.is-sidebar.is-current {
+  border-inline-start-color: var(--text);
+  background: var(--surface);
+}
+
 .watch-page .ep-card.is-sidebar .ep-card-play {
   display: grid;
   grid-template-columns: 116px minmax(0, 1fr);
