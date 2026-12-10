@@ -1,4 +1,4 @@
-/* ---------- Favorites and shared personal-library headings ---------- */
+/* ---------- Favorites, shared library headings, and favorite actions ---------- */
 
 /* Keep these library screens monochrome across global theme changes. */
 .favorites-page,
@@ -65,16 +65,15 @@
 
 .favorites-page .catalog-card {
   min-width: 0;
-  padding: 9px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .favorites-page .catalog-card:hover,
 .favorites-page .catalog-card:focus-within {
-  border-color: var(--line-strong);
-  background: var(--surface-raised);
+  border-color: transparent;
+  background: transparent;
 }
 
 .favorites-page .catalog-card > .card {
@@ -90,12 +89,12 @@
 
 .favorites-page .poster {
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-media);
 }
 
 .favorites-page .catalog-card > .card:hover .poster {
-  outline: 1px solid var(--line-strong);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--line-strong);
 }
 
 .favorites-page .catalog-card .card-favorite {
@@ -103,22 +102,22 @@
   pointer-events: auto;
   border-color: var(--line);
   border-radius: 0;
-  background: var(--surface);
-  color: var(--text);
+  background: rgba(0, 0, 0, .78);
+  color: #fff;
   box-shadow: none;
 }
 
 .favorites-page .catalog-card .card-favorite:hover {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
+  border-color: rgba(255, 255, 255, .72);
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
   transform: none;
 }
 
 .favorites-page .catalog-card .card-favorite[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
+  border-color: rgba(255, 255, 255, .72);
+  background: rgba(255, 255, 255, .22);
+  color: #fff;
 }
 
 .favorites-page .catalog-card .card-favorite:focus-visible {
@@ -126,21 +125,19 @@
   outline-offset: 2px;
 }
 
-.favorites-loading {
+.favorites-page .empty-state.favorites-loading {
   min-height: 160px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   margin: 0;
-  border: 1px solid var(--line);
-  background: var(--surface);
   color: var(--muted);
   font-size: 13px;
 }
 
-.favorites-loading::before {
-  content: "";
+.favorites-page .favorites-loading-mark {
+  flex: 0 0 10px;
   width: 10px;
   height: 10px;
   border: 1px solid var(--line-strong);
@@ -151,9 +148,6 @@
 .watchlist-empty,
 .history-empty {
   margin-block-start: 12px;
-  border: 1px solid var(--line);
-  border-radius: 0;
-  background: var(--surface);
   color: var(--muted);
 }
 
@@ -188,7 +182,7 @@
   }
 
   .favorites-page .catalog-card {
-    padding: 7px;
+    padding: 0;
   }
 }
 
@@ -227,7 +221,7 @@
   min-height: 36px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, .24);
-  border-radius: 50%;
+  border-radius: 0;
   background: rgba(0, 0, 0, .78);
   color: #fff;
   cursor: pointer;
@@ -287,7 +281,7 @@
   min-height: 42px;
   padding: 0 16px;
   border-color: var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   background: var(--panel);
   color: var(--text);
   box-shadow: none;
@@ -334,4 +328,89 @@
 
 @media (max-width: 420px) {
   .anime-actions .anime-favorite { white-space: normal; }
+}
+
+
+/* Touch targets remain reachable without hover; the poster stays the only card surface. */
+@media (hover: none), (pointer: coarse) {
+  .favorites-page .catalog-card .card-favorite,
+  .favorites-page .catalog-card > .card,
+  .anime-actions .anime-favorite {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .favorites-page .catalog-card .card-favorite {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+
+/* Final Anime hero actions: one compact, monochrome control family. */
+.anime-page .anime-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.25;
+  text-align: center;
+  transition:
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    background-color var(--transition-fast);
+}
+
+.anime-page .anime-actions > .primary {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.anime-page .anime-actions > .primary:hover:not(:disabled) {
+  border-color: var(--muted);
+  background: var(--muted);
+  color: var(--bg);
+}
+
+.anime-page .anime-actions > .ghost:hover:not(:disabled),
+.anime-page .anime-actions > .anime-favorite:hover:not(:disabled) {
+  border-color: var(--text);
+  background: var(--surface-raised);
+  color: var(--text);
+  transform: none;
+}
+
+.anime-page .anime-actions > .watchlist-toggle[aria-pressed="true"],
+.anime-page .anime-actions > .anime-favorite[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.anime-page .anime-actions > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .anime-page .anime-actions > button {
+    min-height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anime-page .anime-actions > button {
+    transition: none;
+  }
 }

@@ -1,7 +1,6 @@
-/* Catalogue-only presentation layer.
-   This file consumes the shared design tokens established in #137.
-   The fallbacks keep this PR visually stable while #137 is still pending.
-   Player markup and player styles are intentionally outside this scope. */
+/* Catalogue and discovery presentation consuming the shared #249 design contracts.
+   The catalogue wrappers stay visually transparent; each title has one actionable card.
+   Player presentation is owned by the separate player stylesheet. */
 
 .home-page,
 .catalog-page {
@@ -46,7 +45,8 @@
   letter-spacing: -0.015em;
 }
 
-.catalog-page .grid {
+.catalog-page .grid,
+.related-anime .grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
   gap: var(--space-4, 16px) var(--space-3, 12px);
 }
@@ -115,9 +115,10 @@
 }
 
 .home-page .poster,
-.catalog-page .poster {
+.catalog-page .poster,
+.related-anime .poster {
   border: 1px solid var(--line);
-  border-radius: var(--radius-md, 0);
+  border-radius: var(--radius-media);
   background: var(--surface);
   transition:
     border-color var(--transition-fast, 180ms ease),
@@ -125,38 +126,52 @@
 }
 
 .home-page .rail-card:hover .poster,
-.catalog-page .card:hover .poster {
+.catalog-page .card:hover .poster,
+.related-anime .card:hover .poster {
   outline: none;
   border-color: var(--line-strong);
   background: var(--soft);
 }
 
 .home-page .rail-card:hover,
-.catalog-page .card:hover {
+.catalog-page .card:hover,
+.related-anime .card:hover {
   transform: none;
 }
 
 .home-page .rail-card:focus-visible .poster,
-.catalog-page .card:focus-visible .poster {
+.catalog-page .card:focus-visible .poster,
+.related-anime .card:focus-visible .poster {
   outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
   border-color: var(--line-strong);
 }
 
 .home-page .card-name,
-.catalog-page .card-name {
+.catalog-page .card-name,
+.related-anime .card-name {
   font-weight: var(--font-weight-semibold, 600);
   text-shadow: 0 1px 3px rgba(0, 0, 0, .92);
 }
 
 .home-page .badge,
-.catalog-page .badge {
-  border: 1px solid rgba(255, 255, 255, .24);
-  border-radius: var(--radius-md, 0);
-  background: rgba(0, 0, 0, .84);
+.catalog-page .badge,
+.favorites-page .badge,
+.related-anime .badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, .28);
+  border-radius: var(--radius-badge);
+  background: rgba(0, 0, 0, .76);
   color: #fff;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  font-size: 11px;
+  font-weight: var(--font-weight-bold);
+  line-height: 1.2;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .home-page .pbar i {
@@ -165,21 +180,24 @@
 
 /* A neutral fallback keeps missing artwork consistent with the catalogue. */
 .home-page .image-fallback,
-.catalog-page .image-fallback {
+.catalog-page .image-fallback,
+.related-anime .image-fallback {
   background:
     radial-gradient(ellipse at 50% 38%, rgba(255, 255, 255, .08), transparent 58%),
     linear-gradient(145deg, #292929, #111111 72%);
 }
 
 .home-page .image-fallback::before,
-.catalog-page .image-fallback::before {
+.catalog-page .image-fallback::before,
+.related-anime .image-fallback::before {
   border-color: rgba(255, 255, 255, .12);
   border-radius: var(--radius-md, 0);
   box-shadow: 0 0 0 12px rgba(255, 255, 255, .025), 0 0 0 25px rgba(255, 255, 255, .02);
 }
 
 .home-page .image-fallback-mark,
-.catalog-page .image-fallback-mark {
+.catalog-page .image-fallback-mark,
+.related-anime .image-fallback-mark {
   border-color: rgba(255, 255, 255, .3);
   border-radius: var(--radius-md, 0);
   background: rgba(255, 255, 255, .08);
@@ -188,70 +206,89 @@
 /* Quick actions remain separate controls, visible on focus and touch. */
 .home-page .rail-remove,
 .home-page .rail-watchlist,
-.catalog-page .catalog-watchlist {
-  min-height: var(--control-height-sm, 36px);
+.catalog-page .catalog-watchlist,
+.related-anime .catalog-watchlist,
+.related-anime .card-favorite {
+  min-width: var(--control-height-sm);
+  min-height: var(--control-height-sm);
   border: 1px solid rgba(255, 255, 255, .28);
-  border-radius: var(--radius-md, 0);
+  border-radius: var(--radius-control);
   background: rgba(0, 0, 0, .86);
   color: #fff;
-  font-size: var(--font-size-xs, 0.75rem);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
   box-shadow: none;
   transition:
-    color var(--transition-fast, 180ms ease),
-    border-color var(--transition-fast, 180ms ease),
-    background-color var(--transition-fast, 180ms ease),
-    opacity var(--transition-fast, 180ms ease);
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    opacity var(--transition-fast);
 }
 
 .home-page .rail-remove:hover,
 .home-page .rail-watchlist:hover,
-.catalog-page .catalog-watchlist:hover {
-  border-color: rgba(255, 255, 255, .64);
-  background: rgba(30, 30, 30, .96);
+.catalog-page .catalog-watchlist:hover,
+.related-anime .catalog-watchlist:hover,
+.related-anime .card-favorite:hover {
+  border-color: rgba(255, 255, 255, .72);
+  background: rgba(255, 255, 255, .16);
   color: #fff;
+  transform: none;
 }
 
 .home-page .rail-watchlist[aria-pressed="true"],
-.catalog-page .catalog-watchlist[aria-pressed="true"] {
-  border-color: rgba(255, 255, 255, .56);
-  background: rgba(255, 255, 255, .16);
+.catalog-page .catalog-watchlist[aria-pressed="true"],
+.related-anime .catalog-watchlist[aria-pressed="true"],
+.related-anime .card-favorite[aria-pressed="true"] {
+  border-color: rgba(255, 255, 255, .72);
+  background: rgba(255, 255, 255, .22);
   color: #fff;
 }
 
 .home-page .favorite-toggle,
-.catalog-page .favorite-toggle {
-  min-width: var(--control-height-md, 40px);
-  min-height: var(--control-height-md, 40px);
+.catalog-page .favorite-toggle,
+.favorites-page .catalog-card .favorite-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height-sm);
+  min-width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  padding: 0;
   border: 1px solid rgba(255, 255, 255, .28);
-  border-radius: var(--radius-md, 0);
+  border-radius: var(--radius-control);
   background: rgba(0, 0, 0, .86);
   color: #fff;
   box-shadow: none;
   transition:
-    color var(--transition-fast, 180ms ease),
-    border-color var(--transition-fast, 180ms ease),
-    background-color var(--transition-fast, 180ms ease),
-    opacity var(--transition-fast, 180ms ease);
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    background-color var(--transition-fast),
+    opacity var(--transition-fast);
 }
 
 .home-page .favorite-toggle:hover,
 .catalog-page .favorite-toggle:hover,
 .home-page .favorite-toggle[aria-pressed="true"],
-.catalog-page .favorite-toggle[aria-pressed="true"] {
+.catalog-page .favorite-toggle[aria-pressed="true"],
+.favorites-page .catalog-card .favorite-toggle:hover,
+.favorites-page .catalog-card .favorite-toggle[aria-pressed="true"] {
   transform: none;
-  border-color: rgba(255, 255, 255, .64);
+  border-color: rgba(255, 255, 255, .72);
   background: rgba(255, 255, 255, .16);
   color: #fff;
 }
 
 .home-page .favorite-toggle:active,
-.catalog-page .favorite-toggle:active {
+.catalog-page .favorite-toggle:active,
+.related-anime .card-favorite:active {
   background: rgba(255, 255, 255, .24);
 }
 
 /* Keep a saved Favorite visibly distinct from the unpressed hover state. */
 .home-page .favorite-toggle[aria-pressed="true"]:hover,
-.catalog-page .favorite-toggle[aria-pressed="true"]:hover {
+.catalog-page .favorite-toggle[aria-pressed="true"]:hover,
+.related-anime .card-favorite[aria-pressed="true"]:hover {
   border-color: rgba(255, 255, 255, .88);
   background: rgba(255, 255, 255, .3);
 }
@@ -332,8 +369,9 @@
   overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--line);
+  border-radius: var(--radius-popover);
   background: var(--panel);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
+  box-shadow: var(--shadow-popover);
   scrollbar-width: thin;
   scrollbar-color: var(--muted) transparent;
 }
@@ -447,5 +485,113 @@
   .catalog-page .catalog-watchlist,
   .catalog-page .favorite-toggle {
     transition: none !important;
+  }
+}
+
+
+/* Shared controls meet the #242 hit-area contract on touch and hybrid inputs. */
+@media (hover: none), (pointer: coarse) {
+  .home-page .rail-arrow,
+  .catalog-page .rail-arrow,
+  .home-page .rail-remove,
+  .home-page .rail-watchlist,
+  .catalog-page .catalog-watchlist,
+  .home-page .favorite-toggle,
+  .catalog-page .favorite-toggle,
+  .browse-page .browse-select-trigger,
+  .browse-page .browse-select-option,
+  .browse-page .browse-filters > .ghost,
+  .browse-page .browse-filter-error .ghost {
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .home-page .rail-arrow,
+  .catalog-page .rail-arrow {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
+  }
+}
+
+
+/* Related anime uses the same single-card catalogue system as Search and Browse. */
+.related-anime .catalog-card {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.related-anime .catalog-card > .card {
+  display: block;
+  width: 100%;
+  text-align: start;
+}
+
+.related-anime .catalog-card .card-favorite {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.related-anime .catalog-card:hover .card-favorite,
+.related-anime .catalog-card:focus-within .card-favorite {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.related-anime .catalog-card .catalog-watchlist {
+  padding: 0 10px;
+  line-height: 1.2;
+}
+
+.related-anime .catalog-card .card-favorite:focus-visible,
+.related-anime .catalog-card .catalog-watchlist:focus-visible,
+.home-page .favorite-toggle:focus-visible,
+.home-page .rail-watchlist:focus-visible,
+.catalog-page .favorite-toggle:focus-visible,
+.catalog-page .catalog-watchlist:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .home-page .rail-remove,
+  .home-page .rail-watchlist,
+  .home-page .rail-favorite,
+  .catalog-page .catalog-watchlist,
+  .catalog-page .favorite-toggle,
+  .favorites-page .catalog-card .card-favorite,
+  .related-anime .catalog-card .catalog-watchlist,
+  .related-anime .catalog-card .card-favorite {
+    min-width: var(--hit-touch);
+    min-height: var(--hit-touch);
+  }
+
+  .home-page .rail-watchlist,
+  .home-page .rail-favorite,
+  .catalog-page .catalog-watchlist,
+  .catalog-page .favorite-toggle,
+  .favorites-page .catalog-card .card-favorite,
+  .related-anime .catalog-card .card-favorite {
+    width: var(--hit-touch);
+    height: var(--hit-touch);
+  }
+
+  .related-anime .catalog-card .card-favorite {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .related-anime .poster,
+  .related-anime .catalog-watchlist,
+  .related-anime .card-favorite,
+  .home-page .rail-watchlist,
+  .home-page .favorite-toggle,
+  .catalog-page .catalog-watchlist,
+  .catalog-page .favorite-toggle {
+    transition: none;
   }
 }

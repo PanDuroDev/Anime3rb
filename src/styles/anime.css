@@ -1,8 +1,14 @@
-/* ---------- Anime page ---------- */
+/* ---------- Anime details and episode catalogue ---------- */
+
+.anime-page {
+  min-width: 0;
+  container-name: anime-content;
+  container-type: inline-size;
+}
 
 .anime-head {
   display: grid;
-  grid-template-columns: 180px 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   margin: 8px 0 8px;
   padding: 22px;
@@ -520,7 +526,7 @@
    Keep all existing data, navigation and playback behavior in the React components. */
 
 .anime-head {
-  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(18px, 2.4vw, 30px);
   margin: 8px 0 0;
   padding: clamp(18px, 2.6vw, 28px);
@@ -529,11 +535,24 @@
   box-shadow: none;
 }
 
+/* Split artwork and details only when the actual details region can support both. */
+@container anime-content (min-width: 640px) {
+  .anime-head {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+
+  .anime-extra-meta {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  }
+}
+
 .poster-lg {
+  width: min(100%, 180px);
   max-width: 180px;
   max-height: none;
+  justify-self: start;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-media);
   background: var(--soft);
 }
 
@@ -565,8 +584,12 @@
   align-items: center;
   padding: 3px 9px;
   border: 1px solid var(--line);
-  background: var(--panel);
+  border-radius: var(--radius-badge);
+  background: var(--surface-raised);
   color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
 
@@ -576,26 +599,32 @@
   align-items: center;
   padding: 3px 9px;
   border: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
+  border-radius: var(--radius-badge);
+  background: var(--panel);
+  color: var(--text);
   font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
 }
 
 .anime-extra-meta {
-  gap: 7px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
   margin: 12px 0 0;
-  padding: 12px;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .anime-extra-meta-item {
-  min-width: 84px;
+  min-width: 0;
   gap: 4px;
-  padding: 9px 11px;
+  padding: 10px 12px;
+  border: 0;
+  border-block-end: 1px solid var(--line);
   border-radius: 0;
-  background: var(--panel);
+  background: transparent;
 }
 
 .anime-extra-meta-item dt {
@@ -610,18 +639,25 @@
 }
 
 .anime-extra-meta-source {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
   font-size: 12px;
 }
 
 @media (max-width: 600px) {
   .anime-extra-meta {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
-    padding: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .anime-extra-meta-item { min-width: 0; padding: 7px 8px; }
-  .anime-extra-meta-source { grid-column: 1 / -1; }
+
+  .anime-extra-meta-item {
+    min-width: 0;
+    padding: 8px 10px;
+  }
+
+  .anime-extra-meta-source {
+    grid-column: 1 / -1;
+    padding: 8px 10px;
+  }
 }
 
 .desc {
@@ -768,7 +804,7 @@
   min-height: 20px;
   padding: 2px 7px;
   border-color: var(--line-strong);
-  border-radius: 0;
+  border-radius: var(--radius-badge);
   background: var(--surface-2, var(--soft));
   color: var(--text-2, var(--muted));
   font-size: 10px;
@@ -863,7 +899,7 @@
   min-height: 20px;
   padding: 2px 7px;
   border: 1px solid var(--line-strong);
-  border-radius: 0;
+  border-radius: var(--radius-badge);
   background: var(--surface-2, var(--soft));
   color: var(--text);
   font-size: 10px;
@@ -963,8 +999,8 @@
 @media (hover: none), (pointer: coarse) {
   .ep-card.is-grid .ep-status-toggle {
     flex: none;
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
   }
 }
 
@@ -1011,15 +1047,6 @@
   font-size: 13px;
 }
 
-.related-anime .poster {
-  border: 1px solid var(--line);
-  border-radius: 0;
-}
-
-.related-anime .card:focus-visible .poster {
-  outline-offset: 3px;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .ep-card.is-grid:hover {
     background: var(--surface-2, var(--soft));
@@ -1049,69 +1076,44 @@
   .ep-card.is-grid:hover .ep-thumb img { transform: none; }
 }
 
-/* Related-anime quick actions share one square, neutral button treatment. */
-.related-anime .catalog-card .catalog-watchlist,
-.related-anime .catalog-card .card-favorite {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 36px;
-  border: 1px solid var(--line);
-  border-radius: 0;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: none;
-  transition:
-    color var(--transition-fast),
-    border-color var(--transition-fast),
-    background-color var(--transition-fast),
-    opacity var(--transition-fast);
-}
-
-.related-anime .catalog-card .catalog-watchlist {
-  padding: 0 10px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.related-anime .catalog-card .card-favorite {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  padding: 0;
-}
-
-.related-anime .catalog-card .catalog-watchlist:hover,
-.related-anime .catalog-card .catalog-watchlist[aria-pressed="true"],
-.related-anime .catalog-card .card-favorite:hover,
-.related-anime .catalog-card .card-favorite[aria-pressed="true"] {
-  transform: none;
-  border-color: var(--line-strong);
-  background: var(--surface-2, var(--soft));
-  color: var(--text);
-}
-
-.related-anime .catalog-card .catalog-watchlist:focus-visible,
-.related-anime .catalog-card .card-favorite:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.related-anime .catalog-card .catalog-watchlist:active,
-.related-anime .catalog-card .card-favorite:active {
-  transform: translateY(1px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .related-anime .catalog-card .catalog-watchlist,
-  .related-anime .catalog-card .card-favorite {
-    transition: none;
+@media (hover: none), (pointer: coarse) {
+  .anime-actions .primary,
+  .anime-actions .ghost,
+  .episode-search input,
+  .season-select select,
+  .episode-page-arrow {
+    min-height: 48px;
   }
 
-  .related-anime .catalog-card .catalog-watchlist:active,
-  .related-anime .catalog-card .card-favorite:active {
-    transform: none;
+  .episode-page-arrow {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
   }
 }
 
+
+/* These higher-specificity container rules intentionally supersede legacy viewport rules. */
+@container anime-content (max-width: 639px) {
+  .anime-page .anime-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container anime-content (min-width: 640px) {
+  .anime-page .anime-head {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+
+  .anime-page .skeleton-detail-poster {
+    max-width: 180px;
+  }
+}
+
+.anime-page .skeleton-detail-poster {
+  max-width: 180px;
+}
+
+.anime-page .anime-info h1 {
+  font-size: clamp(24px, 3vw, 34px);
+}

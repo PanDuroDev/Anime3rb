@@ -1,6 +1,11 @@
 /* ---------- Watch page ---------- */
 
-.watch-page { padding-top: 8px; }
+.watch-page {
+  padding-top: 8px;
+  min-width: 0;
+  container-name: watch-content;
+  container-type: inline-size;
+}
 
 .watch-bar {
   display: flex;
@@ -22,7 +27,12 @@
 
 .watch-bar .back svg { transform: rotate(180deg); fill: currentColor; }
 
-.watch-title { display: grid; gap: 2px; min-width: 0; }
+.watch-title {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+}
 
 .watch-title h1 { margin: 0; font-size: 20px; letter-spacing: -.015em; }
 
@@ -34,22 +44,28 @@
   text-overflow: ellipsis;
 }
 
-.watch-nav { display: flex; gap: 8px; margin-inline-start: auto; }
+.watch-nav {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
 
 .watch-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
 
 .watch-side {
-  position: sticky;
-  top: 76px;
+  position: relative;
+  top: auto;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 0;
-  max-height: calc(100vh - 96px);
+  max-height: none;
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -561,4 +577,243 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ep-card.is-sidebar:hover .ep-thumb img { transform: none; }
+}
+
+
+/* Use the actual Watch content region, not the outer window width, for the split. */
+@container watch-content (min-width: 880px) {
+  .watch-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
+  }
+
+  .watch-side {
+    position: sticky;
+    top: 76px;
+    max-height: calc(100dvh - 96px);
+  }
+}
+
+/* Short landscape viewports need a stacked page and a naturally scrollable episode panel. */
+@media (max-height: 480px) {
+  .watch-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .watch-side {
+    position: relative;
+    top: auto;
+    max-height: none;
+  }
+}
+
+.watch-main,
+.watch-side {
+  min-width: 0;
+}
+
+.watch-page .watch-side .episode-skeleton {
+  border: 0;
+  border-block-end: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+@media (max-width: 560px) {
+  .watch-bar {
+    flex-wrap: wrap;
+  }
+
+  .watch-title {
+    flex-basis: calc(100% - 56px);
+  }
+
+  .watch-nav {
+    width: 100%;
+    margin-inline-start: 0;
+    padding-inline-start: 48px;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .watch-bar .back,
+  .watch-nav .ghost,
+  .side-episode-search input,
+  .side-pagination .ghost,
+  .ep-card.is-sidebar .ep-status-toggle {
+    min-height: 48px;
+  }
+
+  .watch-bar .back,
+  .ep-card.is-sidebar .ep-status-toggle {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+
+/* Keep the player and its loading frame inside the Watch content region. */
+.watch-page .watch-main {
+  margin-inline: 0;
+  min-width: 0;
+}
+
+.watch-page .watch-player-skeleton {
+  border-radius: 8px;
+}
+
+
+/* Watch episode rows share one panel and retain a real 16:9 artwork thumbnail. */
+.watch-page .ep-card.is-sidebar {
+  display: flex;
+  align-items: stretch;
+  min-height: 84px;
+  overflow: hidden;
+  background: transparent;
+  contain-intrinsic-size: auto 84px;
+}
+
+.watch-page .ep-card.is-sidebar:hover {
+  background: var(--surface-2, var(--soft));
+}
+
+.watch-page .ep-card.is-sidebar.is-current {
+  border-inline-start-color: var(--text);
+  background: var(--surface);
+}
+
+.watch-page .ep-card.is-sidebar .ep-card-play {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 84px;
+  padding: 8px 52px 8px 8px;
+  color: var(--text);
+  text-shadow: none;
+}
+
+.watch-page .ep-card.is-sidebar .ep-thumb {
+  position: relative;
+  inset: auto;
+  display: block;
+  width: 116px;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+
+.watch-page .ep-card.is-sidebar .ep-thumb::after,
+.watch-page .ep-card.is-sidebar::after {
+  display: none;
+}
+
+.watch-page .ep-card.is-sidebar .ep-thumb img {
+  transition: transform var(--transition-fast);
+}
+
+.watch-page .ep-card.is-sidebar:hover .ep-thumb img {
+  transform: scale(1.025);
+}
+
+.watch-page .ep-card.is-sidebar .ep-text {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  color: var(--text);
+  opacity: 1;
+  text-shadow: none;
+}
+
+.watch-page .ep-card.is-sidebar .ep-num {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.watch-page .ep-card.is-sidebar .ep-name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-shadow: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.watch-page .ep-card.is-sidebar .filler-tag {
+  border-color: var(--line-strong);
+  border-radius: var(--radius-badge);
+  background: var(--surface);
+  color: var(--muted);
+  text-shadow: none;
+}
+
+.watch-page .ep-card.is-sidebar .ep-status-toggle {
+  top: 50%;
+  inset-inline-end: 8px;
+  width: 36px;
+  height: 36px;
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text);
+  transform: translateY(-50%);
+}
+
+.watch-page .ep-card.is-sidebar .ep-status-toggle:active {
+  transform: translateY(calc(-50% + 1px));
+}
+
+.watch-page .ep-card.is-sidebar .ep-status-toggle:hover,
+.watch-page .ep-card.is-sidebar .ep-status-toggle.is-watched {
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--soft));
+  color: var(--text);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .watch-page .ep-card.is-sidebar .ep-card-play {
+    min-height: 84px;
+    padding-inline-end: 60px;
+  }
+
+  .watch-page .ep-card.is-sidebar .ep-status-toggle {
+    top: 50%;
+    width: 48px;
+    height: 48px;
+    transform: translateY(-50%);
+  }
+
+  .watch-page .ep-card.is-sidebar .ep-status-toggle:active {
+    transform: translateY(calc(-50% + 1px));
+  }
+}
+
+@media (max-width: 360px) {
+  .watch-page .ep-card.is-sidebar .ep-card-play {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .watch-page .ep-card.is-sidebar .ep-thumb {
+    width: 96px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .watch-page .ep-card.is-sidebar .ep-thumb img {
+    transition: none;
+  }
 }
