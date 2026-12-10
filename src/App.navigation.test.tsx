@@ -619,6 +619,25 @@ it("switches the shell immediately above and below the 1120, 832, and 720 thresh
   }
 });
 
+it("keeps window controls in the full-width header at both rail target sizes", async () => {
+  configureRequests();
+
+  for (const [width, height] of [[1119, 900], [901, 700]] as const) {
+    setViewport(width, height);
+    const appView = render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+
+    const app = document.querySelector(".app") as HTMLElement;
+    const header = document.querySelector(".topbar") as HTMLElement;
+    expect(app.dataset.shell, `${width}x${height}`).toBe("rail");
+    expect(header.querySelector(".window-controls"), `${width}x${height}`).not.toBeNull();
+    expect(document.querySelector(".window-chrome .window-controls"), `${width}x${height}`).not.toBeNull();
+    expect(document.querySelector(".app-sidebar"), `${width}x${height}`).not.toBeNull();
+
+    appView.unmount();
+  }
+});
+
 it("uses the overlay drawer instead of the rail on a short viewport", async () => {
   configureRequests();
   setViewport(1000, 480);

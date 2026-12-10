@@ -25,30 +25,32 @@ body:has(.player.is-native-fullscreen) .window-chrome {
   display: none;
 }
 
-/* Square macOS-style traffic lights; the glyph appears on hover. The button is
-   a 32px pointer hit target around a 12px circular dot. */
+/* Compact macOS-style traffic lights with a 32x40px desktop hit area and
+   individually revealed white glyphs. */
 .window-controls {
   display: flex;
   align-items: center;
+  gap: 0;
 }
 
 .window-control {
   display: grid;
+  flex: 0 0 32px;
   place-items: center;
   width: 32px;
-  height: 32px;
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: none;
-  color: rgba(0, 0, 0, .62);
+  color: #fff;
   transition: filter 120ms ease;
 }
 
 .window-control::before {
   content: "";
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: var(--window-control-dot);
 }
@@ -58,12 +60,19 @@ body:has(.player.is-native-fullscreen) .window-chrome {
   grid-area: 1 / 1;
 }
 
-.window-control svg { opacity: 0; transition: opacity 120ms ease; }
+.window-control svg {
+  color: #fff;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
 
-.window-controls:hover .window-control svg,
-.window-control:focus-visible svg { opacity: 1; }
+.window-control:hover svg,
+.window-control:focus-visible svg {
+  opacity: 1;
+  color: #fff;
+}
 
-.window-control:hover { filter: brightness(.88); }
+.window-control:hover { filter: brightness(1.06); }
 
 .window-control:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -72,6 +81,7 @@ body:has(.player.is-native-fullscreen) .window-chrome {
 
 @media (hover: none), (pointer: coarse) {
   .window-control {
+    flex-basis: 48px;
     width: 48px;
     height: 48px;
   }

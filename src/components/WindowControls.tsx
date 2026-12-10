@@ -47,7 +47,7 @@ export function WindowControls({ onClose, maximize = true }: WindowControlsProps
         aria-label="Close"
         onClick={() => (onClose ? onClose() : run("close"))}
       >
-        <Icon name="close" size={9} />
+        <Icon name="close" size={11} />
       </button>
       <button
         type="button"
@@ -55,7 +55,7 @@ export function WindowControls({ onClose, maximize = true }: WindowControlsProps
         aria-label="Minimize"
         onClick={() => run("minimize")}
       >
-        <Icon name="minimize" size={9} />
+        <Icon name="minimize" size={11} />
       </button>
       {maximize && (
         <button
@@ -64,7 +64,7 @@ export function WindowControls({ onClose, maximize = true }: WindowControlsProps
           aria-label={maximized ? "Restore" : "Maximize"}
           onClick={() => run("toggleMaximize")}
         >
-          <Icon name={maximized ? "fullscreen-exit" : "fullscreen"} size={9} />
+          <Icon name={maximized ? "fullscreen-exit" : "fullscreen"} size={11} />
         </button>
       )}
     </div>
