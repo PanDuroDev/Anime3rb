@@ -81,7 +81,7 @@
   min-height: var(--control-height-md);
   padding: 0 var(--space-3);
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
+  border-radius: 8px;
   background: transparent;
   color: var(--muted);
   text-align: start;
@@ -225,9 +225,12 @@
   max-width: 560px;
   margin: 0 auto;
   padding: 0 6px 0 var(--space-4);
-  border: 1px solid var(--line-strong);
+  border: 1px solid color-mix(in srgb, var(--line-strong) 62%, transparent);
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 3px 14px rgba(0, 0, 0, .08);
 }
 
 .searchbox:focus-within {
@@ -296,7 +299,20 @@
 
 .account-menu-toggle {
   overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   color: var(--text);
+}
+
+.account-menu-toggle:hover {
+  border-color: transparent;
+  background: transparent;
+}
+
+.navigation-menu-toggle,
+.navigation-menu-close {
+  border-radius: 8px;
 }
 
 .account-menu-toggle span,
@@ -364,7 +380,7 @@
   min-height: var(--control-height-md);
   padding: var(--space-2) var(--space-3);
   border: 1px solid transparent;
-  border-radius: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--text);
   text-align: start;
