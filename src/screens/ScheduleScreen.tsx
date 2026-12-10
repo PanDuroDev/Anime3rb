@@ -85,7 +85,7 @@ function ScheduleEntry({ item }: { item: PersonalLibraryRecord }) {
             </div>
           )}
           {state.status === "error" && (
-            <div className="schedule-feedback is-error" role="alert">
+            <div className="schedule-feedback is-error state-error" role="alert">
               <span className="schedule-feedback-mark" aria-hidden="true">!</span>
               <div className="schedule-feedback-copy">
                 <strong>Could not load release dates</strong>

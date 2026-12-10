@@ -172,7 +172,7 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
 
           {phase === "error" && (
             <>
-              <p className="update-window-status is-error" role="alert">
+              <p className="update-window-status is-error state-error" role="alert">
                 <span className="update-window-mark" aria-hidden="true">
                   !
                 </span>
@@ -216,7 +216,7 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
               )}
 
               {installError && (
-                <p className="update-window-status is-error" role="alert">
+                <p className="update-window-status is-error state-error" role="alert">
                   <span className="update-window-mark" aria-hidden="true">
                     !
                   </span>

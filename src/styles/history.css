@@ -56,6 +56,7 @@
   width: 100%;
   aspect-ratio: 16 / 9;
   overflow: hidden;
+  border-radius: var(--radius-media);
   background: var(--soft);
 }
 .history-art img,
@@ -93,23 +94,7 @@
   color: var(--muted);
   font-size: 11px;
 }
-.history-status {
-  display: inline-flex;
-  align-items: center;
-  min-height: 20px;
-  padding: 1px 7px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--text);
-  font-size: 10px;
-  font-weight: 650;
-  line-height: 1.4;
-}
-.history-status.is-complete {
-  border-color: var(--line-strong);
-  background: var(--accent-tint);
-  color: var(--text);
-}
+.history-status { flex: 0 0 auto; }
 .history-progress {
   display: block;
   height: 3px;

@@ -343,7 +343,7 @@ export default function SettingsScreen({
               )}
             </div>
           </div>
-          {backgroundError && <p className="settings-note" role="alert">{backgroundError}</p>}
+          {backgroundError && <p className="settings-note state-error" role="alert">{backgroundError}</p>}
         </div>
       </section>
 
@@ -393,7 +393,7 @@ export default function SettingsScreen({
               <p className="settings-note" role="status">Checking provider health…</p>
             )}
             {providersError && (
-              <p className="settings-note is-error" role="alert">{providersError}</p>
+              <p className="settings-note state-error" role="alert">{providersError}</p>
             )}
             {!providersLoading && !providersError && providers.length === 0 && (
               <p className="settings-note">No providers are registered.</p>
@@ -403,7 +403,7 @@ export default function SettingsScreen({
                 <div className="settings-row-copy">
                   <h3>{provider.name}</h3>
                   <p>
-                    <span className={`provider-health-state is-${provider.status}`}>
+                    <span className={`provider-health-state status-badge is-${provider.status}${provider.status === "healthy" ? " state-success" : provider.status === "degraded" ? " state-warning" : provider.status === "unavailable" ? " state-error" : ""}`}>
                       {healthLabel(provider.status)}
                     </span>
                     {provider.consecutiveFailures > 0
@@ -648,7 +648,7 @@ export default function SettingsScreen({
                   </div>
                   {(pendingBackup.importReport.skippedLibrary > 0 ||
                     pendingBackup.importReport.skippedProgress > 0) && (
-                    <p className="settings-note is-error" role="status">
+                    <p className="settings-note state-warning" role="status">
                       <span className="settings-note-mark" aria-hidden="true">!</span>
                       <span>
                         Invalid records will be skipped: {pendingBackup.importReport.skippedLibrary} saved-title
@@ -703,13 +703,13 @@ export default function SettingsScreen({
               </p>
             )}
             {notice && (
-              <p className="settings-note" role="status">
+              <p className="settings-note state-success" role="status">
                 <span className="settings-note-mark" aria-hidden="true">✓</span>
                 <span>{notice}</span>
               </p>
             )}
             {problem && (
-              <p className="settings-note is-error" role="alert">
+              <p className="settings-note state-error" role="alert">
                 <span className="settings-note-mark" aria-hidden="true">!</span>
                 <span>{problem}</span>
               </p>

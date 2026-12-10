@@ -80,7 +80,7 @@ export default function HistoryScreen({ onOpenEpisode }: HistoryScreenProps) {
                     <span className="history-anime">{animeName}</span>
                     <span className="history-episode">{episodeName}</span>
                     <span className="history-meta">
-                      <span className={`history-status${entry.completed ? " is-complete" : ""}`}>
+                      <span className={`history-status status-badge${entry.completed ? " is-complete state-success" : ""}`}>
                         {status}
                       </span>
                       {activity.dateTime ? (

@@ -131,6 +131,7 @@
   font-size: 13px;
   font-weight: 700;
 }
+.schedule-feedback.is-loading { align-items: flex-start; }
 .schedule-feedback-copy { display: grid; gap: 4px; min-width: 0; }
 .schedule-feedback-copy strong { color: var(--text); font-size: 12px; font-weight: 650; }
 .schedule-feedback-copy p {
@@ -140,7 +141,6 @@
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
-.schedule-feedback.is-error .schedule-feedback-copy strong { color: var(--status-error-fg); }
 .schedule-loading-lines {
   display: grid;
   flex: 0 0 min(34%, 140px);

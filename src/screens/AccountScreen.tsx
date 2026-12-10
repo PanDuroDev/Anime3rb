@@ -357,7 +357,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
       <section className="account-page" aria-labelledby="account-title">
         <p className="settings-eyebrow">Local profiles</p>
         <h1 id="account-title">Account data needs attention</h1>
-        <p role="alert" className="account-error">
+        <p role="alert" className="notice account-error">
           Account storage is damaged. The original data has not been replaced or deleted.
           Export the raw account record before attempting a repair.
         </p>
@@ -382,7 +382,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
           </button>
           <button className="settings-action" type="button" onClick={() => onNavigate("home")}>Back to app</button>
         </div>
-        {error && <p className="account-error" role="alert">{error}</p>}
+        {error && <p className="notice account-error" role="alert">{error}</p>}
       </section>
     );
   }
@@ -428,7 +428,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
               <small>{profiles.length >= MAX_LOCAL_ACCOUNTS ? "Profile limit reached" : `${profiles.length} of ${MAX_LOCAL_ACCOUNTS} used`}</small>
             </button>
           </div>
-          {error && <p className="account-error" role="alert" aria-live="polite">{error}</p>}
+          {error && <p className="notice account-error" role="alert" aria-live="polite">{error}</p>}
           <div className="account-footer-links">
             {current?.kind === "account" && (
               <button className="account-text-button" type="button" onClick={() => onNavigate("account")}>Account settings</button>
@@ -616,8 +616,8 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
         </div>
       )}
 
-      {error && <p className="account-error" role="alert" aria-live="polite">{error}</p>}
-      {notice && <p className="account-notice" role="status" aria-live="polite">{notice}</p>}
+      {error && <p className="notice account-error" role="alert" aria-live="polite">{error}</p>}
+      {notice && <p className="notice state-success account-notice" role="status" aria-live="polite">{notice}</p>}
       <div className="account-footer-links">
         <button className="account-text-button" type="button" onClick={() => onNavigate("profiles")}>Switch profile</button>
         {page !== "account" && current?.kind === "account" && <button className="account-text-button" type="button" onClick={() => onNavigate("account")}>Account settings</button>}

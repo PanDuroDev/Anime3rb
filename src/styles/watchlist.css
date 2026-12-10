@@ -37,6 +37,7 @@
   aspect-ratio: 2 / 3;
   overflow: hidden;
   border: 0;
+  border-radius: var(--radius-media);
   background: var(--soft);
 }
 .watchlist-open .poster::after { display: none; }
