@@ -281,7 +281,7 @@
   min-height: 42px;
   padding: 0 16px;
   border-color: var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-media);
   background: var(--panel);
   color: var(--text);
   box-shadow: none;
