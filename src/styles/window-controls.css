@@ -25,8 +25,8 @@ body:has(.player.is-native-fullscreen) .window-chrome {
   display: none;
 }
 
-/* Square macOS-style traffic lights; the glyph appears on hover. The button is
-   a 32px pointer hit target around a 12px circular dot. */
+/* Compact macOS-style traffic lights with a 32x40px desktop hit area and
+   individually revealed white glyphs. */
 .window-controls {
   display: flex;
   align-items: center;
@@ -81,6 +81,7 @@ body:has(.player.is-native-fullscreen) .window-chrome {
 
 @media (hover: none), (pointer: coarse) {
   .window-control {
+    flex-basis: 48px;
     width: 48px;
     height: 48px;
   }
