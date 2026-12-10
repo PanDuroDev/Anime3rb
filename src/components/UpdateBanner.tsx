@@ -38,7 +38,7 @@ export default function UpdateBanner() {
     if (hidden === "error") return null;
     return (
       <div
-        className="update-banner is-error"
+        className="update-banner is-error state-error"
         data-state="check-error"
         role="status"
         aria-live="polite"
@@ -92,7 +92,7 @@ export default function UpdateBanner() {
 
   return (
     <div
-      className={`update-banner${signatureVerificationFailed ? " is-blocked" : activeError ? " is-error" : ""}${busy ? " is-busy" : ""}`}
+      className={`update-banner${signatureVerificationFailed ? " is-blocked state-error" : activeError ? " is-error state-error" : ""}${busy ? " is-busy" : ""}`}
       data-state={signatureVerificationFailed ? "blocked" : busy ? "downloading" : activeError ? "error" : "ready"}
       role="status"
       aria-live="polite"

@@ -1,114 +1,92 @@
-/* Frameless setup and uninstall window, styled with the app's tokens. */
+/* Frameless setup and uninstall window, styled with the shared app tokens. */
 .installer {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  min-height: 100dvh;
+  overflow: auto;
   background: var(--bg);
 }
-
 .installer-titlebar {
   display: flex;
+  flex: 0 0 44px;
   align-items: center;
   gap: 10px;
-  height: 40px;
-  padding-inline-start: 12px;
+  height: 44px;
+  padding-inline: 12px;
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--bg-deep);
   user-select: none;
 }
-
-.installer-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.installer-brand .brand-dot {
-  width: 22px;
-  height: 22px;
-}
-
-.installer-brand .brand-name b {
-  color: var(--accent);
-}
-
+.installer-brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+.installer-brand .brand-dot { width: 22px; height: 22px; }
+.installer-brand .brand-name b { color: var(--accent); }
 .installer-titlebar-label {
+  margin-inline-start: 4px;
   color: var(--muted);
   font-size: 10px;
-  letter-spacing: .18em;
+  letter-spacing: .14em;
   text-transform: uppercase;
 }
-
 .installer-body,
 .installer-done {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 14px;
-  padding: 22px 24px 24px;
+  gap: 15px;
+  width: min(calc(100% - 48px), 640px);
+  min-width: 0;
+  margin: 24px auto;
+  padding: 26px 28px;
+  border: 1px solid var(--line);
+  background: var(--surface);
 }
-
-.installer-done {
-  justify-content: center;
-  padding: 32px;
-}
-
+.installer-done { justify-content: center; min-height: 280px; }
 .installer-body h1,
 .installer-done h1 {
   margin: 0;
-  font-size: 26px;
+  color: var(--text);
+  font-size: clamp(22px, 4vw, 28px);
   font-weight: 700;
   letter-spacing: -.03em;
 }
-
 .installer-eyebrow {
   margin: 0;
   color: var(--muted);
   font-size: 10px;
-  letter-spacing: .18em;
+  font-weight: 700;
+  letter-spacing: .16em;
   text-transform: uppercase;
 }
-
 .installer-copy {
+  max-width: 68ch;
   margin: 0;
   color: var(--muted);
   font-size: 12px;
-  line-height: 1.65;
+  line-height: 1.7;
 }
-
 .installer-field {
   display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: .12em;
-  text-transform: uppercase;
+  gap: 8px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
 }
-
-.installer-dir {
-  display: flex;
-}
-
+.installer-dir { display: flex; min-width: 0; }
 .installer-dir input {
   flex: 1;
   min-width: 0;
-  height: var(--control-height-md);
-  padding: 0 10px;
+  min-height: 44px;
+  padding: 0 11px;
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--text);
   font-size: 12px;
 }
-
-.installer-dir input:focus {
-  border-color: var(--line-strong);
-  outline: none;
-}
-
+.installer-dir input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .installer-dir button {
-  height: var(--control-height-md);
+  flex: 0 0 auto;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--line);
   border-inline-start: 0;
@@ -116,58 +94,74 @@
   color: var(--text);
   font-size: 12px;
 }
-
-.installer-dir button:hover:not(:disabled) {
-  border-color: var(--line-strong);
-}
-
+.installer-dir button:hover:not(:disabled) { border-color: var(--line-strong); }
 .installer-check {
   display: flex;
   align-items: center;
-  gap: 9px;
-  color: var(--muted);
+  gap: 12px;
+  min-height: 44px;
+  padding: 5px 0;
+  color: var(--text);
   font-size: 12px;
+  line-height: 1.5;
 }
-
 .installer-check input {
-  width: 16px;
-  height: 16px;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
   margin: 0;
   accent-color: var(--accent);
 }
-
 .installer-status {
   margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--muted);
+  padding: 12px 0;
+  border-block: 1px solid var(--status-error-fg);
+  background: transparent;
+  color: var(--status-error-fg);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
-
-.installer-status.is-error {
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
 .installer-mark {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   border: 1px solid var(--line-strong);
   color: var(--text);
-  font-size: 16px;
+  font-size: 17px;
 }
-
 .installer-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
-
-.installer .update-progress {
-  margin-top: 0;
+.installer-actions .update-install,
+.installer-actions .update-later { min-height: 40px; }
+.installer .update-progress { grid-column: auto; width: 100%; margin-top: 0; }
+@media (max-width: 520px) {
+  .installer-titlebar { gap: 8px; padding-inline: 8px; }
+  .installer-body,
+  .installer-done {
+    width: calc(100% - 24px);
+    margin: 12px auto;
+    padding: 18px 16px;
+  }
+  .installer-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .installer-actions .update-install,
+  .installer-actions .update-later { width: 100%; }
+}
+@media (max-height: 520px) {
+  .installer-body,
+  .installer-done { margin-block: 10px; padding-block: 16px; }
+}
+@media (any-pointer: coarse) {
+  .installer-dir input,
+  .installer-dir button,
+  .installer-check,
+  .installer-actions .update-install,
+  .installer-actions .update-later { min-height: var(--control-height-touch); }
 }

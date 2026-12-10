@@ -296,30 +296,30 @@ export default function SettingsScreen({
           </div>
         </div>
 
-        <div className="theme-options" role="group" aria-label="Theme">
-          {THEME_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              className="theme-option"
-              type="button"
-              aria-pressed={themePreference === option.value}
-              onClick={() => onThemePreferenceChange(option.value)}
-            >
-              <span className={`theme-option-preview is-${option.value}`} aria-hidden="true">
-                <i /><i /><i />
-              </span>
-              <span className="theme-option-title">{option.title}</span>
-              <span className="theme-option-description">{option.description}</span>
-            </button>
-          ))}
-        </div>
-        <p className="settings-current" aria-live="polite">
-          {themePreference === "system"
-            ? `System appearance is currently using ${currentAppearance} mode.`
-            : `Current appearance: ${currentAppearance} mode.`}
-        </p>
+        <div className="settings-card settings-appearance-card">
+          <div className="theme-options" role="group" aria-label="Theme">
+            {THEME_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                className="theme-option"
+                type="button"
+                aria-pressed={themePreference === option.value}
+                onClick={() => onThemePreferenceChange(option.value)}
+              >
+                <span className={`theme-option-preview is-${option.value}`} aria-hidden="true">
+                  <i /><i /><i />
+                </span>
+                <span className="theme-option-title">{option.title}</span>
+                <span className="theme-option-description">{option.description}</span>
+              </button>
+            ))}
+          </div>
+          <p className="settings-current" aria-live="polite">
+            {themePreference === "system"
+              ? `System appearance is currently using ${currentAppearance} mode.`
+              : `Current appearance: ${currentAppearance} mode.`}
+          </p>
 
-        <div className="settings-card">
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Profile picker background</h3>
@@ -343,7 +343,7 @@ export default function SettingsScreen({
               )}
             </div>
           </div>
-          {backgroundError && <p className="settings-note" role="alert">{backgroundError}</p>}
+          {backgroundError && <p className="settings-note state-error" role="alert">{backgroundError}</p>}
         </div>
       </section>
 
@@ -387,43 +387,43 @@ export default function SettingsScreen({
               ))}
             </select>
           </div>
-        </div>
 
-        <div className="settings-card" aria-live="polite" aria-busy={providersLoading}>
-          {providersLoading && (
-            <p className="settings-note" role="status">Checking provider health…</p>
-          )}
-          {providersError && (
-            <p className="settings-note is-error" role="alert">{providersError}</p>
-          )}
-          {!providersLoading && !providersError && providers.length === 0 && (
-            <p className="settings-note">No providers are registered.</p>
-          )}
-          {providers.map((provider) => (
-            <div className="settings-row" key={provider.id}>
-              <div className="settings-row-copy">
-                <h3>{provider.name}</h3>
-                <p>
-                  <span className={`provider-health-state is-${provider.status}`}>
-                    {healthLabel(provider.status)}
-                  </span>
-                  {provider.consecutiveFailures > 0
-                    ? ` · ${provider.consecutiveFailures} consecutive ${provider.consecutiveFailures === 1 ? "failure" : "failures"}`
-                    : ""}
-                </p>
-                {provider.lastSuccessAt !== null && (
-                  <p>Last successful request: {new Date(provider.lastSuccessAt).toLocaleString()}</p>
-                )}
-                {provider.lastFailureAt !== null && (
-                  <p>Last failed request: {new Date(provider.lastFailureAt).toLocaleString()}</p>
-                )}
-                {provider.lastError && <p className="provider-health-error">{provider.lastError}</p>}
-                {provider.circuitOpenUntil !== null && (
-                  <p>Circuit open until: {new Date(provider.circuitOpenUntil).toLocaleTimeString()}</p>
-                )}
+          <div className="settings-provider-health" aria-live="polite" aria-busy={providersLoading}>
+            {providersLoading && (
+              <p className="settings-note" role="status">Checking provider health…</p>
+            )}
+            {providersError && (
+              <p className="settings-note state-error" role="alert">{providersError}</p>
+            )}
+            {!providersLoading && !providersError && providers.length === 0 && (
+              <p className="settings-note">No providers are registered.</p>
+            )}
+            {providers.map((provider) => (
+              <div className="settings-row" key={provider.id}>
+                <div className="settings-row-copy">
+                  <h3>{provider.name}</h3>
+                  <p>
+                    <span className={`provider-health-state status-badge is-${provider.status}${provider.status === "healthy" ? " state-success" : provider.status === "degraded" ? " state-warning" : provider.status === "unavailable" ? " state-error" : ""}`}>
+                      {healthLabel(provider.status)}
+                    </span>
+                    {provider.consecutiveFailures > 0
+                      ? ` · ${provider.consecutiveFailures} consecutive ${provider.consecutiveFailures === 1 ? "failure" : "failures"}`
+                      : ""}
+                  </p>
+                  {provider.lastSuccessAt !== null && (
+                    <p>Last successful request: {new Date(provider.lastSuccessAt).toLocaleString()}</p>
+                  )}
+                  {provider.lastFailureAt !== null && (
+                    <p>Last failed request: {new Date(provider.lastFailureAt).toLocaleString()}</p>
+                  )}
+                  {provider.lastError && <p className="provider-health-error">{provider.lastError}</p>}
+                  {provider.circuitOpenUntil !== null && (
+                    <p>Circuit open until: {new Date(provider.circuitOpenUntil).toLocaleTimeString()}</p>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </section>
 
@@ -637,7 +637,8 @@ export default function SettingsScreen({
               </div>
 
               {pendingBackup && pendingSummary && (
-                <div className="settings-import">
+                <details className="settings-import" open>
+                  <summary className="settings-import-trigger">Review backup import</summary>
                   <div className="settings-import-summary">
                     <strong>Backup contents</strong>
                     <p>
@@ -647,7 +648,7 @@ export default function SettingsScreen({
                   </div>
                   {(pendingBackup.importReport.skippedLibrary > 0 ||
                     pendingBackup.importReport.skippedProgress > 0) && (
-                    <p className="settings-note is-error" role="status">
+                    <p className="settings-note state-warning" role="status">
                       <span className="settings-note-mark" aria-hidden="true">!</span>
                       <span>
                         Invalid records will be skipped: {pendingBackup.importReport.skippedLibrary} saved-title
@@ -691,7 +692,7 @@ export default function SettingsScreen({
                       Cancel
                     </button>
                   </div>
-                </div>
+                </details>
               )}
             </div>
 
@@ -702,13 +703,13 @@ export default function SettingsScreen({
               </p>
             )}
             {notice && (
-              <p className="settings-note" role="status">
+              <p className="settings-note state-success" role="status">
                 <span className="settings-note-mark" aria-hidden="true">✓</span>
                 <span>{notice}</span>
               </p>
             )}
             {problem && (
-              <p className="settings-note is-error" role="alert">
+              <p className="settings-note state-error" role="alert">
                 <span className="settings-note-mark" aria-hidden="true">!</span>
                 <span>{problem}</span>
               </p>
