@@ -94,7 +94,7 @@
 
 .genre {
   padding: 3px 10px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-media);
   background: var(--soft);
   font-size: 12px;
 }
