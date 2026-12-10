@@ -251,7 +251,6 @@
 }
 @keyframes settings-spin { to { transform: rotate(360deg); } }
 .settings-note { align-items: center; overflow-wrap: anywhere; }
-.settings-note.is-error { border-inline-start: 3px solid var(--line-strong); color: var(--text); }
 .settings-note-mark {
   display: grid;
   flex: 0 0 18px;
@@ -453,17 +452,6 @@ button.account-profile-choice { width: 100%; cursor: pointer; }
 .account-current > div { display: grid; gap: 4px; }
 .account-actions, .account-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .account-footer-links { margin-top: 20px; }
-.account-error,
-.account-notice {
-  margin: 12px 0 0;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.account-notice { border-color: var(--line); color: var(--muted); }
 .account-danger {
   border-inline-start: 3px solid var(--status-error-fg);
 }
