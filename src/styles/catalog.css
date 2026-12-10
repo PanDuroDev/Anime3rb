@@ -461,6 +461,7 @@
   .home-page .favorite-toggle,
   .catalog-page .favorite-toggle,
   .browse-page .browse-select-trigger,
+  .browse-page .browse-select-option,
   .browse-page .browse-filters > .ghost,
   .browse-page .browse-filter-error .ghost {
     min-width: 48px;
