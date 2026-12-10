@@ -354,7 +354,7 @@
 
 .navigation-menu-toggle,
 .navigation-menu-close {
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .account-menu-toggle span,
@@ -533,7 +533,11 @@
 .navigation-menu-link.is-active {
   background: var(--selection-surface);
   color: var(--selection-text);
-  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Phone drawer rows keep the square-first control geometry. */
+.app[data-shell="phone"] .navigation-menu-link {
+  border-radius: 0;
 }
 
 /* ---------- Floating iOS-inspired phone bottom navigation ---------- */
