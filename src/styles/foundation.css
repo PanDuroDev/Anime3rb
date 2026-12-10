@@ -190,6 +190,18 @@ body[data-anime3rb-player-fullscreen]::-webkit-scrollbar {
 
 html, body, #root { min-height: 100%; }
 
+/* The Windows main window uses a transparent native surface so this exact
+   12px clip is visible outside the WebView instead of painting square corners. */
+html:has(.app[data-tauri-windows="true"]),
+body:has(.app[data-tauri-windows="true"]) {
+  background: transparent;
+}
+
+.app[data-tauri-windows="true"] {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
 #root {
   position: relative;
   isolation: isolate;
