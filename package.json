@@ -23,7 +23,7 @@
     "test:request-lifecycle": "node --experimental-strip-types --test scripts/search-browse-request-lifecycle.test.mjs",
     "test:player-design-isolation": "node scripts/test-player-design-isolation.mjs",
     "test:installer-art": "node scripts/test-installer-art.mjs",
-    "test:components": "vitest run",
+    "test:components": "vitest run && node scripts/test-window-controls-layout.mjs",
     "test:components:watch": "vitest",
     "test:deep-links": "node scripts/test-deep-link-config.mjs",
     "test:e2e:setup": "npm install --no-save --no-package-lock @wdio/cli@9.33.1 @wdio/local-runner@9.33.1 @wdio/mocha-framework@9.33.1 @wdio/spec-reporter@9.33.1 @wdio/tauri-service@1.4.0 webdriverio@9.33.1",
