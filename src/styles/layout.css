@@ -139,19 +139,16 @@
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
-/* Existing 901px window-control seam: the fixed corner chrome owns the
-   controls from here up, so drop the inline copy and reserve its strip. */
+/* Keep pinned corner chrome for the wide desktop and short tablet shells.
+   The compact rail has only 64px of sidebar width, so it must use the header
+   row instead of placing three controls over the sidebar. */
 @media (min-width: 901px) {
   .topbar-start > .window-controls {
     display: none;
   }
 
-  .app[data-tauri-desktop="true"] .app-sidebar {
+  .app[data-tauri-desktop="true"]:not([data-shell="rail"]) .app-sidebar {
     padding-top: 48px;
-  }
-
-  .app[data-tauri-desktop="true"][data-shell="rail"] .topbar {
-    padding-inline-start: calc(var(--app-gutter) + 64px);
   }
 
   /* Short-height tablet shells have no sidebar, so the fixed corner chrome
@@ -159,6 +156,48 @@
   .app[data-tauri-desktop="true"][data-shell="tablet"] .topbar {
     padding-inline-start: calc(var(--app-gutter) + 136px);
   }
+}
+
+/* At rail widths, place the toolbar above both the rail and page content.
+   The sidebar and page then begin below it, leaving the window controls in
+   the toolbar instead of floating over navigation icons. */
+.app[data-shell="rail"][data-tauri-desktop="true"] .app-shell {
+  grid-template-rows: var(--topbar-height) minmax(0, 1fr);
+}
+
+.app[data-shell="rail"][data-tauri-desktop="true"] .app-main {
+  display: contents;
+}
+
+.app[data-shell="rail"][data-tauri-desktop="true"] .topbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  margin-inline: 0;
+  padding-inline: var(--app-gutter);
+}
+
+.app[data-shell="rail"][data-tauri-desktop="true"] .topbar-start > .window-controls {
+  display: flex;
+}
+
+.app[data-shell="rail"][data-tauri-desktop="true"] .window-chrome {
+  display: none;
+}
+
+.app[data-shell="rail"][data-tauri-desktop="true"] .app-sidebar {
+  grid-column: 1;
+  grid-row: 2;
+  top: var(--topbar-height);
+  height: calc(100dvh - var(--topbar-height));
+  padding-top: var(--space-4);
+}
+
+.app[data-shell="rail"][data-tauri-desktop="true"] #main-content {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  padding-inline: var(--app-gutter);
+  padding-bottom: var(--space-8);
 }
 
 /* ---------- Top bar ---------- */
