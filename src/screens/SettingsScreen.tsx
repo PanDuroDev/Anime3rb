@@ -296,7 +296,8 @@ export default function SettingsScreen({
           </div>
         </div>
 
-        <div className="theme-options" role="group" aria-label="Theme">
+        <div className="settings-card settings-appearance-card">
+          <div className="theme-options" role="group" aria-label="Theme">
           {THEME_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -319,7 +320,6 @@ export default function SettingsScreen({
             : `Current appearance: ${currentAppearance} mode.`}
         </p>
 
-        <div className="settings-card">
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Profile picker background</h3>
@@ -387,9 +387,9 @@ export default function SettingsScreen({
               ))}
             </select>
           </div>
-        </div>
 
-        <div className="settings-card" aria-live="polite" aria-busy={providersLoading}>
+
+        <div className="settings-provider-health" aria-live="polite" aria-busy={providersLoading}>
           {providersLoading && (
             <p className="settings-note" role="status">Checking provider health…</p>
           )}
@@ -424,6 +424,7 @@ export default function SettingsScreen({
               </div>
             </div>
           ))}
+        </div>
         </div>
       </section>
 
@@ -637,7 +638,8 @@ export default function SettingsScreen({
               </div>
 
               {pendingBackup && pendingSummary && (
-                <div className="settings-import">
+                <details className="settings-import" open>
+                  <summary className="settings-import-trigger">Review backup import</summary>
                   <div className="settings-import-summary">
                     <strong>Backup contents</strong>
                     <p>
@@ -691,7 +693,7 @@ export default function SettingsScreen({
                       Cancel
                     </button>
                   </div>
-                </div>
+                </details>
               )}
             </div>
 

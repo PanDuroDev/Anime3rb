@@ -1,34 +1,26 @@
 /* ---------- Local Watchlist ---------- */
-
-.watchlist-page {
-  min-width: 0;
-  margin-block-start: 8px;
-}
-
+.watchlist-page { min-width: 0; margin-block-start: 8px; }
 .watchlist-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 164px), 1fr));
   align-items: stretch;
   gap: 14px;
 }
-
 .watchlist-entry {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
   min-width: 0;
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--line);
   background: var(--surface);
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
-
 .watchlist-entry:hover,
 .watchlist-entry:focus-within {
   border-color: var(--line-strong);
   background: var(--surface-raised);
 }
-
 .watchlist-open {
   display: grid;
   gap: 10px;
@@ -36,31 +28,27 @@
   min-width: 0;
   padding: 0;
   border: 0;
-  background: none;
+  background: transparent;
   color: var(--text);
   text-align: start;
 }
-
 .watchlist-open .poster {
   width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 0;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border: 0;
   background: var(--soft);
 }
-
-.watchlist-open .poster::after {
-  display: none;
+.watchlist-open .poster::after { display: none; }
+.watchlist-open .poster img,
+.watchlist-open .poster .image-fallback,
+.watchlist-open .poster .image-placeholder {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
-
-.watchlist-open .poster .image-fallback {
-  background: var(--soft);
-  color: var(--muted);
-}
-
-.watchlist-open .poster .image-fallback::before {
-  display: none;
-}
-
+.watchlist-open .poster .image-fallback { background: var(--soft); color: var(--muted); }
+.watchlist-open .poster .image-fallback::before { display: none; }
 .watchlist-entry-title {
   display: -webkit-box;
   overflow: hidden;
@@ -72,31 +60,21 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-
-.watchlist-open:hover .poster {
-  outline: 1px solid var(--line-strong);
-  outline-offset: 1px;
-}
-
-.watchlist-open:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 3px;
-}
-
+.watchlist-open:hover .poster { outline: 1px solid var(--line-strong); outline-offset: 1px; }
+.watchlist-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 .watchlist-entry-note {
   margin: 0;
-  padding-block-start: 8px;
+  padding-block-start: 9px;
   border-block-start: 1px solid var(--line);
   color: var(--muted);
   font-size: 11px;
-  line-height: 1.65;
+  line-height: 1.6;
 }
-
 .watchlist-remove {
   align-self: stretch;
-  min-height: 38px;
+  min-height: 40px;
   margin-block-start: auto;
-  padding: 6px 12px;
+  padding: 7px 12px;
   border: 1px solid var(--line);
   border-radius: 0;
   background: transparent;
@@ -105,53 +83,30 @@
   font-weight: 600;
   transition: color var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast), transform 120ms ease;
 }
-
 .watchlist-remove:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
+  border-color: var(--line-strong);
+  background: var(--soft);
+  color: var(--text);
 }
-
-.watchlist-remove:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.watchlist-remove:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
+.watchlist-remove:active:not(:disabled) { transform: translateY(1px); }
+.watchlist-remove:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .watchlist-empty .primary {
   border: 1px solid var(--accent);
   border-radius: 0;
   background: var(--accent);
   color: var(--accent-contrast);
 }
-
-.watchlist-empty .primary:hover {
-  background: var(--accent-hover);
-  color: var(--accent-contrast);
-}
-
+.watchlist-empty .primary:hover { background: var(--accent-hover); color: var(--accent-contrast); }
 @media (max-width: 600px) {
   .watchlist-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 138px), 1fr));
     gap: 10px;
   }
-
-  .watchlist-entry {
-    gap: 8px;
-    padding: 8px;
-  }
+  .watchlist-entry { gap: 8px; padding: 9px; }
 }
-
+@media (pointer: coarse) { .watchlist-remove { min-height: 48px; } }
 @media (prefers-reduced-motion: reduce) {
   .watchlist-entry,
-  .watchlist-remove {
-    transition: none;
-  }
-
-  .watchlist-remove:active:not(:disabled) {
-    transform: none;
-  }
+  .watchlist-remove { transition: none; }
+  .watchlist-remove:active:not(:disabled) { transform: none; }
 }

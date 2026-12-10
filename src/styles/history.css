@@ -1,19 +1,12 @@
 /* ---------- Watched episode history ---------- */
-
 .history-page {
-  max-width: 1120px;
+  width: min(100%, 1120px);
   min-width: 0;
   margin: 8px auto 0;
+  padding-bottom: 48px;
 }
-
-.history-header {
-  margin-block: 28px 18px;
-}
-
-.history-heading-copy {
-  min-width: 0;
-}
-
+.history-header { margin-block: 24px 16px; }
+.history-heading-copy { min-width: 0; }
 .history-heading-copy > p {
   max-width: 720px;
   margin: 6px 0 0;
@@ -21,64 +14,50 @@
   font-size: 13px;
   line-height: 1.7;
 }
-
 .history-list {
   display: grid;
-  gap: 10px;
+  gap: 0;
   margin: 0;
   padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface);
   list-style: none;
 }
-
-.history-item {
-  min-width: 0;
-}
-
+.history-item { min-width: 0; }
+.history-item + .history-item { border-top: 1px solid var(--line); }
 .history-item-open {
   display: grid;
-  grid-template-columns: 116px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(88px, 116px) minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
   width: 100%;
   min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--line);
+  min-height: 104px;
+  padding: 14px 16px;
+  border: 0;
   border-radius: 0;
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
   text-align: start;
-  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+  transition: background-color var(--transition-fast);
 }
-
-.history-item-open:hover:not(:disabled) {
-  border-color: var(--line-strong);
-  background: var(--surface-raised);
-}
-
-.history-item-open:active:not(:disabled) {
-  background: var(--soft);
-}
-
+.history-item-open:hover:not(:disabled) { background: var(--panel); }
+.history-item-open:active:not(:disabled) { background: var(--soft); }
 .history-item-open:focus-visible {
+  position: relative;
+  z-index: 1;
   outline: 2px solid var(--focus-ring);
-  outline-offset: 3px;
+  outline-offset: -3px;
 }
-
-.history-item-open:disabled {
-  cursor: default;
-  opacity: .72;
-}
-
+.history-item-open:disabled { cursor: default; opacity: .72; }
 .history-art {
   display: block;
-  width: 116px;
+  width: 100%;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 0;
   background: var(--soft);
 }
-
 .history-art img,
 .history-art .image-fallback,
 .history-art .image-placeholder {
@@ -87,39 +66,24 @@
   height: 100%;
   object-fit: cover;
 }
-
-.history-art .image-fallback {
-  background: var(--soft);
-  color: var(--muted);
-}
-
-.history-art .image-fallback::before {
-  display: none;
-}
-
-.history-copy {
-  display: grid;
-  gap: 7px;
-  min-width: 0;
-}
-
+.history-art .image-fallback { background: var(--soft); color: var(--muted); }
+.history-art .image-fallback::before { display: none; }
+.history-copy { display: grid; gap: 6px; min-width: 0; }
 .history-anime {
   overflow: hidden;
   color: var(--text);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .history-episode {
   overflow: hidden;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .history-meta,
 .history-progress-caption {
   display: flex;
@@ -129,45 +93,31 @@
   color: var(--muted);
   font-size: 11px;
 }
-
 .history-status {
   display: inline-flex;
   align-items: center;
-  min-height: 22px;
+  min-height: 20px;
   padding: 1px 7px;
   border: 1px solid var(--line);
-  background: var(--soft);
+  background: var(--panel);
   color: var(--text);
   font-size: 10px;
   font-weight: 650;
   line-height: 1.4;
 }
-
 .history-status.is-complete {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
+  border-color: var(--line-strong);
+  background: var(--accent-tint);
+  color: var(--text);
 }
-
 .history-progress {
   display: block;
-  height: 4px;
+  height: 3px;
   overflow: hidden;
-  border-radius: 0;
   background: var(--soft);
 }
-
-.history-progress i {
-  display: block;
-  height: 100%;
-  border-radius: 0;
-  background: var(--accent);
-}
-
-.history-progress-caption {
-  font-variant-numeric: tabular-nums;
-}
-
+.history-progress i { display: block; height: 100%; background: var(--accent); }
+.history-progress-caption { font-variant-numeric: tabular-nums; }
 .history-open-label {
   display: inline-flex;
   align-items: center;
@@ -175,65 +125,36 @@
   min-height: 34px;
   padding: 6px 10px;
   border: 1px solid var(--line);
-  border-radius: 0;
   color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
   transition: color var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast);
 }
-
 .history-item-open:hover:not(:disabled) .history-open-label {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
+  border-color: var(--line-strong);
+  background: var(--soft);
+  color: var(--text);
 }
-
-@media (max-width: 600px) {
-  .history-header {
-    align-items: flex-start;
-  }
-
-  .history-heading-copy > p {
-    max-width: 46ch;
-    font-size: 12px;
-  }
-
+@media (max-width: 680px) {
+  .history-header { align-items: flex-start; }
+  .history-heading-copy > p { max-width: 46ch; font-size: 12px; }
   .history-item-open {
     grid-template-columns: 88px minmax(0, 1fr);
     gap: 10px;
-    padding: 9px;
+    min-height: 92px;
+    padding: 10px;
   }
-
-  .history-art {
-    width: 88px;
-  }
-
-  .history-open-label {
-    display: none;
-  }
-
-  .history-anime {
-    font-size: 14px;
-  }
-
-  .history-episode {
-    font-size: 12px;
-  }
-
+  .history-art { width: 88px; }
+  .history-open-label { display: none; }
+  .history-anime { font-size: 13px; }
+  .history-episode { font-size: 12px; }
   .history-meta,
-  .history-progress-caption {
-    font-size: 10px;
-  }
+  .history-progress-caption { font-size: 10px; }
 }
-
+@media (pointer: coarse) {
+  .history-item-open { min-height: 96px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .history-item-open,
-  .history-open-label {
-    transition: none;
-  }
-}
-
-
-@media (prefers-reduced-motion: reduce) {
-  .history-item-open:hover:not(:disabled) { transform: none; }
+  .history-open-label { transition: none; }
 }
