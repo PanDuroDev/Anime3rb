@@ -20,14 +20,14 @@ function ruleBody(stylesheet: string, selector: string): string {
 
 function expectMediaRadius(stylesheet: string, selector: string) {
   expect(ruleBody(stylesheet, selector)).toMatch(
-    /border-radius:\\s*var\\(--radius-media\\);/
+    /border-radius:\s*var\(--radius-media\);/
   );
 }
 
 describe("catalogue and Anime details corner contracts", () => {
   it("keeps the shared media radius at 8px without changing global square controls", () => {
-    expect(foundationCss).toMatch(/--radius-media:\\s*8px;/);
-    expect(foundationCss).toMatch(/--radius-control:\\s*0px;/);
+    expect(foundationCss).toMatch(/--radius-media:\s*8px;/);
+    expect(foundationCss).toMatch(/--radius-control:\s*0px;/);
   });
 
   it("rounds episode-count badges on Home, catalogue, Favorites, and Related anime", () => {
@@ -38,7 +38,7 @@ describe("catalogue and Anime details corner contracts", () => {
   });
 
   it("rounds catalogue watchlist and favorite actions without changing their behavior", () => {
-    expectMediaRadius(cardsCss, ".catalog-watchlist,\\n.rail-watchlist");
+    expectMediaRadius(cardsCss, ".catalog-watchlist,");
     expectMediaRadius(
       catalogCss,
       ".home-page .rail-remove,"
