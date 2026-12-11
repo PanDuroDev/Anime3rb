@@ -11,6 +11,7 @@ const foundationCss = readFileSync(new URL("../src/styles/foundation.css", impor
 const settingsCss = readFileSync(new URL("../src/styles/settings.css", import.meta.url), "utf8");
 const windowsConfig = JSON.parse(readFileSync(new URL("../src-tauri/tauri.windows.conf.json", import.meta.url), "utf8"));
 const capabilities = JSON.parse(readFileSync(new URL("../src-tauri/capabilities/default.json", import.meta.url), "utf8"));
+const windowControlsTsx = readFileSync(new URL("../src/components/WindowControls.tsx", import.meta.url), "utf8");
 
 assert.match(
   layoutCss,
@@ -65,14 +66,55 @@ assert.match(
 );
 assert.match(
   controlsCss,
-  /\.window-control:hover svg,\s*\.window-control:focus-visible svg\s*\{[^}]*opacity:\s*1;[^}]*color:\s*#fff;/s,
-  "the individual hovered or focused icon is white",
+  /\.window-control svg\s*\{[^}]*color:\s*rgba\(0,\s*0,\s*0,\s*\.55\);/s,
+  "traffic-light glyphs use dark ink on the colored dots",
+);
+assert.match(
+  controlsCss,
+  /\.window-controls\.is-inactive \.window-control\s*\{[^}]*--window-control-dot:\s*var\(--window-control-inactive\);/s,
+  "an unfocused window shows neutral traffic lights",
+);
+assert.match(
+  controlsCss,
+  /\.window-control:active\s*\{\s*filter:\s*brightness\(\.82\);/s,
+  "pressing a traffic light darkens its dot",
 );
 assert.match(
   controlsCss,
   /\.window-controls:hover \.window-control svg\s*\{[^}]*opacity:\s*1;/s,
   "hovering anywhere over the traffic-light group reveals all three glyphs",
 );
+assert.match(
+  windowControlsTsx,
+  /isFocused\(\)/,
+  "the traffic lights read the native focus state on mount",
+);
+assert.match(
+  windowControlsTsx,
+  /onFocusChanged\(/,
+  "the traffic lights follow native focus changes",
+);
+assert.match(
+  windowControlsTsx,
+  /focused \? "" : " is-inactive"/,
+  "the controls expose their unfocused state to the styles",
+);
+assert.match(
+  foundationCss,
+  /--window-control-inactive:\s*#5c5c5e;/,
+  "dark windows use a dim neutral inactive traffic light",
+);
+assert.match(
+  foundationCss,
+  /--window-control-inactive:\s*#d1d1d6;/,
+  "light windows use a pale neutral inactive traffic light",
+);
+const sidebarActiveRule = layoutCss.match(/\.sidebar-link\.is-active\s*\{([^}]*)\}/s);
+assert.ok(sidebarActiveRule, "the sidebar has a selected button style");
+assert.ok(!/box-shadow/.test(sidebarActiveRule[1]), "selected sidebar buttons only use a background, with no white left stripe");
+const libraryActiveRule = layoutCss.match(/\.library-menu button\.is-active\s*\{([^}]*)\}/s);
+assert.ok(libraryActiveRule, "the library menu has a selected button style");
+assert.ok(!/box-shadow/.test(libraryActiveRule[1]), "selected library menu buttons only use a background, with no white left stripe");
 
 assert.match(
   layoutCss,
@@ -169,6 +211,10 @@ assert.match(
 assert.ok(
   capabilities.permissions.includes("core:window:allow-is-maximized"),
   "the main window may query its native maximized state",
+);
+assert.ok(
+  capabilities.permissions.includes("core:window:allow-is-focused"),
+  "the traffic lights may query the native focus state",
 );
 assert.equal(windowsConfig.app.windows.length, 1, "the Windows override defines the main app window");
 assert.equal(windowsConfig.app.windows[0].transparent, true, "the Windows main window uses a transparent native surface");

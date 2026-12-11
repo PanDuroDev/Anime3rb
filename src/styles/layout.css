@@ -101,7 +101,6 @@
 .sidebar-link.is-active {
   background: var(--selection-surface);
   color: var(--selection-text);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .app[data-shell="rail"] .app-sidebar {
@@ -655,7 +654,6 @@
 .library-menu button.is-active {
   background: var(--selection-surface);
   color: var(--selection-text);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 /* ---------- Phone top bar ---------- */

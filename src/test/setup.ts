@@ -52,8 +52,10 @@ beforeEach(() => {
   tauriMocks.getCurrentWindow.mockReturnValue({
     isFullscreen: vi.fn().mockResolvedValue(false),
     isMaximized: vi.fn().mockResolvedValue(false),
+    isFocused: vi.fn().mockResolvedValue(true),
     setFullscreen: vi.fn().mockResolvedValue(undefined),
     onResized: vi.fn().mockResolvedValue(vi.fn()),
+    onFocusChanged: vi.fn().mockResolvedValue(vi.fn()),
   });
   tauriMocks.getVersion.mockResolvedValue("0.3.6");
   tauriMocks.openUrl.mockResolvedValue(undefined);
