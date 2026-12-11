@@ -8,6 +8,12 @@ export const AVATAR_ASSET_PREFIX = "avatar:";
 export const AVATAR_POSTER_PREFIX = "avatar-poster:";
 export const PICKER_BACKGROUND_KEY = "picker-background";
 export const PICKER_BACKGROUND_POSTER_KEY = "picker-background-poster";
+export const ASSET_CHANGED_EVENT = "anime3rb:asset-changed";
+
+function notifyAssetChanged(key: string): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(ASSET_CHANGED_EVENT, { detail: key }));
+}
 
 export type StoredAsset = {
   key: string;
@@ -71,6 +77,7 @@ export async function putAsset(asset: StoredAsset): Promise<void> {
   const transaction = database.transaction(ASSETS_STORE_NAME, "readwrite");
   transaction.objectStore(ASSETS_STORE_NAME).put(asset);
   await transactionDone(transaction);
+  notifyAssetChanged(asset.key);
 }
 
 export async function getAsset(key: string): Promise<StoredAsset | null> {
@@ -90,6 +97,7 @@ export async function deleteAsset(key: string): Promise<void> {
     const transaction = database.transaction(ASSETS_STORE_NAME, "readwrite");
     transaction.objectStore(ASSETS_STORE_NAME).delete(key);
     await transactionDone(transaction);
+    notifyAssetChanged(key);
   } catch {
     // A missing asset must never block sign-out or account deletion.
   }

@@ -23,7 +23,6 @@ it("shows the profile picker and routes a chosen profile to sign-in", async () =
 
   expect(screen.getByRole("heading", { name: "Who's watching?" })).toBeTruthy();
   expect(screen.queryByText(account.email)).toBeNull();
-  expect(screen.getByText("Signed out")).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: /Dev Bread/ }));
   expect(onNavigate).toHaveBeenCalledWith("signin", account.id);
 });

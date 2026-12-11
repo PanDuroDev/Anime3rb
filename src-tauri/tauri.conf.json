@@ -32,7 +32,7 @@
         "style-src": "'self'",
         "style-src-attr": "'unsafe-inline'",
         "font-src": "'self' data:",
-        "img-src": "'self' data: https://media.kitsu.app https://media.kitsu.io https://artworks.thetvdb.com https://image.tmdb.org https://cdn.anidb.net https://cdn.nogitsu.com https://thumbnails.vid3rb.com",
+        "img-src": "'self' data: blob: https://media.kitsu.app https://media.kitsu.io https://artworks.thetvdb.com https://image.tmdb.org https://cdn.anidb.net https://cdn.nogitsu.com https://thumbnails.vid3rb.com",
         "media-src": "'self' blob: https:",
         "connect-src": "'self' ipc: http://ipc.localhost https://api.github.com https://anime3rb.com https://*.anime3rb.com https://vid3rb.com https://*.vid3rb.com https://cno.to https://v.lumenbox.top"
       },
@@ -46,7 +46,7 @@
         "style-src": "'self' 'unsafe-inline'",
         "style-src-attr": "'unsafe-inline'",
         "font-src": "'self' data:",
-        "img-src": "'self' data: https://media.kitsu.app https://media.kitsu.io https://artworks.thetvdb.com https://image.tmdb.org https://cdn.anidb.net https://cdn.nogitsu.com https://thumbnails.vid3rb.com",
+        "img-src": "'self' data: blob: https://media.kitsu.app https://media.kitsu.io https://artworks.thetvdb.com https://image.tmdb.org https://cdn.anidb.net https://cdn.nogitsu.com https://thumbnails.vid3rb.com",
         "media-src": "'self' blob: https:",
         "connect-src": "'self' ipc: http://ipc.localhost ws: https://api.github.com https://anime3rb.com https://*.anime3rb.com https://vid3rb.com https://*.vid3rb.com https://cno.to https://v.lumenbox.top"
       }
