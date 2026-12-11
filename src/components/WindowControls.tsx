@@ -17,6 +17,28 @@ function run(action: "minimize" | "toggleMaximize" | "close") {
 /** Square macOS-style window controls; icons show on hover. */
 export function WindowControls({ onClose, maximize = true }: WindowControlsProps) {
   const [maximized, setMaximized] = useState(false);
+  const [focused, setFocused] = useState(true);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    const appWindow = getCurrentWindow();
+    if (typeof appWindow.isFocused !== "function" || typeof appWindow.onFocusChanged !== "function") return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void appWindow.isFocused()
+      .then((value) => { if (active) setFocused(value); })
+      .catch(() => {});
+    void appWindow.onFocusChanged(({ payload }) => {
+      if (active) setFocused(payload);
+    }).then((stop) => {
+      if (active) unlisten = stop;
+      else stop();
+    }).catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
 
   useEffect(() => {
     if (!maximize || !isTauri()) return;
@@ -40,7 +62,7 @@ export function WindowControls({ onClose, maximize = true }: WindowControlsProps
   }, [maximize]);
 
   return (
-    <div className="window-controls">
+    <div className={`window-controls${focused ? "" : " is-inactive"}`}>
       <button
         type="button"
         className="window-control is-close"

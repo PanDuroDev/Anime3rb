@@ -53,6 +53,8 @@ body:has(.player.is-native-fullscreen) .window-chrome {
   height: 16px;
   border-radius: 50%;
   background: var(--window-control-dot);
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .18);
+  transition: background-color 140ms ease;
 }
 
 .window-control::before,
@@ -61,7 +63,7 @@ body:has(.player.is-native-fullscreen) .window-chrome {
 }
 
 .window-control svg {
-  color: #fff;
+  color: rgba(0, 0, 0, .55);
   opacity: 0;
   transition: opacity 120ms ease;
 }
@@ -69,7 +71,6 @@ body:has(.player.is-native-fullscreen) .window-chrome {
 .window-control:hover svg,
 .window-control:focus-visible svg {
   opacity: 1;
-  color: #fff;
 }
 
 /* macOS reveals all traffic-light glyphs while the pointer is over the group. */
@@ -77,7 +78,13 @@ body:has(.player.is-native-fullscreen) .window-chrome {
   opacity: 1;
 }
 
-.window-control:hover { filter: brightness(1.06); }
+/* macOS keeps inactive traffic lights neutral until the window is key again. */
+.window-controls.is-inactive .window-control {
+  --window-control-dot: var(--window-control-inactive);
+}
+
+.window-control:hover { filter: brightness(.94); }
+.window-control:active { filter: brightness(.82); }
 
 .window-control:focus-visible {
   outline: 2px solid var(--focus-ring);

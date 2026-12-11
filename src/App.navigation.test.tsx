@@ -695,6 +695,7 @@ it("keeps phone primary entries to Home, Browse, Schedule, and a non-navigating 
   render(<App />);
 
   await screen.findByRole("heading", { name: "Latest Episodes" });
+  expect((document.querySelector(".app") as HTMLElement).dataset.phoneNav).toBe("true");
   const bottomNav = screen.getByRole("navigation", { name: "Primary" });
   expect(within(bottomNav).getAllByRole("button").map((button) => button.textContent))
     .toEqual(["Home", "Browse", "Schedule", "Library"]);
@@ -736,4 +737,6 @@ it("keeps Settings reachable from the phone account menu", async () => {
 
   expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
   expect(window.location.pathname).toBe("/settings");
+  expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
+  expect((document.querySelector(".app") as HTMLElement).dataset.phoneNav).toBe("false");
 });

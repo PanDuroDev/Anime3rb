@@ -8,7 +8,10 @@ const appRust = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url)
 const installerRust = readFileSync(new URL("../src-tauri/src/installer.rs", import.meta.url), "utf8");
 const appTsx = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 const foundationCss = readFileSync(new URL("../src/styles/foundation.css", import.meta.url), "utf8");
+const settingsCss = readFileSync(new URL("../src/styles/settings.css", import.meta.url), "utf8");
 const windowsConfig = JSON.parse(readFileSync(new URL("../src-tauri/tauri.windows.conf.json", import.meta.url), "utf8"));
+const capabilities = JSON.parse(readFileSync(new URL("../src-tauri/capabilities/default.json", import.meta.url), "utf8"));
+const windowControlsTsx = readFileSync(new URL("../src/components/WindowControls.tsx", import.meta.url), "utf8");
 
 assert.match(
   layoutCss,
@@ -63,14 +66,55 @@ assert.match(
 );
 assert.match(
   controlsCss,
-  /\.window-control:hover svg,\s*\.window-control:focus-visible svg\s*\{[^}]*opacity:\s*1;[^}]*color:\s*#fff;/s,
-  "the individual hovered or focused icon is white",
+  /\.window-control svg\s*\{[^}]*color:\s*rgba\(0,\s*0,\s*0,\s*\.55\);/s,
+  "traffic-light glyphs use dark ink on the colored dots",
+);
+assert.match(
+  controlsCss,
+  /\.window-controls\.is-inactive \.window-control\s*\{[^}]*--window-control-dot:\s*var\(--window-control-inactive\);/s,
+  "an unfocused window shows neutral traffic lights",
+);
+assert.match(
+  controlsCss,
+  /\.window-control:active\s*\{\s*filter:\s*brightness\(\.82\);/s,
+  "pressing a traffic light darkens its dot",
 );
 assert.match(
   controlsCss,
   /\.window-controls:hover \.window-control svg\s*\{[^}]*opacity:\s*1;/s,
   "hovering anywhere over the traffic-light group reveals all three glyphs",
 );
+assert.match(
+  windowControlsTsx,
+  /isFocused\(\)/,
+  "the traffic lights read the native focus state on mount",
+);
+assert.match(
+  windowControlsTsx,
+  /onFocusChanged\(/,
+  "the traffic lights follow native focus changes",
+);
+assert.match(
+  windowControlsTsx,
+  /focused \? "" : " is-inactive"/,
+  "the controls expose their unfocused state to the styles",
+);
+assert.match(
+  foundationCss,
+  /--window-control-inactive:\s*#5c5c5e;/,
+  "dark windows use a dim neutral inactive traffic light",
+);
+assert.match(
+  foundationCss,
+  /--window-control-inactive:\s*#d1d1d6;/,
+  "light windows use a pale neutral inactive traffic light",
+);
+const sidebarActiveRule = layoutCss.match(/\.sidebar-link\.is-active\s*\{([^}]*)\}/s);
+assert.ok(sidebarActiveRule, "the sidebar has a selected button style");
+assert.ok(!/box-shadow/.test(sidebarActiveRule[1]), "selected sidebar buttons only use a background, with no white left stripe");
+const libraryActiveRule = layoutCss.match(/\.library-menu button\.is-active\s*\{([^}]*)\}/s);
+assert.ok(libraryActiveRule, "the library menu has a selected button style");
+assert.ok(!/box-shadow/.test(libraryActiveRule[1]), "selected library menu buttons only use a background, with no white left stripe");
 
 assert.match(
   layoutCss,
@@ -136,11 +180,98 @@ assert.match(
   /\.app\[data-tauri-windows="true"\] #main-content\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior-y:\s*contain;/s,
   "only the active page content owns vertical scrolling inside the app",
 );
+assert.match(
+  layoutCss,
+  /\.app\[data-tauri-windows="true"\]:not\(\[data-shell="rail"\]\):not\(\[data-shell="phone"\]\) \.app-main\s*\{[^}]*padding:\s*0;/s,
+  "the Windows desktop and tablet column has no outer padding that would leave a dead band",
+);
+assert.match(
+  layoutCss,
+  /\.app\[data-tauri-windows="true"\]:not\(\[data-shell="rail"\]\):not\(\[data-shell="phone"\]\) \.topbar\s*\{[^}]*margin-inline:\s*0;/s,
+  "the toolbar spans the full Windows content column after the gutter moved inside the page",
+);
+assert.match(
+  layoutCss,
+  /\.app\[data-tauri-windows="true"\]:not\(\[data-shell="rail"\]\):not\(\[data-shell="phone"\]\) #main-content\s*\{[^}]*padding:\s*0 var\(--app-gutter\) var\(--space-8\);[^}]*overflow-x:\s*clip;/s,
+  "the page gutter and bottom spacing live inside the scrolling content, with horizontal clipping",
+);
+assert.match(
+  foundationCss,
+  /\.app\[data-tauri-windows="true"\]\[data-maximized="true"\]\s*\{\s*border-radius:\s*0;/s,
+  "the maximized Windows window drops the rounded transparent corners",
+);
+assert.match(appTsx, /getCurrentWindow\(\)/, "the app reads the native window state for maximized corners");
+assert.match(appTsx, /isMaximized\(\)/, "the app checks the native maximized state");
+assert.match(appTsx, /onResized\(/, "the app tracks native window resize and maximize changes");
+assert.match(
+  appTsx,
+  /data-maximized=\{windowMaximized \? "true" : undefined\}/,
+  "the app exposes the maximized state to the window frame styles",
+);
+assert.ok(
+  capabilities.permissions.includes("core:window:allow-is-maximized"),
+  "the main window may query its native maximized state",
+);
+assert.ok(
+  capabilities.permissions.includes("core:window:allow-is-focused"),
+  "the traffic lights may query the native focus state",
+);
 assert.equal(windowsConfig.app.windows.length, 1, "the Windows override defines the main app window");
 assert.equal(windowsConfig.app.windows[0].transparent, true, "the Windows main window uses a transparent native surface");
 assert.equal(windowsConfig.app.windows[0].shadow, false, "the Windows main window avoids a rectangular native shadow");
 assert.equal(windowsConfig.app.windows[0].noRedirectionBitmap, true, "the transparent Windows window avoids the initial redirection bitmap flash");
 assert.equal(windowsConfig.app.windows[0].decorations, false, "the Windows main window stays frameless");
+
+assert.match(
+  layoutCss,
+  /\.topbar\s*\{[^}]*flex:\s*0 0 auto;[^}]*grid-template-columns:\s*auto minmax\(0,\s*1fr\) auto;/s,
+  "the header keeps its intrinsic height instead of shrinking under tall page content",
+);
+assert.match(
+  layoutCss,
+  /\.app\[data-shell="phone"\] \.topbar\s*\{[^}]*padding-block:\s*var\(--space-2\) var\(--space-3\);/s,
+  "the phone header leaves clear space below the search field",
+);
+assert.match(
+  layoutCss,
+  /\.searchbox\s*\{[^}]*padding:\s*4px 4px 4px var\(--space-4\);[^}]*border-radius:\s*999px;/s,
+  "the search bar is a pill with an inset submit button",
+);
+assert.match(
+  layoutCss,
+  /\.searchbox button\s*\{[^}]*border-radius:\s*999px;/s,
+  "the search submit button is circular inside the pill",
+);
+assert.match(
+  appTsx,
+  /function showsPhoneNav\([\s\S]*?kind === "home"[\s\S]*?kind === "browse"[\s\S]*?kind === "schedule"[\s\S]*?isLibraryDestination\(kind\)/s,
+  "phone navigation is limited to the primary and library destinations",
+);
+assert.match(
+  appTsx,
+  /data-phone-nav=\{phoneNavVisible \? "true" : "false"\}/,
+  "the app exposes whether the phone navigation is present",
+);
+assert.match(
+  layoutCss,
+  /\.app\[data-shell="phone"\]\[data-phone-nav="true"\] \.app-main\s*\{[^}]*--bottom-nav-height/s,
+  "only routes with the phone navigation reserve space for it",
+);
+assert.match(
+  layoutCss,
+  /\.app\[data-shell="phone"\]\[data-phone-nav="false"\] \.app-main\s*\{[^}]*--space-6/s,
+  "routes without the phone navigation keep their bottom edge clear",
+);
+assert.match(
+  layoutCss,
+  /\.app\[data-shell="phone"\] #main-content\s*\{\s*overflow-x:\s*clip;/s,
+  "phone content clips the rail bleed without a horizontal scrollbar",
+);
+assert.match(
+  settingsCss,
+  /\.settings-section-heading > \.settings-actions\s*\{\s*width:\s*auto;/s,
+  "phone settings keep the heading action compact instead of overflowing the page width",
+);
 
 assert.ok(!/round_corners/.test(appRust + installerRust), "the implementation no longer relies on the system-defined DWM radius");
 assert.match(

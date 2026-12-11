@@ -62,6 +62,7 @@
   --scrollbar-thumb-hover: #6e6e70;
   --topbar-bg: rgba(28, 28, 30, .92);
   --topbar-solid: #1c1c1e;
+  --window-control-inactive: #5c5c5e;
   --accent-glow: rgba(245, 245, 247, .08);
 
   /* Shared 4px spacing scale, control sizing and shape/elevation contract. */
@@ -148,6 +149,7 @@
   --scrollbar-thumb-hover: #9e9ea4;
   --topbar-bg: rgba(249, 249, 251, .92);
   --topbar-solid: #f9f9fb;
+  --window-control-inactive: #d1d1d6;
   --accent-glow: rgba(29, 29, 31, .05);
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, .12);
   --shadow-dialog: 0 12px 32px rgba(0, 0, 0, .16);
@@ -213,6 +215,10 @@ body:has(.app[data-tauri-windows="true"]) #root {
   min-height: 0;
   border-radius: 12px;
   overflow: clip;
+}
+
+.app[data-tauri-windows="true"][data-maximized="true"] {
+  border-radius: 0;
 }
 
 #root {
