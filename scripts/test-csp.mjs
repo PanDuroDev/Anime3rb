@@ -72,6 +72,7 @@ assert.ok(!sources(production, "connect-src").has("http:"), "Network requests mu
 assertExactSources(production, "img-src", [
   "'self'",
   "data:",
+  "blob:",
   "https://media.kitsu.app",
   "https://media.kitsu.io",
   "https://artworks.thetvdb.com",
@@ -122,6 +123,7 @@ assertExactSources(development, "media-src", ["'self'", "blob:", "https:"]);
 assertExactSources(development, "img-src", [
   "'self'",
   "data:",
+  "blob:",
   "https://media.kitsu.app",
   "https://media.kitsu.io",
   "https://artworks.thetvdb.com",

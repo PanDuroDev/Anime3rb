@@ -395,9 +395,8 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
         style={backgroundUrl ? { backgroundImage: `url(${backgroundUrl})` } : undefined}
       >
         <div className="profile-picker-inner">
-          <p className="settings-eyebrow">Local profiles</p>
           <h1 id="account-title">{t("profiles.title")}</h1>
-          <p className="account-intro">Pick a profile on this device. Passwords are checked locally.</p>
+          <p className="profile-picker-subtitle">Choose a profile to continue.</p>
           <div className="profile-picker-grid" role="group" aria-label="Profiles" onKeyDown={movePickerFocus}>
             {profiles.map((profile) => {
               const isCurrent = profile.id === current?.id;
@@ -412,7 +411,6 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
                   <ProfileAvatarImage avatar={profile.avatar} large initials={accountInitials(profile.displayName, profile.email)} />
                   <span className="profile-tile-name">{profile.displayName}</span>
                   {/* Email stays out of the picker; it is shown only on sign-in and in account settings. */}
-                  <small>{isCurrent ? "Watching" : "Signed out"}</small>
                   {!isCurrent && <span className="profile-tile-lock" aria-label="Password required"><Icon name="lock" size={13} /></span>}
                 </button>
               );
@@ -420,16 +418,16 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
             <button
               className="profile-tile profile-tile-add"
               type="button"
+              aria-label="Add profile"
               onClick={() => onNavigate("signup")}
               disabled={profiles.length >= MAX_LOCAL_ACCOUNTS}
             >
               <span className="account-avatar account-avatar-large"><Icon name="plus" size={26} /></span>
               <span className="profile-tile-name">Add profile</span>
-              <small>{profiles.length >= MAX_LOCAL_ACCOUNTS ? "Profile limit reached" : `${profiles.length} of ${MAX_LOCAL_ACCOUNTS} used`}</small>
             </button>
           </div>
           {error && <p className="notice account-error" role="alert" aria-live="polite">{error}</p>}
-          <div className="account-footer-links">
+          <div className="profile-picker-footer">
             {current?.kind === "account" && (
               <button className="account-text-button" type="button" onClick={() => onNavigate("account")}>Account settings</button>
             )}

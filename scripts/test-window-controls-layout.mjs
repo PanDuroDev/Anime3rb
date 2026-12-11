@@ -273,6 +273,16 @@ assert.match(
   "phone settings keep the heading action compact instead of overflowing the page width",
 );
 
+assert.match(
+  settingsCss,
+  /\.profile-picker\s*\{[^}]*position:\s*relative;[^}]*min-height:\s*100%;/s,
+  "the profile picker stays in the page flow so the topbar drag region and rounded window edges remain visible",
+);
+assert.ok(
+  !/\.profile-picker\s*\{[^}]*position:\s*fixed/s.test(settingsCss),
+  "the profile picker no longer covers the whole window as a fixed layer",
+);
+
 assert.ok(!/round_corners/.test(appRust + installerRust), "the implementation no longer relies on the system-defined DWM radius");
 assert.match(
   installerRust,

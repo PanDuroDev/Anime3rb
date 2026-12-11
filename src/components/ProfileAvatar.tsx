@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ProfileAvatar } from "../lib/accounts";
-import { getAsset } from "../lib/avatar-assets";
+import { ASSET_CHANGED_EVENT, getAsset } from "../lib/avatar-assets";
 import { bundledAvatarFor } from "../lib/avatars";
 
 /** Object URL for an IndexedDB asset, revoked when the key changes. */
@@ -11,13 +11,32 @@ export function useAssetUrl(key: string | undefined): string | null {
     if (!key) return;
     let disposed = false;
     let objectUrl: string | null = null;
-    void getAsset(key).then((asset) => {
-      if (disposed || !asset) return;
-      objectUrl = URL.createObjectURL(asset.blob);
-      setUrl(objectUrl);
-    });
+    let requestId = 0;
+    const load = () => {
+      const current = ++requestId;
+      void getAsset(key).then((asset) => {
+        if (disposed || current !== requestId) return;
+        if (!asset) {
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+          objectUrl = null;
+          setUrl(null);
+          return;
+        }
+        const nextUrl = URL.createObjectURL(asset.blob);
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = nextUrl;
+        setUrl(nextUrl);
+      });
+    };
+    const onAssetChanged = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === key) load();
+    };
+    load();
+    window.addEventListener(ASSET_CHANGED_EVENT, onAssetChanged);
     return () => {
       disposed = true;
+      requestId += 1;
+      window.removeEventListener(ASSET_CHANGED_EVENT, onAssetChanged);
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [key]);

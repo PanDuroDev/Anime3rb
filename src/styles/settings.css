@@ -403,46 +403,46 @@ button.account-profile-choice { width: 100%; cursor: pointer; }
 .avatar-choice:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .avatar-choice[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* The picker always sits on a dark scrim, so its text uses fixed light colors in both themes. */
-.profile-picker { position: fixed; inset: 0; z-index: 25; overflow-y: auto; min-height: 100dvh; padding: max(clamp(48px, 9vh, 96px), env(safe-area-inset-top)) clamp(16px, 6vw, 80px) 48px; background-color: var(--bg); background-position: center; background-size: cover; color: #f5f5f5; }
-.profile-picker::before { position: fixed; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(0, 0, 0, .65), rgba(0, 0, 0, .85)); content: ""; }
+.profile-picker { position: relative; display: grid; min-height: 100%; place-items: center; margin-inline: calc(var(--app-gutter) * -1); padding: clamp(28px, 7vh, 72px) clamp(16px, 5vw, 48px) calc(var(--space-8) + env(safe-area-inset-bottom)); background-color: var(--bg); background-position: center; background-size: cover; color: #f5f5f5; }
+.profile-picker::before { position: absolute; inset: 0; z-index: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .65), rgba(0, 0, 0, .85)); content: ""; }
 .profile-picker.has-background::before { background: linear-gradient(180deg, rgba(0, 0, 0, .55), rgba(0, 0, 0, .85)); }
-.profile-picker-inner { position: relative; width: min(100%, 860px); margin: 0 auto; }
-.profile-picker h1 { margin: 0; color: #fff; font-size: clamp(30px, 5vw, 46px); font-weight: 700; letter-spacing: -.04em; }
-.profile-picker .settings-eyebrow, .profile-picker .account-intro { color: rgba(255, 255, 255, .82); }
-.profile-picker .account-intro { margin-bottom: 28px; }
+.profile-picker-inner { position: relative; z-index: 1; width: min(100%, 720px); margin: 0 auto; text-align: center; }
+.profile-picker h1 { margin: 0; color: #fff; font-size: clamp(24px, 4vw, 34px); font-weight: 700; letter-spacing: -.03em; }
+.profile-picker-subtitle { margin: 6px 0 clamp(24px, 5vh, 40px); color: rgba(255, 255, 255, .68); font-size: 13px; }
 .profile-picker .account-text-button { color: rgba(255, 255, 255, .8); }
 .profile-picker .account-text-button:hover { color: #fff; }
-.profile-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 18px; margin: 0 0 28px; }
+.profile-picker-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(12px, 3vw, 24px); margin: 0 0 24px; }
 .profile-tile {
   position: relative;
   display: grid;
   justify-items: center;
   gap: 8px;
-  min-width: 0;
-  min-height: 140px;
-  padding: 16px 10px;
-  border: 1px solid rgba(255, 255, 255, .22);
-  background: rgba(17, 17, 17, .72);
+  width: 124px;
+  padding: 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
   color: #fff;
   cursor: pointer;
+  transition: background var(--transition-fast);
 }
-.profile-tile-lock { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-avatar); background: rgba(17, 17, 17, .82); color: rgba(255, 255, 255, .78); }
-.profile-tile .account-avatar-large { width: 72px; height: 72px; flex-basis: 72px; font-size: 22px; }
-.profile-tile:hover { border-color: rgba(255, 255, 255, .5); }
+.profile-tile-lock { position: absolute; inset-block-start: 12px; inset-inline-end: 16px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-avatar); background: rgba(17, 17, 17, .82); color: rgba(255, 255, 255, .78); }
+.profile-tile .account-avatar-large { width: 84px; height: 84px; flex-basis: 84px; font-size: 26px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .18); transition: box-shadow var(--transition-fast), transform var(--transition-fast); }
+.profile-tile:hover { background: rgba(255, 255, 255, .06); }
+.profile-tile:hover .account-avatar-large { box-shadow: 0 0 0 2px rgba(255, 255, 255, .72); }
 .profile-tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .profile-tile-name { overflow: hidden; max-width: 100%; color: #fff; font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.profile-tile small { overflow: hidden; max-width: 100%; color: rgba(255, 255, 255, .72); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.profile-tile-add { border-style: dashed; background: transparent; }
-.profile-tile-add .account-avatar { border-color: rgba(255, 255, 255, .3); background: rgba(255, 255, 255, .1); color: #fff; }
-.profile-tile:disabled { opacity: .55; cursor: default; }
+.profile-tile-add .account-avatar { border: 1px dashed rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .06); color: #fff; }
+.profile-tile:disabled { opacity: .5; cursor: default; }
+.profile-picker-footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; }
 @media (max-width: 760px) {
-  .profile-picker { padding-inline: 14px; }
-  .profile-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .profile-tile { padding: 12px 8px; }
-  .profile-tile .account-avatar-large { width: 60px; height: 60px; flex-basis: 60px; }
+  .profile-picker { margin-inline: 0; padding-inline: 16px; }
+  .profile-picker-grid { gap: 8px; }
+  .profile-tile { width: 96px; padding: 6px; }
+  .profile-tile .account-avatar-large { width: 64px; height: 64px; flex-basis: 64px; font-size: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .profile-tile { transition: none; }
+  .profile-tile, .profile-tile .account-avatar-large { transition: none; }
 }
 
 .account-profile-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, .8fr) auto; align-items: end; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -490,5 +490,4 @@ button.account-profile-choice { width: 100%; cursor: pointer; }
   .account-confirm { min-height: var(--hit-touch); align-items: center; padding-block: 8px; }
   .account-profile-choice { min-height: 60px; }
   .avatar-choice { min-width: var(--hit-touch); min-height: var(--hit-touch); }
-  .profile-tile { min-height: 148px; }
 }
