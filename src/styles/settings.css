@@ -283,6 +283,7 @@
   .settings-switch { align-self: flex-end; min-height: 48px; }
   .settings-actions { width: 100%; }
   .settings-actions .settings-action { flex: 1 1 auto; }
+  .settings-section-heading > .settings-actions { width: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .settings-working-mark { animation: none; }

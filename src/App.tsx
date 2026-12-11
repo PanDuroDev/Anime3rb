@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import UpdateBanner from "./components/UpdateBanner";
 import { WindowControls } from "./components/WindowControls";
@@ -131,6 +132,10 @@ function shellModeFor(width: number, height: number): ShellMode {
 
 function isLibraryDestination(kind: View["kind"]): boolean {
   return kind === "history" || kind === "favorites" || kind === "watchlist";
+}
+
+function showsPhoneNav(kind: View["kind"]): boolean {
+  return kind === "home" || kind === "browse" || kind === "schedule" || isLibraryDestination(kind);
 }
 
 const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
@@ -357,6 +362,7 @@ export default function App() {
     width: typeof window === "undefined" ? 1280 : window.innerWidth,
     height: typeof window === "undefined" ? 800 : window.innerHeight,
   }));
+  const [windowMaximized, setWindowMaximized] = useState(false);
   const [accountRevision, setAccountRevision] = useState(0);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuToggleRef = useRef<HTMLButtonElement>(null);
@@ -373,6 +379,7 @@ export default function App() {
   const libraryMenuRef = useRef<HTMLDivElement>(null);
   const view = currentNavigation(navigation);
   const shellMode = shellModeFor(viewportSize.width, viewportSize.height);
+  const phoneNavVisible = shellMode === "phone" && showsPhoneNav(view.kind);
   const mainRef = useRef<HTMLElement>(null);
   const activeViewKey = view.kind === "watchlist"
     ? "watchlist"
@@ -415,6 +422,27 @@ export default function App() {
     };
     window.addEventListener("resize", updateViewport);
     return () => window.removeEventListener("resize", updateViewport);
+  }, []);
+
+  useEffect(() => {
+    if (!IS_DESKTOP || !isTauri() || !/Windows/i.test(navigator.userAgent)) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    const appWindow = getCurrentWindow();
+    const syncMaximized = () => {
+      void appWindow.isMaximized().then((maximized) => {
+        if (active) setWindowMaximized(maximized);
+      }).catch(() => {});
+    };
+    syncMaximized();
+    void appWindow.onResized(syncMaximized).then((stop) => {
+      if (active) unlisten = stop;
+      else stop();
+    }).catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -649,6 +677,10 @@ export default function App() {
     if (navigationMenuOpenRef.current) closeNavigationMenu(false);
     setLibraryMenuOpen(false);
   }, [shellMode, closeNavigationMenu]);
+
+  useEffect(() => {
+    if (!phoneNavVisible) setLibraryMenuOpen(false);
+  }, [phoneNavVisible]);
 
   const openAccountRoute = useCallback((kind: "signin" | "signup" | "profiles" | "account", accountId?: string) => {
     setAccountMenuOpen(false);
@@ -912,6 +944,8 @@ export default function App() {
         data-tauri-windows={
           IS_DESKTOP && isTauri() && /Windows/i.test(navigator.userAgent) ? "true" : "false"
         }
+        data-maximized={windowMaximized ? "true" : undefined}
+        data-phone-nav={phoneNavVisible ? "true" : "false"}
       >
         <a className="skip-link" href="#main-content">Skip to main content</a>
         {IS_DESKTOP && (
@@ -1221,7 +1255,7 @@ export default function App() {
           </div>
         </div>
 
-        {shellMode === "phone" && (
+        {phoneNavVisible && (
           <>
             {libraryMenuOpen && (
               <div id="library-menu" className="library-menu" role="menu" aria-label="Library" ref={libraryMenuRef}>

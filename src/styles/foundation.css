@@ -215,6 +215,10 @@ body:has(.app[data-tauri-windows="true"]) #root {
   overflow: clip;
 }
 
+.app[data-tauri-windows="true"][data-maximized="true"] {
+  border-radius: 0;
+}
+
 #root {
   position: relative;
   isolation: isolate;
