@@ -34,6 +34,7 @@ import { processPickerBackgroundFile } from "../lib/avatar-image";
 import { readAllTrackPreferences } from "../lib/media-tracks";
 import { readPreferences, setPreference, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
 import BrowseSelect from "../components/BrowseSelect";
+import FilePickButton from "../components/FilePickButton";
 import {
   readAutoSkipEndingPreference,
   readAutoSkipOpeningPreference,
@@ -322,11 +323,9 @@ export default function SettingsScreen({
               <p>Shown on Who's watching? Images up to 20 MB.</p>
             </div>
             <div className="settings-actions">
-              <input
-                className="settings-file-input"
-                type="file"
+              <FilePickButton
                 accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"
-                aria-label="Profile picker background image"
+                label="Profile picker background image"
                 onChange={(event) => void onPickerBackgroundChange(event)}
               />
               {backgroundUrl && (
