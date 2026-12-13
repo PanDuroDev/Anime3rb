@@ -41,7 +41,7 @@ it("renders locally saved metadata without artwork or a catalogue request", asyn
   render(<WatchlistScreen open={open} onBrowse={vi.fn()} />);
   expect(screen.getByRole("heading", { name: "Watchlist" })).toBeTruthy();
   expect(screen.getByText("Saved Title")).toBeTruthy();
-  expect(screen.getByText(/upstream title disappears/i)).toBeTruthy();
+  expect(screen.queryByText(/upstream title disappears/i)).toBeNull();
   expect(screen.getByTestId("poster").textContent).toBe("missing artwork");
   await userEvent.click(screen.getByRole("button", { name: "Open Saved Title" }));
   expect(open).toHaveBeenCalledWith(anime.url);

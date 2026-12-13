@@ -34,7 +34,6 @@ export default function HistoryScreen({ onOpenEpisode }: HistoryScreenProps) {
       <header className="history-header library-section-head">
         <div className="history-heading-copy library-heading-copy">
           <h1 id="history-title">Watch history</h1>
-          <p>Every episode with saved playback progress, including completed episodes.</p>
         </div>
         <span className="count library-count" aria-live="polite" aria-atomic="true">{countLabel}</span>
       </header>
@@ -42,7 +41,7 @@ export default function HistoryScreen({ onOpenEpisode }: HistoryScreenProps) {
       {entries.length === 0 ? (
         <div className="empty-state history-empty" role="status">
           <h2>No watch history yet</h2>
-          <p>Episodes will appear here after playback progress is saved or you mark them as watched.</p>
+          <p>Episodes you watch show up here.</p>
         </div>
       ) : (
         <ul className="history-list" aria-label="Saved episode history">

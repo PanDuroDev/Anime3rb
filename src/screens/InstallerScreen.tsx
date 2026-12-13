@@ -141,7 +141,7 @@ export default function InstallerScreen({ mode }: InstallerScreenProps) {
           <p className="installer-copy">
             {setup
               ? `Version ${version || "…"} installs for your Windows account. No admin rights needed.`
-              : "This removes the app, its shortcuts and its Windows registration. Your watch history stays unless you delete it below."}
+              : "Your watch history stays unless you delete it below."}
           </p>
 
           {setup ? (
