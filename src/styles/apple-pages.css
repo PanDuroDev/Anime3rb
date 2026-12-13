@@ -613,3 +613,38 @@
   .anime-page .anime-head.is-spotlight .desc { grid-area: desc; margin: 4px 0 0; }
   .anime-page .anime-head.is-spotlight .anime-actions { grid-area: actions; margin-top: 2px; }
 }
+
+/* Actions run the full width of the spotlight card, in equal columns that
+   stack one per row when the card is narrow. */
+.anime-page .anime-head.is-spotlight .anime-info { display: contents; }
+.anime-page .anime-head.is-spotlight .poster-lg { grid-area: poster; }
+.anime-page .anime-head.is-spotlight h1 { grid-area: title; align-self: end; }
+.anime-page .anime-head.is-spotlight .meta { grid-area: meta; align-self: end; }
+.anime-page .anime-head.is-spotlight .desc { grid-area: desc; margin: 0; }
+.anime-page .anime-head.is-spotlight .anime-actions {
+  display: grid;
+  grid-area: actions;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px;
+  width: 100%;
+  margin-top: 4px;
+}
+.anime-page .anime-head.is-spotlight .anime-actions > button,
+.anime-page .anime-head.is-spotlight .anime-actions > .anime-favorite {
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+@container anime-content (min-width: 640px) {
+  .anime-page .anime-head.is-spotlight {
+    grid-template-areas:
+      "poster title"
+      "poster meta"
+      "poster desc"
+      "actions actions";
+    grid-template-rows: 1fr auto auto auto;
+    row-gap: 10px;
+  }
+  .anime-page .anime-head.is-spotlight .desc { max-width: 72ch; }
+}
