@@ -576,3 +576,40 @@
   color: #fff;
 }
 .anime-page .anime-head.is-spotlight .anime-actions > .anime-favorite[aria-pressed="true"] { color: #ff8a9c; }
+
+/* The spotlight cover scales with the details column. Narrow layouts put a
+   smaller cover beside the title instead of above it. */
+.anime-page .anime-head.is-spotlight .poster-lg {
+  width: 100%;
+  max-width: none;
+  height: auto;
+  align-self: end;
+}
+@container anime-content (min-width: 640px) {
+  .anime-page .anime-head.is-spotlight {
+    grid-template-columns: clamp(140px, 20cqi, 220px) minmax(0, 1fr);
+  }
+}
+@container anime-content (max-width: 639px) {
+  .anime-page .anime-head.is-spotlight {
+    grid-template-columns: clamp(84px, 26cqi, 132px) minmax(0, 1fr);
+    grid-template-areas:
+      "poster title"
+      "poster meta"
+      "desc desc"
+      "actions actions";
+    grid-template-rows: 1fr auto;
+    column-gap: 14px;
+    row-gap: 10px;
+  }
+  .anime-page .anime-head.is-spotlight .anime-info { display: contents; }
+  .anime-page .anime-head.is-spotlight .poster-lg { grid-area: poster; }
+  .anime-page .anime-head.is-spotlight h1 {
+    grid-area: title;
+    align-self: end;
+    font-size: clamp(20px, 6cqi, 28px);
+  }
+  .anime-page .anime-head.is-spotlight .meta { grid-area: meta; align-self: end; }
+  .anime-page .anime-head.is-spotlight .desc { grid-area: desc; margin: 4px 0 0; }
+  .anime-page .anime-head.is-spotlight .anime-actions { grid-area: actions; margin-top: 2px; }
+}
