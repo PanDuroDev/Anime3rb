@@ -189,7 +189,11 @@ assert.ok(
 // Pause and buffering blur the video surface, then remove the blur smoothly
 // as soon as playback resumes. Clip the filter to the video frame.
 const videoRule = readRule(playerCss, ".player video");
-assert.equal(videoRule["clip-path"], "inset(0)");
+assert.equal(videoRule["clip-path"], "inset(0 round 8px)", "The pause/loading blur must follow the rounded player frame.");
+assert.ok(
+  /\.player\.theater video \{ clip-path: inset\(0\); \}/.test(playerCss),
+  "Theater and fullscreen video stay edge-to-edge with a square clip.",
+);
 assert.equal(videoRule.filter, "blur(0)");
 assert.equal(videoRule.transition, "filter .22s ease");
 assert.ok(

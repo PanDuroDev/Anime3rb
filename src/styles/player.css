@@ -146,10 +146,17 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   border-radius: inherit;
   background: var(--black);
   touch-action: none;
-  clip-path: inset(0);
+  /* Clip the pause/loading blur to the player's rounded frame. */
+  clip-path: inset(0 round 8px);
   filter: blur(0);
   transition: filter .22s ease;
 }
+
+/* Fullscreen and theater are edge-to-edge, so the clip is square there. */
+.player:fullscreen video,
+.player:-webkit-full-screen video,
+.player.is-native-fullscreen video,
+.player.theater video { clip-path: inset(0); }
 
 .player:not(.is-playing) video,
 .player.is-buffering video {

@@ -257,6 +257,16 @@ export default function Player({
     [hlsLevels],
   );
   const showNativeQualities = !isEmbeddedSource && nativeQualityOptions.length > 1;
+  // Shown beside "Quality" in the settings menu, like the playback speed value.
+  const currentQualityLabel = showNativeQualities
+    ? hlsLevel < 0
+      ? "Auto"
+      : nativeQualityOptions.find((level) => level.index === hlsLevel)?.label ?? "Auto"
+    : current
+      ? current.premium && !/premium/i.test(sourceQualityLabel(current))
+        ? `${sourceQualityLabel(current)} Premium`
+        : sourceQualityLabel(current)
+      : "";
 
   const nativeTextTracks = useMemo(() => {
     const tracks = video.current?.textTracks;
@@ -1942,6 +1952,7 @@ export default function Player({
                     aria-label="Open quality settings"
                   >
                     <span>Quality</span>
+                    {currentQualityLabel && <span className="settings-value">{currentQualityLabel}</span>}
                     <Icon name="arrowRight" size={16} />
                   </button>
                 </>
