@@ -676,3 +676,85 @@ html body .browse-page .browse-filters > .ghost:disabled { background: transpare
   html body .browse-page .browse-select-option { min-height: 40px; }
   html body .browse-page .browse-filters > .ghost { min-height: 40px; }
 }
+
+/* ---------- Anime cards: small macOS refinements ----------
+   Same layout; a hairline edge instead of a grey border, a soft shadow, a
+   gentle lift on hover, a lighter caption gradient and a glass episode badge. */
+html body :is(.rail-card, .card) .poster {
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .18), 0 6px 16px rgba(0, 0, 0, .18);
+  transition: transform 260ms cubic-bezier(.2, .8, .2, 1), box-shadow 260ms ease;
+}
+/* Hairline drawn above the artwork so it stays crisp on every image. */
+html body :is(.rail-card, .card) .poster::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .16);
+  pointer-events: none;
+}
+html body :is(.rail-card, .card) .poster::after {
+  background: linear-gradient(to top, rgba(0, 0, 0, .82) 0%, rgba(0, 0, 0, .5) 26%, rgba(0, 0, 0, .12) 50%, transparent 68%);
+}
+html body :is(.rail-card, .card) .card-name {
+  font-weight: 600;
+  letter-spacing: -.01em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+}
+html body :is(.rail-card, .card) .poster-caption .badge {
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .2);
+  color: #fff;
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  backdrop-filter: saturate(180%) blur(12px);
+}
+@media (hover: hover) and (pointer: fine) {
+  html body :is(.rail-card, .card):hover:not(:disabled) .poster {
+    outline: none;
+    background: var(--soft);
+    transform: translateY(-3px) scale(1.02);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 14px 30px rgba(0, 0, 0, .32);
+  }
+}
+html body :is(.rail-card, .card):active:not(:disabled) .poster { transform: scale(.98); }
+html body :is(.rail-card, .card):focus-visible .poster {
+  outline: 3px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  html body :is(.rail-card, .card) .poster { transition: none; }
+  html body :is(.rail-card, .card):hover:not(:disabled) .poster { transform: none; }
+}
+/* Light mode: a dark hairline reads better than a white one. */
+:root[data-theme="light"] :is(.rail-card, .card) .poster::before {
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .12);
+}
+
+/* ---------- Window edge (Windows desktop) ----------
+   macOS draws a hairline around every window: in dark mode a black outer line
+   with a faint light line just inside it, in light mode a single soft grey
+   line. The frameless window is transparent with rounded corners, so the edge
+   is drawn on top of the content and never takes clicks. */
+.app[data-tauri-windows="true"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  border-radius: 12px;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, .55),
+    inset 0 0 0 2px rgba(255, 255, 255, .17);
+  pointer-events: none;
+}
+:root[data-theme="light"] .app[data-tauri-windows="true"]::after {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2), inset 0 0 0 2px rgba(255, 255, 255, .5);
+}
+/* Maximized and fullscreen windows have no edge on macOS either. */
+.app[data-tauri-windows="true"][data-maximized="true"]::after,
+body:has(.player.is-native-fullscreen) .app[data-tauri-windows="true"]::after {
+  display: none;
+}
