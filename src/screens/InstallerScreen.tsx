@@ -221,7 +221,7 @@ export default function InstallerScreen({ mode }: InstallerScreenProps) {
 
           <div className="installer-actions">
             <button
-              className="update-install"
+              className={setup ? "update-install" : "update-install is-destructive"}
               type="button"
               onClick={() => void start()}
               disabled={busy || (setup && !dir.trim())}

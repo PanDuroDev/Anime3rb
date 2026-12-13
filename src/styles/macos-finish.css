@@ -1,0 +1,306 @@
+/* Finishing pass: the elements that still carried the older square design.
+   Loaded last so it settles the final shape of shared controls. The player
+   keeps its own isolated styles and is not touched here. */
+
+/* ---------- Update notice: an iOS/macOS notification card ---------- */
+.update-banner {
+  border: 0;
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--surface-raised) 86%, transparent);
+  box-shadow: var(--shadow-popover), inset 0 0 0 1px var(--line);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+}
+.update-banner.is-error,
+.update-banner.is-blocked,
+.update-banner.is-busy {
+  border: 0;
+}
+.update-mark,
+.update-window-mark,
+.installer-mark {
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-tint, rgba(10, 132, 255, .16));
+  color: var(--accent-text, var(--accent));
+}
+.update-banner.is-error .update-mark,
+.update-banner.is-blocked .update-mark,
+.update-window-status.is-error .update-window-mark {
+  background: var(--status-error-bg);
+  color: var(--status-error-fg);
+}
+.update-text strong { font-size: 14px; font-weight: 600; }
+.update-text > span { font-size: 12px; }
+.update-text .update-error { border-top: 0; padding-top: 0; }
+.update-progress-track {
+  height: 6px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+}
+.update-progress-track i { border-radius: inherit; }
+.update-install,
+.update-later {
+  min-height: 36px;
+  padding: 7px 16px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+}
+.update-later { border: 0; }
+.update-install:active:not(:disabled),
+.update-later:active:not(:disabled) { transform: scale(.97); }
+@media (hover: none), (pointer: coarse) {
+  .update-install,
+  .update-later { min-height: 44px; }
+}
+
+/* ---------- Update window ---------- */
+.update-window {
+  border: 0;
+  box-shadow: var(--shadow-dialog), inset 0 0 0 1px var(--line);
+}
+.update-window-backdrop {
+  background: rgba(0, 0, 0, .45);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.update-window-eyebrow {
+  color: var(--accent-text, var(--accent));
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.update-window-close {
+  flex-basis: 30px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--muted);
+}
+.update-window-close:hover:not(:disabled) { border: 0; background: var(--line-strong); color: var(--text); }
+.update-window-spinner {
+  border: 2px solid var(--soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+}
+.update-window-notes {
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+/* ---------- Installer ---------- */
+.installer-dir input {
+  border-start-start-radius: var(--radius-control);
+  border-end-start-radius: var(--radius-control);
+}
+.installer-dir button {
+  border-start-end-radius: var(--radius-control);
+  border-end-end-radius: var(--radius-control);
+}
+.installer-status {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--status-error-bg);
+}
+
+/* ---------- Count chips: capsules everywhere ---------- */
+.section-head .count,
+.episodes-toolbar .count {
+  border: 0;
+  border-radius: var(--radius-pill);
+}
+
+/* ---------- Checkboxes: macOS rounded checkbox ---------- */
+input[type="checkbox"]:not([role="switch"]):not(.switch-input) {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--panel);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+input[type="checkbox"]:not([role="switch"]):not(.switch-input)::before {
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
+  transform: scale(0);
+  transition: transform 120ms ease;
+  content: "";
+}
+input[type="checkbox"]:not([role="switch"]):not(.switch-input):checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+input[type="checkbox"]:not([role="switch"]):not(.switch-input):checked::before { transform: scale(1); }
+input[type="checkbox"]:not([role="switch"]):not(.switch-input):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+input[type="checkbox"]:not([role="switch"]):not(.switch-input):disabled { opacity: .45; cursor: default; }
+
+/* ---------- File pickers: a capsule button instead of the native one ---------- */
+input[type="file"] {
+  color: var(--muted);
+  font-size: 13px;
+}
+input[type="file"]::file-selector-button {
+  min-height: 32px;
+  margin-inline-end: 12px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+input[type="file"]::file-selector-button:hover { background: var(--line-strong); }
+
+/* ---------- Empty and error states: neutral cards, colour only on the message ---------- */
+.empty-state,
+.empty-state.state-error {
+  border: 0;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.empty-state.state-error { color: var(--muted); }
+.empty-state.state-error h1,
+.empty-state.state-error h2,
+.empty-state.state-error strong { color: var(--text); }
+.notice[role="alert"],
+.notice.state-error {
+  border: 0;
+  border-radius: var(--radius-md);
+}
+
+/* ---------- Small labels in sentence case, like macOS ---------- */
+.schedule-eyebrow {
+  color: var(--accent-text, var(--accent));
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.anime-extra-meta-item dt,
+.schedule-episode-date-label {
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---------- Watchlist entries: the same card surface as the rest of the app ---------- */
+.watchlist-entry {
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.watchlist-entry:hover,
+.watchlist-entry:focus-within {
+  border: 0;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.watchlist-entry-note { padding-block-start: 0; border-block-start: 0; }
+.watchlist-remove {
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.watchlist-remove:hover:not(:disabled) { background: var(--status-error-bg); color: var(--status-error-fg); }
+
+/* ---------- Schedule disclosure: a round control instead of a boxed sign ---------- */
+.schedule-entry-chevron {
+  border: 0;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--muted);
+  font-weight: 600;
+}
+.schedule-entry-toggle[aria-expanded="true"] .schedule-entry-chevron {
+  background: var(--accent-tint);
+  color: var(--accent-text, var(--accent));
+}
+
+/* ---------- Destructive action: red capsule once it can be used ---------- */
+.account-delete-button:not(:disabled) {
+  border-color: transparent;
+  background: #d70015;
+  color: #fff;
+}
+.account-delete-button:not(:disabled):hover { filter: brightness(1.08); }
+.account-delete-button { border-radius: var(--radius-pill); }
+
+/* ---------- Setup and uninstall windows ---------- */
+.installer-titlebar {
+  background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+.installer-titlebar-label {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.installer-brand .brand-dot {
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #3d9bff, var(--accent));
+  color: #fff;
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .25);
+}
+.installer-body,
+.installer-done {
+  border: 0;
+  border-radius: var(--radius-surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.installer-eyebrow {
+  color: var(--accent-text, var(--accent));
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.installer-copy { font-size: 13px; line-height: 1.6; }
+.installer-field { font-size: 13px; font-weight: 600; }
+.installer-check { font-size: 13px; }
+.installer-actions { border-top: 0; padding-top: 8px; }
+.installer-done .installer-mark {
+  width: 52px;
+  height: 52px;
+  background: rgba(48, 209, 88, .16);
+  color: #30d158;
+  font-size: 24px;
+}
+.update-install.is-destructive {
+  border-color: transparent;
+  background: #d70015;
+  color: #fff;
+}
+.update-install.is-destructive:hover:not(:disabled) {
+  border-color: transparent;
+  background: #e0001a;
+}

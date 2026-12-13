@@ -55,6 +55,8 @@ describe("InstallerScreen", () => {
     render(<InstallerScreen mode="uninstall" />);
 
     await user.click(await screen.findByLabelText("Also delete watch history and settings"));
+    // Uninstalling is destructive, so its main action is styled as such.
+    expect(screen.getByRole("button", { name: "Remove Anime3rb" }).classList.contains("is-destructive")).toBe(true);
     await user.click(screen.getByRole("button", { name: "Remove Anime3rb" }));
 
     await waitFor(() =>

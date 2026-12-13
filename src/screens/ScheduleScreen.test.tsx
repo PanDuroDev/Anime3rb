@@ -41,6 +41,7 @@ it("loads and displays date-only upcoming episode entries on demand", async () =
 
   render(<ScheduleScreen onBrowse={vi.fn()} />);
   expect(mockAnimeSchedule).not.toHaveBeenCalled();
+  expect(screen.getByText("1 title")).toBeTruthy();
 
   const toggle = screen.getByRole("button", {
     name: "Show release dates for Schedule Fixture",
