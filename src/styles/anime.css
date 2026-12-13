@@ -156,7 +156,7 @@
   min-height: 42px;
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -402,7 +402,7 @@
   height: 100%;
   flex: none;
   aspect-ratio: auto;
-  border-radius: 0;
+  border-radius: var(--radius-card);
 }
 
 .ep-card.is-grid .ep-text {
@@ -623,7 +623,7 @@
   padding: 10px 12px;
   border: 0;
   border-block-end: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-card);
   background: transparent;
 }
 
@@ -742,7 +742,7 @@
 .episode-search input {
   min-height: 42px;
   padding: 0 12px;
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font-size: 13px;
@@ -760,7 +760,7 @@
 }
 
 .ep-card {
-  border-radius: 0;
+  border-radius: var(--radius-card);
   background: var(--surface);
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
@@ -773,7 +773,7 @@
   width: 32px;
   height: 32px;
   border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: rgba(9, 9, 9, 0.84);
   color: #ffffff;
   box-shadow: none;
@@ -794,7 +794,7 @@
 .ep-done {
   padding: 2px 7px;
   border: 1px solid var(--line-strong);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: var(--surface-2, var(--soft));
   color: var(--text-2, var(--muted));
   font-size: 10px;
@@ -825,7 +825,7 @@
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: none;
 }
@@ -857,7 +857,7 @@
   aspect-ratio: auto;
   overflow: hidden;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-card);
   background: var(--soft);
 }
 
@@ -944,7 +944,7 @@
   height: 34px;
   margin: 0;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: rgba(0, 0, 0, .72);
   color: var(--white);
   box-shadow: none;
@@ -1005,7 +1005,7 @@
 }
 
 .episode-grid-skeleton {
-  border-radius: 0;
+  border-radius: var(--radius-card);
 }
 
 .episode-pagination {
@@ -1014,7 +1014,7 @@
 }
 
 .episode-page-arrow {
-  border-radius: 0;
+  border-radius: var(--radius-control);
   border-color: var(--line);
   background: var(--surface);
 }
@@ -1026,7 +1026,7 @@
 
 .episode-page-number {
   padding: 5px 10px;
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: var(--surface);
 }
 

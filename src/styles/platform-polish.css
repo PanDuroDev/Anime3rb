@@ -1,0 +1,226 @@
+/* macOS / iOS presentation layer.
+   Loaded last so it refines the shared screen styles without rewriting them:
+   translucent "vibrancy" chrome, source-list sidebar, iOS tab bar, compact
+   phone header and denser episode grids. The player keeps its own isolated
+   design (see foundation.css) and is not touched here. */
+
+/* ---------- Typography ---------- */
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
+    "IBM Plex Sans Arabic", Tahoma, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Provider titles and descriptions mix Arabic and Latin text: resolve each
+   paragraph's direction from its own content and align to its start. */
+[dir="auto"] { unicode-bidi: plaintext; text-align: start; }
+
+/* ---------- Vibrancy chrome ---------- */
+
+.app-sidebar {
+  background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  border-inline-end-color: var(--line-soft);
+}
+
+.topbar {
+  border-bottom-color: var(--line-soft);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* macOS source list: sentence-case section labels, tinted selected icon. */
+.sidebar-group-label {
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.sidebar-link {
+  min-height: 34px;
+  border-radius: var(--radius-control);
+  color: var(--text);
+}
+
+.sidebar-link svg { color: var(--muted); }
+.sidebar-link.is-active { background: var(--selection-surface); }
+.sidebar-link.is-active svg { color: var(--accent); }
+
+.account-menu-popover,
+.library-menu {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--surface-raised) 86%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+}
+
+/* ---------- Controls ---------- */
+
+/* Secondary buttons use the filled-gray style of macOS/iOS rather than outlines. */
+.ghost {
+  border-color: transparent;
+  background: var(--panel);
+  font-weight: var(--font-weight-medium);
+}
+
+.ghost:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--soft);
+}
+
+.ghost:disabled { border-color: transparent; background: var(--surface); }
+
+.primary { box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+
+.rail-arrow {
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+}
+
+.rail-arrow:hover:not(:disabled) { border-color: transparent; }
+
+/* ---------- Cards ---------- */
+
+/* Artwork lifts with a soft shadow on hover instead of a hard outline. */
+.rail-card .poster,
+.card .poster { transition: transform 220ms ease, box-shadow 220ms ease; }
+
+.rail-card:hover .poster,
+.card:hover .poster {
+  outline: none;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .28);
+}
+
+/* Page titles read as large titles; the divider under them is redundant. */
+.catalog-page-heading {
+  border-block-end: 0;
+  padding-block-end: 0;
+}
+
+.catalog-page-heading h1 { font-size: 1.75rem; letter-spacing: -0.03em; }
+
+/* ---------- Episode grid density ---------- */
+
+.ep-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+}
+
+.ep-card.is-grid .ep-card-play {
+  min-height: 0;
+  padding: 10px 12px;
+}
+
+/* Only the watched toggle of a watched episode stays visible on hover-capable
+   screens, so unwatched rows no longer all look ticked. */
+@media (hover: hover) and (pointer: fine) {
+  .ep-card.is-grid .ep-status-toggle[aria-pressed="false"] { opacity: 0; }
+
+  .ep-card.is-grid:hover .ep-status-toggle,
+  .ep-card.is-grid:focus-within .ep-status-toggle { opacity: 1; }
+}
+
+/* ---------- Phone ---------- */
+
+/* The tab bar already holds the primary pages and Settings lives in the
+   account menu, so the duplicate drawer button is removed while it shows. */
+.app[data-shell="phone"][data-phone-nav="true"] .navigation-menu-toggle { display: none; }
+
+/* One-row header: logo, search, account. */
+.app[data-shell="phone"] .topbar:has(.searchbox) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.app[data-shell="phone"] .topbar:has(.searchbox) .searchbox {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 40px;
+}
+
+.app[data-shell="phone"] .topbar:has(.searchbox) .topbar-actions { grid-column: 3; }
+
+.app[data-shell="phone"] .searchbox input { padding-block: 6px; }
+
+/* iOS tab bar: selection is shown with the tint color, not a filled pill. */
+.app[data-shell="phone"] .bottom-nav {
+  border-color: var(--line);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+}
+
+.app[data-shell="phone"] .bottom-nav-item.is-active {
+  background: transparent;
+  color: var(--accent);
+}
+
+.app[data-shell="phone"] .catalog-page-heading { min-height: 0; margin-block: var(--space-3) 0; }
+
+/* Phone episode lists: two compact columns instead of one tall card per row. */
+.app[data-shell="phone"] .ep-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.app[data-shell="phone"] .ep-card.is-grid .ep-card-play { padding: 8px; }
+.app[data-shell="phone"] .ep-card.is-grid .ep-text { padding-inline-end: 48px; font-size: 12px; }
+
+.app[data-shell="phone"] .ep-card.is-grid .ep-status-toggle {
+  top: 4px;
+  inset-inline-end: 4px;
+}
+
+/* Browse filters: genre and type side by side, so results start sooner. */
+@media (max-width: 600px) {
+  .browse-page .browse-filters {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .browse-page .browse-filter { flex: 1 1 calc(50% - var(--space-2)); min-width: 0; }
+  .browse-page .browse-filter select { min-width: 0; }
+
+  .browse-sort-select { flex: 1 1 auto; white-space: nowrap; }
+}
+
+/* Touch screens scroll rails with a swipe; the arrow buttons only take space. */
+@media (hover: none) and (pointer: coarse) {
+  .home-page .rail-head .rail-controls { display: none; }
+}
+
+/* ---------- Settings ---------- */
+
+/* The native file picker button matches the app's filled controls. */
+.settings-file-input { color: var(--muted); font-size: var(--font-size-sm); }
+
+.settings-file-input::file-selector-button {
+  min-height: var(--control-height-sm);
+  margin-inline-end: var(--space-3);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.settings-file-input::file-selector-button:hover { background: var(--soft); }
+
+/* ---------- Watch ---------- */
+
+/* The playing episode is marked with the tint color, like a selected row in
+   a macOS source list. */
+.watch-page .ep-card.is-sidebar.is-current {
+  border-inline-start-color: var(--accent);
+  background: var(--accent-tint);
+}

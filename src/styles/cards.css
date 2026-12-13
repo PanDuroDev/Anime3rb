@@ -40,7 +40,7 @@
   margin: 0;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: var(--panel);
   color: var(--text);
   opacity: 1;
@@ -86,7 +86,7 @@
   height: 34px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, .22);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: rgba(0, 0, 0, .78);
   color: var(--white);
   opacity: 0;

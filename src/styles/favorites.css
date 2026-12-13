@@ -221,7 +221,7 @@
   min-height: 36px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, .24);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: rgba(0, 0, 0, .78);
   color: #fff;
   cursor: pointer;
@@ -372,15 +372,15 @@
 }
 
 .anime-page .anime-actions > .primary {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .anime-page .anime-actions > .primary:hover:not(:disabled) {
-  border-color: var(--muted);
-  background: var(--muted);
-  color: var(--bg);
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+  color: var(--accent-contrast);
 }
 
 .anime-page .anime-actions > .ghost:hover:not(:disabled),

@@ -77,7 +77,7 @@
   margin-block-start: auto;
   padding: 7px 12px;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--muted);
   font-size: 12px;
@@ -93,7 +93,7 @@
 .watchlist-remove:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .watchlist-empty .primary {
   border: 1px solid var(--accent);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: var(--accent);
   color: var(--accent-contrast);
 }
