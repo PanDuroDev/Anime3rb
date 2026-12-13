@@ -1036,3 +1036,16 @@ html body .watch-page .watch-nav.watch-nav > button.ghost {
   html body .watch-page .watch-bar .back.ghost { --watch-back-size: 40px; }
   html body .watch-page .watch-nav.watch-nav > button.ghost { --watch-seg-height: 40px; }
 }
+
+/* ---------- Shelves: room for the card hover shadow ----------
+   A horizontal scroller clips on every side, which cut off the lifted card's
+   shadow. Extra padding gives the shadow room and equal negative margins keep
+   the cards exactly where they were (net 6px top, 8px bottom, 4px sides).
+   The side bleed never exceeds the page gutter, so the page cannot scroll
+   sideways. */
+html body .rail-scroll {
+  --rail-bleed-x: min(20px, var(--app-gutter, 16px));
+  margin: -8px calc(var(--rail-bleed-x) * -1) -32px;
+  padding: 14px calc(var(--rail-bleed-x) + 4px) 40px;
+  scroll-padding-inline: calc(var(--rail-bleed-x) + 4px);
+}
