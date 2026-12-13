@@ -337,12 +337,12 @@
   font-size: var(--font-size-sm, 0.8125rem);
 }
 
-.browse-page .browse-select-control {
+:is(.browse-page, .settings-page) .browse-select-control {
   position: relative;
   display: block;
 }
 
-.browse-page .browse-select-trigger {
+:is(.browse-page, .settings-page) .browse-select-trigger {
   width: 100%;
   padding-inline-end: 34px;
   display: flex;
@@ -360,14 +360,14 @@
   cursor: pointer;
 }
 
-.browse-page .browse-select-control { position: relative; min-width: 180px; }
+:is(.browse-page, .settings-page) .browse-select-control { position: relative; min-width: 180px; }
 .browse-page .browse-sort-select .browse-select-control { min-width: 150px; }
-.browse-page .browse-select-trigger > svg { flex: 0 0 auto; color: var(--muted); transition: transform .15s ease; }
-.browse-page .browse-select-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
-.browse-page .browse-select-trigger:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface-raised); }
-.browse-page .browse-select-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.browse-page .browse-select-trigger:disabled { opacity: .55; cursor: not-allowed; }
-.browse-page .browse-select-menu {
+:is(.browse-page, .settings-page) .browse-select-trigger > svg { flex: 0 0 auto; color: var(--muted); transition: transform .15s ease; }
+:is(.browse-page, .settings-page) .browse-select-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
+:is(.browse-page, .settings-page) .browse-select-trigger:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface-raised); }
+:is(.browse-page, .settings-page) .browse-select-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+:is(.browse-page, .settings-page) .browse-select-trigger:disabled { opacity: .55; cursor: not-allowed; }
+:is(.browse-page, .settings-page) .browse-select-menu {
   position: absolute;
   inset-inline: 0;
   top: calc(100% + 4px);
@@ -383,7 +383,7 @@
   scrollbar-width: thin;
   scrollbar-color: var(--muted) transparent;
 }
-.browse-page .browse-select-option {
+:is(.browse-page, .settings-page) .browse-select-option {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -397,9 +397,9 @@
   font: inherit;
   cursor: pointer;
 }
-.browse-page .browse-select-option:hover,
-.browse-page .browse-select-option:focus-visible,
-.browse-page .browse-select-option[aria-selected="true"] {
+:is(.browse-page, .settings-page) .browse-select-option:hover,
+:is(.browse-page, .settings-page) .browse-select-option:focus-visible,
+:is(.browse-page, .settings-page) .browse-select-option[aria-selected="true"] {
   outline: none;
   background: var(--soft);
   color: var(--text);
@@ -464,7 +464,7 @@
     flex: 1 1 100%;
   }
 
-  .browse-page .browse-select-control {
+  :is(.browse-page, .settings-page) .browse-select-control {
     width: 100%;
     min-width: 0;
   }
@@ -506,8 +506,8 @@
   .catalog-page .catalog-watchlist,
   .home-page .favorite-toggle,
   .catalog-page .favorite-toggle,
-  .browse-page .browse-select-trigger,
-  .browse-page .browse-select-option,
+  :is(.browse-page, .settings-page) .browse-select-trigger,
+  :is(.browse-page, .settings-page) .browse-select-option,
   .browse-page .browse-filters > .ghost,
   .browse-page .browse-filter-error .ghost {
     min-width: 48px;

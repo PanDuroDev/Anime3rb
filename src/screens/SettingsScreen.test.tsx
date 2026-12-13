@@ -15,6 +15,7 @@ import { PREFERENCES_STORAGE_KEY, readPreferences } from "../lib/preferences";
 import { getAccountStorage } from "../lib/accounts";
 import { render, screen, userEvent } from "../test/test-utils";
 import SettingsScreen from "./SettingsScreen";
+import { getSelectedProvider } from "../lib/provider-selection";
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -169,4 +170,26 @@ it("shows degraded and unavailable states with provider diagnostics", async () =
   expect(screen.getByText("Unavailable")).toBeTruthy();
   expect(screen.getByText("HTTP 503")).toBeTruthy();
   expect(screen.getByText("circuit open")).toBeTruthy();
+});
+
+it("picks the content provider from the pop-up menu", async () => {
+  vi.mocked(providerHealth).mockResolvedValue([
+    { id: "anime3rb", name: "Anime3rb", status: "healthy", consecutiveFailures: 0, lastSuccessAt: null, lastFailureAt: null, lastError: null, circuitOpenUntil: null },
+    { id: "provider-b", name: "Provider B", status: "healthy", consecutiveFailures: 0, lastSuccessAt: null, lastFailureAt: null, lastError: null, circuitOpenUntil: null },
+  ]);
+  const user = userEvent.setup();
+  render(
+    <SettingsScreen
+      themePreference="dark"
+      resolvedTheme="dark"
+      onThemePreferenceChange={vi.fn()}
+    />,
+  );
+
+  const picker = await screen.findByRole("combobox", { name: "Content provider" });
+  await user.click(picker);
+  await user.click(await screen.findByRole("option", { name: "Provider B" }));
+
+  expect(getSelectedProvider()).toBe("provider-b");
+  expect(screen.getByRole("combobox", { name: "Content provider" }).textContent).toContain("Provider B");
 });

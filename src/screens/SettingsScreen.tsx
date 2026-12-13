@@ -33,6 +33,7 @@ import {
 import { processPickerBackgroundFile } from "../lib/avatar-image";
 import { readAllTrackPreferences } from "../lib/media-tracks";
 import { readPreferences, setPreference, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
+import BrowseSelect from "../components/BrowseSelect";
 import {
   readAutoSkipEndingPreference,
   readAutoSkipOpeningPreference,
@@ -362,21 +363,19 @@ export default function SettingsScreen({
               <h3>Content provider</h3>
               <p>Used for home, search and playback.</p>
             </div>
-            <select
-              className="settings-action"
-              aria-label="Content provider"
-              value={selectedProvider}
-              onChange={(event) => setSelectedProvider(event.target.value)}
-            >
-              {!providers.some((provider) => provider.id === selectedProvider) && (
-                <option value={selectedProvider}>{selectedProvider}</option>
-              )}
-              {providers.map((provider) => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.name}
-                </option>
-              ))}
-            </select>
+            <div className="settings-provider-select">
+              <BrowseSelect
+                label="Content provider"
+                value={selectedProvider}
+                options={[
+                  ...(providers.some((provider) => provider.id === selectedProvider)
+                    ? []
+                    : [{ value: selectedProvider, label: selectedProvider }]),
+                  ...providers.map((provider) => ({ value: provider.id, label: provider.name })),
+                ]}
+                onChange={setSelectedProvider}
+              />
+            </div>
           </div>
 
           <div className="settings-provider-health" aria-live="polite" aria-busy={providersLoading}>

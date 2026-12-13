@@ -572,7 +572,7 @@ html body .browse-page .browse-sort-select > span {
   letter-spacing: 0;
   text-transform: none;
 }
-html body .browse-page .browse-select-trigger {
+html body :is(.browse-page, .settings-page) .browse-select-trigger {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -588,15 +588,15 @@ html body .browse-page .browse-select-trigger {
   font-size: 13px;
   font-weight: 500;
 }
-html body .browse-page .browse-select-trigger:hover:not(:disabled) {
+html body :is(.browse-page, .settings-page) .browse-select-trigger:hover:not(:disabled) {
   border: 0;
   background: color-mix(in srgb, var(--text) 14%, transparent);
 }
-html body .browse-page .browse-select-trigger:focus-visible {
+html body :is(.browse-page, .settings-page) .browse-select-trigger:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
 }
-html body .browse-page .browse-select-indicator {
+html body :is(.browse-page, .settings-page) .browse-select-indicator {
   display: inline-grid;
   place-items: center;
   flex: 0 0 auto;
@@ -606,9 +606,9 @@ html body .browse-page .browse-select-indicator {
   background: var(--accent);
   color: #fff;
 }
-html body .browse-page .browse-select-trigger[aria-expanded="true"] > svg,
-html body .browse-page .browse-select-indicator > svg { transform: none; color: #fff; }
-html body .browse-page .browse-select-menu {
+html body :is(.browse-page, .settings-page) .browse-select-trigger[aria-expanded="true"] > svg,
+html body :is(.browse-page, .settings-page) .browse-select-indicator > svg { transform: none; color: #fff; }
+html body :is(.browse-page, .settings-page) .browse-select-menu {
   top: calc(100% + 6px);
   gap: 1px;
   padding: 5px;
@@ -628,9 +628,9 @@ html body .browse-page .browse-select-menu {
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html body .browse-page .browse-select-menu { animation: none; }
+  html body :is(.browse-page, .settings-page) .browse-select-menu { animation: none; }
 }
-html body .browse-page .browse-select-option {
+html body :is(.browse-page, .settings-page) .browse-select-option {
   justify-content: flex-start;
   gap: 6px;
   min-height: 28px;
@@ -638,23 +638,23 @@ html body .browse-page .browse-select-option {
   border-radius: 6px;
   font-size: 13px;
 }
-html body .browse-page .browse-select-option[aria-selected="true"] {
+html body :is(.browse-page, .settings-page) .browse-select-option[aria-selected="true"] {
   background: transparent;
   font-weight: 600;
 }
-html body .browse-page .browse-select-option:hover,
-html body .browse-page .browse-select-option:focus-visible {
+html body :is(.browse-page, .settings-page) .browse-select-option:hover,
+html body :is(.browse-page, .settings-page) .browse-select-option:focus-visible {
   outline: none;
   background: var(--accent);
   color: #fff;
 }
-html body .browse-page .browse-select-check {
+html body :is(.browse-page, .settings-page) .browse-select-check {
   display: inline-grid;
   place-items: center;
   flex: 0 0 16px;
   width: 16px;
 }
-html body .browse-page .browse-select-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body :is(.browse-page, .settings-page) .browse-select-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html body .browse-page .browse-filters > .ghost {
   min-height: 30px;
   padding: 0 10px;
@@ -672,8 +672,8 @@ html body .browse-page .browse-filters > .ghost:hover:not(:disabled) {
 }
 html body .browse-page .browse-filters > .ghost:disabled { background: transparent; color: var(--muted); opacity: .6; }
 @media (hover: none), (pointer: coarse) {
-  html body .browse-page .browse-select-trigger { min-height: 40px; height: 40px; }
-  html body .browse-page .browse-select-option { min-height: 40px; }
+  html body :is(.browse-page, .settings-page) .browse-select-trigger { min-height: 40px; height: 40px; }
+  html body :is(.browse-page, .settings-page) .browse-select-option { min-height: 40px; }
   html body .browse-page .browse-filters > .ghost { min-height: 40px; }
 }
 
@@ -1049,3 +1049,7 @@ html body .rail-scroll {
   padding: 14px calc(var(--rail-bleed-x) + 4px) 40px;
   scroll-padding-inline: calc(var(--rail-bleed-x) + 4px);
 }
+
+/* Settings: the Content provider picker uses the Browse pop-up menu. */
+.settings-provider-select { min-width: 180px; }
+.settings-provider-select .browse-select-menu { inset-inline: auto 0; min-width: 100%; }
