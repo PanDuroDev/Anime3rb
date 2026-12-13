@@ -128,6 +128,9 @@ export default function AnimeScreen({
   const statusLabel = metadata?.status
     ? metadataStatusLabels[metadata.status.toLowerCase()] ?? formatMetadataLabel(metadata.status)
     : null;
+  const banner = metadata?.banner && /^https:\/\/media\.kitsu\.(app|io)\//.test(metadata.banner)
+    ? metadata.banner
+    : null;
   const sourceName = metadata?.provider ? formatMetadataLabel(metadata.provider) : null;
   const sourceUrl =
     metadata?.provider === "kitsu" && metadata.providerId
@@ -136,7 +139,12 @@ export default function AnimeScreen({
 
   return (
     <div className="anime-page">
-      <section className="anime-head" aria-labelledby="anime-heading">
+      <section className={`anime-head is-spotlight${banner ? " has-banner" : ""}`} aria-labelledby="anime-heading">
+        <div className="anime-head-art" aria-hidden="true">
+          {banner
+            ? <img src={banner} alt="" referrerPolicy="no-referrer" />
+            : <Img src={data.image} fallbackSrc={metadata?.poster} className="anime-head-blur" />}
+        </div>
         <Img className="poster-lg" src={data.image} fallbackSrc={metadata?.poster} alt={`Poster for ${data.name}`} />
         <div className="anime-info">
           <h1 id="anime-heading" dir="auto">{data.name}</h1>
@@ -191,6 +199,7 @@ export default function AnimeScreen({
                 ? library.remove("watchlist", libraryItem!)
                 : library.add("watchlist", libraryItem!)}
             >
+              <Icon name={library.has("watchlist", libraryItem!) ? "check" : "plus"} size={16} />
               {library.has("watchlist", libraryItem!) ? "Remove from Watchlist" : "Add to Watchlist"}
             </button>
             <FavoriteButton

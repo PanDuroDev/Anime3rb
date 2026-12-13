@@ -42,6 +42,9 @@ pub struct AnimeMetadata {
     /// Kitsu poster, used when the provider's own cover cannot be loaded.
     #[serde(default)]
     pub poster: Option<String>,
+    /// Kitsu wide cover art, used as the home spotlight backdrop.
+    #[serde(default)]
+    pub banner: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -131,14 +134,15 @@ fn parse_record(record: &Value) -> Option<AnimeMetadata> {
         maturity_rating,
         nsfw: attributes.get("nsfw").and_then(Value::as_bool),
         synopsis: parse_synopsis(attributes.get("synopsis")),
-        poster: parse_poster(attributes.get("posterImage")),
+        poster: kitsu_image(attributes.get("posterImage"), &["large", "medium", "original", "small"]),
+        banner: kitsu_image(attributes.get("coverImage"), &["large", "original", "small"]),
     })
 }
 
-/// The largest Kitsu poster size, restricted to Kitsu's own image hosts.
-fn parse_poster(value: Option<&Value>) -> Option<String> {
+/// The first available Kitsu image size, restricted to Kitsu's own image hosts.
+fn kitsu_image(value: Option<&Value>, sizes: &[&str]) -> Option<String> {
     let images = value?;
-    ["large", "medium", "original", "small"].iter().find_map(|size| {
+    sizes.iter().find_map(|size| {
         let url = non_empty(images.get(*size))?;
         let parsed = reqwest::Url::parse(&url).ok()?;
         (parsed.scheme() == "https"
@@ -450,6 +454,7 @@ mod tests {
             nsfw: Some(false),
             synopsis: None,
             poster: None,
+            banner: None,
         };
         let mut restricted = allowed.clone();
         restricted.age_rating = Some("R".to_owned());
@@ -540,6 +545,14 @@ mod tests {
             "posterImage": {"large": "https://evil.test/large.jpg"}
         }})).unwrap();
         assert_eq!(foreign.poster, None);
+    }
+
+    #[test]
+    fn takes_the_kitsu_cover_as_the_banner() {
+        let metadata = parse_record(&json!({"id":"9","attributes":{
+            "coverImage": {"original": "https://media.kitsu.app/anime/9/cover_image/original.jpg"}
+        }})).unwrap();
+        assert_eq!(metadata.banner.as_deref(), Some("https://media.kitsu.app/anime/9/cover_image/original.jpg"));
     }
 
     #[test]

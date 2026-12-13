@@ -1124,6 +1124,12 @@ export default function App() {
         {view.kind === "home" && (
           <HomeScreen
             open={openCard}
+            browseTo={(selection) => go({
+              kind: "browse",
+              page: 1,
+              genre: selection.genre,
+              catalogType: selection.catalogType,
+            })}
             resume={(url, play) => {
               const identity = mediaIdentityFromUrl(url);
               go({

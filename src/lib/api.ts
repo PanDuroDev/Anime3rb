@@ -80,6 +80,8 @@ export type AnimeMetadata = {
   synopsis?: string | null;
   /** Kitsu poster (media.kitsu.app), used when the provider's cover cannot load. */
   poster?: string | null;
+  /** Kitsu wide cover art (media.kitsu.app), used as the home spotlight backdrop. */
+  banner?: string | null;
 };
 export type ScheduledEpisode = {
   id: string;
