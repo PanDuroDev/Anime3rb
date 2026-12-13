@@ -39,6 +39,9 @@ pub struct AnimeMetadata {
     /// Kitsu's English synopsis, shown instead of the provider's Arabic text.
     #[serde(default)]
     pub synopsis: Option<String>,
+    /// Kitsu poster, used when the provider's own cover cannot be loaded.
+    #[serde(default)]
+    pub poster: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -128,6 +131,19 @@ fn parse_record(record: &Value) -> Option<AnimeMetadata> {
         maturity_rating,
         nsfw: attributes.get("nsfw").and_then(Value::as_bool),
         synopsis: parse_synopsis(attributes.get("synopsis")),
+        poster: parse_poster(attributes.get("posterImage")),
+    })
+}
+
+/// The largest Kitsu poster size, restricted to Kitsu's own image hosts.
+fn parse_poster(value: Option<&Value>) -> Option<String> {
+    let images = value?;
+    ["large", "medium", "original", "small"].iter().find_map(|size| {
+        let url = non_empty(images.get(*size))?;
+        let parsed = reqwest::Url::parse(&url).ok()?;
+        (parsed.scheme() == "https"
+            && matches!(parsed.host_str(), Some("media.kitsu.app" | "media.kitsu.io")))
+        .then_some(url)
     })
 }
 
@@ -433,6 +449,7 @@ mod tests {
             maturity_rating: None,
             nsfw: Some(false),
             synopsis: None,
+            poster: None,
         };
         let mut restricted = allowed.clone();
         restricted.age_rating = Some("R".to_owned());
@@ -511,6 +528,18 @@ mod tests {
             source_id: "123".to_owned(),
         }));
         assert_eq!(metadata.nsfw, Some(false));
+    }
+
+    #[test]
+    fn takes_the_largest_kitsu_poster_from_kitsu_hosts_only() {
+        let metadata = parse_record(&json!({"id":"9","attributes":{
+            "posterImage": {"large": "https://media.kitsu.app/anime/9/poster_image/large.jpg", "small": "https://media.kitsu.app/s.jpg"}
+        }})).unwrap();
+        assert_eq!(metadata.poster.as_deref(), Some("https://media.kitsu.app/anime/9/poster_image/large.jpg"));
+        let foreign = parse_record(&json!({"id":"9","attributes":{
+            "posterImage": {"large": "https://evil.test/large.jpg"}
+        }})).unwrap();
+        assert_eq!(foreign.poster, None);
     }
 
     #[test]

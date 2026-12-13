@@ -112,12 +112,17 @@ pub(crate) fn valid_vid3rb_thumbnail_url(value: &str) -> bool {
         && url.path().ends_with("/thumbnails.vtt")
 }
 
+/// Posters come from the image CDN, but catalogue cards with relative image
+/// paths resolve to the main site, so both Anime3rb hosts are accepted.
 pub(crate) fn valid_anime3rb_image_url(value: &str) -> bool {
     let Ok(url) = reqwest::Url::parse(value) else {
         return false;
     };
     url.scheme() == "https"
-        && url.host_str() == Some("images.anime3rb.com")
+        && matches!(
+            url.host_str(),
+            Some("images.anime3rb.com" | "anime3rb.com" | "www.anime3rb.com")
+        )
         && url.username().is_empty()
         && url.password().is_none()
         && url.port_or_known_default() == Some(443)

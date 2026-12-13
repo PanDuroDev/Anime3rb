@@ -78,6 +78,8 @@ export type AnimeMetadata = {
   nsfw?: boolean | null;
   /** Kitsu's English synopsis, used when the provider description is not English. */
   synopsis?: string | null;
+  /** Kitsu poster (media.kitsu.app), used when the provider's cover cannot load. */
+  poster?: string | null;
 };
 export type ScheduledEpisode = {
   id: string;

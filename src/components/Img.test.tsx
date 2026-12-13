@@ -34,3 +34,27 @@ it("shows the decorative fallback when no source is provided", () => {
   expect(screen.getByText("ANIME3RB")).toBeTruthy();
   expect(mockInvoke).not.toHaveBeenCalled();
 });
+
+it("shows the Kitsu poster when the provider cover fails to load", async () => {
+  mockInvoke.mockRejectedValue(new Error("Unsupported image URL"));
+  const kitsu = "https://media.kitsu.app/anime/1/poster_image/large.jpg";
+
+  render(<Img src="https://images.example.test/missing.webp" fallbackSrc={kitsu} alt="Anime poster" />);
+
+  const image = await screen.findByRole("img", { name: "Anime poster" }, { timeout: 2000 });
+  expect(image.getAttribute("src")).toBe(kitsu);
+  mockInvoke.mockReset();
+});
+
+it("shows the Kitsu poster when the provider has no cover", () => {
+  const kitsu = "https://media.kitsu.app/anime/1/poster_image/large.jpg";
+  render(<Img fallbackSrc={kitsu} alt="Anime poster" />);
+  expect(screen.getByRole("img", { name: "Anime poster" }).getAttribute("src")).toBe(kitsu);
+  expect(mockInvoke).not.toHaveBeenCalled();
+});
+
+it("ignores a fallback poster from a host outside Kitsu", () => {
+  render(<Img fallbackSrc="https://evil.test/poster.jpg" alt="Anime poster" />);
+  expect(screen.queryByRole("img", { name: "Anime poster" })).toBeNull();
+  expect(screen.getByText("ANIME3RB")).toBeTruthy();
+});

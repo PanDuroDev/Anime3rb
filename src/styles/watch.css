@@ -116,6 +116,8 @@
 
 .side-list {
   display: grid;
+  /* Rows keep their own height; a lone episode must not stretch to fill the list. */
+  align-content: start;
   gap: 0;
   min-height: 0;
   min-width: 0;

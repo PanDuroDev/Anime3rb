@@ -128,7 +128,22 @@ export function useImage(src?: string, target?: Element | null, retry = 0) {
   return result;
 }
 
-export function Img({ src, alt = "", className }: { src?: string; alt?: string; className?: string }) {
+/** Hosts whose images can be shown directly, without the Rust referer proxy. */
+const directImageHost = /^https:\/\/media\.kitsu\.(app|io)\//;
+
+export function Img({
+  src,
+  alt = "",
+  className,
+  fallbackSrc,
+}: {
+  src?: string;
+  alt?: string;
+  className?: string;
+  /** A second cover (from Kitsu) shown when `src` is missing or fails to load. */
+  fallbackSrc?: string | null;
+}) {
+  const [fallbackFailed, setFallbackFailed] = useState(false);
   const [target, setTarget] = useState<HTMLSpanElement | null>(null);
   const [decodeRetry, setDecodeRetry] = useState(0);
   const [decodeFailed, setDecodeFailed] = useState(false);
@@ -138,6 +153,7 @@ export function Img({ src, alt = "", className }: { src?: string; alt?: string; 
     setDecodeRetry(0);
     setDecodeFailed(false);
   }, [src]);
+  useEffect(() => setFallbackFailed(false), [fallbackSrc]);
 
   const handleImageError = () => {
     if (src && decodeRetry < 1) {
@@ -149,6 +165,19 @@ export function Img({ src, alt = "", className }: { src?: string; alt?: string; 
   };
 
   if (!src || failed || decodeFailed) {
+    if (fallbackSrc && directImageHost.test(fallbackSrc) && !fallbackFailed) {
+      return (
+        <img
+          className={className}
+          src={fallbackSrc}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFallbackFailed(true)}
+        />
+      );
+    }
     return (
       <span className={`image-fallback${className ? ` ${className}` : ""}`} aria-hidden="true">
         <span className="image-fallback-mark">A3</span>

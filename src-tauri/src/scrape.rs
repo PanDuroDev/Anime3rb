@@ -1301,7 +1301,16 @@ fn append_limited_image_chunk(buffer: &mut Vec<u8>, chunk: &[u8]) -> Result<(), 
     Ok(())
 }
 
+/// Some pages still list posters over plain HTTP; fetch those over HTTPS.
+fn https_image_url(url: &str) -> String {
+    match url.strip_prefix("http://") {
+        Some(rest) => format!("https://{rest}"),
+        None => url.to_owned(),
+    }
+}
+
 async fn anime3rb_image(url: String) -> Result<String, String> {
+    let url = https_image_url(url.trim());
     if !valid_anime3rb_image_url(&url) { return Err("Unsupported image URL".to_string()); }
     let mut res = network::image_response(&url).await?;
     if !res.status().is_success() { return Err(format!("HTTP {}", res.status())); }
@@ -3412,6 +3421,20 @@ mod external_url_validation_tests {
         assert!(super::valid_anime3rb_image_url(
             "https://images.anime3rb.com/posters/one-piece.jpg"
         ));
+        // Relative card images resolve to the main site and must still load.
+        assert!(super::valid_anime3rb_image_url(
+            "https://anime3rb.com/posters/one-piece.webp"
+        ));
+        assert!(super::valid_anime3rb_image_url(
+            "https://www.anime3rb.com/storage/posters/school-days.jpg"
+        ));
+        assert!(!super::valid_anime3rb_image_url(
+            "https://anime3rb.com.evil.test/poster.jpg"
+        ));
+        assert_eq!(
+            super::https_image_url("http://images.anime3rb.com/a.jpg"),
+            "https://images.anime3rb.com/a.jpg"
+        );
         assert!(!super::valid_anime3rb_image_url(
             "https://images.anime3rb.com.evil.test/poster.jpg"
         ));

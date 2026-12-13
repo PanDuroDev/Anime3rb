@@ -137,7 +137,7 @@ export default function AnimeScreen({
   return (
     <div className="anime-page">
       <section className="anime-head" aria-labelledby="anime-heading">
-        <Img className="poster-lg" src={data.image} alt={`Poster for ${data.name}`} />
+        <Img className="poster-lg" src={data.image} fallbackSrc={metadata?.poster} alt={`Poster for ${data.name}`} />
         <div className="anime-info">
           <h1 id="anime-heading" dir="auto">{data.name}</h1>
           <div className="meta">
