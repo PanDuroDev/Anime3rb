@@ -1252,3 +1252,38 @@ html body .topbar::before {
   animation: card-menu-layer-in 160ms ease-out;
 }
 @media (prefers-reduced-motion: reduce) { .account-menu-scrim { animation: none; } }
+
+/* ---------- Window-wide overlays follow the rounded window ----------
+   On Windows the window edge is drawn with 12px corners, but the dimmed
+   layers behind menus and dialogs were square, so their dark corners poked
+   out past the rounded edge like a frame. Every full-window layer now uses
+   the same radius (none when maximized or fullscreen). Layers rendered
+   outside .app (portals) read it from body. */
+body:has(.app[data-tauri-windows="true"]:not([data-maximized="true"])) {
+  --window-overlay-radius: 12px;
+}
+body:has(.player.is-native-fullscreen) { --window-overlay-radius: 0px; }
+html body :is(
+  .navigation-menu-layer,
+  .navigation-menu-backdrop,
+  .account-menu-scrim,
+  .card-menu-layer,
+  .update-window-backdrop
+),
+html body .card-menu-layer::before {
+  border-radius: var(--window-overlay-radius, 0px);
+  overflow: hidden;
+}
+
+/* The menu panel floats 8px from every window edge. It is a flex child, so
+   top/bottom offsets only pushed it 8px past the bottom, cutting off its
+   rounded bottom corners; margins size it inside the window instead. */
+html body .navigation-menu-drawer {
+  flex: 0 0 min(300px, calc(100vw - 32px));
+  inset: auto;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  margin: 8px;
+  margin-inline-end: 0;
+}
