@@ -648,3 +648,49 @@
   }
   .anime-page .anime-head.is-spotlight .desc { max-width: 72ch; }
 }
+
+/* Year, season, status and score sit inside the spotlight card, under the actions. */
+.anime-page .anime-head.is-spotlight .anime-extra-meta {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: facts;
+  gap: 8px;
+  margin: 2px 0 0;
+}
+.anime-page .anime-head.is-spotlight .anime-extra-meta-item {
+  flex: 1 1 120px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, .12);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.anime-page .anime-head.is-spotlight .anime-extra-meta-item dt { color: rgba(255, 255, 255, .62); }
+.anime-page .anime-head.is-spotlight .anime-extra-meta-item dd { color: #fff; }
+.anime-page .anime-head.is-spotlight .anime-extra-meta-source {
+  flex: 1 0 100%;
+  margin: 0;
+  color: rgba(255, 255, 255, .62);
+}
+.anime-page .anime-head.is-spotlight .anime-extra-meta-source a { color: rgba(255, 255, 255, .78); }
+.anime-page .anime-head.is-spotlight .anime-extra-meta-source a:hover { color: #fff; }
+.anime-page .anime-head.is-spotlight {
+  grid-template-areas:
+    "poster title"
+    "poster meta"
+    "desc desc"
+    "actions actions"
+    "facts facts";
+}
+@container anime-content (min-width: 640px) {
+  .anime-page .anime-head.is-spotlight {
+    grid-template-areas:
+      "poster title"
+      "poster meta"
+      "poster desc"
+      "actions actions"
+      "facts facts";
+  }
+}

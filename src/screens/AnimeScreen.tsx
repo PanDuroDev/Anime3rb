@@ -209,18 +209,18 @@ export default function AnimeScreen({
             />
           </div>
         </div>
+        {metadata && (
+          <dl className="anime-extra-meta" aria-label="Additional anime metadata">
+            {typeof metadata.year === "number" && <div className="anime-extra-meta-item"><dt>Year</dt><dd>{metadata.year}</dd></div>}
+            {metadata.season && <div className="anime-extra-meta-item"><dt>Season</dt><dd>{seasonLabel}</dd></div>}
+            {metadata.studio?.trim() && <div className="anime-extra-meta-item"><dt>Studio</dt><dd>{metadata.studio}</dd></div>}
+            {statusLabel && <div className="anime-extra-meta-item"><dt>Status</dt><dd>{statusLabel}</dd></div>}
+            {typeof metadata.score === "number" && Number.isFinite(metadata.score) && <div className="anime-extra-meta-item"><dt>Score</dt><dd>{(metadata.score / 10).toFixed(1)} / 10</dd></div>}
+            {sourceName && sourceUrl && <div className="anime-extra-meta-source"><a href={sourceUrl} target="_blank" rel="noreferrer">Source: {sourceName}</a></div>}
+          </dl>
+        )}
       </section>
 
-      {metadata && (
-        <dl className="anime-extra-meta" aria-label="Additional anime metadata">
-          {typeof metadata.year === "number" && <div className="anime-extra-meta-item"><dt>Year</dt><dd>{metadata.year}</dd></div>}
-          {metadata.season && <div className="anime-extra-meta-item"><dt>Season</dt><dd>{seasonLabel}</dd></div>}
-          {metadata.studio?.trim() && <div className="anime-extra-meta-item"><dt>Studio</dt><dd>{metadata.studio}</dd></div>}
-          {statusLabel && <div className="anime-extra-meta-item"><dt>Status</dt><dd>{statusLabel}</dd></div>}
-          {typeof metadata.score === "number" && Number.isFinite(metadata.score) && <div className="anime-extra-meta-item"><dt>Score</dt><dd>{(metadata.score / 10).toFixed(1)} / 10</dd></div>}
-          {sourceName && sourceUrl && <div className="anime-extra-meta-source"><a href={sourceUrl} target="_blank" rel="noreferrer">Source: {sourceName}</a></div>}
-        </dl>
-      )}
 
       {mediaKind !== "movie" && (
       <section className="episodes" aria-labelledby="episodes-heading">
