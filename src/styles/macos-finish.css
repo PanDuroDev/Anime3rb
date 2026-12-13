@@ -852,3 +852,160 @@ html body .library-menu {
     0 18px 48px rgba(0, 0, 0, .4);
 }
 html body .library-menu button { width: 100%; }
+
+/* ---------- Watch page: toolbar ----------
+   A macOS toolbar: round back chevron, and Previous / Next as one capsule
+   segmented control with chevrons. */
+html body .watch-bar {
+  border: 0;
+  border-radius: var(--radius-surface, 16px);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  box-shadow: inset 0 0 0 .5px var(--line);
+}
+html body .watch-bar .back {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+}
+html body .watch-bar .back:hover:not(:disabled) {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+html body .watch-bar .back svg { transform: rotate(180deg); }
+html body .watch-bar .watch-series { color: var(--accent-text, var(--accent)); font-weight: 600; }
+html body .watch-nav {
+  display: inline-flex;
+  gap: 0;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 12%, transparent);
+}
+html body .watch-nav > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+html body .watch-nav > button:first-child { padding-inline-start: 10px; }
+html body .watch-nav > button:last-child { padding-inline-end: 10px; }
+html body .watch-nav > button + button { position: relative; }
+html body .watch-nav > button + button::before {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+}
+html body .watch-nav > button:hover:not(:disabled) {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text);
+}
+html body .watch-nav > button:disabled { background: transparent; color: var(--muted); opacity: .5; }
+html body .watch-nav-icon { display: inline-grid; place-items: center; }
+html body .watch-nav-icon.is-previous svg { transform: rotate(180deg); }
+@media (pointer: coarse) {
+  html body .watch-nav > button { min-height: 40px; height: 40px; }
+  html body .watch-bar .back { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+}
+
+/* ---------- Watch page: Episodes list ----------
+   A macOS source list: rows sit directly on the panel without boxes, the
+   playing episode gets a tinted rounded row (no thick left bar), Watched is a
+   small green tag, and the watched toggle is a round icon button. */
+html body .watch-side {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  box-shadow: inset 0 0 0 .5px var(--line);
+}
+html body .watch-side .side-list { background: transparent; gap: 2px; }
+html body .app .ep-card.ep-card.is-sidebar {
+  border: 0;
+  border-left: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  transition: background-color 140ms ease;
+}
+html body .app .ep-card.ep-card.is-sidebar:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+html body .app .ep-card.ep-card.is-sidebar.is-current,
+html body .app .ep-card.ep-card.is-current {
+  border: 0;
+  border-left: 0;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+html body .app .ep-card.ep-card .ep-card-play,
+html body .app .ep-card.ep-card .ep-card-play.is-current {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html body .app .ep-card.ep-card .ep-card-play:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: -2px;
+}
+html body .app .ep-card.ep-card.is-sidebar .ep-thumb {
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25), inset 0 0 0 .5px rgba(255, 255, 255, .12);
+}
+html body .app .ep-card.ep-card.is-current .ep-num { color: var(--text); }
+html body .app .ep-done.ep-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(48, 209, 88, .16);
+  color: #30d158;
+  font-size: 11px;
+  font-weight: 600;
+}
+:root[data-theme="light"] .ep-done { color: #248a3d; }
+html body .app .ep-status-toggle.ep-status-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--muted);
+}
+html body .app .ep-status-toggle.ep-status-toggle:hover:not(:disabled) {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+  color: var(--text);
+}
+html body .app .ep-status-toggle.ep-status-toggle.is-watched {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--muted);
+}
+@media (pointer: coarse) {
+  html body .app .ep-status-toggle.ep-status-toggle { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+}
