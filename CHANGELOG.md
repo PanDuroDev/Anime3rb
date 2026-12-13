@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.1 — 2026-12-13
+
+- Adds real anime pictures to Profile picture, taken from the posters of titles you watched or saved.
+- Lets you drag Home shelves with the mouse, and stops shelves from cutting off the card shadow on hover.
+- Turns the Favorite and Watchlist buttons on cards into round icon buttons, and gives anime cards a softer macOS look.
+- Gives the watch page a macOS toolbar and a cleaner Episodes list without the thick bar on the current episode.
+- Restyles the search field, the Browse filters and menus, the Content provider picker, the update notice, and the setup and uninstall windows.
+- Matches the tablet and phone menus to the desktop sidebar, and adds a macOS-style edge to the Windows app window.
+- Makes Who's watching? fill the window and cuts wordy helper text across the app.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.1)
+
 ## 0.7.0 — 2026-12-13
 
 - Adds a daily Spotlight banner to Home, plus Top rated, New releases, Movies, genre collections, Your Watchlist, Your Favorites and "Because you watched" shelves. Genre and Movies shelves have See all.
