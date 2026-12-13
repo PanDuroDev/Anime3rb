@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { expect, it, vi } from "vitest";
 import type { Episode, Progress } from "../lib/api";
 import { render, screen, userEvent } from "../test/test-utils";
-import EpisodeCard from "./EpisodeCard";
+import EpisodeCard, { episodeTitle } from "./EpisodeCard";
 
 vi.mock("./Img", () => ({
   Img: ({ src }: { src?: string }) => (
@@ -101,7 +101,7 @@ it("allows a manual watched status with no playback progress and can reverse it"
 it("shows watched progress and calls the episode navigation callback", async () => {
   const episode: Episode = {
     number: 12,
-    name: "الحلقة 12 - بداية جديدة",
+    name: "Episode 12 - A New Beginning",
     url: "https://anime3rb.com/episode/example/12",
   };
   const progress: Progress = {
@@ -132,8 +132,16 @@ it("shows watched progress and calls the episode navigation callback", async () 
   const card = screen.getByRole("button", { name: /Episode 12/ });
   expect(card.className).toContain("is-current");
   expect(screen.getByText("Watched")).toBeTruthy();
-  expect(screen.getByText("بداية جديدة")).toBeTruthy();
+  expect(screen.getByText("A New Beginning")).toBeTruthy();
 
   await userEvent.setup().click(card);
   expect(onPlay).toHaveBeenCalledWith(12);
+});
+
+it("never shows a non-English episode subtitle", () => {
+  // Built from code points so the test source stays English-only.
+  const arabicSubtitle = String.fromCodePoint(0x0628, 0x062f, 0x0627, 0x064a, 0x0629);
+  expect(episodeTitle(`Episode 3 - ${arabicSubtitle}`, 3)).toBe("");
+  expect(episodeTitle("Episode 3 - Romance Dawn", 3)).toBe("Romance Dawn");
+  expect(episodeTitle("Episode 3", 3)).toBe("");
 });

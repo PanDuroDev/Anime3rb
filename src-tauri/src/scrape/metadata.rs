@@ -36,6 +36,15 @@ pub struct AnimeMetadata {
     /// None preserves the distinction between a missing flag and false.
     #[serde(default)]
     pub nsfw: Option<bool>,
+    /// Kitsu's English synopsis, shown instead of the provider's Arabic text.
+    #[serde(default)]
+    pub synopsis: Option<String>,
+    /// Kitsu poster, used when the provider's own cover cannot be loaded.
+    #[serde(default)]
+    pub poster: Option<String>,
+    /// Kitsu wide cover art, used as the home spotlight backdrop.
+    #[serde(default)]
+    pub banner: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -124,7 +133,38 @@ fn parse_record(record: &Value) -> Option<AnimeMetadata> {
         age_rating,
         maturity_rating,
         nsfw: attributes.get("nsfw").and_then(Value::as_bool),
+        synopsis: parse_synopsis(attributes.get("synopsis")),
+        poster: kitsu_image(attributes.get("posterImage"), &["large", "medium", "original", "small"]),
+        banner: kitsu_image(attributes.get("coverImage"), &["large", "original", "small"]),
     })
+}
+
+/// The first available Kitsu image size, restricted to Kitsu's own image hosts.
+fn kitsu_image(value: Option<&Value>, sizes: &[&str]) -> Option<String> {
+    let images = value?;
+    sizes.iter().find_map(|size| {
+        let url = non_empty(images.get(*size))?;
+        let parsed = reqwest::Url::parse(&url).ok()?;
+        (parsed.scheme() == "https"
+            && matches!(parsed.host_str(), Some("media.kitsu.app" | "media.kitsu.io")))
+        .then_some(url)
+    })
+}
+
+/// Kitsu synopses often end with a "(Source: …)" or "[Written by …]" credit
+/// line; keep only the description itself.
+fn parse_synopsis(value: Option<&Value>) -> Option<String> {
+    let text = non_empty(value)?;
+    let kept: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            let lower = line.to_ascii_lowercase();
+            !(lower.starts_with("(source") || lower.starts_with("[written") || lower.starts_with("source:"))
+        })
+        .collect();
+    let synopsis = kept.join("\n").trim().to_owned();
+    (!synopsis.is_empty()).then_some(synopsis)
 }
 
 /// Returns a match only when the highest-scoring candidate identifies one Kitsu
@@ -412,6 +452,9 @@ mod tests {
             age_rating: Some("PG".to_owned()),
             maturity_rating: None,
             nsfw: Some(false),
+            synopsis: None,
+            poster: None,
+            banner: None,
         };
         let mut restricted = allowed.clone();
         restricted.age_rating = Some("R".to_owned());
@@ -490,6 +533,34 @@ mod tests {
             source_id: "123".to_owned(),
         }));
         assert_eq!(metadata.nsfw, Some(false));
+    }
+
+    #[test]
+    fn takes_the_largest_kitsu_poster_from_kitsu_hosts_only() {
+        let metadata = parse_record(&json!({"id":"9","attributes":{
+            "posterImage": {"large": "https://media.kitsu.app/anime/9/poster_image/large.jpg", "small": "https://media.kitsu.app/s.jpg"}
+        }})).unwrap();
+        assert_eq!(metadata.poster.as_deref(), Some("https://media.kitsu.app/anime/9/poster_image/large.jpg"));
+        let foreign = parse_record(&json!({"id":"9","attributes":{
+            "posterImage": {"large": "https://evil.test/large.jpg"}
+        }})).unwrap();
+        assert_eq!(foreign.poster, None);
+    }
+
+    #[test]
+    fn takes_the_kitsu_cover_as_the_banner() {
+        let metadata = parse_record(&json!({"id":"9","attributes":{
+            "coverImage": {"original": "https://media.kitsu.app/anime/9/cover_image/original.jpg"}
+        }})).unwrap();
+        assert_eq!(metadata.banner.as_deref(), Some("https://media.kitsu.app/anime/9/cover_image/original.jpg"));
+    }
+
+    #[test]
+    fn keeps_the_english_synopsis_without_its_source_credit() {
+        let metadata = parse_record(&json!({"id":"9","attributes":{
+            "synopsis": "Gol D. Roger was the King of the Pirates.\n\n(Source: Crunchyroll)"
+        }})).unwrap();
+        assert_eq!(metadata.synopsis.as_deref(), Some("Gol D. Roger was the King of the Pirates."));
     }
 
     #[test]

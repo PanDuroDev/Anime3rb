@@ -8,6 +8,7 @@ import { canonicalWorkIdFromMetadata, type ProgressIdentityFields } from "../lib
 import { ErrorState } from "../components/Catalog";
 import { WatchSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
+import { englishDescription, englishGenres, westernDigits } from "../lib/english-text";
 
 const WATCH_SIDEBAR_PAGE_SIZE = 24;
 
@@ -25,11 +26,7 @@ function progressIdentityFor(
   };
 }
 
-const normalizeEpisodeNumberQuery = (query: string) =>
-  query
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
-    .trim();
+const normalizeEpisodeNumberQuery = (query: string) => westernDigits(query).trim();
 
 export type WatchScreenProps = {
   url: string;
@@ -94,9 +91,16 @@ export default function WatchScreen({
   useEffect(() => {
     if (!side) return;
     const card = side.querySelector<HTMLElement>(".is-current");
-    side.scrollTop = card
-      ? card.offsetTop - side.clientHeight / 2 + card.clientHeight / 2
-      : 0;
+    if (!card) {
+      side.scrollTop = 0;
+      return;
+    }
+    // Measure against the list itself: offsetTop is relative to the nearest
+    // positioned ancestor, which differs between the desktop and phone layouts
+    // and previously scrolled the current episode out of view on phones.
+    const cardTop = card.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop;
+    const centered = cardTop - side.clientHeight / 2 + card.clientHeight / 2;
+    side.scrollTop = Math.max(0, Math.min(centered, side.scrollHeight - side.clientHeight));
   }, [episodeNumber, seasonNumber, data, side, visibleSidebarEpisodes]);
 
   const seen = useMemo(
@@ -163,6 +167,8 @@ export default function WatchScreen({
   const globalIndex = data.episodes.findIndex((item) =>
     current.id && item.id ? item.id === current.id : item.url === current.url
   );
+  const description = englishDescription(data.description, data.metadata?.synopsis);
+  const genres = englishGenres(data.genres);
   const previous = globalIndex > 0 ? data.episodes[globalIndex - 1] : undefined;
   const next = globalIndex >= 0 ? data.episodes[globalIndex + 1] : undefined;
 
@@ -173,6 +179,7 @@ export default function WatchScreen({
           <Icon name="arrowRight" size={16} />
         </button>
         <div className="watch-title">
+          <span className="watch-series">{data.name}</span>
           <h1>Episode {current.number}</h1>
           <span>{episodeTitle(current.name, current.number)}</span>
         </div>
@@ -206,6 +213,15 @@ export default function WatchScreen({
             progressIdentity={progressIdentityFor(data, current)}
             onProgressSaved={onProgressSaved}
           />
+          <section className="watch-details" aria-labelledby="watch-details-heading">
+            <h2 id="watch-details-heading">About this anime</h2>
+            {genres.length > 0 && (
+              <ul className="watch-details-genres" aria-label="Genres">
+                {genres.map((genre) => <li key={genre}>{genre}</li>)}
+              </ul>
+            )}
+            {description && <p className="watch-details-desc">{description}</p>}
+          </section>
         </div>
         <aside className="watch-side" aria-labelledby="watch-episodes-heading">
           <div className="section-head">

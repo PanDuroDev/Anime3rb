@@ -329,14 +329,14 @@ function makeGuest(): LocalAccount {
 
 function migrationDevicePreferences(raw: string): string {
   let theme: "light" | "dark" | "system" = "dark";
-  let locale: "en" | "ar" = "en";
+  // The interface is English-only, so any legacy locale migrates as "en".
+  const locale = "en";
   try {
     const value: unknown = JSON.parse(raw);
     if (isRecord(value) && isRecord(value.preferences)) {
       if (value.preferences.theme === "light" || value.preferences.theme === "dark" || value.preferences.theme === "system") {
         theme = value.preferences.theme;
       }
-      if (value.preferences.locale === "en" || value.preferences.locale === "ar") locale = value.preferences.locale;
     }
   } catch {
     // The original value is still copied byte-for-byte into the guest profile.

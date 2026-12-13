@@ -61,7 +61,7 @@ export function HomeSkeleton() {
   );
 }
 
-function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
+export function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
   if (item.providerId && item.mediaId) {
     return {
       url: item.url,
@@ -197,7 +197,7 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
                 <Img src={item.image} />
                 <span className="poster-caption">
                   {item.episode ? <span className="badge">EP {item.episode}</span> : null}
-                  <span className="card-name" title={item.name}>{item.name}</span>
+                  <span className="card-name" dir="auto" title={item.name}>{item.name}</span>
                 </span>
               </span>
             </button>
@@ -235,12 +235,15 @@ export function Rail({
   open,
   progress,
   onRemove,
+  onSeeAll,
 }: {
   title: string;
   items: Card[];
   open: (item: Card) => void;
   progress?: Map<string, Progress>;
   onRemove?: (item: Card) => void;
+  /** Opens the full list behind this shelf (for example a Browse genre). */
+  onSeeAll?: () => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
@@ -275,7 +278,7 @@ export function Rail({
   if (visibleItems === null) {
     return (
       <section className="rail" aria-busy="true">
-        <div className="section-head rail-head"><h2>{title}</h2></div>
+        <div className="section-head rail-head"><h2 dir="auto">{title}</h2></div>
         <div className="skeleton-row" aria-hidden="true">
           {Array.from({ length: Math.min(Math.max(items.length, 3), 7) }, (_, index) => (
             <SkeletonCard key={index} />
@@ -300,7 +303,12 @@ export function Rail({
   return (
     <section className="rail">
       <div className="section-head rail-head">
-        <h2>{title}</h2>
+        <h2 dir="auto">{title}</h2>
+        {onSeeAll && (
+          <button className="rail-see-all" type="button" onClick={onSeeAll} aria-label={`See all ${title}`}>
+            See all
+          </button>
+        )}
         <div className="rail-controls" role="group" aria-label={`Scroll ${title} shelf`}>
           <button
             className="rail-arrow start"
@@ -352,7 +360,7 @@ export function Rail({
                     <Img src={item.image} />
                     <span className="poster-caption">
                       {item.episode ? <span className="badge">EP {item.episode}</span> : null}
-                      <span className="card-name" title={item.name}>
+                      <span className="card-name" dir="auto" title={item.name}>
                         {item.name}
                       </span>
                     </span>

@@ -15,8 +15,8 @@ const windowControlsTsx = readFileSync(new URL("../src/components/WindowControls
 
 assert.match(
   layoutCss,
-  /\.app\[data-shell="rail"\]\[data-tauri-desktop="true"\]\s*\{\s*--rail-header-height:\s*60px;/s,
-  "rail desktop shell reserves a 60px full-width header row",
+  /\.app\[data-shell="rail"\]\[data-tauri-desktop="true"\]\s*\{\s*--rail-header-height:\s*var\(--topbar-height\);/s,
+  "rail desktop shell reserves a full-width header row as tall as the toolbar",
 );
 assert.match(
   layoutCss,
@@ -38,21 +38,41 @@ assert.match(
   /\.app\[data-shell="rail"\]\[data-tauri-desktop="true"\] \.app-sidebar\s*\{[^}]*grid-row:\s*2;[^}]*top:\s*var\(--rail-header-height\)/s,
   "the sidebar starts below the toolbar",
 );
+// One pinned copy of the traffic lights serves every window size, so they
+// never jump between positions while the window is resized.
 assert.match(
   layoutCss,
-  /\.app\[data-shell="rail"\]\[data-tauri-desktop="true"\] \.topbar-start\s*>\s*\.window-controls\s*\{\s*display:\s*flex;/s,
-  "rail mode shows the inline controls in the toolbar",
+  /(^|\n)\.topbar-start > \.window-controls\s*\{\s*display:\s*none;/s,
+  "the inline toolbar copy stays hidden at every size",
+);
+assert.ok(
+  !/\.window-chrome\s*\{\s*display:\s*none;/.test(layoutCss),
+  "no shell hides the pinned traffic lights",
+);
+assert.ok(
+  !/@media[^{]*\{\s*\.window-chrome\s*\{\s*display/.test(controlsCss),
+  "the pinned traffic lights do not depend on a width breakpoint",
+);
+assert.match(
+  controlsCss,
+  /\.window-chrome\s*\{[^}]*position:\s*fixed;[^}]*top:\s*0;[^}]*left:\s*14px;[^}]*height:\s*var\(--topbar-height, 52px\);/s,
+  "the traffic lights are pinned 14px from the left, centred on the toolbar row",
 );
 assert.match(
   layoutCss,
-  /\.app\[data-shell="rail"\]\[data-tauri-desktop="true"\] \.window-chrome\s*\{\s*display:\s*none;/s,
-  "rail mode hides the pinned duplicate controls",
+  /\.app\[data-shell="rail"\]\[data-tauri-desktop="true"\] \.topbar\s*\{[^}]*padding-inline:\s*var\(--window-chrome-space\) var\(--app-gutter\);/s,
+  "the rail toolbar leaves room for the pinned traffic lights",
+);
+assert.match(
+  layoutCss,
+  /\[data-shell="tablet"\] \.topbar,\s*\.app\[data-tauri-desktop="true"\]\[data-shell="phone"\] \.topbar\s*\{\s*padding-inline-start:\s*var\(--window-chrome-space\);/s,
+  "tablet and narrow toolbars leave room for the pinned traffic lights",
 );
 
 assert.match(
   controlsCss,
-  /\.window-control\s*\{[^}]*flex:\s*0\s+0\s+32px;[^}]*width:\s*32px;[^}]*height:\s*40px;/s,
-  "desktop controls retain a 32x40px hit area",
+  /\.window-control\s*\{[^}]*flex:\s*0\s+0\s+20px;[^}]*width:\s*20px;[^}]*height:\s*28px;/s,
+  "desktop controls sit on the macOS 20px pitch with a 28px-tall hit area",
 );
 assert.match(
   controlsCss,
@@ -61,8 +81,8 @@ assert.match(
 );
 assert.match(
   controlsCss,
-  /\.window-control::before\s*\{[^}]*width:\s*16px;[^}]*height:\s*16px;/s,
-  "traffic-light dots use the larger 16px size",
+  /\.window-control::before\s*\{[^}]*width:\s*12px;[^}]*height:\s*12px;/s,
+  "traffic-light dots use the macOS 12px size",
 );
 assert.match(
   controlsCss,
@@ -71,7 +91,7 @@ assert.match(
 );
 assert.match(
   controlsCss,
-  /\.window-controls\.is-inactive \.window-control\s*\{[^}]*--window-control-dot:\s*var\(--window-control-inactive\);/s,
+  /\.window-controls\.is-inactive:not\(:hover\) \.window-control\s*\{[^}]*--window-control-dot:\s*var\(--window-control-inactive\);/s,
   "an unfocused window shows neutral traffic lights",
 );
 assert.match(

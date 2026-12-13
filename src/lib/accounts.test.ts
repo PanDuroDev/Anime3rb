@@ -172,9 +172,10 @@ describe("legacy profile migration and corruption handling", () => {
     expect(localStorage.getItem("a3:track-preferences")).toBe(legacyTracks);
     expect(localStorage.getItem("a3:personal-library")).toBe(legacyLibrary);
     expect(localStorage.getItem("a3:volume")).toBe("0.35");
+    // The interface is English-only, so a legacy Arabic locale migrates as English.
     expect(JSON.parse(localStorage.getItem("a3:device:preferences") ?? "{}")).toMatchObject({
       theme: "light",
-      locale: "ar",
+      locale: "en",
     });
 
     resetAccountsForTests();

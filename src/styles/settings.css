@@ -9,7 +9,7 @@
 .settings-eyebrow {
   margin: 0 0 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: .12em;
   text-transform: uppercase;
@@ -84,27 +84,37 @@
 }
 .settings-switch:hover { background: var(--panel); }
 .settings-switch:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* iOS switch: a white thumb slides across a capsule track. The player's
+   switch in player.css mirrors this geometry. */
 .toggle-switch {
-  display: flex;
-  align-items: center;
-  width: 44px;
-  height: 24px;
-  padding: 3px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--soft);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast);
-}
-.toggle-switch.is-on { justify-content: flex-end; border-color: var(--accent); background: var(--accent); }
-.toggle-switch-thumb {
+  position: relative;
   display: block;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-avatar);
-  background: var(--muted);
-  transition: background-color var(--transition-fast);
+  width: 42px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+  transition: background-color .2s ease;
 }
-.toggle-switch.is-on .toggle-switch-thumb { background: var(--accent-contrast); }
+.toggle-switch.is-on {
+  justify-content: normal;
+  border-color: transparent;
+  background: var(--accent);
+}
+.toggle-switch-thumb {
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  display: block;
+  width: 21px;
+  height: 21px;
+  border-radius: var(--radius-avatar);
+  background: #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .3);
+  transition: transform .22s cubic-bezier(.3, .7, .2, 1), background-color .2s ease;
+}
+.toggle-switch.is-on .toggle-switch-thumb { background: var(--accent-contrast); transform: translateX(17px); }
 
 /* ---------- Theme selection ---------- */
 .theme-options {
@@ -177,13 +187,13 @@
 .theme-option-preview.is-system i { background: linear-gradient(90deg, #777777 0 50%, #b8b8b8 50% 100%); }
 .theme-option-preview.is-system i:first-child { background: linear-gradient(90deg, #f5f5f5 0 50%, #151515 50% 100%); }
 .theme-option-title { color: var(--text); font-size: 13px; font-weight: 700; }
-.theme-option-description { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.theme-option-description { color: var(--muted); font-size: 12px; line-height: 1.45; }
 .settings-current {
   margin: 0;
   padding: 10px 18px;
   border-bottom: 1px solid var(--line);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -224,7 +234,7 @@
 }
 .settings-import-summary { display: grid; gap: 5px; }
 .settings-import-summary strong { color: var(--text); font-size: 12px; }
-.settings-import p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.settings-import p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .settings-import-choices { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .settings-working,
 .settings-note {
@@ -235,7 +245,7 @@
   padding: 13px 20px;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.55;
 }
 .settings-working { background: transparent; }
@@ -332,7 +342,7 @@
   background: var(--surface);
 }
 .account-field { display: grid; gap: 7px; color: var(--text); font-size: 12px; font-weight: 650; }
-.account-field small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.account-field small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .account-field input {
   width: 100%;
   min-width: 0;
@@ -346,7 +356,7 @@
   font-weight: 400;
 }
 .account-field input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.account-local-note { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.account-local-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .account-text-button {
   justify-self: start;
   min-height: 36px;
@@ -383,7 +393,7 @@
 button.account-profile-choice { width: 100%; cursor: pointer; }
 .account-profile-choice span:last-child { display: grid; min-width: 0; gap: 3px; }
 .account-profile-choice strong, .account-current strong { overflow: hidden; color: var(--text); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.account-profile-choice small, .account-current small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.account-profile-choice small, .account-current small { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .account-avatar { display: inline-grid; flex: 0 0 36px; place-items: center; width: 36px; height: 36px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-avatar); background: var(--soft); color: white; font-size: 12px; font-weight: 700; }
 .account-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .account-avatar-art { width: 100%; height: 100%; display: block; }
@@ -448,7 +458,7 @@ button.account-profile-choice { width: 100%; cursor: pointer; }
 .account-profile-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, .8fr) auto; align-items: end; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .account-profile-row:last-of-type { border-bottom: 0; }
 .account-profile-static { min-height: 44px; padding: 0; border: 0; background: transparent; }
-.account-active-label { align-self: center; color: var(--muted); font-size: 11px; }
+.account-active-label { align-self: center; color: var(--muted); font-size: 12px; }
 .account-current { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .account-current > div { display: grid; gap: 4px; }
 .account-actions, .account-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

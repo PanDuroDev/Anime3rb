@@ -1,8 +1,8 @@
 :root {
   color-scheme: dark;
 
-  /* Canonical #242 neutral/monochrome palette. Semantic colors are reserved
-     for status; ordinary actions, selection and focus stay monochrome. */
+  /* Apple system-gray neutrals with the system-blue tint for primary actions,
+     selection, focus and progress. Semantic colors stay reserved for status. */
   --bg: #1c1c1e;
   --bg-deep: #232326;
   --surface: #2c2c2e;
@@ -35,17 +35,17 @@
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
-  --accent: #f5f5f7;
-  --accent-hover: #e0e0e4;
-  --accent-tint: rgba(245, 245, 247, .10);
-  --accent-tint-strong: rgba(245, 245, 247, .18);
+  --accent: #0a84ff;
+  --accent-hover: #409cff;
+  --accent-tint: rgba(10, 132, 255, .16);
+  --accent-tint-strong: rgba(10, 132, 255, .28);
   --accent-soft-text: #bdbdc1;
-  --accent-text: #f5f5f7;
-  --accent-contrast: #1c1c1e;
+  --accent-text: #409cff;
+  --accent-contrast: #ffffff;
   --accent-surface: #3a3a3c;
   --selection-surface: #3a3a3c;
   --selection-text: #f5f5f7;
-  --focus-ring: #f5f5f7;
+  --focus-ring: #409cff;
   --white: #ffffff;
   --black: #000000;
   --status-success-fg: #a4e6b6;
@@ -54,7 +54,7 @@
   --status-warning-bg: #352a12;
   --status-error-fg: #ff9b9b;
   --status-error-bg: #381c1c;
-  --progress-fill: #f5f5f7;
+  --progress-fill: #0a84ff;
   --progress-track: #555557;
   --artwork-scrim: rgba(0, 0, 0, .82);
   --skeleton-highlight: #48484a;
@@ -63,20 +63,21 @@
   --topbar-bg: rgba(28, 28, 30, .92);
   --topbar-solid: #1c1c1e;
   --window-control-inactive: #5c5c5e;
-  --accent-glow: rgba(245, 245, 247, .08);
+  --accent-glow: rgba(10, 132, 255, .14);
 
-  /* Shared 4px spacing scale, control sizing and shape/elevation contract. */
-  --radius-xs: 0px;
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-control: 0px;
-  --radius-surface: 0px;
-  --radius-card: 0px;
-  --radius-popover: 8px;
-  --radius-dialog: 10px;
-  --radius-media: 8px;
+  /* Shared 4px spacing scale, control sizing and shape/elevation contract.
+     Corners follow macOS/iOS: 8px controls, 12px cards, 14px grouped surfaces. */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-control: 8px;
+  --radius-surface: 14px;
+  --radius-card: 12px;
+  --radius-popover: 12px;
+  --radius-dialog: 14px;
+  --radius-media: 10px;
   --radius-badge: 6px;
   --radius-avatar: 50%;
   --radius-pill: 999px;
@@ -122,17 +123,17 @@
   --muted: #68686d;
   --placeholder: #68686d;
   --disabled: #68686d;
-  --accent: #1d1d1f;
-  --accent-hover: #303033;
-  --accent-tint: rgba(29, 29, 31, .05);
-  --accent-tint-strong: rgba(29, 29, 31, .11);
+  --accent: #007aff;
+  --accent-hover: #0062cc;
+  --accent-tint: rgba(0, 122, 255, .10);
+  --accent-tint-strong: rgba(0, 122, 255, .18);
   --accent-soft-text: #68686d;
-  --accent-text: #1d1d1f;
+  --accent-text: #0062cc;
   --accent-contrast: #ffffff;
   --accent-surface: #e5e5ea;
   --selection-surface: #e5e5ea;
   --selection-text: #1d1d1f;
-  --focus-ring: #1d1d1f;
+  --focus-ring: #007aff;
   --white: #ffffff;
   --black: #000000;
   --status-success-fg: #176b3a;
@@ -141,7 +142,7 @@
   --status-warning-bg: #fff4d9;
   --status-error-fg: #b42318;
   --status-error-bg: #fdedea;
-  --progress-fill: #1d1d1f;
+  --progress-fill: #007aff;
   --progress-track: #d4d4d4;
   --artwork-scrim: rgba(0, 0, 0, .82);
   --skeleton-highlight: #e9e9ef;
@@ -150,7 +151,7 @@
   --topbar-bg: rgba(249, 249, 251, .92);
   --topbar-solid: #f9f9fb;
   --window-control-inactive: #d1d1d6;
-  --accent-glow: rgba(29, 29, 31, .05);
+  --accent-glow: rgba(0, 122, 255, .10);
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, .12);
   --shadow-dialog: 0 12px 32px rgba(0, 0, 0, .16);
 }

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { englishEpisodeName, englishOr } from "../lib/english-text";
 import { formatTime, readProgress } from "../lib/api";
 import { watchedHistoryEntries } from "../lib/watched-history";
 import { Img } from "../components/Img";
@@ -46,9 +47,10 @@ export default function HistoryScreen({ onOpenEpisode }: HistoryScreenProps) {
       ) : (
         <ul className="history-list" aria-label="Saved episode history">
           {entries.map((entry, index) => {
-            const animeName = entry.anime.trim() || "Unknown anime";
-            const episodeName = entry.name.trim()
-              || (entry.episodeNumber ? `Episode ${entry.episodeNumber}` : "Unknown episode");
+            const animeName = englishOr(entry.anime, "Unknown anime");
+            const episodeName = entry.episodeNumber
+              ? englishEpisodeName(entry.name, entry.episodeNumber)
+              : englishOr(entry.name, "Unknown episode");
             const canOpen = Boolean(entry.animeUrl && entry.episodeNumber);
             const activity = formatActivity(entry.at);
             const status = entry.completed

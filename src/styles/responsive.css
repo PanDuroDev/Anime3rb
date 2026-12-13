@@ -32,7 +32,7 @@
   .watch-main { min-width: 0; margin-inline: -14px; }
   .watch-main .player { width: 100%; }
   .watch-layout { grid-template-columns: 1fr; }
-  .watch-side { position: static; max-height: 420px; }
+  .watch-side { position: static; max-height: none; }
   .ep-card.is-sidebar::after { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .ep-card.is-sidebar .ep-thumb img { transform: none; }
   .ep-card.is-sidebar { contain: content; }
@@ -103,11 +103,13 @@
     justify-content: space-between;
   }
   .player .btn {
-    flex: 0 0 44px;
-    width: 44px;
-    height: 44px;
+    flex: 0 0 48px;
+    width: 48px;
+    height: 48px;
   }
-  .player .btn svg { width: 17px; height: 17px; }
+  .player .btn svg { width: 22px; height: 22px; }
+  .player .center { width: 64px; height: 64px; }
+  .player .center svg { width: 28px; height: 28px; }
   .player .pip-toggle,
   .player .theater-toggle,
   .player .time { display: none; }
@@ -139,13 +141,19 @@
   }
   .player .panel {
     bottom: calc(100% + 10px);
-    max-width: min(260px, calc(100vw - 24px));
+    max-width: min(300px, calc(100vw - 24px));
+    min-width: min(240px, calc(100vw - 24px));
     max-height: calc(100dvh - 20px);
     padding: 6px;
   }
-  .player .panel-label { padding: 6px 8px 4px; font-size: 10px; }
-  .player .option { min-height: 48px; padding: 5px 8px; font-size: 12px; }
-  .player .pill { min-height: 42px; padding-inline: 9px; font-size: 12px; }
+  .player .panel-label { padding: 8px 10px 4px; font-size: 12px; }
+  .player .panel-title { font-size: 15px; }
+  .player .option { min-height: 48px; padding: 6px 12px; font-size: 15px; }
+  .player .option svg { flex-basis: 18px; width: 18px; height: 18px; }
+  .player .pill { min-height: 44px; padding-inline: 14px; font-size: 14px; }
+  .player .pill svg { width: 18px; height: 18px; }
+  .player-mobile-time { font-size: 12px; }
+  .player.has-open-menu .player-mobile-time { display: none; }
   .player .seek { height: 28px; }
 }
 
@@ -216,3 +224,14 @@
 }
 
 
+
+/* Short phone players: show playback messages above the centered Play button
+   instead of letting the two overlap. */
+@media (max-width: 600px) {
+  .player .player-message {
+    align-items: start;
+    padding: 26px 16px 0;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+}

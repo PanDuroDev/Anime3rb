@@ -4,10 +4,17 @@ import type { Episode, FillerStatus, Progress } from "../lib/api";
 import { Img } from "./Img";
 import { Icon } from "./Icon";
 import { isEpisodeCompleted } from "../lib/episode-progress.js";
+import { hasArabic } from "../lib/english-text";
 
-/** "الحلقة 1071 - قمة لوفي" reads better as just "قمة لوفي" next to the episode label. */
-export const episodeTitle = (name: string, number: number) =>
-  name.replace(new RegExp(`^الحلقة\\s*${number}\\s*[-–—:]?\\s*`), "").trim();
+/**
+ * "Episode 1071 - Luffy's Peak" reads better as just "Luffy's Peak" next to the
+ * episode label. A plain "Episode N" or any non-English name becomes empty so
+ * the card shows only its English episode label.
+ */
+export const episodeTitle = (name: string, number: number) => {
+  if (hasArabic(name)) return "";
+  return name.replace(new RegExp(`^Episode\\s*${number}\\s*[-–—:]?\\s*`, "i"), "").trim();
+};
 
 const FILLER_LABELS: Record<FillerStatus, string> = {
   filler: "Filler",

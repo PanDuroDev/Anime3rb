@@ -94,9 +94,8 @@ function sanitizePreferences(value: unknown): AppPreferences {
     hideAdultContent: typeof value.hideAdultContent === "boolean"
       ? value.hideAdultContent
       : DEFAULT_PREFERENCES.hideAdultContent,
-    locale: value.locale === "ar" || value.locale === "en"
-      ? value.locale
-      : DEFAULT_PREFERENCES.locale,
+    // English is the only interface language; older backups may carry "ar".
+    locale: DEFAULT_PREFERENCES.locale,
     sleepMode: typeof value.sleepMode === "boolean" ? value.sleepMode : DEFAULT_PREFERENCES.sleepMode,
     sleepStartVolume: typeof value.sleepStartVolume === "number" && Number.isFinite(value.sleepStartVolume) && value.sleepStartVolume >= 0 && value.sleepStartVolume <= 1
       ? value.sleepStartVolume : DEFAULT_PREFERENCES.sleepStartVolume,

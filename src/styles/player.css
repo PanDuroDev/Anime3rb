@@ -146,10 +146,17 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   border-radius: inherit;
   background: var(--black);
   touch-action: none;
-  clip-path: inset(0);
+  /* Clip the pause/loading blur to the player's rounded frame. */
+  clip-path: inset(0 round 8px);
   filter: blur(0);
   transition: filter .22s ease;
 }
+
+/* Fullscreen and theater are edge-to-edge, so the clip is square there. */
+.player:fullscreen video,
+.player:-webkit-full-screen video,
+.player.is-native-fullscreen video,
+.player.theater video { clip-path: inset(0); }
 
 .player:not(.is-playing) video,
 .player.is-buffering video {
@@ -213,14 +220,14 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   gap: 8px;
   min-height: 48px;
   padding: 8px 14px;
-  border: 1px solid rgba(255, 255, 255, .16);
-  border-radius: 0;
-  background: rgba(0, 0, 0, .62);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: rgba(30, 30, 32, .62);
   color: var(--white);
   font-size: 16px;
   font-weight: 700;
   pointer-events: none;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(20px) saturate(160%);
   animation: player-seek-feedback .65s ease both;
 }
 
@@ -348,8 +355,8 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   gap: 7px;
   min-height: 36px;
   padding: 0 14px;
-  border: 1px solid rgba(15, 15, 15, .14);
-  border-radius: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
   background: #f1f1f1;
   color: #0f0f0f;
   font: inherit;
@@ -393,14 +400,14 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   min-height: 36px;
   padding: 0 14px;
   overflow: hidden;
-  border: 1px solid rgba(15, 15, 15, .14);
-  border-radius: 0;
+  border: 0;
+  border-radius: 10px;
   background: #f1f1f1;
   color: #0f0f0f;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: .015em;
-  box-shadow: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   transition: background .15s ease;
@@ -478,14 +485,14 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-pill);
   appearance: none;
   background: transparent;
   cursor: pointer;
 }
 
-.seek::-webkit-slider-runnable-track { height: 4px; border-radius: 0; background: transparent; }
-.seek::-moz-range-track { height: 4px; border-radius: 0; background: transparent; }
+.seek::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-pill); background: transparent; }
+.seek::-moz-range-track { height: 4px; border-radius: var(--radius-pill); background: transparent; }
 
 .seek::-webkit-slider-thumb {
   appearance: none;
@@ -536,7 +543,7 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   top: 0;
   bottom: 0;
   inset-inline: 0;
-  border-radius: 0;
+  border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, .18);
   overflow: hidden;
 }
@@ -553,7 +560,7 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   position: relative;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, .16);
-  border-radius: 0;
+  border-radius: 8px;
   background: var(--black);
   box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
 }
@@ -565,7 +572,7 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   bottom: 6px;
   left: 50%;
   padding: 2px 6px;
-  border-radius: 0;
+  border-radius: var(--radius-xs);
   background: rgba(15, 15, 15, .82);
   color: var(--text);
   font-size: 11px;
@@ -580,7 +587,7 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   bottom: calc(100% + 1px);
   left: 0;
   padding: 2px 6px;
-  border-radius: 0;
+  border-radius: var(--radius-xs);
   background: rgba(15, 15, 15, .82);
   color: var(--text);
   font-size: 11px;
@@ -603,7 +610,7 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--white);
   transition: background .15s ease;
@@ -696,17 +703,19 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   width: max-content;
   max-width: min(320px, calc(100vw - 32px));
   max-height: calc(100dvh - 20px);
-  padding: 8px;
+  padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 0;
-  background: var(--bg);
-  box-shadow: none;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  box-shadow: var(--shadow-popover);
   color: var(--text);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--muted) transparent;
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
 }
 
 .panel[hidden] { display: none; }
@@ -729,7 +738,7 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text);
 }
@@ -763,7 +772,7 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   min-height: 36px;
   padding: 6px 10px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text);
   font-size: 13px;
@@ -819,28 +828,33 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   min-height: 40px;
 }
 
-/* Scoped to the player: settings.css ships a larger global switch for the
-   Settings page, and an unscoped rule here would inherit that geometry. */
+/* Scoped to the player so an unscoped rule cannot leak into the app. Same
+   iOS geometry as the Settings switch in settings.css. */
 .player .toggle-switch {
-  display: flex;
-  flex: 0 0 44px;
-  align-items: center;
-  width: 44px;
-  height: 24px;
-  padding: 3px;
+  position: relative;
+  display: block;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 25px;
+  padding: 0;
   margin-inline-start: auto;
-  border: 1px solid var(--line-strong);
-  border-radius: 0;
-  background: var(--soft);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+  transition: background-color .2s ease;
 }
 
 .player .toggle-switch-thumb {
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
   display: block;
-  width: 16px;
-  height: 16px;
-  background: var(--muted);
-  transition: background-color var(--transition-fast);
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .3);
+  transition: transform .22s cubic-bezier(.3, .7, .2, 1), background-color .2s ease;
 }
 
 .player .cinematic-option .toggle-switch {
@@ -849,13 +863,14 @@ html[data-anime3rb-cinema="true"] .watch-bar {
 }
 
 .player .toggle-switch.is-on {
-  justify-content: flex-end;
-  border-color: var(--accent);
+  justify-content: normal;
+  border-color: transparent;
   background: var(--accent);
 }
 
 .player .toggle-switch.is-on .toggle-switch-thumb {
   background: var(--accent-contrast);
+  transform: translateX(17px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -893,13 +908,15 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   height: 60px;
   padding: 0;
   border: 0;
-  border-radius: 0;
-  background: #f1f1f1;
+  border-radius: 50%;
+  background: rgba(245, 245, 247, .92);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
   color: #0f0f0f;
   opacity: 1;
   transform: translate(-50%, -50%) scale(.96);
   transition: opacity .18s ease, transform .18s ease;
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
 }
 
 .player .center:hover,
@@ -921,7 +938,7 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   height: 44px;
   margin: -22px 0 0 -22px;
   border: 2px solid rgba(255, 255, 255, .28);
-  border-radius: 0;
+  border-radius: 50%;
   opacity: 0;
   pointer-events: none;
   transition: opacity .15s ease;

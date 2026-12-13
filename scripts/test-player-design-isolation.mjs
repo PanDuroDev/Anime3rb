@@ -120,7 +120,8 @@ for (const [variable, expected] of Object.entries(lightTokens)) {
   );
 }
 
-// Keep the playback progress and settings surface aligned with the square monochrome UI.
+// Playback progress and the settings menu use macOS/iOS rounded geometry:
+// capsule progress, a rounded translucent popover and rounded menu rows.
 const progressTrackRule = readRule(playerCss, ".player .chapters i");
 const settingsPanelRule = readRule(playerCss, ".player .panel");
 const settingsBackRule = readRule(playerCss, ".player .panel-back");
@@ -129,7 +130,7 @@ const settingsIconRule = readRule(playerCss, ".player .option svg");
 const seekFeedbackRule = readRule(playerCss, ".seek-feedback");
 const centerButtonRule = readRule(playerCss, ".player .center");
 
-assert.equal(progressTrackRule["border-radius"], "0");
+assert.equal(progressTrackRule["border-radius"], "var(--radius-pill)");
 assert.ok(
   playerComponent.includes('"linear-gradient(to right, #ffffff 0 "'),
   "Played progress must use white instead of the old blue accent.",
@@ -138,17 +139,17 @@ assert.ok(
   !playerComponent.includes("linear-gradient(to right, #2563eb"),
   "The progress fill must not retain the old blue accent.",
 );
-assert.equal(settingsPanelRule["border-radius"], "0");
-assert.equal(settingsPanelRule["box-shadow"], "none");
-assert.equal(settingsBackRule["border-radius"], "0");
-assert.equal(settingsOptionRule["border-radius"], "0");
+assert.equal(settingsPanelRule["border-radius"], "14px");
+assert.equal(settingsPanelRule["box-shadow"], "var(--shadow-popover)");
+assert.ok(settingsPanelRule["backdrop-filter"].startsWith("blur("), "The settings menu must be translucent.");
+assert.equal(settingsBackRule["border-radius"], "var(--radius-xs)");
+assert.equal(settingsOptionRule["border-radius"], "var(--radius-xs)");
 assert.equal(settingsIconRule.color, "var(--text)");
-assert.equal(seekFeedbackRule["border-radius"], "0");
-assert.equal(centerButtonRule["border-radius"], "0");
+assert.equal(seekFeedbackRule["border-radius"], "var(--radius-md)");
+assert.equal(centerButtonRule["border-radius"], "50%");
 
-// Control buttons and episode actions must keep square hit surfaces in every
-// pointer and keyboard state. Next, Skip and Unlock share the same monochrome
-// rectangle language rather than reverting to the old pill/circle geometry.
+// Control buttons are round hover targets in every pointer and keyboard state.
+// Next and Skip are rounded rectangles; Unlock is a capsule. None lift on hover.
 const controlButtonRule = readRule(playerCss, ".player .btn");
 const pillRule = readRule(playerCss, ".player .pill");
 const pillHoverRule = readRule(playerCss, ".player .pill:hover");
@@ -158,11 +159,11 @@ const nextHoverLabelContainerRule = readRule(playerCss, ".pill.next:hover .thumb
 const unlockRule = readRule(playerCss, ".unlock");
 const unlockHoverRule = readRule(playerCss, ".unlock:hover");
 
-assert.equal(controlButtonRule["border-radius"], "0");
+assert.equal(controlButtonRule["border-radius"], "var(--radius-pill)");
 assert.ok(playerCss.includes(".player .btn:hover:not(:disabled)"));
 assert.ok(playerCss.includes(".player .btn:focus-visible:not(:disabled)"));
 assert.ok(playerCss.includes(".player .btn:active:not(:disabled)"));
-assert.equal(pillRule["border-radius"], "0");
+assert.equal(pillRule["border-radius"], "10px");
 assert.equal(pillHoverRule.transform, "none", "Next and Skip must not lift on hover.");
 assert.equal(pillHoverRule.background, "#ffffff");
 assert.equal(nextHoverLabelRule["border-radius"], "0");
@@ -174,7 +175,7 @@ assert.equal(nextLabelRule.padding, "2px 0");
 assert.equal(nextHoverLabelContainerRule.color, "#ffffff");
 assert.equal(nextHoverLabelContainerRule.background, "rgba(15, 15, 15, .4)");
 assert.ok(playerCss.includes(".player .pill:focus-visible"));
-assert.equal(unlockRule["border-radius"], "0");
+assert.equal(unlockRule["border-radius"], "var(--radius-pill)");
 assert.equal(unlockRule["min-height"], "36px");
 assert.equal(unlockRule.background, "#f1f1f1");
 assert.equal(unlockRule.color, "#0f0f0f");
@@ -188,7 +189,11 @@ assert.ok(
 // Pause and buffering blur the video surface, then remove the blur smoothly
 // as soon as playback resumes. Clip the filter to the video frame.
 const videoRule = readRule(playerCss, ".player video");
-assert.equal(videoRule["clip-path"], "inset(0)");
+assert.equal(videoRule["clip-path"], "inset(0 round 8px)", "The pause/loading blur must follow the rounded player frame.");
+assert.ok(
+  /\.player\.theater video \{ clip-path: inset\(0\); \}/.test(playerCss),
+  "Theater and fullscreen video stay edge-to-edge with a square clip.",
+);
 assert.equal(videoRule.filter, "blur(0)");
 assert.equal(videoRule.transition, "filter .22s ease");
 assert.ok(
@@ -208,11 +213,11 @@ assert.ok(
   "The video blur transition must respect reduced-motion preferences.",
 );
 
-// The square frame stays still while a white dash travels along its perimeter.
+// The circular frame stays still while a white dash travels around it.
 const spinnerRule = readRule(playerCss, ".player .spinner");
 const spinnerInnerRule = readRule(playerCss, ".player .spinner-inner");
 const spinnerPathRule = readRule(playerCss, ".player .spinner-path");
-assert.equal(spinnerRule["border-radius"], "0");
+assert.equal(spinnerRule["border-radius"], "50%");
 assert.equal(spinnerRule.width, "44px");
 assert.equal(spinnerRule.height, "44px");
 assert.equal(spinnerRule.display, "grid");
@@ -226,7 +231,7 @@ assert.ok(playerCss.includes("@keyframes spinner-dash"));
 assert.equal(
   (playerComponent.match(/className="spinner-path"/g) || []).length,
   2,
-  "Loading and buffering states must both animate a dash around the square frame.",
+  "Loading and buffering states must both animate a dash around the circular frame.",
 );
 
 const previewFrameRule = readRule(playerCss, ".hover-frame .crop");
@@ -235,9 +240,9 @@ const currentTimeChipRule = readRule(playerCss, ".now-chip");
 const playerGlowRule = readRule(playerCss, ".ambient-glow");
 const appGlowRule = readRule(ambientCss, ".ambient-stage");
 const rootRule = readRule(foundation, "#root");
-assert.equal(previewFrameRule["border-radius"], "0");
-assert.equal(previewTimeRule["border-radius"], "0");
-assert.equal(currentTimeChipRule["border-radius"], "0");
+assert.equal(previewFrameRule["border-radius"], "8px");
+assert.equal(previewTimeRule["border-radius"], "var(--radius-xs)");
+assert.equal(currentTimeChipRule["border-radius"], "var(--radius-xs)");
 assert.equal(playerGlowRule.position, "fixed");
 assert.equal(playerGlowRule.left, "-72px");
 assert.equal(playerGlowRule.top, "-72px");
@@ -290,29 +295,19 @@ for (const property of ["display", "width", "height", "background", "transition"
   );
 }
 assert.equal(playerSwitchOnThumbRule.background, appSwitchOnThumbRule.background);
-assert.equal(playerSwitchRule["border-radius"], "0");
-assert.ok(
-  !Object.hasOwn(playerSwitchThumbRule, "border-radius"),
-  "Player switch thumb must remain square like the app settings thumb.",
-);
-assert.ok(
-  !Object.hasOwn(playerSwitchThumbRule, "box-shadow"),
-  "Player switch thumb must not add a shadow absent from the app settings switch.",
-);
-assert.ok(
-  !Object.hasOwn(playerSwitchOnThumbRule, "transform"),
-  "Player switch ON state must use the same flex alignment as app settings.",
-);
+assert.equal(playerSwitchOnThumbRule.transform, appSwitchOnThumbRule.transform, "Both switches slide the thumb the same distance.");
+assert.equal(playerSwitchThumbRule["box-shadow"], appSwitchThumbRule["box-shadow"]);
+assert.equal(playerSwitchRule["border-radius"], "var(--radius-pill)");
+assert.equal(playerSwitchThumbRule["border-radius"], "50%");
 
 // Keep the player toggle scoped while matching the canonical Settings switch.
 const switchRule = readRule(playerCss, ".player .toggle-switch");
 const switchThumbRule = readRule(playerCss, ".player .toggle-switch-thumb");
-assert.equal(switchRule.width, "44px");
-assert.equal(switchRule.height, "24px");
-assert.equal(switchRule.padding, "3px");
-assert.equal(switchThumbRule.width, "16px");
-assert.equal(switchThumbRule.height, "16px");
-assert.equal(switchRule["border-radius"], "0");
+assert.equal(switchRule.width, "42px");
+assert.equal(switchRule.height, "25px");
+assert.equal(switchRule.padding, "0");
+assert.equal(switchThumbRule.width, "21px");
+assert.equal(switchThumbRule.height, "21px");
 assert.ok(
   !/:dir\(\s*rtl\s*\)|\[\s*dir\s*=\s*["\']rtl["\']\s*\]/i.test(playerCss),
   "Player styles must not reintroduce RTL-specific overrides.",

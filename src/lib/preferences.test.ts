@@ -33,7 +33,7 @@ describe("local preferences", () => {
     setPreference("autoSkipEnding", false);
     setPreference("hideAdultContent", false);
     setPreference("theme", "light");
-    setPreference("locale", "ar");
+    setPreference("locale", "en");
 
     expect(readPreferences()).toEqual({
       ...DEFAULT_PREFERENCES,
@@ -43,7 +43,7 @@ describe("local preferences", () => {
       autoSkipEnding: false,
       hideAdultContent: false,
       theme: "light",
-      locale: "ar",
+      locale: "en",
     });
     expect(JSON.parse(getAccountStorage().getItem(PREFERENCES_STORAGE_KEY) ?? "null")).toEqual({
       schemaVersion: PREFERENCES_SCHEMA_VERSION,
@@ -58,7 +58,7 @@ describe("local preferences", () => {
     });
     expect(JSON.parse(localStorage.getItem("a3:device:preferences") ?? "null")).toEqual({
       theme: "light",
-      locale: "ar",
+      locale: "en",
     });
     expect(localStorage.getItem(PREFERENCES_STORAGE_KEY)).toBeNull();
   });

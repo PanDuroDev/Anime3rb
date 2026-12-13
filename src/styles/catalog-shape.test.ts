@@ -27,9 +27,10 @@ function expectMediaRadius(stylesheet: string, selector: string) {
 }
 
 describe("catalogue and Anime details corner contracts", () => {
-  it("keeps the shared media radius at 8px without changing global square controls", () => {
-    expect(foundationCss).toContain("--radius-media: 8px;");
-    expect(foundationCss).toContain("--radius-control: 0px;");
+  it("uses the macOS/iOS corner scale: 10px media, 8px controls, 12px cards", () => {
+    expect(foundationCss).toContain("--radius-media: 10px;");
+    expect(foundationCss).toContain("--radius-control: 8px;");
+    expect(foundationCss).toContain("--radius-card: 12px;");
   });
 
   it("rounds episode-count badges on Home, catalogue, Favorites, and Related anime", () => {

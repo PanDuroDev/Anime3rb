@@ -182,12 +182,12 @@ const SOURCE_HOOK: &str = r#"(function () {
         "pointer-events:auto";
       var label = document.createElement("span");
       label.id = "a3-checking-label";
-      label.textContent = "جارٍ التحقق من مصدر الفيديو...";
+      label.textContent = "Checking the video source…";
       banner.appendChild(label);
       var button = document.createElement("button");
       button.id = "a3-checking-continue";
       button.type = "button";
-      button.textContent = "متابعة";
+      button.textContent = "Continue";
       button.disabled = true;
       button.style.cssText =
         "border:0;border-radius:7px;padding:6px 10px;" +
@@ -204,12 +204,12 @@ const SOURCE_HOOK: &str = r#"(function () {
       var button = document.getElementById("a3-checking-continue");
       if (status) {
         status.textContent = permission === "denied"
-          ? "الوصول المحلي محظور. فعّل إذن الشبكة المحلية من إعدادات الموقع."
-          : "تم العثور على استجابة من المشغّل. اضغط للسماح بالتحقق منها.";
+          ? "Local access is blocked. Allow local network access in the site settings."
+          : "The player responded. Click to allow checking it.";
       }
       if (button) {
         button.disabled = false;
-        button.textContent = permission === "denied" ? "حاول مجدداً" : "السماح والمتابعة";
+        button.textContent = permission === "denied" ? "Try again" : "Allow and continue";
       }
     }
   }
@@ -219,11 +219,11 @@ const SOURCE_HOOK: &str = r#"(function () {
     var status = document.getElementById("a3-checking-label");
     var button = document.getElementById("a3-checking-continue");
     if (status) {
-      status.textContent = "الاستجابة لم تتضمن مصدرًا صالحًا. جارٍ انتظار استجابة أخرى...";
+      status.textContent = "That response had no playable source. Waiting for another…";
     }
     if (button) {
       button.disabled = true;
-      button.textContent = "بانتظار مصدر صالح";
+      button.textContent = "Waiting for a source";
     }
   }
 
@@ -611,7 +611,7 @@ async fn browser_sources_once(
         // Keep the capture hook confined to the approved Vid3rb player origin and route.
         .on_navigation(move |url| validate_player_url(url.as_str()))
         .title(if visible {
-            "Anime3rb - جاري التحقق"
+            "Anime3rb - Checking source"
         } else {
             "Anime3rb - Source capture"
         })

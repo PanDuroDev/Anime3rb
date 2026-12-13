@@ -11,6 +11,7 @@ use crate::providers::{self, AdapterFuture, Anime3rbAdapter, Capability, MediaKi
 
 pub(crate) mod parsing;
 mod metadata;
+mod english;
 pub use metadata::{AnimeMetadata, AnimeSchedule, MaturityRating};
 
 async fn anime3rb_anime_metadata(
@@ -1300,7 +1301,16 @@ fn append_limited_image_chunk(buffer: &mut Vec<u8>, chunk: &[u8]) -> Result<(), 
     Ok(())
 }
 
+/// Some pages still list posters over plain HTTP; fetch those over HTTPS.
+fn https_image_url(url: &str) -> String {
+    match url.strip_prefix("http://") {
+        Some(rest) => format!("https://{rest}"),
+        None => url.to_owned(),
+    }
+}
+
 async fn anime3rb_image(url: String) -> Result<String, String> {
+    let url = https_image_url(url.trim());
     if !valid_anime3rb_image_url(&url) { return Err("Unsupported image URL".to_string()); }
     let mut res = network::image_response(&url).await?;
     if !res.status().is_success() { return Err(format!("HTTP {}", res.status())); }
@@ -2195,10 +2205,12 @@ fn parse_episode_links(html: &str, media_id: &str) -> Vec<Episode> {
             Some(Episode {
                 id: format!("{media_id}:episode:unknown:{number}"),
                 number,
-                name: if subtitle.is_empty() {
-                    format!("الحلقة {number}")
+                // Provider subtitles are Arabic; the English-only interface
+                // keeps a subtitle only when it is already Latin text.
+                name: if subtitle.is_empty() || english::has_arabic(&subtitle) {
+                    format!("Episode {number}")
                 } else {
-                    format!("الحلقة {number} - {subtitle}")
+                    format!("Episode {number} - {subtitle}")
                 },
                 url,
                 season_id: None,
@@ -2224,9 +2236,12 @@ fn parse_anime_page(url: &str, html: &str) -> Result<Anime, String> {
     let name = s(node.get("name"));
     let image = image_url(node.get("image"));
     let description = s(node.get("description"));
-    let genres = node.get("genre").and_then(Value::as_array)
+    let raw_genres: Vec<String> = node.get("genre").and_then(Value::as_array)
         .map(|items| items.iter().map(|genre| s(Some(genre))).collect())
         .unwrap_or_default();
+    // Genres arrive with Arabic labels; the page's /genre/<slug> links give
+    // their English names.
+    let genres = english::english_genres(raw_genres, &english::genre_slugs_by_label(html));
 
     let mut episodes = episodes_from_jsonld(&node, &media_id);
     if episodes.is_empty() {
@@ -2493,7 +2508,9 @@ pub async fn search(query: String, provider: Option<String>) -> Result<Vec<Card>
 
 #[tauri::command]
 pub async fn anime(url: String, provider: Option<String>) -> Result<Anime, String> {
-    providers::resolve(provider.as_deref())?.anime(url).await
+    let mut anime = providers::resolve(provider.as_deref())?.anime(url).await?;
+    english::localize_anime(&mut anime);
+    Ok(anime)
 }
 
 #[tauri::command]
@@ -2502,7 +2519,9 @@ pub async fn episode(
     url: String,
     provider: Option<String>,
 ) -> Result<EpisodeData, String> {
-    providers::resolve(provider.as_deref())?.episode(app, url).await
+    let mut data = providers::resolve(provider.as_deref())?.episode(app, url).await?;
+    english::localize_sources(&mut data.sources);
+    Ok(data)
 }
 
 #[tauri::command]
@@ -2832,7 +2851,7 @@ mod detail_page_tests {
         assert_eq!(episodes.len(), 1);
         assert_eq!(episodes[0].id, "anime3rb:meitantei-conan-movie-29:episode:unknown:1");
         assert_eq!(episodes[0].number, 1);
-        assert_eq!(episodes[0].name, "الحلقة 1 - الفيلم كامل");
+        assert_eq!(episodes[0].name, "Episode 1");
         assert_eq!(
             episodes[0].url,
             "https://anime3rb.com/episode/meitantei-conan-movie-29/1"
@@ -3402,6 +3421,20 @@ mod external_url_validation_tests {
         assert!(super::valid_anime3rb_image_url(
             "https://images.anime3rb.com/posters/one-piece.jpg"
         ));
+        // Relative card images resolve to the main site and must still load.
+        assert!(super::valid_anime3rb_image_url(
+            "https://anime3rb.com/posters/one-piece.webp"
+        ));
+        assert!(super::valid_anime3rb_image_url(
+            "https://www.anime3rb.com/storage/posters/school-days.jpg"
+        ));
+        assert!(!super::valid_anime3rb_image_url(
+            "https://anime3rb.com.evil.test/poster.jpg"
+        ));
+        assert_eq!(
+            super::https_image_url("http://images.anime3rb.com/a.jpg"),
+            "https://images.anime3rb.com/a.jpg"
+        );
         assert!(!super::valid_anime3rb_image_url(
             "https://images.anime3rb.com.evil.test/poster.jpg"
         ));

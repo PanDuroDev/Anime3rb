@@ -139,6 +139,9 @@ export default function Player({
   const latestMenu = useRef(false);
   const latestPlaying = useRef(false);
   const lastTouch = useRef<{ at: number; side: "left" | "right" } | null>(null);
+  // Until this time, clicks are swallowed: the tap that revealed hidden
+  // controls must not also activate the control that appears under the finger.
+  const revealTapUntil = useRef(0);
   const tapCandidate = useRef<{ pointerId: number; startX: number; startY: number; side: "left" | "right"; moved: boolean; revealOnly: boolean } | null>(null);
   const touchGesture = useRef<{ pointerId: number; startY: number; startVolume: number; active: boolean } | null>(null);
   const seekFeedbackTimer = useRef<number | null>(null);
@@ -241,11 +244,6 @@ export default function Player({
   }, [url, source]);
   const isEmbeddedSource = current?.target?.type === "embed";
   const pipPlatformSupported = IS_DESKTOP && !window.Anime3rbAndroid;
-  const pipUnavailableReason = isEmbeddedSource
-    ? "Picture-in-picture is unavailable for embedded players"
-    : !pipPlatformSupported
-      ? "Picture-in-picture is unavailable on this platform"
-      : "Picture-in-picture is unavailable in this environment";
   const playerTrackProviderId = progressIdentity?.providerId ?? "anime3rb";
   const serverOptions = useMemo(
     () => playbackServersForSources(data?.sources ?? [], playerTrackProviderId),
@@ -257,6 +255,16 @@ export default function Player({
     [hlsLevels],
   );
   const showNativeQualities = !isEmbeddedSource && nativeQualityOptions.length > 1;
+  // Shown beside "Quality" in the settings menu, like the playback speed value.
+  const currentQualityLabel = showNativeQualities
+    ? hlsLevel < 0
+      ? "Auto"
+      : nativeQualityOptions.find((level) => level.index === hlsLevel)?.label ?? "Auto"
+    : current
+      ? current.premium && !/premium/i.test(sourceQualityLabel(current))
+        ? `${sourceQualityLabel(current)} Premium`
+        : sourceQualityLabel(current)
+      : "";
 
   const nativeTextTracks = useMemo(() => {
     const tracks = video.current?.textTracks;
@@ -1377,6 +1385,10 @@ export default function Player({
     if (latestLocked.current) return;
     const wasHidden = hidden;
     pointerType.current = event.pointerType;
+    if (event.pointerType === "touch" && wasHidden &&
+        !(event.target as HTMLElement).closest(".pills, .unlock")) {
+      revealTapUntil.current = Date.now() + 700;
+    }
     // Pointer activity reveals the control bar immediately on every device.
     wake();
     if (event.pointerType !== "touch") return;
@@ -1513,6 +1525,12 @@ export default function Player({
       tabIndex={-1}
       onFocusCapture={() => wake()}
       onPointerDown={handlePointerDown}
+      onClickCapture={(event) => {
+        if (Date.now() >= revealTapUntil.current) return;
+        revealTapUntil.current = 0;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
@@ -1575,14 +1593,14 @@ export default function Player({
       {!data && !error && (
         <div className="spinner is-visible" role="status" aria-label="Loading video">
           <svg className="spinner-inner" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-            <rect className="spinner-path" x="2" y="2" width="40" height="40" pathLength="160" />
+            <rect className="spinner-path" x="2" y="2" width="40" height="40" rx="20" pathLength="160" />
           </svg>
         </div>
       )}
       {data && buffering && (
         <div className="spinner" role="status" aria-label="Buffering video">
           <svg className="spinner-inner" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-            <rect className="spinner-path" x="2" y="2" width="40" height="40" pathLength="160" />
+            <rect className="spinner-path" x="2" y="2" width="40" height="40" rx="20" pathLength="160" />
           </svg>
         </div>
       )}
@@ -1785,14 +1803,12 @@ export default function Player({
           >
             <Icon name="cinema" />
           </button>
+          {/* Controls that cannot work here are hidden rather than shown disabled. */}
+          {pipSupported && (
           <button
             className="btn pip-toggle"
             type="button"
-            disabled={!pipSupported}
-            title={!pipSupported
-              ? pipUnavailableReason
-              : pipActive ? "Exit picture in picture" : "Picture in picture"}
-            aria-describedby={!pipSupported ? "player-pip-unavailable" : undefined}
+            title={pipActive ? "Exit picture in picture" : "Picture in picture"}
             onClick={async () => {
               const node = video.current;
               if (!node || !pipSupported || isEmbeddedSource) return;
@@ -1811,8 +1827,6 @@ export default function Player({
           >
             <Icon name="pip" />
           </button>
-          {!pipSupported && (
-            <span id="player-pip-unavailable" className="sr-only">{pipUnavailableReason}</span>
           )}
           <div className="settings" ref={settingsRoot}>
             <button
@@ -1942,6 +1956,7 @@ export default function Player({
                     aria-label="Open quality settings"
                   >
                     <span>Quality</span>
+                    {currentQualityLabel && <span className="settings-value">{currentQualityLabel}</span>}
                     <Icon name="arrowRight" size={16} />
                   </button>
                 </>
@@ -2004,6 +2019,7 @@ export default function Player({
                         server,
                         /Android/i.test(navigator.userAgent || ""),
                       );
+                      if (serverIndex < 0) return null;
                       return (
                         <button
                           key={server.key}
@@ -2012,7 +2028,6 @@ export default function Player({
                           role="radio"
                           aria-label={`Use server ${server.displayName}`}
                           aria-checked={selected}
-                          disabled={serverIndex < 0}
                           onClick={() => {
                             selectSource(serverIndex);
                             setMenu(false);

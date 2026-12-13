@@ -3,8 +3,9 @@ import { getAccountStorage } from "./accounts.ts";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
-export type Locale = "en" | "ar";
-export const SUPPORTED_LOCALES: readonly Locale[] = Object.freeze(["en", "ar"]);
+/** The interface is English-only; older saved "ar" values fall back to "en". */
+export type Locale = "en";
+export const SUPPORTED_LOCALES: readonly Locale[] = Object.freeze(["en"]);
 
 export interface AppPreferences {
   cinematicLight: boolean;
@@ -48,7 +49,7 @@ interface StoredPreferencesV2 {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function isLocale(value: unknown): value is Locale { return value === "en" || value === "ar"; }
+function isLocale(value: unknown): value is Locale { return value === "en"; }
 function isTheme(value: unknown): value is ThemePreference {
   return value === "light" || value === "dark" || value === "system";
 }
