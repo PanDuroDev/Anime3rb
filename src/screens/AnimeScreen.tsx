@@ -9,6 +9,7 @@ import { AnimeSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
 import { englishDescription, englishGenres } from "../lib/english-text";
 import FavoriteButton from "../components/FavoriteButton";
+import BrowseSelect from "../components/BrowseSelect";
 import { canonicalWorkIdFromMetadata } from "../lib/media-identity";
 
 const EPISODES_PER_PAGE = 25;
@@ -233,21 +234,17 @@ export default function AnimeScreen({
                 : data.episodes.length}
             </span>
             {mediaKind === "series" && seasons.length > 0 && (
-              <label className="season-select">
-                <span className="sr-only">Season</span>
-                <select
-                  aria-label="Select season"
+              <div className="season-select">
+                <BrowseSelect
+                  label="Select season"
                   value={selectedSeason?.id ?? ""}
-                  onChange={(event) => {
-                    setSelectedSeasonId(event.currentTarget.value);
+                  options={seasons.map((season) => ({ value: season.id, label: season.title }))}
+                  onChange={(seasonId) => {
+                    setSelectedSeasonId(seasonId);
                     changeEpisodePage(1);
                   }}
-                >
-                  {seasons.map((season) => (
-                    <option key={season.id} value={season.id}>{season.title}</option>
-                  ))}
-                </select>
-              </label>
+                />
+              </div>
             )}
           </div>
           <label className="episode-search">

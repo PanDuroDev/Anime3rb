@@ -46,3 +46,22 @@ it("opens compact Favorites and Watchlist actions from a phone card context gest
   await userEvent.click(screen.getByRole("menuitem", { name: "Add to Favorites" }));
   expect(readPersonalLibrary().some((entry) => entry.name === "Long Press Fixture" && entry.lists.includes("favorites"))).toBe(true);
 });
+
+it("opens the card menu at the press point and closes it on an outside press", async () => {
+  render(<CardGrid items={[{
+    name: "Press Point Fixture",
+    url: "https://anime3rb.com/titles/press-point-fixture",
+    image: "",
+  }]} open={vi.fn()} />);
+  const card = (await screen.findByText("Press Point Fixture", { exact: true })).closest("button");
+  if (!card) throw new Error("Expected the anime card button to exist");
+  fireEvent.contextMenu(card, { clientX: 40, clientY: 60 });
+  const menu = screen.getByRole("menu", { name: "Actions for Press Point Fixture" });
+  expect(menu.style.left).toBe("40px");
+  expect(menu.style.top).toBe("60px");
+  expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  const layer = menu.parentElement;
+  if (!layer) throw new Error("Expected the menu layer");
+  fireEvent.pointerDown(layer);
+  expect(screen.queryByRole("menu", { name: "Actions for Press Point Fixture" })).toBeNull();
+});

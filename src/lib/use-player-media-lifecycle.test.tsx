@@ -558,3 +558,56 @@ it("cleans up the active media listeners and stalled timer on unmount", async ()
   expect(removeListener).toHaveBeenCalledWith("timeupdate", expect.any(Function));
   expect(vi.getTimerCount()).toBe(0);
 });
+
+function EpisodeIdentityHarness({ url }: { url: string }) {
+  const video = useRef<HTMLVideoElement | null>(null);
+  const number = Number(url.split("/").pop());
+  const media = usePlayerMediaLifecycle({
+    video,
+    url,
+    animeName: "Example",
+    animeImage: "",
+    episodeNumber: number,
+    progressIdentity: {
+      providerId: "anime3rb",
+      mediaId: "anime3rb:example",
+      playbackItemId: "anime3rb:example:episode:" + number,
+      mediaUrl: "https://anime3rb.com/titles/example",
+    },
+    onProgressSaved: noopProgressSaved,
+  });
+  return (
+    <>
+      <video key={url + ":" + media.source} ref={video} data-testid="identity-video" />
+      <output data-testid="identity-source">{media.current?.src ?? ""}</output>
+    </>
+  );
+}
+
+it("saves the outgoing episode's position under its own identity, not the next episode's", async () => {
+  const first = "https://anime3rb.com/episode/example/1";
+  const second = "https://anime3rb.com/episode/example/2";
+  const view = render(<EpisodeIdentityHarness url={first} />);
+  const video = await waitFor(() => {
+    const node = screen.getByTestId("identity-video") as HTMLVideoElement;
+    expect(node.src).toBe(sourceA);
+    return node;
+  });
+  setMediaValue(video, "duration", 1400);
+  setMediaValue(video, "currentTime", 600);
+  vi.mocked(saveProgress).mockClear();
+
+  view.rerender(<EpisodeIdentityHarness url={second} />);
+
+  const outgoing = vi.mocked(saveProgress).mock.calls
+    .map(([entry]) => entry)
+    .filter((entry) => entry.time === 600);
+  expect(outgoing.length).toBeGreaterThan(0);
+  for (const entry of outgoing) {
+    expect(entry).toEqual(expect.objectContaining({
+      url: first,
+      name: "Episode 1",
+      playbackItemId: "anime3rb:example:episode:1",
+    }));
+  }
+});

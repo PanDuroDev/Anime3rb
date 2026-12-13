@@ -337,12 +337,12 @@
   font-size: var(--font-size-sm, 0.8125rem);
 }
 
-:is(.browse-page, .settings-page) .browse-select-control {
+:is(.browse-page, .settings-page, .anime-page) .browse-select-control {
   position: relative;
   display: block;
 }
 
-:is(.browse-page, .settings-page) .browse-select-trigger {
+:is(.browse-page, .settings-page, .anime-page) .browse-select-trigger {
   width: 100%;
   padding-inline-end: 34px;
   display: flex;
@@ -360,14 +360,14 @@
   cursor: pointer;
 }
 
-:is(.browse-page, .settings-page) .browse-select-control { position: relative; min-width: 180px; }
+:is(.browse-page, .settings-page, .anime-page) .browse-select-control { position: relative; min-width: 180px; }
 .browse-page .browse-sort-select .browse-select-control { min-width: 150px; }
-:is(.browse-page, .settings-page) .browse-select-trigger > svg { flex: 0 0 auto; color: var(--muted); transition: transform .15s ease; }
-:is(.browse-page, .settings-page) .browse-select-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
-:is(.browse-page, .settings-page) .browse-select-trigger:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface-raised); }
-:is(.browse-page, .settings-page) .browse-select-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-:is(.browse-page, .settings-page) .browse-select-trigger:disabled { opacity: .55; cursor: not-allowed; }
-:is(.browse-page, .settings-page) .browse-select-menu {
+:is(.browse-page, .settings-page, .anime-page) .browse-select-trigger > svg { flex: 0 0 auto; color: var(--muted); transition: transform .15s ease; }
+:is(.browse-page, .settings-page, .anime-page) .browse-select-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
+:is(.browse-page, .settings-page, .anime-page) .browse-select-trigger:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface-raised); }
+:is(.browse-page, .settings-page, .anime-page) .browse-select-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+:is(.browse-page, .settings-page, .anime-page) .browse-select-trigger:disabled { opacity: .55; cursor: not-allowed; }
+:is(.browse-page, .settings-page, .anime-page) .browse-select-menu {
   position: absolute;
   inset-inline: 0;
   top: calc(100% + 4px);
@@ -383,7 +383,7 @@
   scrollbar-width: thin;
   scrollbar-color: var(--muted) transparent;
 }
-:is(.browse-page, .settings-page) .browse-select-option {
+:is(.browse-page, .settings-page, .anime-page) .browse-select-option {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -397,9 +397,9 @@
   font: inherit;
   cursor: pointer;
 }
-:is(.browse-page, .settings-page) .browse-select-option:hover,
-:is(.browse-page, .settings-page) .browse-select-option:focus-visible,
-:is(.browse-page, .settings-page) .browse-select-option[aria-selected="true"] {
+:is(.browse-page, .settings-page, .anime-page) .browse-select-option:hover,
+:is(.browse-page, .settings-page, .anime-page) .browse-select-option:focus-visible,
+:is(.browse-page, .settings-page, .anime-page) .browse-select-option[aria-selected="true"] {
   outline: none;
   background: var(--soft);
   color: var(--text);
@@ -464,7 +464,7 @@
     flex: 1 1 100%;
   }
 
-  :is(.browse-page, .settings-page) .browse-select-control {
+  :is(.browse-page, .settings-page, .anime-page) .browse-select-control {
     width: 100%;
     min-width: 0;
   }
@@ -506,8 +506,8 @@
   .catalog-page .catalog-watchlist,
   .home-page .favorite-toggle,
   .catalog-page .favorite-toggle,
-  :is(.browse-page, .settings-page) .browse-select-trigger,
-  :is(.browse-page, .settings-page) .browse-select-option,
+  :is(.browse-page, .settings-page, .anime-page) .browse-select-trigger,
+  :is(.browse-page, .settings-page, .anime-page) .browse-select-option,
   .browse-page .browse-filters > .ghost,
   .browse-page .browse-filter-error .ghost {
     min-width: 48px;
@@ -605,11 +605,7 @@
 }
 
 
-/* Phone card actions are revealed only by the card's native long-press context gesture. */
-.card-context-menu {
-  display: none;
-}
-
+/* Touch screens hide the card buttons: a long press opens the card menu. */
 @media (hover: none), (pointer: coarse) {
   .catalog-card > .catalog-watchlist,
   .catalog-card > .card-favorite,
@@ -617,54 +613,5 @@
   .rail-item > .rail-favorite {
     display: none !important;
   }
-
-  .card-context-menu {
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: 50%;
-    z-index: 12;
-    display: grid;
-    width: min(224px, calc(100% - 16px));
-    gap: 3px;
-    padding: 6px;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-media);
-    background: var(--surface-raised);
-    color: var(--text);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, .32);
-    transform: translate(-50%, -50%);
-  }
-
-  .card-context-menu > button {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-width: 0;
-    min-height: 40px;
-    padding: 8px 10px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text);
-    font-size: 13px;
-    font-weight: var(--font-weight-medium);
-    line-height: 1.3;
-    text-align: start;
-    white-space: normal;
-  }
-
-  .card-context-menu > button:active,
-  .card-context-menu > button:focus-visible {
-    background: var(--selection-surface);
-    color: var(--selection-text);
-  }
-
-  .card-context-menu > .card-context-dismiss {
-    justify-content: center;
-    min-height: 34px;
-    margin-block-start: 2px;
-    border-block-start: 1px solid var(--line);
-    color: var(--muted);
-  }
 }
+

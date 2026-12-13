@@ -37,6 +37,7 @@ import { avatarPosterChoices, posterDataUrlToFile } from "../lib/avatar-posters"
 import { readProgress } from "../lib/api";
 import { readPersonalLibrary } from "../lib/personal-library";
 import { Img, loadPosterDataUrl } from "../components/Img";
+import FilePickButton from "../components/FilePickButton";
 import { t } from "../lib/i18n";
 
 export type AccountPage = "signin" | "signup" | "profiles" | "account";
@@ -595,10 +596,10 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
                   </div>
                 </div>
               )}
-              <label className="account-field">
+              <div className="account-field">
                 <span>Upload image</span>
-                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" disabled={avatarBusy} onChange={(event) => void onAvatarFile(event)} />
-              </label>
+                <FilePickButton accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" label="Upload image" disabled={avatarBusy} onChange={(event) => void onAvatarFile(event)} />
+              </div>
               <button className="account-text-button" type="button" onClick={resetAvatar}>Reset to initials</button>
             </div>
             <div className="account-actions">
@@ -632,10 +633,10 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
             <p className="account-local-note">
               Shared by every profile. Images up to 20 MB.
             </p>
-            <label className="account-field">
+            <div className="account-field">
               <span>Background image</span>
-              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" onChange={(event) => void onBackgroundFile(event)} />
-            </label>
+              <FilePickButton accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" label="Background image" onChange={(event) => void onBackgroundFile(event)} />
+            </div>
             {backgroundUrl && (
               <button className="account-text-button" type="button" onClick={() => void clearBackground()}>Remove background</button>
             )}

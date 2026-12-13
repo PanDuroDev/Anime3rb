@@ -214,8 +214,12 @@ export function createProgressStore(
       const current = read();
       if (identity) {
         const key = playbackIdentityKey(identity, url);
+        // Every writer pairs an episode URL with that episode's own identity.
+        // A row whose URL differs was written by the old episode-switch bug
+        // (the outgoing episode's time under the next episode's identity), so
+        // it is not this episode's position.
         const matched = current.find((entry) =>
-          playbackIdentityKey(entry, entry.url) === key
+          playbackIdentityKey(entry, entry.url) === key && entry.url === url
         );
         if (matched) return matched;
 

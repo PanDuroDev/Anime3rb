@@ -94,3 +94,22 @@ it("offers a retry when the episode fails to load", async () => {
     media.reloadEpisode.mockClear();
   }
 });
+
+it("replaces the WebView right-click menu with the app's short player menu", async () => {
+  const episode: Episode = { number: 1, name: "Episode 1", url: "https://anime3rb.com/episode/menu-fixture/1" };
+  const user = userEvent.setup();
+  render(<Player url={episode.url} animeName="Menu Fixture" animeImage="" episode={episode} onNext={vi.fn()} onProgressSaved={vi.fn()} />);
+
+  const player = screen.getByRole("region", { name: "Video player: Menu Fixture, episode 1" });
+  const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 60 });
+  player.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+
+  const menu = await screen.findByRole("menu", { name: "Player actions" });
+  const labels = Array.from(menu.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent);
+  expect(labels).toEqual(["Play", "Mute", "Theater Mode", "Full Screen"]);
+
+  await user.click(screen.getByRole("menuitem", { name: "Play" }));
+  expect(media.toggle).toHaveBeenCalled();
+  expect(screen.queryByRole("menu", { name: "Player actions" })).toBeNull();
+});

@@ -3,6 +3,7 @@ import { englishEpisodeName, englishOr } from "../lib/english-text";
 import { formatTime, readProgress } from "../lib/api";
 import { watchedHistoryEntries } from "../lib/watched-history";
 import { Img } from "../components/Img";
+import { Icon } from "../components/Icon";
 
 type HistoryScreenProps = {
   onOpenEpisode: (animeUrl: string, episodeNumber: number) => void;
@@ -57,9 +58,10 @@ export default function HistoryScreen({ onOpenEpisode }: HistoryScreenProps) {
               : entry.manualWatched === false
                 ? "Marked unwatched"
                 : "In progress";
-            const progressText = entry.duration > 0
+            // Only a partly watched episode with a known length gets a caption.
+            const progressText = entry.duration > 0 && !entry.completed
               ? `${formatTime(entry.time)} of ${formatTime(entry.duration)}`
-              : "Playback progress unavailable";
+              : null;
 
             return (
               <li className="history-item" key={`${entry.url}:${entry.at}:${index}`}>
@@ -100,11 +102,13 @@ export default function HistoryScreen({ onOpenEpisode }: HistoryScreenProps) {
                     >
                       <i style={{ width: `${entry.progressPercent}%` }} />
                     </span>
-                    <span className="history-progress-caption">
-                      {progressText} <span>{entry.progressPercent}%</span>
-                    </span>
+                    {progressText && (
+                      <span className="history-progress-caption">{progressText}</span>
+                    )}
                   </span>
-                  <span className="history-open-label" aria-hidden="true">Open episode</span>
+                  <span className="history-open-label" aria-hidden="true">
+                    <Icon name="play" size={14} />
+                  </span>
                 </button>
               </li>
             );

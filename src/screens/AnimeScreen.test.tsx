@@ -152,7 +152,8 @@ it("switches a series season and preserves duplicate episode numbers when select
   expect(await screen.findByText("2 seasons")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Episode 1" })).toBeTruthy();
 
-  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Select season" }), "anime3rb:series-example:season:2");
+  await userEvent.click(screen.getByRole("combobox", { name: "Select season" }));
+  await userEvent.click(screen.getByRole("option", { name: "Season 2" }));
   expect(screen.getByRole("button", { name: "Episode 1" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Episode 1" }));
   expect(onSelectEpisode).toHaveBeenCalledWith(1, 2);

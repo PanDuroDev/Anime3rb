@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Img } from "../components/Img";
+import { Icon } from "../components/Icon";
 import type { PersonalLibraryRecord } from "../lib/personal-library";
 import { usePersonalLibrary } from "../lib/use-personal-library";
 
@@ -30,7 +31,7 @@ export default function WatchlistScreen({
           {items.map((item: PersonalLibraryRecord) => (
             <article className="watchlist-entry" key={JSON.stringify([item.providerId, item.mediaId])}>
               <button
-                className="watchlist-open"
+                className="watchlist-open card"
                 type="button"
                 aria-label={"Open " + item.name}
                 disabled={item.providerId !== "anime3rb"}
@@ -41,16 +42,19 @@ export default function WatchlistScreen({
               >
                 <span className="poster">
                   <Img src={item.image} alt={"Poster for " + item.name} />
+                  <span className="poster-caption">
+                    <span className="card-name watchlist-entry-title" dir="auto" title={item.name}>{item.name}</span>
+                  </span>
                 </span>
-                <span className="watchlist-entry-title" dir="auto">{item.name}</span>
               </button>
               <button
-                className="ghost watchlist-remove"
+                className="watchlist-remove"
                 type="button"
                 aria-label={"Remove " + item.name + " from Watchlist"}
+                title="Remove from Watchlist"
                 onClick={() => library.remove("watchlist", item)}
               >
-                Remove
+                <Icon name="close" size={14} />
               </button>
             </article>
           ))}

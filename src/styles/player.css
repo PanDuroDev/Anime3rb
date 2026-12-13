@@ -927,6 +927,8 @@ html[data-anime3rb-cinema="true"] .watch-bar {
 .player.is-playing .center, .player.is-buffering .center { opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.9); }
 .player.hide .center { opacity: 0; pointer-events: none; }
 
+/* Apple-style activity indicator: twelve rounded spokes around a still
+   centre, each fading out in turn so the brightness travels around. */
 .player .spinner {
   position: absolute;
   top: 50%;
@@ -937,10 +939,10 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   width: 44px;
   height: 44px;
   margin: -22px 0 0 -22px;
-  border: 2px solid rgba(255, 255, 255, .28);
   border-radius: 50%;
   opacity: 0;
   pointer-events: none;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .45));
   transition: opacity .15s ease;
 }
 
@@ -949,26 +951,35 @@ html[data-anime3rb-cinema="true"] .watch-bar {
   inset: 0;
   width: 100%;
   height: 100%;
-  overflow: visible;
   pointer-events: none;
 }
 
-.player .spinner-path {
-  fill: none;
-  stroke: var(--white);
-  stroke-width: 3;
-  stroke-dasharray: 26 134;
-  stroke-dashoffset: 0;
-  animation: spinner-dash 1.2s linear infinite;
+.player .spinner-spoke {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 12px;
+  margin: -6px 0 0 -2px;
+  border-radius: 2px;
+  background: var(--white);
+  opacity: .22;
+  transform: rotate(calc(var(--spoke) * 30deg)) translateY(-14px);
+  animation: spinner-spoke 1s linear infinite;
+  animation-delay: calc(var(--spoke) * 1s / 12 - 1s);
 }
 
 .player .spinner.is-visible,
 .player.is-buffering .spinner { opacity: 1; }
 
-@keyframes spinner-dash { to { stroke-dashoffset: -160; } }
+@keyframes spinner-spoke {
+  from { opacity: 1; }
+  to { opacity: .22; }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .player .spinner-path { animation: none; }
+  /* A still fan of spokes: brightest at the top, fading clockwise. */
+  .player .spinner-spoke { animation: none; opacity: calc(1 - var(--spoke) * .065); }
 }
 
 

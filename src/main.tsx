@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { installerInfo } from "./lib/installer";
 import InstallerScreen from "./screens/InstallerScreen";
+import { installNativeContextMenuGuard } from "./lib/native-context-menu";
 import "./styles.css";
 
 async function waitForE2EHarness(): Promise<void> {
@@ -24,6 +25,7 @@ async function waitForE2EHarness(): Promise<void> {
 
 async function start(): Promise<void> {
   await waitForE2EHarness();
+  installNativeContextMenuGuard();
 
   const root = document.getElementById("root");
   if (!root) throw new Error("The application root element is missing.");

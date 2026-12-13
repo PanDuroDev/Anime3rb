@@ -1,3 +1,4 @@
+import type React from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
@@ -13,6 +14,7 @@ import {
   skips as fetchSkips,
 } from "../lib/api";
 import { Icon } from "./Icon";
+import ContextMenu, { contextMenuPoint, type ContextMenuPoint } from "./ContextMenu";
 import type { SubtitleTrack } from "../lib/providers";
 import {
   chooseTrackId,
@@ -115,6 +117,9 @@ type PlayerAudioChoice = {
 
 const DOUBLE_TAP_MS = 300;
 
+/** Twelve spokes, like the Apple activity indicator. */
+const SPINNER_SPOKES = Array.from({ length: 12 }, (_, index) => index);
+
 export default function Player({
   url,
   animeName,
@@ -174,6 +179,8 @@ export default function Player({
   const [pipActive, setPipActive] = useState(false);
   const [theater, setTheater] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [contextMenuAt, setContextMenuAt] = useState<ContextMenuPoint | null>(null);
+  const closeContextMenu = useCallback(() => setContextMenuAt(null), []);
   const [fullscreenError, setFullscreenError] = useState("");
   const [seekFeedback, setSeekFeedback] = useState<"left" | "right" | null>(null);
   const [cues, setCues] = useState<Cue[]>([]);
@@ -1517,6 +1524,48 @@ export default function Player({
   return (
     <>
       {glowCanvas && createPortal(glowCanvas, glowPortalTarget)}
+      {contextMenuAt && (
+        <ContextMenu
+          x={contextMenuAt.x}
+          y={contextMenuAt.y}
+          label="Player actions"
+          onClose={closeContextMenu}
+          items={[
+            { label: playing ? "Pause" : "Play", icon: playing ? "pause" : "play", onSelect: () => toggle() },
+            {
+              label: muted ? "Unmute" : "Mute",
+              icon: muted ? "volume" : "volume-mute",
+              onSelect: () => {
+                const node = video.current;
+                if (!node) return;
+                node.muted = !node.muted;
+                syncVolume();
+              },
+            },
+            ...(pipSupported ? [{
+              label: pipActive ? "Exit Picture in Picture" : "Picture in Picture",
+              icon: "pip",
+              onSelect: () => {
+                const node = video.current;
+                if (!node) return;
+                pipRestorePendingRef.current = false;
+                void (document.pictureInPictureElement === node
+                  ? document.exitPictureInPicture()
+                  : node.requestPictureInPicture()).catch(() => {
+                  pipActiveRef.current = document.pictureInPictureElement === node;
+                  setPipActive(pipActiveRef.current);
+                });
+              },
+            }] : []),
+            { label: theater ? "Exit Theater Mode" : "Theater Mode", icon: "cinema", onSelect: () => { void toggleTheaterMode(); } },
+            {
+              label: fullscreen ? "Exit Full Screen" : "Full Screen",
+              icon: fullscreen ? "fullscreen-exit" : "fullscreen",
+              onSelect: () => { void toggleFullscreen(); },
+            },
+          ]}
+        />
+      )}
       <div
       ref={wrap}
       className={`player${isEmbeddedSource ? " is-embedded" : ""}${playing ? " is-playing" : ""}${hidden ? " hide" : ""}${cursorHidden ? " cursor-hidden" : ""}${buffering ? " is-buffering" : ""}${theater ? " theater" : ""}${fullscreen && !theater && (IS_DESKTOP || window.Anime3rbAndroid) ? " is-native-fullscreen" : ""}${menu ? " has-open-menu" : ""}${locked ? " is-locked" : ""}`}
@@ -1534,6 +1583,13 @@ export default function Player({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
+      onContextMenu={(event) => {
+        // The app's own menu replaces the WebView's (Save video as, Inspect…).
+        event.preventDefault();
+        if (isEmbeddedSource || latestLocked.current) return;
+        if ((event.target as Element).closest(".settings, .controls input")) return;
+        setContextMenuAt(contextMenuPoint(event));
+      }}
     >
       {isEmbeddedSource && current?.target?.type === "embed" ? (
         <EmbeddedPlayer
@@ -1592,16 +1648,20 @@ export default function Player({
       {fullscreenError && <div className="player-error player-message" role="alert">{fullscreenError}</div>}
       {!data && !error && (
         <div className="spinner is-visible" role="status" aria-label="Loading video">
-          <svg className="spinner-inner" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-            <rect className="spinner-path" x="2" y="2" width="40" height="40" rx="20" pathLength="160" />
-          </svg>
+          <span className="spinner-inner" aria-hidden="true">
+            {SPINNER_SPOKES.map((spoke) => (
+              <i key={spoke} className="spinner-spoke" style={{ "--spoke": spoke } as React.CSSProperties} />
+            ))}
+          </span>
         </div>
       )}
       {data && buffering && (
         <div className="spinner" role="status" aria-label="Buffering video">
-          <svg className="spinner-inner" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-            <rect className="spinner-path" x="2" y="2" width="40" height="40" rx="20" pathLength="160" />
-          </svg>
+          <span className="spinner-inner" aria-hidden="true">
+            {SPINNER_SPOKES.map((spoke) => (
+              <i key={spoke} className="spinner-spoke" style={{ "--spoke": spoke } as React.CSSProperties} />
+            ))}
+          </span>
         </div>
       )}
       {seekFeedback && (
