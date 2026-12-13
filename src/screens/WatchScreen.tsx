@@ -8,6 +8,7 @@ import { canonicalWorkIdFromMetadata, type ProgressIdentityFields } from "../lib
 import { ErrorState } from "../components/Catalog";
 import { WatchSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
+import { englishDescription, englishGenres, westernDigits } from "../lib/english-text";
 
 const WATCH_SIDEBAR_PAGE_SIZE = 24;
 
@@ -25,11 +26,7 @@ function progressIdentityFor(
   };
 }
 
-const normalizeEpisodeNumberQuery = (query: string) =>
-  query
-    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
-    .trim();
+const normalizeEpisodeNumberQuery = (query: string) => westernDigits(query).trim();
 
 export type WatchScreenProps = {
   url: string;
@@ -170,6 +167,8 @@ export default function WatchScreen({
   const globalIndex = data.episodes.findIndex((item) =>
     current.id && item.id ? item.id === current.id : item.url === current.url
   );
+  const description = englishDescription(data.description, data.metadata?.synopsis);
+  const genres = englishGenres(data.genres);
   const previous = globalIndex > 0 ? data.episodes[globalIndex - 1] : undefined;
   const next = globalIndex >= 0 ? data.episodes[globalIndex + 1] : undefined;
 
@@ -180,9 +179,9 @@ export default function WatchScreen({
           <Icon name="arrowRight" size={16} />
         </button>
         <div className="watch-title">
-          <span className="watch-series" dir="auto">{data.name}</span>
+          <span className="watch-series">{data.name}</span>
           <h1>Episode {current.number}</h1>
-          <span dir="auto">{episodeTitle(current.name, current.number)}</span>
+          <span>{episodeTitle(current.name, current.number)}</span>
         </div>
         <nav className="watch-nav" aria-label="Episode navigation">
           <button className="ghost" type="button" disabled={!previous || !onSelectEpisode} onClick={() => {
@@ -216,12 +215,12 @@ export default function WatchScreen({
           />
           <section className="watch-details" aria-labelledby="watch-details-heading">
             <h2 id="watch-details-heading">About this anime</h2>
-            {data.genres.length > 0 && (
+            {genres.length > 0 && (
               <ul className="watch-details-genres" aria-label="Genres">
-                {data.genres.map((genre) => <li key={genre} dir="auto">{genre}</li>)}
+                {genres.map((genre) => <li key={genre}>{genre}</li>)}
               </ul>
             )}
-            {data.description && <p className="watch-details-desc" dir="auto">{data.description}</p>}
+            {description && <p className="watch-details-desc">{description}</p>}
           </section>
         </div>
         <aside className="watch-side" aria-labelledby="watch-episodes-heading">

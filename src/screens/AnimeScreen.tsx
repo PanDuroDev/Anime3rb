@@ -7,6 +7,7 @@ import { usePersonalLibrary } from "../lib/use-personal-library";
 import { CardGrid, ErrorState } from "../components/Catalog";
 import { AnimeSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
+import { englishDescription, englishGenres } from "../lib/english-text";
 import FavoriteButton from "../components/FavoriteButton";
 import { canonicalWorkIdFromMetadata } from "../lib/media-identity";
 
@@ -95,7 +96,7 @@ export default function AnimeScreen({
       : data?.episodes ?? [];
     return normalizedQuery
       ? episodes.filter((item) =>
-          `${item.number} episode ${item.number} الحلقة ${item.number} ${item.name}`
+          `${item.number} episode ${item.number} ${item.name}`
             .toLocaleLowerCase()
             .includes(normalizedQuery)
         )
@@ -122,6 +123,7 @@ export default function AnimeScreen({
     : data.episodes)[0];
   const first = firstEpisode?.number ?? 1;
   const metadata = data.metadata;
+  const description = englishDescription(data.description, metadata?.synopsis);
   const seasonLabel = metadata?.season ? formatMetadataLabel(metadata.season) : null;
   const statusLabel = metadata?.status
     ? metadataStatusLabels[metadata.status.toLowerCase()] ?? formatMetadataLabel(metadata.status)
@@ -146,13 +148,13 @@ export default function AnimeScreen({
                   ? `${seasons.length} seasons`
                   : `${data.episodes.length} episodes`}
             </span>
-            {data.genres.map((genre) => (
+            {englishGenres(data.genres).map((genre) => (
               <span className="genre" key={genre} dir="auto">
                 {genre}
               </span>
             ))}
           </div>
-          <p className="desc" dir="auto">{data.description}</p>
+          {description && <p className="desc">{description}</p>}
           <div className="anime-actions">
             {mediaKind === "movie" ? (
               <button

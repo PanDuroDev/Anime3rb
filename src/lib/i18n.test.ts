@@ -4,17 +4,15 @@ import {
   RESOURCES,
   applyDocumentLocale,
   currentLocale,
-  formatDate,
   formatNumber,
   localeDirection,
   plural,
   resetLocaleCache,
-  setLocale,
-  t,
   translate,
+  t,
   type TranslationKey,
 } from "./i18n";
-import { readPreferences } from "./preferences";
+import { DEVICE_PREFERENCES_STORAGE_KEY, SUPPORTED_LOCALES } from "./preferences";
 
 beforeEach(() => {
   localStorage.clear();
@@ -22,25 +20,42 @@ beforeEach(() => {
   applyDocumentLocale("en");
 });
 
-describe("translation lookup", () => {
-  it("returns the requested locale's text", () => {
-    expect(translate("en", "nav.home")).toBe("Home");
-    expect(translate("ar", "nav.home")).toBe("الرئيسية");
+describe("English-only interface", () => {
+  it("ships English as the only interface language", () => {
+    expect(SUPPORTED_LOCALES).toEqual(["en"]);
+    expect(Object.keys(RESOURCES)).toEqual(["en"]);
   });
 
-  it("only ships Arabic keys that exist in the English source of truth", () => {
-    for (const key of Object.keys(RESOURCES.ar)) {
-      expect(key in RESOURCES.en).toBe(true);
+  it("contains no Arabic text in any interface string", () => {
+    for (const value of Object.values(RESOURCES.en)) {
+      expect(value).not.toMatch(/[\u0600-\u06FF]/);
     }
   });
 
-  it("falls back to English instead of showing a raw key", () => {
-    const untranslated = RESOURCES.ar as Partial<Record<TranslationKey, string>>;
-    expect(translate("ar", "settings.title")).toBe(untranslated["settings.title"]);
+  it("falls back to English when an older Arabic locale is stored", () => {
+    localStorage.setItem(DEVICE_PREFERENCES_STORAGE_KEY, JSON.stringify({ theme: "dark", locale: "ar" }));
+    resetLocaleCache();
+
+    expect(currentLocale()).toBe("en");
+    expect(t("nav.home")).toBe("Home");
+  });
+
+  it("keeps the document left-to-right", () => {
+    applyDocumentLocale("en");
+
+    expect(localeDirection("en")).toBe("ltr");
+    expect(document.documentElement.lang).toBe("en");
+    expect(document.documentElement.dir).toBe("ltr");
+  });
+});
+
+describe("translation lookup", () => {
+  it("returns the English text", () => {
+    expect(translate("en", "nav.home")).toBe("Home");
   });
 
   it("never renders an unknown key as a crash", () => {
-    expect(translate("ar", "missing.key" as TranslationKey)).toBe("missing.key");
+    expect(translate("en", "missing.key" as TranslationKey)).toBe("missing.key");
   });
 
   it("interpolates named placeholders and leaves unknown ones alone", () => {
@@ -49,47 +64,14 @@ describe("translation lookup", () => {
   });
 });
 
-describe("locale preference", () => {
-  it("persists the chosen locale and flips the document direction", () => {
-    setLocale("ar");
-
-    expect(readPreferences().locale).toBe("ar");
-    expect(currentLocale()).toBe("ar");
-    expect(document.documentElement.lang).toBe("ar");
-    expect(document.documentElement.dir).toBe("rtl");
-    expect(t("nav.home")).toBe("الرئيسية");
-  });
-
-  it("returns to a left-to-right document for English", () => {
-    setLocale("ar");
-    setLocale("en");
-
-    expect(localeDirection("en")).toBe("ltr");
-    expect(document.documentElement.dir).toBe("ltr");
-    expect(t("nav.home")).toBe("Home");
-  });
-});
-
-describe("locale-aware formatting", () => {
-  it("uses the locale's own plural categories", () => {
+describe("formatting", () => {
+  it("uses English plural categories", () => {
     const forms = { one: "{count} item", other: "{count} items" };
     expect(plural("en", 1, forms)).toBe("1 item");
     expect(plural("en", 2, forms)).toBe("2 items");
-
-    const arabic = { one: "عنصر", two: "عنصران", few: "{count} عناصر", other: "{count} عنصر" };
-    expect(plural("ar", 1, arabic)).toBe("عنصر");
-    expect(plural("ar", 2, arabic)).toBe("عنصران");
-    expect(plural("ar", 3, arabic)).toContain("عناصر");
-    expect(plural("ar", 11, arabic)).not.toContain("عناصر");
   });
 
-  it("formats numbers and dates differently per locale", () => {
-    // Node's ICU may keep Latin digits for `ar`, so assert grouping rather than
-    // a specific digit set.
+  it("groups English numbers", () => {
     expect(formatNumber("en", 1234)).toBe("1,234");
-    expect(formatNumber("ar", 1234)).not.toBe("1234");
-    expect(formatDate("ar", Date.UTC(2026, 0, 2))).not.toBe(
-      formatDate("en", Date.UTC(2026, 0, 2)),
-    );
   });
 });

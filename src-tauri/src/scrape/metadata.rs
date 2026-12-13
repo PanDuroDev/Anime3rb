@@ -36,6 +36,9 @@ pub struct AnimeMetadata {
     /// None preserves the distinction between a missing flag and false.
     #[serde(default)]
     pub nsfw: Option<bool>,
+    /// Kitsu's English synopsis, shown instead of the provider's Arabic text.
+    #[serde(default)]
+    pub synopsis: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -124,7 +127,24 @@ fn parse_record(record: &Value) -> Option<AnimeMetadata> {
         age_rating,
         maturity_rating,
         nsfw: attributes.get("nsfw").and_then(Value::as_bool),
+        synopsis: parse_synopsis(attributes.get("synopsis")),
     })
+}
+
+/// Kitsu synopses often end with a "(Source: …)" or "[Written by …]" credit
+/// line; keep only the description itself.
+fn parse_synopsis(value: Option<&Value>) -> Option<String> {
+    let text = non_empty(value)?;
+    let kept: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            let lower = line.to_ascii_lowercase();
+            !(lower.starts_with("(source") || lower.starts_with("[written") || lower.starts_with("source:"))
+        })
+        .collect();
+    let synopsis = kept.join("\n").trim().to_owned();
+    (!synopsis.is_empty()).then_some(synopsis)
 }
 
 /// Returns a match only when the highest-scoring candidate identifies one Kitsu
@@ -412,6 +432,7 @@ mod tests {
             age_rating: Some("PG".to_owned()),
             maturity_rating: None,
             nsfw: Some(false),
+            synopsis: None,
         };
         let mut restricted = allowed.clone();
         restricted.age_rating = Some("R".to_owned());
@@ -490,6 +511,14 @@ mod tests {
             source_id: "123".to_owned(),
         }));
         assert_eq!(metadata.nsfw, Some(false));
+    }
+
+    #[test]
+    fn keeps_the_english_synopsis_without_its_source_credit() {
+        let metadata = parse_record(&json!({"id":"9","attributes":{
+            "synopsis": "Gol D. Roger was the King of the Pirates.\n\n(Source: Crunchyroll)"
+        }})).unwrap();
+        assert_eq!(metadata.synopsis.as_deref(), Some("Gol D. Roger was the King of the Pirates."));
     }
 
     #[test]

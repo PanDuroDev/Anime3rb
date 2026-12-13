@@ -5,8 +5,8 @@ import {
 } from "./preferences";
 
 /**
- * Flat, dot-namespaced resources keep keys greppable and let Arabic fall back
- * to English key by key while the translation pass is in progress.
+ * Flat, dot-namespaced resources keep keys greppable. The interface ships in
+ * English only.
  */
 const en = {
   "nav.home": "Home",
@@ -32,35 +32,13 @@ const en = {
 
 export type TranslationKey = keyof typeof en;
 
-const ar: Partial<Record<TranslationKey, string>> = {
-  "nav.home": "الرئيسية",
-  "nav.search": "البحث",
-  "nav.browse": "تصفح",
-  "nav.favorites": "المفضلة",
-  "nav.watchlist": "قائمة المشاهدة",
-  "nav.history": "السجل",
-  "nav.settings": "الإعدادات",
-  "action.retry": "إعادة المحاولة",
-  "action.cancel": "إلغاء",
-  "action.close": "إغلاق",
-  "action.back": "رجوع",
-  "action.loadMore": "المزيد",
-  "state.loading": "جارٍ التحميل…",
-  "state.empty": "لا يوجد شيء بعد",
-  "state.error": "حدث خطأ ما.",
-  "state.errorDetail": "{message}",
-  "settings.title": "الإعدادات",
-  "settings.eyebrow": "خصص تطبيقك",
-  "profiles.title": "من يشاهد؟",
-};
-
 export const RESOURCES: Readonly<Record<Locale, Partial<Record<TranslationKey, string>>>> =
-  Object.freeze({ en, ar });
+  Object.freeze({ en });
 
 export type TranslationParams = Record<string, string | number>;
 
-export function localeDirection(locale: Locale): "ltr" | "rtl" {
-  return locale === "ar" ? "rtl" : "ltr";
+export function localeDirection(_locale: Locale): "ltr" | "rtl" {
+  return "ltr";
 }
 
 /** Interpolate `{name}` placeholders without touching any other braces. */
@@ -121,8 +99,8 @@ export function formatDate(
 }
 
 /**
- * Pick the plural form for `count` using the locale's own rules (Arabic has
- * six forms), falling back to `other` when a form is not translated.
+ * Pick the plural form for `count` using the locale's own rules, falling back
+ * to `other` when a form is not translated.
  */
 export function plural(
   locale: Locale,

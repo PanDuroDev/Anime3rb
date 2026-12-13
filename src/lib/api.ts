@@ -76,6 +76,8 @@ export type AnimeMetadata = {
   maturityRating?: MaturityRating | null;
   /** Null or absent means the source did not provide an explicit NSFW flag. */
   nsfw?: boolean | null;
+  /** Kitsu's English synopsis, used when the provider description is not English. */
+  synopsis?: string | null;
 };
 export type ScheduledEpisode = {
   id: string;
