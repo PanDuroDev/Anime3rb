@@ -1,22 +1,20 @@
-/* Pinned to the physical window corner; fixed positioning escapes the
-   centered .app and its max-width. */
+/* macOS traffic lights, pinned to one spot in the window corner at every
+   window size: fixed positioning escapes the centered .app, and the same
+   pinned copy is used in the desktop, rail, tablet and narrow shells so the
+   buttons never jump when the window is resized. */
 .window-chrome {
   position: fixed;
-  top: 6px;
-  left: 6px;
+  top: 0;
+  left: 14px;
   z-index: 30; /* Above the sticky topbar (20), below the player (1000). */
-  display: none;
+  display: flex;
+  align-items: center;
+  height: var(--topbar-height, 52px);
   pointer-events: none;
 }
 
 .window-chrome .window-controls {
   pointer-events: auto;
-}
-
-@media (min-width: 901px) {
-  .window-chrome {
-    display: block;
-  }
 }
 
 /* The player owns the screen in true fullscreen; cinema already hides all
@@ -25,8 +23,8 @@ body:has(.player.is-native-fullscreen) .window-chrome {
   display: none;
 }
 
-/* Compact macOS-style traffic lights with a 32x40px desktop hit area and
-   individually revealed white glyphs. */
+/* 12px dots on a 20px pitch (8px gaps), like macOS. Each button is a
+   20x28px hit area around its dot. */
 .window-controls {
   display: flex;
   align-items: center;
@@ -35,10 +33,10 @@ body:has(.player.is-native-fullscreen) .window-chrome {
 
 .window-control {
   display: grid;
-  flex: 0 0 32px;
+  flex: 0 0 20px;
   place-items: center;
-  width: 32px;
-  height: 40px;
+  width: 20px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -49,11 +47,11 @@ body:has(.player.is-native-fullscreen) .window-chrome {
 
 .window-control::before {
   content: "";
-  width: 16px;
-  height: 16px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: var(--window-control-dot);
-  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .18);
+  box-shadow: inset 0 0 0 .5px var(--window-control-edge, rgba(0, 0, 0, .18));
   transition: background-color 140ms ease;
 }
 
@@ -63,12 +61,13 @@ body:has(.player.is-native-fullscreen) .window-chrome {
 }
 
 .window-control svg {
+  width: 12px;
+  height: 12px;
   color: rgba(0, 0, 0, .55);
   opacity: 0;
   transition: opacity 120ms ease;
 }
 
-.window-control:hover svg,
 .window-control:focus-visible svg {
   opacity: 1;
 }
@@ -78,17 +77,19 @@ body:has(.player.is-native-fullscreen) .window-chrome {
   opacity: 1;
 }
 
-/* macOS keeps inactive traffic lights neutral until the window is key again. */
-.window-controls.is-inactive .window-control {
+/* macOS keeps inactive traffic lights neutral until the window is key again,
+   but shows their colors while the pointer is over them. */
+.window-controls.is-inactive:not(:hover) .window-control {
   --window-control-dot: var(--window-control-inactive);
+  --window-control-edge: rgba(0, 0, 0, .1);
 }
 
-.window-control:hover { filter: brightness(.94); }
 .window-control:active { filter: brightness(.82); }
 
 .window-control:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: -4px;
+  border-radius: 50%;
 }
 
 @media (hover: none), (pointer: coarse) {
@@ -104,6 +105,6 @@ body:has(.player.is-native-fullscreen) .window-chrome {
   .window-control svg { transition: none; }
 }
 
-.window-control.is-close { --window-control-dot: #ff5f57; }
-.window-control.is-minimize { --window-control-dot: #febc2e; }
-.window-control.is-maximize { --window-control-dot: #28c840; }
+.window-control.is-close { --window-control-dot: #ff5f57; --window-control-edge: #e0443e; }
+.window-control.is-minimize { --window-control-dot: #febc2e; --window-control-edge: #dea123; }
+.window-control.is-maximize { --window-control-dot: #28c840; --window-control-edge: #1aab29; }
