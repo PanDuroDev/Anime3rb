@@ -304,3 +304,375 @@ input[type="file"]::file-selector-button:hover { background: var(--line-strong);
   border-color: transparent;
   background: #e0001a;
 }
+
+/* ---------- Who's watching?: fill everything below the top bar ---------- */
+.app-main:has(> main > .profile-picker) { padding-bottom: 0; }
+.profile-picker {
+  min-height: calc(100dvh - var(--topbar-height, 52px));
+  margin-block: 0;
+  border-radius: 0;
+}
+@media (max-width: 600px) {
+  .profile-picker { min-height: calc(100dvh - var(--topbar-height, 52px)); }
+}
+
+/* ---------- Anime pictures for the profile avatar ---------- */
+.avatar-poster-choice { width: 56px; height: 56px; overflow: hidden; padding: 0; }
+.avatar-poster-choice > img,
+.avatar-poster-choice > .image-placeholder,
+.avatar-poster-choice > .image-fallback {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+.avatar-poster-choice > .image-fallback .image-fallback-label { display: none; }
+.avatar-poster-choice:disabled { opacity: .55; cursor: progress; }
+
+/* ---------- Watchlist and Favorites actions on the title page ----------
+   Frosted glass buttons with an icon, like the Spotlight's secondary action.
+   When active they take a coloured tint instead of only a coloured label. */
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .watchlist-toggle,
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .anime-favorite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, .14);
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .22);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  transition: background-color 160ms ease, transform 120ms ease, color 160ms ease;
+}
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .anime-favorite > svg { width: 16px; height: 16px; }
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .watchlist-toggle:hover:not(:disabled),
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .anime-favorite:hover:not(:disabled) {
+  border: 0;
+  background: rgba(255, 255, 255, .24);
+  color: #fff;
+}
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .watchlist-toggle:active:not(:disabled),
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .anime-favorite:active:not(:disabled) { transform: scale(.97); }
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .watchlist-toggle[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 34%, rgba(255, 255, 255, .08));
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 70%, transparent);
+  color: #fff;
+}
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .anime-favorite[aria-pressed="true"] {
+  background: rgba(255, 55, 95, .26);
+  box-shadow: inset 0 0 0 .5px rgba(255, 55, 95, .6);
+  color: #fff;
+}
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .anime-favorite[aria-pressed="true"] > svg { color: #ff375f; }
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .watchlist-toggle[aria-pressed="true"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 44%, rgba(255, 255, 255, .08));
+}
+.anime-page .anime-head.anime-head.anime-head .anime-actions > .anime-favorite[aria-pressed="true"]:hover:not(:disabled) {
+  background: rgba(255, 55, 95, .34);
+}
+@media (pointer: coarse) {
+  .anime-page .anime-head.anime-head.anime-head .anime-actions > .watchlist-toggle,
+  .anime-page .anime-head.anime-head.anime-head .anime-actions > .anime-favorite { min-height: 44px; }
+}
+
+/* ---------- Card overlay actions (Favorite, Watchlist, Remove) ----------
+   Round frosted buttons with icons, like iOS media overlays, instead of
+   black square chips with a text label. */
+html body :is(.rail-item, .catalog-card) :is(.rail-watchlist, .catalog-watchlist, .rail-favorite, .card-favorite, .favorite-toggle, .rail-remove) {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(30, 30, 34, .5);
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .28), 0 2px 8px rgba(0, 0, 0, .25);
+  color: #fff;
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  backdrop-filter: saturate(180%) blur(16px);
+  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease, opacity 160ms ease;
+}
+html body :is(.rail-item, .catalog-card) :is(.rail-watchlist, .catalog-watchlist, .rail-favorite, .card-favorite, .favorite-toggle, .rail-remove) > svg {
+  width: 16px;
+  height: 16px;
+}
+html body :is(.rail-item, .catalog-card) :is(.rail-watchlist, .catalog-watchlist, .rail-favorite, .card-favorite, .favorite-toggle, .rail-remove):hover {
+  border: 0;
+  background: rgba(60, 60, 66, .72);
+  color: #fff;
+  transform: scale(1.06);
+}
+html body :is(.rail-item, .catalog-card) :is(.rail-watchlist, .catalog-watchlist, .rail-favorite, .card-favorite, .favorite-toggle, .rail-remove):active {
+  transform: scale(.94);
+}
+html body :is(.rail-item, .catalog-card) :is(.rail-watchlist, .catalog-watchlist)[aria-pressed="true"] {
+  background: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+  color: #fff;
+}
+html body :is(.rail-item, .catalog-card) :is(.rail-favorite, .card-favorite, .favorite-toggle)[aria-pressed="true"] {
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25);
+  color: #ff375f;
+}
+html body :is(.rail-item, .catalog-card) :is(.rail-watchlist, .catalog-watchlist)[aria-pressed="true"]:hover {
+  background: var(--accent-hover, var(--accent));
+}
+html body :is(.rail-item, .catalog-card) :is(.rail-favorite, .card-favorite, .favorite-toggle)[aria-pressed="true"]:hover {
+  background: #f2f2f7;
+  color: #ff375f;
+}
+html body :is(.rail-item, .catalog-card) .rail-remove:hover { color: #ff6961; }
+@media (pointer: coarse) {
+  html body :is(.rail-item, .catalog-card) :is(.rail-watchlist, .catalog-watchlist, .rail-favorite, .card-favorite, .favorite-toggle, .rail-remove) {
+    width: 36px; min-width: 36px; height: 36px; min-height: 36px;
+  }
+}
+
+/* ---------- Shelves: chevron buttons and mouse drag ---------- */
+html body .rail-controls { gap: 6px; }
+html body .rail-arrow,
+html body .home-page .rail-arrow,
+html body .catalog-page .rail-arrow {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--soft, rgba(255, 255, 255, .08));
+  box-shadow: inset 0 0 0 .5px var(--line);
+  color: var(--text);
+  transition: background-color 160ms ease, opacity 160ms ease, transform 120ms ease;
+}
+html body .rail-arrow:hover:not(:disabled),
+html body .home-page .rail-arrow:hover:not(:disabled),
+html body .catalog-page .rail-arrow:hover:not(:disabled) {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  color: var(--text);
+}
+html body .rail-arrow:active:not(:disabled) { filter: brightness(.9); }
+html body .rail-arrow:disabled { opacity: .3; }
+html body .rail-arrow > svg { width: 18px; height: 18px; }
+@media (pointer: coarse) {
+  html body .rail-arrow { flex-basis: 36px; width: 36px; height: 36px; }
+}
+@media (pointer: fine) {
+  .rail-scroll { cursor: grab; }
+  .rail-scroll.is-dragging { cursor: grabbing; scroll-snap-type: none; scroll-behavior: auto; user-select: none; }
+  .rail-scroll.is-dragging * { pointer-events: none; }
+}
+
+/* ---------- Search fields: macOS style ----------
+   Compact rounded field, magnifier on the leading side, a quiet glow on focus
+   instead of a bright outline, and a width that follows the window. */
+html body .searchbox {
+  gap: 2px;
+  width: clamp(200px, 38vw, 440px);
+  min-height: 34px;
+  padding: 0 12px 0 4px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 12%, transparent);
+  transition: background-color 160ms ease, box-shadow 160ms ease, width 200ms ease;
+}
+html body .searchbox:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
+html body .searchbox:focus-within {
+  outline: none;
+  border: 0;
+  background: color-mix(in srgb, var(--text) 13%, transparent);
+  box-shadow:
+    inset 0 0 0 .5px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+html body .searchbox input {
+  padding: 6px 0;
+  font-size: 14px;
+}
+html body .searchbox button {
+  order: -1;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+}
+html body .searchbox button:hover { background: transparent; color: var(--text); }
+html body .searchbox button > svg { width: 16px; height: 16px; }
+/* Keyboard users still get a visible focus cue on the search button itself. */
+html body .searchbox button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: -2px;
+}
+@media (max-width: 900px) {
+  html body .searchbox { width: clamp(180px, 46vw, 380px); }
+}
+html body .app[data-shell="phone"] .searchbox {
+  width: 100%;
+  min-height: 36px;
+}
+@media (hover: none), (pointer: coarse) {
+  html body .searchbox { min-height: 40px; }
+  /* 16px stops iOS from zooming into the field. */
+  html body .searchbox input { font-size: 16px; }
+  html body .searchbox button { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+}
+
+/* The episode filter on the title page follows the same field style. */
+html body .episode-search input {
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 12%, transparent);
+  font-size: 14px;
+}
+html body .episode-search input:focus,
+html body .episode-search input:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 .5px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* ---------- Browse: filters and pop-up menus ----------
+   The filter bar sits on the page instead of in a framed box, the selects are
+   macOS pop-up buttons, and their menus use the translucent menu material with
+   rounded highlight rows and a leading checkmark. */
+html body .browse-page .browse-filters {
+  gap: 10px 14px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--radius-surface, 16px);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  box-shadow: inset 0 0 0 .5px var(--line);
+}
+html body .browse-page .browse-filter > span,
+html body .browse-page .browse-sort-select > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+html body .browse-page .browse-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 4px 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 14%, transparent), 0 1px 1px rgba(0, 0, 0, .12);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+html body .browse-page .browse-select-trigger:hover:not(:disabled) {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+html body .browse-page .browse-select-trigger:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+html body .browse-page .browse-select-indicator {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+}
+html body .browse-page .browse-select-trigger[aria-expanded="true"] > svg,
+html body .browse-page .browse-select-indicator > svg { transform: none; color: #fff; }
+html body .browse-page .browse-select-menu {
+  top: calc(100% + 6px);
+  gap: 1px;
+  padding: 5px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(28px);
+  backdrop-filter: saturate(180%) blur(28px);
+  box-shadow:
+    inset 0 0 0 .5px color-mix(in srgb, var(--text) 18%, transparent),
+    0 12px 32px rgba(0, 0, 0, .35),
+    0 2px 6px rgba(0, 0, 0, .2);
+  animation: macos-menu-in 120ms ease-out;
+}
+@keyframes macos-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body .browse-page .browse-select-menu { animation: none; }
+}
+html body .browse-page .browse-select-option {
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+html body .browse-page .browse-select-option[aria-selected="true"] {
+  background: transparent;
+  font-weight: 600;
+}
+html body .browse-page .browse-select-option:hover,
+html body .browse-page .browse-select-option:focus-visible {
+  outline: none;
+  background: var(--accent);
+  color: #fff;
+}
+html body .browse-page .browse-select-check {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 16px;
+  width: 16px;
+}
+html body .browse-page .browse-select-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .browse-page .browse-filters > .ghost {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent-text, var(--accent));
+  font-size: 13px;
+  font-weight: 500;
+}
+html body .browse-page .browse-filters > .ghost:hover:not(:disabled) {
+  border: 0;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-text, var(--accent));
+}
+html body .browse-page .browse-filters > .ghost:disabled { background: transparent; color: var(--muted); opacity: .6; }
+@media (hover: none), (pointer: coarse) {
+  html body .browse-page .browse-select-trigger { min-height: 40px; height: 40px; }
+  html body .browse-page .browse-select-option { min-height: 40px; }
+  html body .browse-page .browse-filters > .ghost { min-height: 40px; }
+}

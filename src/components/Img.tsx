@@ -48,6 +48,12 @@ function requestImage(src: string) {
   return request;
 }
 
+/** Loads a provider poster through the Rust proxy and returns it as a data URL. */
+export function loadPosterDataUrl(src: string): Promise<string> {
+  const cached = cache.get(src);
+  return cached ? Promise.resolve(cached) : requestImage(src);
+}
+
 function observePoster(target: Element, onVisible: () => void) {
   if (typeof IntersectionObserver === "undefined") {
     onVisible();

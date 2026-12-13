@@ -33,6 +33,10 @@ import {
 } from "../lib/avatar-assets";
 import { processAvatarFile, processPickerBackgroundFile } from "../lib/avatar-image";
 import { BUNDLED_AVATARS } from "../lib/avatars";
+import { avatarPosterChoices, posterDataUrlToFile } from "../lib/avatar-posters";
+import { readProgress } from "../lib/api";
+import { readPersonalLibrary } from "../lib/personal-library";
+import { Img, loadPosterDataUrl } from "../components/Img";
 import { t } from "../lib/i18n";
 
 export type AccountPage = "signin" | "signup" | "profiles" | "account";
@@ -71,6 +75,11 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  // Real anime pictures for the avatar: posters of the titles this profile saved or watched.
+  const animePosters = useMemo(
+    () => (requestedPage === "account" ? avatarPosterChoices([readPersonalLibrary(), readProgress()]) : []),
+    [requestedPage, revision],
+  );
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
 
   useEffect(() => subscribeAccounts(() => setRevision((value) => value + 1)), []);
@@ -206,7 +215,25 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
   const onAvatarFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || !current) return;
+    if (file) await applyAvatarFile(file);
+  };
+
+  const chooseAnimePoster = async (image: string, name: string) => {
+    if (!current) return;
+    setError("");
+    setNotice("");
+    setAvatarBusy(true);
+    try {
+      const file = await posterDataUrlToFile(await loadPosterDataUrl(image), name);
+      await applyAvatarFile(file);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not use that picture.");
+      setAvatarBusy(false);
+    }
+  };
+
+  const applyAvatarFile = async (file: File) => {
+    if (!current) return;
     setError("");
     setNotice("");
     setAvatarBusy(true);
@@ -549,6 +576,26 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
                   </button>
                 ))}
               </div>
+              {animePosters.length > 0 && (
+                <div className="account-field">
+                  <span>Anime pictures <small>From the titles you watched and saved</small></span>
+                  <div className="avatar-choice-grid avatar-poster-grid" role="group" aria-label="Anime pictures">
+                    {animePosters.map((poster) => (
+                      <button
+                        key={poster.image}
+                        className="avatar-choice avatar-poster-choice"
+                        type="button"
+                        aria-label={`Use a picture from ${poster.name}`}
+                        title={poster.name}
+                        disabled={avatarBusy}
+                        onClick={() => void chooseAnimePoster(poster.image, poster.name)}
+                      >
+                        <Img src={poster.image} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <label className="account-field">
                 <span>Upload image <small>JPEG, PNG, WebP, GIF, AVIF or BMP</small></span>
                 <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" disabled={avatarBusy} onChange={(event) => void onAvatarFile(event)} />

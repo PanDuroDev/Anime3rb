@@ -71,7 +71,7 @@ export default function BrowseSelect({
         onKeyDown={handleKeyDown}
       >
         <span>{options[selectedIndex]?.label ?? ""}</span>
-        <Icon name="chevron-down" size={16} />
+        <span className="browse-select-indicator" aria-hidden="true"><Icon name="chevron-up-down" size={14} /></span>
       </button>
       {open && (
         <div className="browse-select-menu" id={listId} role="listbox" aria-label={label}>
@@ -100,8 +100,10 @@ export default function BrowseSelect({
                 }
               }}
             >
-              <span>{option.label}</span>
-              {option.value === value && <Icon name="check" size={16} />}
+              <span className="browse-select-check" aria-hidden="true">
+                {option.value === value && <Icon name="check" size={14} />}
+              </span>
+              <span className="browse-select-label">{option.label}</span>
             </button>
           ))}
         </div>

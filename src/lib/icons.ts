@@ -1,5 +1,13 @@
 // Icon paths taken from the Anime3rb-Skin extension (MingCute fill set).
 export const iconPaths: Record<string, { viewBox: string; body: string }> = {
+  "chevron-right": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"m9.2 16.6 4.6-4.6-4.6-4.6 1.4-1.4 6 6-6 6z\"/>"
+  },
+  "chevron-up-down": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"m12 4.6 4.7 4.7-1.4 1.4L12 7.4l-3.3 3.3-1.4-1.4zm0 14.8-4.7-4.7 1.4-1.4 3.3 3.3 3.3-3.3 1.4 1.4z\"/>"
+  },
   "chevron-down": {
     "viewBox": "0 0 24 24",
     "body": "<path fill=\"currentColor\" d=\"m7.4 9.2 4.6 4.6 4.6-4.6 1.4 1.4-6 6-6-6z\"/>"
