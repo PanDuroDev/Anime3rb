@@ -1018,6 +1018,9 @@ export default function App() {
                     : <span>!</span>}
                 </button>
                 {accountMenuOpen && (
+                  <div className="account-menu-scrim" aria-hidden="true" data-tauri-drag-region="false" />
+                )}
+                {accountMenuOpen && (
                   <div id="account-menu" className="account-menu-popover" role="menu" aria-label="Account menu" ref={accountMenuRef} data-tauri-drag-region="false">
                     <div className="account-menu-current">
                       <span className="account-menu-avatar" aria-hidden="true">
