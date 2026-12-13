@@ -198,9 +198,7 @@ it("tracks PiP entry and exit and restores PiP on the same video after a source 
   const user = userEvent.setup();
   const view = renderPlayer();
   const video = view.container.querySelector("video");
-  const pipButton = screen.getByRole("button", { name: "Picture in picture" });
-
-  await waitFor(() => expect(pipButton.hasAttribute("disabled")).toBe(false));
+  const pipButton = await screen.findByRole("button", { name: "Picture in picture" });
   await user.click(pipButton);
   await waitFor(() => expect(pipButton.getAttribute("aria-pressed")).toBe("true"));
   expect(pip.request).toHaveBeenCalledTimes(1);
@@ -225,18 +223,13 @@ it("tracks PiP entry and exit and restores PiP on the same video after a source 
   expect(pip.exit).toHaveBeenCalledTimes(1);
 });
 
-it("disables PiP for embedded playback with an accessible explanation", async () => {
+it("hides PiP for embedded playback", async () => {
   installPictureInPicture();
   restorePictureInPicture = restorePictureInPictureEnvironment;
   media.source = 3;
 
   const view = renderPlayer();
-  const pipButton = screen.getByRole("button", { name: "Picture in picture" });
-  await waitFor(() => expect(pipButton.hasAttribute("disabled")).toBe(true));
-
-  expect(pipButton.getAttribute("title")).toBe("Picture-in-picture is unavailable for embedded players");
-  expect(pipButton.getAttribute("aria-describedby")).toBe("player-pip-unavailable");
-  expect(screen.getByText("Picture-in-picture is unavailable for embedded players").className).toContain("sr-only");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Picture in picture" })).toBeNull());
   expect(view.container.querySelector("iframe")).not.toBeNull();
   expect(view.container.querySelector("video")).toBeNull();
 });
@@ -253,16 +246,11 @@ it("guards platforms without the app's native video PiP support", async () => {
   });
 
   renderPlayer();
-  const pipButton = screen.getByRole("button", { name: "Picture in picture" });
-  await waitFor(() => expect(pipButton.hasAttribute("disabled")).toBe(true));
-  expect(pipButton.getAttribute("title")).toBe("Picture-in-picture is unavailable on this platform");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Picture in picture" })).toBeNull());
 });
 
-it("disables PiP when the browser API is unavailable", async () => {
+it("hides PiP when the browser API is unavailable", async () => {
   restorePictureInPicture = restorePictureInPictureEnvironment;
   renderPlayer();
-  const pipButton = screen.getByRole("button", { name: "Picture in picture" });
-
-  await waitFor(() => expect(pipButton.hasAttribute("disabled")).toBe(true));
-  expect(pipButton.getAttribute("title")).toBe("Picture-in-picture is unavailable in this environment");
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Picture in picture" })).toBeNull());
 });

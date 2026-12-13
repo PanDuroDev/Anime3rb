@@ -231,6 +231,35 @@ it("reveals hidden controls on a touch tap without toggling playback", () => {
   }
 });
 
+it("does not press a control with the tap that reveals hidden controls", () => {
+  vi.useFakeTimers();
+  try {
+    media.playing = true;
+    const { container, getByRole } = renderPlayer();
+    const surface = container.querySelector<HTMLElement>(".player")!;
+    act(() => vi.advanceTimersByTime(3000));
+    expect(surface.classList.contains("hide")).toBe(true);
+
+    // On a phone the click lands on whichever control appears under the finger.
+    const settings = getByRole("button", { name: "Settings" });
+    fireEvent.pointerDown(settings, { pointerType: "touch", pointerId: 2, clientX: 300, clientY: 200 });
+    fireEvent.pointerUp(settings, { pointerType: "touch", pointerId: 2, clientX: 300, clientY: 200 });
+    fireEvent.click(settings);
+    expect(surface.classList.contains("hide")).toBe(false);
+    expect(settings.getAttribute("aria-expanded")).not.toBe("true");
+    expect(container.querySelector(".panel:not([hidden])")).toBeNull();
+
+    // Once the controls are visible, the next tap works normally.
+    act(() => vi.advanceTimersByTime(800));
+    fireEvent.pointerDown(settings, { pointerType: "touch", pointerId: 3, clientX: 300, clientY: 200 });
+    fireEvent.pointerUp(settings, { pointerType: "touch", pointerId: 3, clientX: 300, clientY: 200 });
+    fireEvent.click(settings);
+    expect(container.querySelector(".panel:not([hidden])")).not.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("does not auto-seek when playback is paused or the marker end boundary has passed", async () => {
   writeAutoSkipOpeningPreference(true);
   const { video } = renderPlayer();
