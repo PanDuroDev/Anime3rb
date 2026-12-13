@@ -43,6 +43,11 @@ describe("discoverPlans", () => {
     expect(discoverPlans({ genres: [], types: [{ value: "tv", label: "" }] }, [{ value: "title", label: "" }])).toEqual([]);
   });
 
+  it("tolerates missing or partial provider data", () => {
+    expect(discoverPlans({} as BrowseFilterOptions, undefined)).toEqual([]);
+    expect(genreValueForLabel({} as BrowseFilterOptions, "Action")).toBeNull();
+  });
+
   it("matches sort values by their slug", () => {
     expect(findSortValue([{ value: "score", label: "" }], [/^rate$/, /score/])).toBe("score");
     expect(findSortValue([{ value: "title", label: "" }], [/rate/])).toBeNull();

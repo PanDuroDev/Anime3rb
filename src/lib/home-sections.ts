@@ -51,8 +51,9 @@ export function findSortValue(options: readonly BrowseSortOption[], hints: reado
 /** The sections to request, given the provider's filters and sort options. */
 export function discoverPlans(
   filters: BrowseFilterOptions | null,
-  sortOptions: readonly BrowseSortOption[],
+  sortOptions: readonly BrowseSortOption[] | null | undefined,
 ): DiscoverPlan[] {
+  sortOptions = sortOptions ?? [];
   const plans: DiscoverPlan[] = [];
   const rating = findSortValue(sortOptions, [/^rate$/, /rat(e|ing)/, /score/]);
   if (rating) {
@@ -62,12 +63,12 @@ export function discoverPlans(
   if (release) {
     plans.push({ key: "new-releases", title: "New releases", filters: NO_FILTERS, sortValue: release, ascending: false });
   }
-  const movie = filters?.types.find((option) => /^movies?$/.test(option.value));
+  const movie = filters?.types?.find((option) => /^movies?$/.test(option.value));
   if (movie) {
     const selection = { genre: null, catalogType: movie.value };
     plans.push({ key: "movies", title: "Movies", filters: selection, sortValue: null, ascending: null, seeAll: selection });
   }
-  const genres = new Set(filters?.genres.map((option) => option.value) ?? []);
+  const genres = new Set(filters?.genres?.map((option) => option.value) ?? []);
   for (const genre of GENRE_SHELVES.filter((value) => genres.has(value)).slice(0, MAX_GENRE_SHELVES)) {
     const selection = { genre, catalogType: null };
     plans.push({
@@ -86,7 +87,7 @@ export function discoverPlans(
 export function genreValueForLabel(filters: BrowseFilterOptions | null, label: string): string | null {
   const wanted = label.trim().toLowerCase();
   if (!wanted) return null;
-  const option = filters?.genres.find((genre) =>
+  const option = filters?.genres?.find((genre) =>
     genre.value === wanted || browseOptionLabel(genre.value).toLowerCase() === wanted,
   );
   return option?.value ?? null;

@@ -83,10 +83,10 @@ export default function HomeScreen({
     let live = true;
     void (async () => {
       const [filterResult, firstPage] = await Promise.allSettled([browseFilters(), browse(1, NO_FILTERS)]);
-      const options = filterResult.status === "fulfilled" ? filterResult.value : null;
+      const options = filterResult.status === "fulfilled" ? filterResult.value ?? null : null;
       if (!live) return;
       setFilters(options);
-      const plans = discoverPlans(options, firstPage.status === "fulfilled" ? firstPage.value.sortOptions : []);
+      const plans = discoverPlans(options, firstPage.status === "fulfilled" ? firstPage.value?.sortOptions ?? [] : []);
       const loaded: Array<DiscoverSection | null> = plans.map(() => null);
       let next = 0;
       const worker = async () => {
@@ -95,7 +95,7 @@ export default function HomeScreen({
           const plan = plans[index];
           try {
             const result = await browse(1, plan.filters, plan.sortValue, plan.ascending);
-            const items = shelfItems(result.items);
+            const items = shelfItems(result?.items ?? []);
             loaded[index] = items.length ? { ...plan, items } : null;
           } catch {
             loaded[index] = null;
@@ -120,10 +120,10 @@ export default function HomeScreen({
     void (async () => {
       try {
         const details = await fetchAnime(lastWatchedAnimeUrl);
-        const genre = details.genres.map((label) => genreValueForLabel(filters, label)).find(Boolean);
+        const genre = (details?.genres ?? []).map((label) => genreValueForLabel(filters, label)).find(Boolean);
         if (!genre) return;
         const result = await browse(1, { genre, catalogType: null });
-        const items = shelfItems(result.items, details.url || lastWatchedAnimeUrl);
+        const items = shelfItems(result?.items ?? [], details.url || lastWatchedAnimeUrl);
         if (live && items.length) {
           setBecause({
             title: `Because you watched ${details.name || lastWatched?.name || "this"}`,
