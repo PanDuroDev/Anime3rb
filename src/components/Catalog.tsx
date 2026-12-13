@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 import { Img } from "./Img";
 import { animeMetadata, type Card, type Progress } from "../lib/api";
@@ -123,34 +124,119 @@ function useVisibleCatalogItems(items: Card[]): Card[] | null {
   return resolved?.key === key && resolved.hideAdultContent ? resolved.items : null;
 }
 
-function CardContextMenu({ anime, onClose }: { anime: PersonalLibraryAnime; onClose: () => void }) {
+/** Where a card's long-press (or right-click) menu was asked for. */
+type CardMenuAt = { key: string; x: number; y: number };
+
+/** Opens the card menu at the press point; returns null when the card has no actions. */
+function cardMenuRequest(event: ReactMouseEvent, key: string, enabled: boolean): CardMenuAt | null {
+  if (!enabled) return null;
+  event.preventDefault();
+  const box = event.currentTarget.getBoundingClientRect();
+  // Keyboard context-menu keys report 0,0: use the card's centre instead.
+  const fromKeyboard = event.clientX === 0 && event.clientY === 0;
+  return {
+    key,
+    x: fromKeyboard ? box.left + box.width / 2 : event.clientX,
+    y: fromKeyboard ? box.top + box.height / 2 : event.clientY,
+  };
+}
+
+const MENU_MARGIN = 8;
+
+/**
+ * A macOS-style context menu that opens at the press point and flips to stay
+ * on screen. Pressing anywhere outside it, scrolling, resizing or Escape
+ * closes it; the outside press only closes it and never reaches the page.
+ */
+function CardContextMenu({
+  anime,
+  x,
+  y,
+  onClose,
+}: {
+  anime: PersonalLibraryAnime;
+  x: number;
+  y: number;
+  onClose: () => void;
+}) {
   const library = usePersonalLibrary();
   const favorite = library.has("favorites", anime);
   const watchlisted = library.has("watchlist", anime);
-  return (
-    <div className="card-context-menu" role="menu" aria-label={`Actions for ${anime.name}`}>
-      <button type="button" role="menuitem" onClick={() => {
-        favorite ? library.remove("favorites", anime) : library.add("favorites", anime);
-        onClose();
-      }}>
-        <Icon name="heart" size={16} />
-        {favorite ? "Remove from Favorites" : "Add to Favorites"}
-      </button>
-      <button type="button" role="menuitem" onClick={() => {
-        watchlisted ? library.remove("watchlist", anime) : library.add("watchlist", anime);
-        onClose();
-      }}>
-        <Icon name="bookmark" size={16} />
-        {watchlisted ? "Remove from Watchlist" : "Add to Watchlist"}
-      </button>
-      <button className="card-context-dismiss" type="button" onClick={onClose}>Close</button>
-    </div>
+  const menu = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ left: number; top: number; origin: string } | null>(null);
+
+  useLayoutEffect(() => {
+    const box = menu.current;
+    if (!box) return;
+    const width = box.offsetWidth;
+    const height = box.offsetHeight;
+    const openLeft = x + width + MENU_MARGIN > window.innerWidth;
+    const openUp = y + height + MENU_MARGIN > window.innerHeight;
+    const clamp = (value: number, max: number) => Math.max(MENU_MARGIN, Math.min(value, max - MENU_MARGIN));
+    setPlace({
+      left: clamp(openLeft ? x - width : x, window.innerWidth - width),
+      top: clamp(openUp ? y - height : y, window.innerHeight - height),
+      origin: `${openUp ? "bottom" : "top"} ${openLeft ? "right" : "left"}`,
+    });
+  }, [x, y]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { event.preventDefault(); onClose(); }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onClose);
+    window.addEventListener("scroll", onClose, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onClose);
+      window.removeEventListener("scroll", onClose, true);
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div
+      className="card-menu-layer"
+      data-tauri-drag-region="false"
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) { event.preventDefault(); onClose(); }
+      }}
+      onContextMenu={(event) => { event.preventDefault(); if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div
+        ref={menu}
+        className="card-context-menu"
+        role="menu"
+        aria-label={`Actions for ${anime.name}`}
+        style={place
+          ? { left: place.left, top: place.top, transformOrigin: place.origin }
+          : { left: x, top: y, visibility: "hidden" }}
+      >
+        <p className="card-context-title" dir="auto" aria-hidden="true">{anime.name}</p>
+        <button type="button" role="menuitem" onClick={() => {
+          favorite ? library.remove("favorites", anime) : library.add("favorites", anime);
+          onClose();
+        }}>
+          <span>{favorite ? "Remove from Favorites" : "Add to Favorites"}</span>
+          <Icon name="heart" size={16} />
+        </button>
+        <button type="button" role="menuitem" onClick={() => {
+          watchlisted ? library.remove("watchlist", anime) : library.add("watchlist", anime);
+          onClose();
+        }}>
+          <span>{watchlisted ? "Remove from Watchlist" : "Add to Watchlist"}</span>
+          <Icon name={watchlisted ? "check" : "plus"} size={16} />
+        </button>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
 export function CardGrid({ items, open }: { items: Card[]; open: (url: string) => void }) {
   const library = usePersonalLibrary();
-  const [contextMenuKey, setContextMenuKey] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<CardMenuAt | null>(null);
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const visibleItems = useVisibleCatalogItems(items);
 
   if (visibleItems === null) {
@@ -181,10 +267,8 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
           <div className="catalog-card" key={cardKey}>
             <button
               onContextMenu={(event) => {
-                if (window.matchMedia("(pointer: coarse)").matches && savedAnime) {
-                  event.preventDefault();
-                  setContextMenuKey(cardKey);
-                }
+                const request = cardMenuRequest(event, cardKey, Boolean(savedAnime));
+                if (request) setContextMenu(request);
               }}
               className="card"
               type="button"
@@ -192,7 +276,7 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
               title={item.providerId && item.providerId !== "anime3rb"
                 ? "Provider-specific navigation is not available yet"
                 : undefined}
-              onClick={() => { setContextMenuKey(null); open(item.url); }}
+              onClick={() => { setContextMenu(null); open(item.url); }}
             >
               <span className="poster">
                 <Img src={item.image} />
@@ -219,8 +303,8 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
             {!item.episode && savedAnime && (
               <FavoriteButton anime={savedAnime} className="card-favorite" />
             )}
-            {savedAnime && contextMenuKey === cardKey && (
-              <CardContextMenu anime={savedAnime} onClose={() => setContextMenuKey(null)} />
+            {savedAnime && contextMenu?.key === cardKey && (
+              <CardContextMenu anime={savedAnime} x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} />
             )}
           </div>
         );
@@ -248,7 +332,8 @@ export function Rail({
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
-  const [contextMenuKey, setContextMenuKey] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<CardMenuAt | null>(null);
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const library = usePersonalLibrary();
   const visibleItems = useVisibleCatalogItems(items);
   useDragScroll(scroller, Boolean(visibleItems?.length));
@@ -345,10 +430,8 @@ export function Rail({
               <div className="rail-item" key={item.url}>
                 <button
                   onContextMenu={(event) => {
-                    if (window.matchMedia("(pointer: coarse)").matches && savedAnime) {
-                      event.preventDefault();
-                      setContextMenuKey(item.url);
-                    }
+                    const request = cardMenuRequest(event, item.url, Boolean(savedAnime));
+                    if (request) setContextMenu(request);
                   }}
                   className="rail-card"
                   type="button"
@@ -356,7 +439,7 @@ export function Rail({
                   title={item.providerId && item.providerId !== "anime3rb"
                     ? "Provider-specific navigation is not available yet"
                     : undefined}
-                  onClick={() => { setContextMenuKey(null); open(item); }}
+                  onClick={() => { setContextMenu(null); open(item); }}
                 >
                   <span className="poster">
                     <Img src={item.image} />
@@ -390,8 +473,8 @@ export function Rail({
                 {!item.episode && savedAnime && (
                   <FavoriteButton anime={savedAnime} className="rail-favorite" />
                 )}
-                {savedAnime && contextMenuKey === item.url && (
-                  <CardContextMenu anime={savedAnime} onClose={() => setContextMenuKey(null)} />
+                {savedAnime && contextMenu?.key === item.url && (
+                  <CardContextMenu anime={savedAnime} x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} />
                 )}
                 {onRemove && (
                   <button

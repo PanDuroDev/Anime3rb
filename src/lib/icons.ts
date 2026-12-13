@@ -129,6 +129,22 @@ export const iconPaths: Record<string, { viewBox: string; body: string }> = {
     "viewBox": "0 0 24 24",
     "body": "<path fill=\"currentColor\" d=\"M12 21s-8.5-5.2-9.8-10.5C1 5.7 6.3 2.4 10 5.1L12 7l2-1.9c3.7-2.7 9-0 7.8 5.4C20.5 15.8 12 21 12 21Z\"/>"
   },
+  "person": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M12 12a4.5 4.5 0 1 0 0-9a4.5 4.5 0 0 0 0 9Zm0 2c-4.4 0-8 2.2-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.8-3.6-5-8-5Z\"/>"
+  },
+  "people": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M9 11.5a4 4 0 1 0 0-8a4 4 0 0 0 0 8Zm0 1.8c-3.9 0-7 2-7 4.5v1.2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1.2c0-2.5-3.1-4.5-7-4.5Zm7.5-1.8a3.3 3.3 0 1 0 0-6.6a3.3 3.3 0 0 0 0 6.6Zm.6 1.9c1.7.9 2.9 2.5 2.9 4.4V20h2a1 1 0 0 0 1-1v-.9c0-2.1-2.6-3.8-5.9-3.7Z\"/>"
+  },
+  "person-add": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M10 11.5a4 4 0 1 0 0-8a4 4 0 0 0 0 8Zm0 1.8c-3.9 0-7 2-7 4.5v1.2a1 1 0 0 0 1 1h9.6a6 6 0 0 1 .9-6.6a10 10 0 0 0-4.5-.1ZM18 13a1 1 0 0 1 1 1v2h2a1 1 0 1 1 0 2h-2v2a1 1 0 1 1-2 0v-2h-2a1 1 0 1 1 0-2h2v-2a1 1 0 0 1 1-1Z\"/>"
+  },
+  "sign-out": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 16l-4-4l4-4m-4 4h10\"/>"
+  },
   "bookmark": {
     "viewBox": "0 0 24 24",
     "body": "<path fill=\"currentColor\" d=\"M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1Z\"/>"

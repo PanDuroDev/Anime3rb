@@ -960,7 +960,7 @@ export default function App() {
         )}
         <div className="app-shell">
           {(shellMode === "desktop" || shellMode === "rail") && (
-            <aside className="app-sidebar">
+            <aside className="app-sidebar" data-tauri-drag-region="deep">
               <nav className="sidebar-groups" aria-label="App pages">
                 {NAVIGATION_GROUPS.map((group) => (
                   <div className="sidebar-group" key={group.label}>
@@ -987,8 +987,9 @@ export default function App() {
           )}
 
           <div className="app-main">
-            <header className="topbar" data-tauri-drag-region>
-              <div className="topbar-start" data-tauri-drag-region>
+            {/* "deep": the whole bar moves the window, except its buttons and fields. */}
+            <header className="topbar" data-tauri-drag-region="deep">
+              <div className="topbar-start">
                 {IS_DESKTOP && <WindowControls />}
                 <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
                   <img className="brand-logo" src={appLogo} alt="" aria-hidden="true" />
@@ -1017,14 +1018,29 @@ export default function App() {
                     : <span>!</span>}
                 </button>
                 {accountMenuOpen && (
-                  <div id="account-menu" className="account-menu-popover" role="menu" aria-label="Account menu" ref={accountMenuRef}>
+                  <div id="account-menu" className="account-menu-popover" role="menu" aria-label="Account menu" ref={accountMenuRef} data-tauri-drag-region="false">
                     <div className="account-menu-current">
-                      <strong>{accountStatus.corrupt ? "Account data error" : currentAccount?.displayName ?? "Guest"}</strong>
-                      <small>{accountStatus.corrupt ? "Export or repair account data" : currentAccount?.email || "Guest profile"}</small>
+                      <span className="account-menu-avatar" aria-hidden="true">
+                        {currentAccount
+                          ? <ProfileAvatarImage avatar={currentAccount.avatar} still initials={accountInitials(currentAccount.displayName, currentAccount.email)} />
+                          : <span>!</span>}
+                      </span>
+                      <span className="account-menu-identity">
+                        <strong>{accountStatus.corrupt ? "Account data error" : currentAccount?.displayName ?? "Guest"}</strong>
+                        <small>{accountStatus.corrupt ? "Export or repair account data" : currentAccount?.email || "Guest profile"}</small>
+                      </span>
                     </div>
-                    <button type="button" role="menuitem" onClick={() => openAccountRoute("profiles")}>Switch profile</button>
-                    <button type="button" role="menuitem" onClick={() => openAccountRoute("signup")}>Add account</button>
-                    <button type="button" role="menuitem" onClick={() => openAccountRoute("account")}>Account settings</button>
+                    <hr className="account-menu-separator" />
+                    <button type="button" role="menuitem" onClick={() => openAccountRoute("profiles")}>
+                      <Icon name="people" size={16} /><span>Switch profile</span>
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => openAccountRoute("signup")}>
+                      <Icon name="person-add" size={16} /><span>Add account</span>
+                    </button>
+                    <hr className="account-menu-separator" />
+                    <button type="button" role="menuitem" onClick={() => openAccountRoute("account")}>
+                      <Icon name="person" size={16} /><span>Account settings</span>
+                    </button>
                     <button
                       type="button"
                       role="menuitem"
@@ -1033,11 +1049,12 @@ export default function App() {
                         navigateTo("settings");
                       }}
                     >
-                      Settings
+                      <Icon name="settings" size={16} /><span>Settings</span>
                     </button>
+                    <hr className="account-menu-separator" />
                     {currentAccount?.kind === "account"
-                      ? <button type="button" role="menuitem" onClick={performSignOut}>Sign out</button>
-                      : <button type="button" role="menuitem" onClick={() => openAccountRoute("signin")}>Sign in</button>}
+                      ? <button type="button" role="menuitem" onClick={performSignOut}><Icon name="sign-out" size={16} /><span>Sign out</span></button>
+                      : <button type="button" role="menuitem" onClick={() => openAccountRoute("signin")}><Icon name="person" size={16} /><span>Sign in</span></button>}
                   </div>
                 )}
                 <button ref={navigationMenuToggleRef} className="navigation-menu-toggle" type="button"
