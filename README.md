@@ -1,106 +1,154 @@
 # Anime3rb
 
-A desktop and mobile client for [anime3rb.com](https://anime3rb.com), built with **Tauri 2 + React 19 + TypeScript**.
-Scraping follows the approach of [animeiat_cli](https://github.com/PanDuroDev/animeiat_cli), and the player uses the
-HackerTube-style control bar from [Anime3rb-Skin](https://github.com/PanDuroDev/Anime3rb-Skin).
+An unofficial desktop and Android client for [anime3rb.com](https://anime3rb.com), built with
+**Tauri 2, React 19 and TypeScript**, with a Rust backend for scraping and metadata. The
+interface is English only and styled after macOS and iOS.
 
-**Current release: [v0.3.6](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.3.6)**
+**Current release: [v0.7.0](https://github.com/PanDuroDev/Anime3rb/releases/latest)** ·
+[All releases](https://github.com/PanDuroDev/Anime3rb/releases) · [Changelog](CHANGELOG.md)
+
+## Download
+
+Every release ships these files:
+
+| Platform | Files |
+| --- | --- |
+| Windows x64 | `Anime3rb_<version>_x64-setup.exe` (NSIS installer) and `Anime3rb_<version>_x64_en-US.msi`, each with an updater `.sig` file |
+| Android | Release-signed APKs, one per ABI: `app-arm64-v8a-release.apk`, `app-armeabi-v7a-release.apk`, `app-x86_64-release.apk` and `app-x86-release.apk` |
+
+Most phones need `app-arm64-v8a-release.apk`. Release APKs are signed with the project's
+production key, so a new APK installs over the previous one. The APKs are distributed on GitHub
+only, not on Google Play.
+
+The release workflow builds no Linux, macOS or iOS packages, and those platforms are not supported.
 
 ## Features
 
-- **Home** — latest episodes, recently added titles, and a Continue watching row.
-- **Search** — full title search against the site's own search component.
-- **Browse** — page through the entire catalogue (~500 pages, 20 titles each).
-- **Anime page** — poster, genres, synopsis, and every episode.
-- **Player** — play/pause, ±10s, mute, quality, fullscreen, picture-in-picture, cinema mode,
-  hover previews on the progress bar, auto-hiding controls, and playback-speed controls (0.5×–2×).
-  Playback speed is session-only, survives source/quality changes within the current episode,
-  and resets to 1× for a new episode or player session.
-- **Settings** — choose Light, Dark, or System appearance; the selection is saved alongside other app preferences.
-- **Player settings** — a main settings view with dedicated Playback speed and Quality subpages;
-  Cinematic light remains directly accessible through its animated toggle.
-- **Auto Next** — optionally opens the next catalogue episode when the current video ends; disabled by default and saved locally.
-- **Skip / Next** — opening and ending ranges from AniSkip, plus a Next pill with a frame thumbnail.
-- **Progress** — resume position is stored locally.
+### Home
+- **Spotlight**: a featured title that changes daily, with wide artwork, year, status, score,
+  synopsis, **Watch now** and **Add to Watchlist**.
+- **Continue watching**: one card per anime, resuming the latest episode you watched.
+- **Shelves**: Latest episodes, Recently added, Top rated, New releases, Movies and genre collections
+  (Action, Romance, Comedy, Fantasy, Adventure, Sci-Fi).
+- **Personal shelves**: Your Watchlist, Your Favorites and *Because you watched…*, which suggests
+  more from the genre of the last title you watched.
+- Genre and Movies shelves have **See all**, which opens Browse with that filter.
 
-## How it works
+### Browse, Search and Schedule
+- **Browse** the whole catalogue by genre or type (TV, Movie, OVA, ONA, Special…), sorted by date
+  added, release date or rating, ascending or descending.
+- **Search** uses the site's own search.
+- **Schedule** lists upcoming episodes for the titles in your Watchlist.
 
-Every page on Anime3rb embeds its content as schema.org JSON-LD, so nothing is scraped from brittle HTML:
+### Anime page
+- A Spotlight-style header with the cover, genres, synopsis, Play, Watchlist and Favorites.
+- Year, season, studio, status and score from Kitsu.
+- An episode grid with search, pagination, episode stills, watched markers and filler labels.
+- Related anime.
+
+### Player
+- HLS and MP4 playback (hls.js), with several servers and qualities per episode, including Auto quality.
+- Subtitle and audio track selection, and a transcript panel when the source provides one.
+- Playback speed from 0.5× to 2×, theater mode, fullscreen and picture-in-picture.
+- **Skip opening / ending** using AniSkip times, optionally automatic, plus a **Next** pill with a
+  frame thumbnail.
+- **Auto Next** (off by default) moves to the next episode when one ends.
+- **Cinematic light**: an ambient glow from the video around the player.
+- Hover previews on the seek bar.
+- Keyboard shortcuts: `Space`/`K` to play or pause, `←`/`→` to seek 5 s, `M` to mute,
+  `F` for fullscreen, and `Esc` to close the settings menu. The on-screen buttons skip 10 s.
+- Phone layout with larger controls, a control lock, and a first tap that only reveals hidden controls.
+
+### Profiles, library and data
+- Up to 8 **local profiles** on the *Who's watching?* screen, each with its own avatar, history,
+  Watchlist, Favorites and settings. A profile can have an optional password, stored as a salted
+  PBKDF2 hash. Everything stays on the device: there is no server account.
+- **Watch history**, **Watchlist** and **Favorites** screens.
+- **Backup**: export the active profile's history, Watchlist, Favorites and settings to a JSON
+  file, and import it again by merging or replacing.
+- **Settings**: Light, Dark or System appearance, playback options, a filter that hides adult
+  content, a desktop window halo, and update checks.
+
+### Desktop
+- A frameless window with macOS-style traffic-light buttons.
+- An `anime3rb://` deep link scheme on desktop and Android.
+- A custom Windows installer and uninstaller UI.
+
+## Data sources
+
+The app shows only what Anime3rb itself offers. It does not download videos and does not bypass any paywall.
 
 | Data | Source |
 | --- | --- |
-| Latest episodes / new titles | `ItemList` on the home page |
-| Catalogue pages | `CollectionPage.mainEntity` on `/titles/list?page=N` |
-| Search | Livewire `search` component on `/titles/list` |
-| Anime + episode list | `TVSeries` node with `episode[]` (15-minute in-memory cache) |
-| Home / search / catalogue | Anime3rb, cached for 5 minutes (home/search) or 15 minutes (catalogue pages) |
-| Episode still images | Kitsu → AniZip → Nogitsu; fetched only near the viewport and cached by 20/24-episode range |
-| Filler classification | AniFillerPedia by AniList ID, compared with FillerLists through AniZip's TVDB mapping; best-effort and cached for 24 hours |
-| Series/catalogue posters | Anime3rb image CDN, proxied only when a poster approaches the viewport |
-| Player + video sources | `video_url` on the episode page, then `video_sources` on the player page |
-| Skip times | AniSkip, after mapping the title to MAL through AniList |
+| Home, catalogue, genres, types and sorting | Anime3rb pages and its Livewire catalogue component |
+| Anime and episode lists | Anime3rb schema.org JSON-LD (`TVSeries`, `ItemList`) |
+| Video sources | Anime3rb episode and player pages; streams play from the signed `video.vid3rb.com` URLs |
+| Year, season, studio, status, score, synopsis, poster and banner | [Kitsu](https://kitsu.io) |
+| Episode stills | Kitsu, then [AniZip](https://api.ani.zip), then [Nogitsu](https://nogitsu.com/developers), whichever first matches the episode number |
+| Skip times | [AniSkip](https://api.aniskip.com), after mapping the title to MAL through [AniList](https://anilist.co) |
+| Filler labels | [AniFillerPedia](https://anifillerpedia.wiki/docs/guide) and [FillerLists](https://fillerlists.com/data) through AniZip's TVDB mapping |
 
-Metadata and player-source requests run in Rust to avoid CORS restrictions. Episode stills are loaded
-directly from the external providers' image CDNs. Series/catalogue posters that still come from
-Anime3rb are proxied through Rust because its image CDN blocks foreign referers, but their proxy
-requests are lazy-loaded and deduplicated. Streams play directly from the signed `video.vid3rb.com` URLs.
+- **Network:** requests to Anime3rb and the metadata providers run in Rust, which avoids CORS
+  limits. Anime3rb posters are proxied through Rust because its image CDN rejects foreign referers;
+  posters load only when they come near the viewport.
+- **Caching:** catalogue responses are cached for 5 minutes (home, search) or 15 minutes (browse,
+  anime details). Provider metadata is cached for 24 hours.
+- **Rate limits:** Nogitsu calls stay under its published limit of 120 requests per minute.
+- **Interface language:** Anime3rb publishes Arabic genre names and episode titles, and the app
+  maps them to English before display.
 
-Episode artwork is deliberately independent from Anime3rb's image endpoints:
+**Attribution and licences**
+- Nogitsu's public API is free for non-commercial use with attribution. Episode artwork belongs to
+  its source providers.
+- AniFillerPedia data is licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+- FillerLists data is licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- When the two filler sources disagree, the episode is labelled **Disputed**. Filler labels are fan
+  references, not canon rulings.
 
-1. [Kitsu](https://hummingbird-me.github.io/api-docs/) supplies per-episode thumbnails.
-2. [AniZip](https://api.ani.zip) supplies a cached AniList mapping with TVDB/AniDB episode stills.
-3. [Nogitsu](https://nogitsu.com/developers) supplies a range of stills aggregated from providers such as TVDB and TMDB.
-
-The first provider with an exact episode-number match wins. No series-cover fallback is used.
-Provider metadata is cached in memory for 24 hours, requests are deduplicated and serialized, and Nogitsu
-calls are paced below its published 120-requests-per-minute limit. Anime3rb remains responsible
-for its catalogue, episode URLs and playback; its episode pages and player pages are never fetched
-to obtain episode artwork. Catalogue calls are also cached in the client: home/search for 5 minutes
-and browse/anime details for 15 minutes.
-
-Nogitsu's public API is free for non-commercial use with attribution. Episode artwork rights remain
-with their respective source providers and are used only to identify the corresponding episode.
-This README provides attribution to Kitsu, AniZip and Nogitsu.
-
-Episode filler labels are best-effort metadata from [AniFillerPedia](https://anifillerpedia.wiki/docs/guide) and [FillerLists](https://fillerlists.com/data). AniFillerPedia episode records include citations and are licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/); use in a commercial product requires a separate agreement. FillerLists data is licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The app combines these datasets, with the source names and licence links attributed here in this README, displays a disagreement as **Disputed**, and leaves episodes without a source record unclassified. These labels are informational fan references, not definitive canon rulings.
+**Experimental providers.** The code includes CNo and TopCinema adapters. They are registered only
+when the environment variables `ANIME3RB_ENABLE_CNO_PROVIDER` or `ANIME3RB_ENABLE_TOPCINEMA_PROVIDER`
+are set, and they are off in releases.
 
 ## Development
 
 ### Requirements
+- Node.js 22 and npm.
+- Rust stable (edition 2024) with the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
+- For Android: Android SDK and NDK, Java 17, and the Rust Android targets.
 
-- Node.js 22 (the CI workflow uses Node.js 22) and npm.
-- Rust stable and the platform prerequisites required by Tauri 2.
-- For Android: Android SDK, Android NDK, Java 17, and the Rust Android targets.
-
-Install the locked JavaScript dependencies and run the desktop app:
+### Run
 
 ```bash
 npm ci
 npm run tauri dev
 ```
 
-Useful frontend checks:
+The app is single-instance, so close an installed copy before starting the dev build.
+
+### Checks
 
 ```bash
-npm run typecheck
-npm run build
+npm run typecheck        # TypeScript
+npm run test:components  # Vitest component and unit tests, plus the window-controls layout contract
+npm run build            # type check and Vite production build
+cd src-tauri && cargo test --no-default-features
 ```
 
-`npm run build` runs the TypeScript check before creating the Vite production build.
-To create desktop bundles, run:
+CI also runs focused regression scripts such as `test:player-design-isolation`,
+`test:quality-sources`, `test:continue-watching` and `test:deep-links`; see `package.json` for
+the full list. WebdriverIO end-to-end tests run with `npm run test:e2e:setup` followed by
+`npm run test:e2e`. More notes are in [`docs/testing`](docs/testing).
+
+### Build
 
 ```bash
 npm run tauri build
 ```
 
-On Windows, the current CI workflow produces x64 NSIS `.exe` and MSI `.msi` installers.
-Local updater-enabled bundle builds require `TAURI_SIGNING_PRIVATE_KEY` and
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; these are repository secrets in CI and must not be committed.
+Updater-enabled bundles need `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+In CI these are repository secrets. Never commit them.
 
-### Android development
-
-The Android setup script initializes the generated Tauri Android project and applies the app's
-system-bar handling. Add the four targets used by CI, then initialize and run the app:
+### Android
 
 ```bash
 rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
@@ -108,62 +156,33 @@ npm run android:init
 npm run tauri android dev
 ```
 
-To build per-ABI debug APKs locally:
+- `npm run android:init` creates the Tauri Android project and applies the app's system-bar handling.
+- Local and pull-request builds are debug-signed.
+- Production signing is described in
+  [`docs/android-production-signing.md`](docs/android-production-signing.md).
 
-```bash
-npm run tauri android build -- --apk --debug --split-per-abi
-```
+## Releases and updates
 
-## Verified platforms and downloads
+- **Releasing:** a maintainer comments on [issue #15](https://github.com/PanDuroDev/Anime3rb/issues/15):
 
-The latest published release is [v0.3.6](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.3.6),
-published on **2026-11-30**. Its attached assets confirm the following release outputs:
+  ```
+  /release 0.7.1
+  Release notes…
+  ```
 
-- **Windows x64:** NSIS installer (`Anime3rb_0.3.6_x64-setup.exe`) and MSI installer
-  (`Anime3rb_0.3.6_x64_en-US.msi`), with Tauri updater signature sidecar files.
-- **Android:** four per-ABI APKs: `app-arm-debug.apk`, `app-arm64-debug.apk`,
-  `app-x86-debug.apk`, and `app-x86_64-debug.apk`.
-
-The Android workflow explicitly builds with `--debug`. These APKs are signed with the Android
-debug certificate, using the `ANDROID_DEBUG_KEYSTORE` repository secret to keep the CI key
-consistent between builds. **They are test/debug packages, not production-signed APKs and not a
-Google Play release.** Production Android signing is tracked separately and is not claimed as available.
-
-The current release workflow does not build Linux, macOS, or iOS packages. Those platforms are not
-claimed as supported release targets by this project documentation.
-
-GitHub Actions workflow artifacts are retained for **30 days**. When a release is published, its
-installer/APK files and `latest.json` are also attached to the GitHub Release.
-
-### Building and publishing a release
-
-The **Build Anime3rb** workflow can be started from **Actions → Build Anime3rb → Run workflow**:
-
-- Leave `version` empty to build without creating a release.
-- Enter a higher semantic version such as `0.3.7` to update the version metadata, commit it to
-  `main`, create the matching `v*` tag, and publish a GitHub Release after both platform
-  builds succeed.
-- `notes` supplies the GitHub Release notes.
-
-Pull requests targeting `main` trigger a validation build when opened, synchronized, or reopened.
-For push events on `main`, the workflow is path-filtered to configured build inputs; pushed
-`v*` tags also trigger it. A documentation-only push to `main` does not match that path filter.
-Maintainers can alternatively start a release by commenting `/release 0.3.7`,
-`/release patch`, `/release minor`, or `/release major` on an issue.
-
-## Updates
-
-Windows desktop builds use the signed Tauri updater manifest (`latest.json`) attached to the
-latest GitHub Release. The updater verifies signatures using the public key in
-`src-tauri/tauri.conf.json`; the matching private key and password are stored in the
-`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets.
-
-Android does not use the Tauri in-place updater. The app checks the latest release version and opens
-the matching APK for Android's package installer; installation is completed through the Android
-system UI. The current APKs remain debug-signed, as described above.
+  `/release patch`, `/release minor` and `/release major` also work. The **Release command**
+  workflow bumps the version files, tags `v<version>`, builds Windows and Android, and publishes the
+  GitHub Release with `latest.json`. A release can also be started from **Actions → Build Anime3rb
+  → Run workflow** by entering a version.
+- **Pull requests** to `main` run the frontend, regression, Windows and Android validation builds.
+- **Scheduled checks:** a daily live-provider smoke test confirms that the scrapers still work
+  against the real sites.
+- **Windows updates** use the signed Tauri updater manifest (`latest.json`) from the latest release.
+  The public key is in `src-tauri/tauri.conf.json`.
+- **Android updates:** the app checks the latest release and opens the matching APK in Android's
+  package installer, where you confirm the update.
 
 ## Notes
 
-- Personal, unofficial project. Not affiliated with Anime3rb or HackerTube.
-- No downloading and no paywall bypass: the app only exposes the same sources the site offers.
+- A personal, unofficial project, not affiliated with Anime3rb.
 - Skip times are community-contributed, so some episodes have none.
