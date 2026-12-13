@@ -90,6 +90,8 @@ assert.equal(volumeRule["--volume-progress"], "100%");
 playerVariables.delete("--volume-progress");
 // Shared motion token used by both the Settings screen and player switch.
 playerVariables.delete("--transition-fast");
+// Each loading-indicator spoke sets its own index inline; not a theme token.
+playerVariables.delete("--spoke");
 
 const darkRule = readRule(foundation, ".player");
 const lightRule = readRule(foundation, ':root[data-theme="light"] .player');
@@ -213,25 +215,26 @@ assert.ok(
   "The video blur transition must respect reduced-motion preferences.",
 );
 
-// The circular frame stays still while a white dash travels around it.
+// Apple-style activity indicator: the frame stays still while twelve spokes
+// fade in turn around it.
 const spinnerRule = readRule(playerCss, ".player .spinner");
 const spinnerInnerRule = readRule(playerCss, ".player .spinner-inner");
-const spinnerPathRule = readRule(playerCss, ".player .spinner-path");
-assert.equal(spinnerRule["border-radius"], "50%");
+const spinnerSpokeRule = readRule(playerCss, ".player .spinner-spoke");
 assert.equal(spinnerRule.width, "44px");
 assert.equal(spinnerRule.height, "44px");
 assert.equal(spinnerRule.display, "grid");
 assert.ok(!Object.hasOwn(spinnerRule, "animation"), "Outer loading frame must not rotate.");
+assert.ok(!Object.hasOwn(spinnerRule, "border"), "The indicator has no ring around it.");
 assert.equal(spinnerInnerRule.position, "absolute");
 assert.equal(spinnerInnerRule.width, "100%");
 assert.equal(spinnerInnerRule.height, "100%");
-assert.equal(spinnerPathRule["stroke-dasharray"], "26 134");
-assert.equal(spinnerPathRule.animation, "spinner-dash 1.2s linear infinite");
-assert.ok(playerCss.includes("@keyframes spinner-dash"));
+assert.equal(spinnerSpokeRule.animation, "spinner-spoke 1s linear infinite");
+assert.ok(playerCss.includes("@keyframes spinner-spoke"));
+assert.ok(/length: 12/.test(playerComponent), "The indicator has twelve spokes.");
 assert.equal(
-  (playerComponent.match(/className="spinner-path"/g) || []).length,
+  (playerComponent.match(/className="spinner-spoke"/g) || []).length,
   2,
-  "Loading and buffering states must both animate a dash around the circular frame.",
+  "Loading and buffering states must both show the spoked indicator.",
 );
 
 const previewFrameRule = readRule(playerCss, ".hover-frame .crop");

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import ContextMenu, { contextMenuPoint } from "./ContextMenu";
 import { Icon } from "./Icon";
 import { Img } from "./Img";
 import { animeMetadata, type Card, type Progress } from "../lib/api";
@@ -131,23 +131,10 @@ type CardMenuAt = { key: string; x: number; y: number };
 function cardMenuRequest(event: ReactMouseEvent, key: string, enabled: boolean): CardMenuAt | null {
   if (!enabled) return null;
   event.preventDefault();
-  const box = event.currentTarget.getBoundingClientRect();
-  // Keyboard context-menu keys report 0,0: use the card's centre instead.
-  const fromKeyboard = event.clientX === 0 && event.clientY === 0;
-  return {
-    key,
-    x: fromKeyboard ? box.left + box.width / 2 : event.clientX,
-    y: fromKeyboard ? box.top + box.height / 2 : event.clientY,
-  };
+  return { key, ...contextMenuPoint(event) };
 }
 
-const MENU_MARGIN = 8;
-
-/**
- * A macOS-style context menu that opens at the press point and flips to stay
- * on screen. Pressing anywhere outside it, scrolling, resizing or Escape
- * closes it; the outside press only closes it and never reaches the page.
- */
+/** The card menu: Favorites and Watchlist, in the app's shared context menu. */
 function CardContextMenu({
   anime,
   x,
@@ -162,74 +149,26 @@ function CardContextMenu({
   const library = usePersonalLibrary();
   const favorite = library.has("favorites", anime);
   const watchlisted = library.has("watchlist", anime);
-  const menu = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState<{ left: number; top: number; origin: string } | null>(null);
-
-  useLayoutEffect(() => {
-    const box = menu.current;
-    if (!box) return;
-    const width = box.offsetWidth;
-    const height = box.offsetHeight;
-    const openLeft = x + width + MENU_MARGIN > window.innerWidth;
-    const openUp = y + height + MENU_MARGIN > window.innerHeight;
-    const clamp = (value: number, max: number) => Math.max(MENU_MARGIN, Math.min(value, max - MENU_MARGIN));
-    setPlace({
-      left: clamp(openLeft ? x - width : x, window.innerWidth - width),
-      top: clamp(openUp ? y - height : y, window.innerHeight - height),
-      origin: `${openUp ? "bottom" : "top"} ${openLeft ? "right" : "left"}`,
-    });
-  }, [x, y]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); onClose(); }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("resize", onClose);
-    window.addEventListener("scroll", onClose, true);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("resize", onClose);
-      window.removeEventListener("scroll", onClose, true);
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      className="card-menu-layer"
-      data-tauri-drag-region="false"
-      onPointerDown={(event) => {
-        if (event.target === event.currentTarget) { event.preventDefault(); onClose(); }
-      }}
-      onContextMenu={(event) => { event.preventDefault(); if (event.target === event.currentTarget) onClose(); }}
-    >
-      <div
-        ref={menu}
-        className="card-context-menu"
-        role="menu"
-        aria-label={`Actions for ${anime.name}`}
-        style={place
-          ? { left: place.left, top: place.top, transformOrigin: place.origin }
-          : { left: x, top: y, visibility: "hidden" }}
-      >
-        <p className="card-context-title" dir="auto" aria-hidden="true">{anime.name}</p>
-        <button type="button" role="menuitem" onClick={() => {
-          favorite ? library.remove("favorites", anime) : library.add("favorites", anime);
-          onClose();
-        }}>
-          <span>{favorite ? "Remove from Favorites" : "Add to Favorites"}</span>
-          <Icon name="heart" size={16} />
-        </button>
-        <button type="button" role="menuitem" onClick={() => {
-          watchlisted ? library.remove("watchlist", anime) : library.add("watchlist", anime);
-          onClose();
-        }}>
-          <span>{watchlisted ? "Remove from Watchlist" : "Add to Watchlist"}</span>
-          <Icon name={watchlisted ? "check" : "plus"} size={16} />
-        </button>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <ContextMenu
+      x={x}
+      y={y}
+      label={`Actions for ${anime.name}`}
+      title={anime.name}
+      onClose={onClose}
+      items={[
+        {
+          label: favorite ? "Remove from Favorites" : "Add to Favorites",
+          icon: "heart",
+          onSelect: () => (favorite ? library.remove("favorites", anime) : library.add("favorites", anime)),
+        },
+        {
+          label: watchlisted ? "Remove from Watchlist" : "Add to Watchlist",
+          icon: watchlisted ? "check" : "plus",
+          onSelect: () => (watchlisted ? library.remove("watchlist", anime) : library.add("watchlist", anime)),
+        },
+      ]}
+    />
   );
 }
 
