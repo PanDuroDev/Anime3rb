@@ -134,8 +134,13 @@ function isLibraryDestination(kind: View["kind"]): boolean {
   return kind === "history" || kind === "favorites" || kind === "watchlist";
 }
 
+/**
+ * Like an iOS tab bar, the phone navigation stays on browsing screens and on
+ * Anime details; only full-screen tasks (Watch, Settings, account) hide it.
+ */
 function showsPhoneNav(kind: View["kind"]): boolean {
-  return kind === "home" || kind === "browse" || kind === "schedule" || isLibraryDestination(kind);
+  return kind === "home" || kind === "browse" || kind === "schedule" || isLibraryDestination(kind)
+    || kind === "search" || kind === "anime";
 }
 
 const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";

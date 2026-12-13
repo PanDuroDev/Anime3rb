@@ -137,7 +137,7 @@ export default function AnimeScreen({
       <section className="anime-head" aria-labelledby="anime-heading">
         <Img className="poster-lg" src={data.image} alt={`Poster for ${data.name}`} />
         <div className="anime-info">
-          <h1 id="anime-heading">{data.name}</h1>
+          <h1 id="anime-heading" dir="auto">{data.name}</h1>
           <div className="meta">
             <span>
               {mediaKind === "movie"
@@ -147,12 +147,12 @@ export default function AnimeScreen({
                   : `${data.episodes.length} episodes`}
             </span>
             {data.genres.map((genre) => (
-              <span className="genre" key={genre}>
+              <span className="genre" key={genre} dir="auto">
                 {genre}
               </span>
             ))}
           </div>
-          <p className="desc">{data.description}</p>
+          <p className="desc" dir="auto">{data.description}</p>
           <div className="anime-actions">
             {mediaKind === "movie" ? (
               <button

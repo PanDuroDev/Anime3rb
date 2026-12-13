@@ -60,7 +60,7 @@ function ScheduleEntry({ item }: { item: PersonalLibraryRecord }) {
       >
         <span className="schedule-entry-mark" aria-hidden="true">▦</span>
         <span className="schedule-entry-copy">
-          <span className="schedule-entry-name">{item.name}</span>
+          <span className="schedule-entry-name" dir="auto">{item.name}</span>
           <span className="schedule-entry-meta">Saved to your Watchlist</span>
         </span>
         <span className="schedule-entry-action">

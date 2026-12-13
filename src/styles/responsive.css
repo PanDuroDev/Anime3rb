@@ -32,7 +32,7 @@
   .watch-main { min-width: 0; margin-inline: -14px; }
   .watch-main .player { width: 100%; }
   .watch-layout { grid-template-columns: 1fr; }
-  .watch-side { position: static; max-height: 420px; }
+  .watch-side { position: static; max-height: none; }
   .ep-card.is-sidebar::after { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .ep-card.is-sidebar .ep-thumb img { transform: none; }
   .ep-card.is-sidebar { contain: content; }
@@ -216,3 +216,14 @@
 }
 
 
+
+/* Short phone players: show playback messages above the centered Play button
+   instead of letting the two overlap. */
+@media (max-width: 600px) {
+  .player .player-message {
+    align-items: start;
+    padding: 26px 16px 0;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+}

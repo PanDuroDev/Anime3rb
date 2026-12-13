@@ -94,9 +94,16 @@ export default function WatchScreen({
   useEffect(() => {
     if (!side) return;
     const card = side.querySelector<HTMLElement>(".is-current");
-    side.scrollTop = card
-      ? card.offsetTop - side.clientHeight / 2 + card.clientHeight / 2
-      : 0;
+    if (!card) {
+      side.scrollTop = 0;
+      return;
+    }
+    // Measure against the list itself: offsetTop is relative to the nearest
+    // positioned ancestor, which differs between the desktop and phone layouts
+    // and previously scrolled the current episode out of view on phones.
+    const cardTop = card.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop;
+    const centered = cardTop - side.clientHeight / 2 + card.clientHeight / 2;
+    side.scrollTop = Math.max(0, Math.min(centered, side.scrollHeight - side.clientHeight));
   }, [episodeNumber, seasonNumber, data, side, visibleSidebarEpisodes]);
 
   const seen = useMemo(
@@ -173,8 +180,9 @@ export default function WatchScreen({
           <Icon name="arrowRight" size={16} />
         </button>
         <div className="watch-title">
+          <span className="watch-series" dir="auto">{data.name}</span>
           <h1>Episode {current.number}</h1>
-          <span>{episodeTitle(current.name, current.number)}</span>
+          <span dir="auto">{episodeTitle(current.name, current.number)}</span>
         </div>
         <nav className="watch-nav" aria-label="Episode navigation">
           <button className="ghost" type="button" disabled={!previous || !onSelectEpisode} onClick={() => {
@@ -206,6 +214,15 @@ export default function WatchScreen({
             progressIdentity={progressIdentityFor(data, current)}
             onProgressSaved={onProgressSaved}
           />
+          <section className="watch-details" aria-labelledby="watch-details-heading">
+            <h2 id="watch-details-heading">About this anime</h2>
+            {data.genres.length > 0 && (
+              <ul className="watch-details-genres" aria-label="Genres">
+                {data.genres.map((genre) => <li key={genre} dir="auto">{genre}</li>)}
+              </ul>
+            )}
+            {data.description && <p className="watch-details-desc" dir="auto">{data.description}</p>}
+          </section>
         </div>
         <aside className="watch-side" aria-labelledby="watch-episodes-heading">
           <div className="section-head">

@@ -42,7 +42,7 @@ export default function WatchlistScreen({
                 <span className="poster">
                   <Img src={item.image} alt={"Poster for " + item.name} />
                 </span>
-                <span className="watchlist-entry-title">{item.name}</span>
+                <span className="watchlist-entry-title" dir="auto">{item.name}</span>
               </button>
               <p className="watchlist-entry-note">
                 Saved on this device. This entry remains available if the upstream title disappears.
