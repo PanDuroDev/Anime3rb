@@ -49,7 +49,7 @@ it("reports the latest version and checks again on request", async () => {
 
   render(<UpdateWindow onClose={vi.fn()} />);
 
-  expect(await screen.findByText("You are running the latest version of Anime3rb.")).toBeTruthy();
+  expect(await screen.findByText("You're up to date.")).toBeTruthy();
 
   mockFindUpdate.mockResolvedValueOnce({
     version: "0.5.0",
@@ -70,7 +70,7 @@ it("surfaces a failed check and recovers on retry", async () => {
   expect(await screen.findByText("Network unavailable")).toBeTruthy();
   await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
 
-  expect(await screen.findByText("You are running the latest version of Anime3rb.")).toBeTruthy();
+  expect(await screen.findByText("You're up to date.")).toBeTruthy();
 });
 
 it("closes on Escape unless an install is running", async () => {
@@ -78,7 +78,7 @@ it("closes on Escape unless an install is running", async () => {
   mockFindUpdate.mockResolvedValue(null);
 
   render(<UpdateWindow onClose={onClose} />);
-  await screen.findByText("You are running the latest version of Anime3rb.");
+  await screen.findByText("You're up to date.");
 
   await userEvent.setup().keyboard("{Escape}");
   expect(onClose).toHaveBeenCalledTimes(1);

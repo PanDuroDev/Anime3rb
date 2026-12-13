@@ -154,15 +154,14 @@ export default function ScheduleScreen({ onBrowse }: { onBrowse: () => void }) {
   return (
     <section className="results schedule-page" aria-labelledby="schedule-heading">
       <header className="schedule-heading">
-        <p className="schedule-eyebrow">PERSONAL LIBRARY</p>
+        <p className="schedule-eyebrow">Personal library</p>
         <div className="schedule-heading-row">
           <h1 id="schedule-heading">Upcoming releases</h1>
-          <span className="schedule-count">{items.length} titles</span>
+          <span className="schedule-count">{items.length} {items.length === 1 ? "title" : "titles"}</span>
         </div>
       </header>
       <p className="schedule-intro">
-        Check the listed release dates for anime in your Watchlist. Dates are shown by calendar day only;
-        the source does not provide an exact broadcast time or time zone.
+        Upcoming episodes from your Watchlist. Dates only, no air times.
       </p>
       {items.length ? (
         <div className="schedule-list">
@@ -172,7 +171,7 @@ export default function ScheduleScreen({ onBrowse }: { onBrowse: () => void }) {
         <div className="empty-state schedule-empty">
           <span className="empty-state-mark schedule-empty-mark" aria-hidden="true">▦</span>
           <h2>Your Watchlist is empty</h2>
-          <p>Save anime to your Watchlist to see any upcoming episode dates reported by the schedule source.</p>
+          <p>Save anime to your Watchlist to see upcoming episodes.</p>
           <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>
         </div>
       )}

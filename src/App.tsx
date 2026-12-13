@@ -1270,6 +1270,7 @@ export default function App() {
           <>
             {libraryMenuOpen && (
               <div id="library-menu" className="library-menu" role="menu" aria-label="Library" ref={libraryMenuRef}>
+                <p className="library-menu-label" aria-hidden="true">Library</p>
                 {LIBRARY_DESTINATIONS.map((item) => (
                   <button
                     key={item.destination}

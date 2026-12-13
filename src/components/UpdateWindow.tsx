@@ -157,7 +157,7 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
                 <span className="update-window-mark" aria-hidden="true">
                   ✓
                 </span>
-                You are running the latest version of Anime3rb.
+                You're up to date.
               </p>
               <div className="update-window-actions">
                 <button className="update-later" type="button" onClick={() => void scan()}>
@@ -210,8 +210,8 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
               {!update.notes && (
                 <p className="update-window-copy">
                   {update.external
-                    ? "A newer APK matches this device. Download it and confirm the install in Android."
-                    : "A newer version is ready. Anime3rb verifies the update signature before installing it."}
+                    ? "A new version is ready to download."
+                    : "A new version is ready to install."}
                 </p>
               )}
 

@@ -10,6 +10,7 @@ import { usePersonalLibrary } from "../lib/use-personal-library";
 import type { PersonalLibraryAnime } from "../lib/use-personal-library";
 import FavoriteButton from "./FavoriteButton";
 import { mediaIdentityKey } from "../lib/media-identity";
+import { useDragScroll } from "../lib/use-drag-scroll";
 
 export function ErrorState({
   message,
@@ -212,7 +213,7 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
                   ? library.remove("watchlist", savedAnime)
                   : library.add("watchlist", savedAnime)}
               >
-                {inWatchlist ? "Saved" : "Watchlist"}
+                <Icon name={inWatchlist ? "check" : "plus"} size={16} />
               </button>
             )}
             {!item.episode && savedAnime && (
@@ -250,6 +251,7 @@ export function Rail({
   const [contextMenuKey, setContextMenuKey] = useState<string | null>(null);
   const library = usePersonalLibrary();
   const visibleItems = useVisibleCatalogItems(items);
+  useDragScroll(scroller, Boolean(visibleItems?.length));
 
   const measure = () => {
     const box = scroller.current;
@@ -318,7 +320,7 @@ export function Rail({
             disabled={edges.start}
             onClick={() => page(-1)}
           >
-            <Icon name="arrowRight" size={18} />
+            <Icon name="chevron-right" size={18} />
           </button>
           <button
             className="rail-arrow end"
@@ -328,7 +330,7 @@ export function Rail({
             disabled={edges.end}
             onClick={() => page(1)}
           >
-            <Icon name="arrowRight" size={18} />
+            <Icon name="chevron-right" size={18} />
           </button>
         </div>
       </div>
@@ -382,7 +384,7 @@ export function Rail({
                       ? library.remove("watchlist", savedAnime)
                       : library.add("watchlist", savedAnime)}
                   >
-                    {inWatchlist ? "Saved" : "Watchlist"}
+                    <Icon name={inWatchlist ? "check" : "plus"} size={16} />
                   </button>
                 )}
                 {!item.episode && savedAnime && (

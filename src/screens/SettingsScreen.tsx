@@ -33,6 +33,7 @@ import {
 import { processPickerBackgroundFile } from "../lib/avatar-image";
 import { readAllTrackPreferences } from "../lib/media-tracks";
 import { readPreferences, setPreference, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
+import BrowseSelect from "../components/BrowseSelect";
 import {
   readAutoSkipEndingPreference,
   readAutoSkipOpeningPreference,
@@ -64,9 +65,9 @@ function healthLabel(status: ProviderHealth["status"]): string {
 }
 
 const THEME_OPTIONS: Array<{ value: ThemePreference; title: string; description: string }> = [
-  { value: "light", title: "Light", description: "Use a bright appearance throughout the app." },
-  { value: "dark", title: "Dark", description: "Keep the existing dark appearance." },
-  { value: "system", title: "System", description: "Follow the appearance selected by your device." },
+  { value: "light", title: "Light", description: "" },
+  { value: "dark", title: "Dark", description: "" },
+  { value: "system", title: "System", description: "Matches your device" },
 ];
 
 export default function SettingsScreen({
@@ -283,16 +284,13 @@ export default function SettingsScreen({
   return (
     <section className="settings-page" aria-labelledby="settings-title">
       <header className="settings-intro">
-        <p className="settings-eyebrow">Personalize your app</p>
         <h1 id="settings-title">Settings</h1>
-        <p>Manage the preferences that change how Anime3rb behaves.</p>
       </header>
 
       <section className="settings-section" aria-labelledby="settings-appearance-title">
         <div className="settings-section-heading">
           <div>
             <h2 id="settings-appearance-title">Appearance</h2>
-            <p>Choose how Anime3rb looks across the app.</p>
           </div>
         </div>
 
@@ -310,23 +308,18 @@ export default function SettingsScreen({
                   <i /><i /><i />
                 </span>
                 <span className="theme-option-title">{option.title}</span>
-                <span className="theme-option-description">{option.description}</span>
+                {option.description && <span className="theme-option-description">{option.description}</span>}
               </button>
             ))}
           </div>
-          <p className="settings-current" aria-live="polite">
-            {themePreference === "system"
-              ? `System appearance is currently using ${currentAppearance} mode.`
-              : `Current appearance: ${currentAppearance} mode.`}
-          </p>
+          {themePreference === "system" && (
+            <p className="settings-current" aria-live="polite">Using {currentAppearance} mode.</p>
+          )}
 
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Profile picker background</h3>
-              <p>
-                Shown behind the profile picker on this device. JPEG, PNG, WebP, GIF (animated included), AVIF or BMP up to 20 MB.
-                A scrim keeps profile names readable.
-              </p>
+              <p>Shown on Who's watching? Images up to 20 MB.</p>
             </div>
             <div className="settings-actions">
               <input
@@ -351,7 +344,6 @@ export default function SettingsScreen({
         <div className="settings-section-heading">
           <div>
             <h2 id="settings-providers-title">Providers</h2>
-            <p>Availability is based on recent provider requests from this app.</p>
           </div>
           <div className="settings-actions">
             <button
@@ -369,23 +361,21 @@ export default function SettingsScreen({
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Content provider</h3>
-              <p>Home, search, browse and playback use the selected provider.</p>
+              <p>Used for home, search and playback.</p>
             </div>
-            <select
-              className="settings-action"
-              aria-label="Content provider"
-              value={selectedProvider}
-              onChange={(event) => setSelectedProvider(event.target.value)}
-            >
-              {!providers.some((provider) => provider.id === selectedProvider) && (
-                <option value={selectedProvider}>{selectedProvider}</option>
-              )}
-              {providers.map((provider) => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.name}
-                </option>
-              ))}
-            </select>
+            <div className="settings-provider-select">
+              <BrowseSelect
+                label="Content provider"
+                value={selectedProvider}
+                options={[
+                  ...(providers.some((provider) => provider.id === selectedProvider)
+                    ? []
+                    : [{ value: selectedProvider, label: selectedProvider }]),
+                  ...providers.map((provider) => ({ value: provider.id, label: provider.name })),
+                ]}
+                onChange={setSelectedProvider}
+              />
+            </div>
           </div>
 
           <div className="settings-provider-health" aria-live="polite" aria-busy={providersLoading}>
@@ -431,7 +421,6 @@ export default function SettingsScreen({
         <div className="settings-section-heading">
           <div>
             <h2 id="settings-playback-title">Playback</h2>
-            <p>Control the viewing experience.</p>
           </div>
         </div>
 
@@ -439,7 +428,7 @@ export default function SettingsScreen({
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Cinematic light</h3>
-              <p>Spreads a soft, video-matched glow across the app behind its content while watching.</p>
+              <p>A soft glow that matches the video.</p>
             </div>
             <button
               className="settings-switch"
@@ -458,7 +447,7 @@ export default function SettingsScreen({
             <div className="settings-row">
               <div className="settings-row-copy">
                 <h3>Desktop window halo</h3>
-                <p>Shows a separate video-matched glow outside the app window.</p>
+                <p>Extends the glow outside the window.</p>
               </div>
               <button
                 className="settings-switch"
@@ -477,7 +466,7 @@ export default function SettingsScreen({
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Auto Skip Opening</h3>
-              <p>Automatically skip verified opening sequences. Mixed opening/story segments are left untouched.</p>
+              <p>Skips known openings.</p>
             </div>
             <button
               className="settings-switch"
@@ -495,7 +484,7 @@ export default function SettingsScreen({
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Auto Skip Ending</h3>
-              <p>Automatically skip verified ending sequences. Mixed ending/story segments are left untouched.</p>
+              <p>Skips known endings.</p>
             </div>
             <button
               className="settings-switch"
@@ -513,7 +502,7 @@ export default function SettingsScreen({
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Auto Next</h3>
-              <p>Start the next episode automatically when the current episode ends.</p>
+              <p>Plays the next episode when one ends.</p>
             </div>
             <button
               className="settings-switch"
@@ -534,14 +523,13 @@ export default function SettingsScreen({
         <div className="settings-section-heading">
           <div>
             <h2 id="settings-content-visibility-title">Content visibility</h2>
-            <p>Control the appearance of titles with explicit adult classifications.</p>
           </div>
         </div>
         <div className="settings-card">
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Hide adult content</h3>
-              <p>Hide titles explicitly labelled as adult by their source. Titles without a rating remain visible rather than being guessed.</p>
+              <p>Hides titles rated adult by their source.</p>
             </div>
             <button
               className="settings-switch"
@@ -564,14 +552,13 @@ export default function SettingsScreen({
           <div className="settings-section-heading">
             <div>
               <h2 id="settings-account-title">Account</h2>
-              <p>Manage local profiles and this device’s account data.</p>
             </div>
           </div>
           <div className="settings-card">
             <div className="settings-row">
               <div className="settings-row-copy">
                 <h3>Local profiles</h3>
-                <p>Switch profiles, update your avatar, sign out, or permanently delete your account and its local data.</p>
+                <p>Profiles, picture, sign out.</p>
               </div>
               <div className="settings-actions">
                 <button className="settings-action" type="button" onClick={onOpenAccount}>Manage account</button>
@@ -585,7 +572,6 @@ export default function SettingsScreen({
         <div className="settings-section-heading">
           <div>
             <h2 id="settings-updates-title">Updates</h2>
-            <p>Check whether a newer version of Anime3rb is available.</p>
           </div>
         </div>
 
@@ -595,8 +581,8 @@ export default function SettingsScreen({
               <h3>Version {appVersion}</h3>
               <p>
                 {IS_DESKTOP
-                  ? "Windows installs the update in place. Anime3rb verifies the signature first."
-                  : "Android downloads the APK that matches this device, then asks you to confirm the install."}
+                  ? "Updates install in place."
+                  : "Updates download as an APK."}
               </p>
             </div>
             <div className="settings-actions">
@@ -615,7 +601,7 @@ export default function SettingsScreen({
           <div className="settings-section-heading">
             <div>
               <h2 id="settings-data-title">Data</h2>
-              <p>Keep a local backup of this profile’s library, watch progress and playback preferences.</p>
+              <p>Library, progress and preferences of this profile.</p>
             </div>
           </div>
 
@@ -624,7 +610,7 @@ export default function SettingsScreen({
               <div className="settings-row">
                 <div className="settings-row-copy">
                   <h3>Backup file</h3>
-                  <p>A profile-scoped JSON file. It never includes account credentials, password hashes, profile pictures, the picker background or your downloads.</p>
+                  <p>A JSON file without passwords or pictures.</p>
                 </div>
                 <div className="settings-actions">
                   <button className="settings-action" type="button" disabled={busy} onClick={exportBackup}>
@@ -676,8 +662,8 @@ export default function SettingsScreen({
                   </div>
                   <p>
                     {policy === "merge"
-                      ? "Merge keeps provider-aware titles and the furthest position for each playback item. Preferences come from the backup."
-                      : "Replace clears the titles and progress stored now and uses only this backup."}
+                      ? "Keeps both, with the furthest progress."
+                      : "Uses only the backup."}
                   </p>
                   <div className="settings-actions">
                     <button className="settings-action" type="button" disabled={busy} onClick={confirmImport}>

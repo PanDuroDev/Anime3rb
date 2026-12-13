@@ -39,7 +39,12 @@ export default function FavoriteButton({
         title={label}
         onClick={toggle}
       >
-        {labelled ? (isFavorite ? "Remove from Favorites" : "Add to Favorites") : (
+        {labelled ? (
+          <>
+            <Icon name="heart" size={16} />
+            {isFavorite ? "Remove from Favorites" : "Add to Favorites"}
+          </>
+        ) : (
           <Icon name="heart" size={20} />
         )}
       </button>

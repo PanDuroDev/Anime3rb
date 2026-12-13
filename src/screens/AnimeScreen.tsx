@@ -339,9 +339,6 @@ export default function AnimeScreen({
         </div>
         {data.related?.length ? (
           <>
-            <p className="related-source">
-              Suggestions from Anime3rb’s “Similar anime” section.
-            </p>
             <CardGrid items={data.related} open={(relatedUrl) => onSelectRelatedAnime?.(relatedUrl)} />
           </>
         ) : (

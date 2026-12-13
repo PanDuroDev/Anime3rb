@@ -44,9 +44,6 @@ export default function WatchlistScreen({
                 </span>
                 <span className="watchlist-entry-title" dir="auto">{item.name}</span>
               </button>
-              <p className="watchlist-entry-note">
-                Saved on this device. This entry remains available if the upstream title disappears.
-              </p>
               <button
                 className="ghost watchlist-remove"
                 type="button"
@@ -61,7 +58,7 @@ export default function WatchlistScreen({
       ) : (
         <div className="empty-state watchlist-empty" role="status">
           <h2>Your watchlist is empty</h2>
-          <p>Save anime you plan to start or return to later. Your list is stored on this device.</p>
+          <p>Save anime to watch later.</p>
           <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>
         </div>
       )}

@@ -33,6 +33,10 @@ import {
 } from "../lib/avatar-assets";
 import { processAvatarFile, processPickerBackgroundFile } from "../lib/avatar-image";
 import { BUNDLED_AVATARS } from "../lib/avatars";
+import { avatarPosterChoices, posterDataUrlToFile } from "../lib/avatar-posters";
+import { readProgress } from "../lib/api";
+import { readPersonalLibrary } from "../lib/personal-library";
+import { Img, loadPosterDataUrl } from "../components/Img";
 import { t } from "../lib/i18n";
 
 export type AccountPage = "signin" | "signup" | "profiles" | "account";
@@ -71,6 +75,11 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  // Real anime pictures for the avatar: posters of the titles this profile saved or watched.
+  const animePosters = useMemo(
+    () => (requestedPage === "account" ? avatarPosterChoices([readPersonalLibrary(), readProgress()]) : []),
+    [requestedPage, revision],
+  );
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
 
   useEffect(() => subscribeAccounts(() => setRevision((value) => value + 1)), []);
@@ -206,7 +215,25 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
   const onAvatarFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || !current) return;
+    if (file) await applyAvatarFile(file);
+  };
+
+  const chooseAnimePoster = async (image: string, name: string) => {
+    if (!current) return;
+    setError("");
+    setNotice("");
+    setAvatarBusy(true);
+    try {
+      const file = await posterDataUrlToFile(await loadPosterDataUrl(image), name);
+      await applyAvatarFile(file);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not use that picture.");
+      setAvatarBusy(false);
+    }
+  };
+
+  const applyAvatarFile = async (file: File) => {
+    if (!current) return;
     setError("");
     setNotice("");
     setAvatarBusy(true);
@@ -447,7 +474,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
             "Account settings"}
       </h1>
       <p className="account-intro">
-        Profiles stay on this device. There is no server, email verification or password recovery.
+        Profiles stay on this device.
       </p>
 
       {page === "signup" && (
@@ -469,8 +496,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
             <input type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
           </label>
           <p className="account-local-note">
-            This account is stored only on this device. If you forget the password, the data cannot be recovered.
-            Email ownership cannot be verified while the app is offline.
+            Stored only on this device. A forgotten password can't be recovered.
           </p>
           <button className="primary" type="submit" disabled={busy}>{busy ? "Creating…" : "Create account"}</button>
           <button className="account-text-button" type="button" onClick={() => onNavigate("signin")}>Already have an account? Sign in</button>
@@ -514,7 +540,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
               <button className="account-text-button" type="button" onClick={() => onNavigate("profiles")}>Choose another profile</button>
             ) : (
               <>
-                <p className="account-local-note">Forgot your password? There is no recovery service for local accounts.</p>
+                <p className="account-local-note">Passwords can't be recovered.</p>
                 <button className="account-text-button" type="button" onClick={() => onNavigate("signup")}>Create a new account</button>
               </>
             )}
@@ -534,7 +560,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
               <input maxLength={60} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
             </label>
             <div className="account-field">
-              <span>Profile picture <small>Choose a bundled avatar or upload an image up to 20 MB</small></span>
+              <span>Profile picture</span>
               <div className="avatar-choice-grid" role="group" aria-label="Bundled avatars">
                 {BUNDLED_AVATARS.map((avatar) => (
                   <button
@@ -549,8 +575,28 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
                   </button>
                 ))}
               </div>
+              {animePosters.length > 0 && (
+                <div className="account-field">
+                  <span>Anime pictures</span>
+                  <div className="avatar-choice-grid avatar-poster-grid" role="group" aria-label="Anime pictures">
+                    {animePosters.map((poster) => (
+                      <button
+                        key={poster.image}
+                        className="avatar-choice avatar-poster-choice"
+                        type="button"
+                        aria-label={`Use a picture from ${poster.name}`}
+                        title={poster.name}
+                        disabled={avatarBusy}
+                        onClick={() => void chooseAnimePoster(poster.image, poster.name)}
+                      >
+                        <Img src={poster.image} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <label className="account-field">
-                <span>Upload image <small>JPEG, PNG, WebP, GIF, AVIF or BMP</small></span>
+                <span>Upload image</span>
                 <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" disabled={avatarBusy} onChange={(event) => void onAvatarFile(event)} />
               </label>
               <button className="account-text-button" type="button" onClick={resetAvatar}>Reset to initials</button>
@@ -562,7 +608,6 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
                 onNavigate(profiles.length > 0 ? "profiles" : "home");
               }}>Sign out</button>}
             </div>
-            <p className="account-local-note">Local authentication is a user-interface gate, not encryption at rest. Profile data in localStorage is not encrypted.</p>
           </div>
           {current.kind === "account" && (
             <form className="account-card" onSubmit={(event) => void submitPasswordChange(event)}>
@@ -585,8 +630,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
           <div className="account-card">
             <h2>Profile picker background</h2>
             <p className="account-local-note">
-              This wallpaper is shared by every profile on this device and stored in local image storage.
-              JPEG, PNG, WebP, GIF (animated included), AVIF or BMP up to 20 MB. A scrim keeps profile names readable.
+              Shared by every profile. Images up to 20 MB.
             </p>
             <label className="account-field">
               <span>Background image</span>
@@ -599,7 +643,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
           {current.kind === "account" && (
             <form className="account-card account-danger" onSubmit={(event) => void submitDelete(event)}>
               <h2>Delete account permanently</h2>
-              <p>This permanently removes this account, password, progress, library, playback preferences, tracks, volume and profile assets from this device. Existing backup files are not deleted.</p>
+              <p>Permanently removes this account and all its data from this device. Backup files are kept.</p>
               <label className="account-field">
                 <span>Current password</span>
                 <input type="password" autoComplete="current-password" maxLength={128} required value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} />

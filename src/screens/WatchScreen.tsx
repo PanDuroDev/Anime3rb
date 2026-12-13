@@ -128,7 +128,7 @@ export default function WatchScreen({
       <div className="watch-page">
         <div className="watch-bar">
           <button className="ghost back" type="button" onClick={onBack} aria-label="Back to movie" title="Back to movie">
-            <Icon name="arrowRight" size={16} />
+            <Icon name="chevron-right" size={18} />
           </button>
           <div className="watch-title">
             <h1>{data.name}</h1>
@@ -176,7 +176,7 @@ export default function WatchScreen({
     <div className="watch-page">
       <div className="watch-bar">
         <button className="ghost back" type="button" onClick={onBack} aria-label="Back to anime" title="Back to anime">
-          <Icon name="arrowRight" size={16} />
+          <Icon name="chevron-right" size={18} />
         </button>
         <div className="watch-title">
           <span className="watch-series">{data.name}</span>
@@ -189,6 +189,7 @@ export default function WatchScreen({
             armEpisodeAutoplay(previous.url);
             selectEpisode(previous.number, previous.seasonNumber);
           }}>
+            <span className="watch-nav-icon is-previous"><Icon name="chevron-right" size={16} /></span>
             Previous
           </button>
           <button className="ghost" type="button" disabled={!next || !onSelectEpisode} onClick={() => {
@@ -197,6 +198,7 @@ export default function WatchScreen({
             selectEpisode(next.number, next.seasonNumber);
           }}>
             Next
+            <span className="watch-nav-icon"><Icon name="chevron-right" size={16} /></span>
           </button>
         </nav>
       </div>

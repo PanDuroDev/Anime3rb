@@ -183,7 +183,7 @@ export default function BrowseScreen({
               disabled={page <= 1}
               onClick={() => onPage(page - 1)}
             >
-              <Icon name="arrowRight" size={18} />
+              <Icon name="chevron-right" size={18} />
             </button>
             <button
               className="rail-arrow end"
@@ -193,7 +193,7 @@ export default function BrowseScreen({
               disabled={!canAdvance}
               onClick={() => onPage(page + 1)}
             >
-              <Icon name="arrowRight" size={18} />
+              <Icon name="chevron-right" size={18} />
             </button>
           </div>
           <span className="count">Page {page}</span>
