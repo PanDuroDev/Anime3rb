@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0 — 2026-12-13
+
+- Adds a daily Spotlight banner to Home, plus Top rated, New releases, Movies, genre collections, Your Watchlist, Your Favorites and "Because you watched" shelves. Genre and Movies shelves have See all.
+- Gives the anime page a Spotlight-style header: the cover scales with the window, the action buttons span the card and Year, Season, Status and Score sit inside it.
+- Falls back to the Kitsu poster when an Anime3rb cover fails to load.
+- Rounds the player frame, menus and pause overlay, shows the current quality in the settings menu, hides unavailable buttons and makes the first tap on hidden phone controls only reveal them.
+- Restyles Who's watching?, Watch history and Settings for macOS and iOS, and makes the desktop window buttons behave like macOS traffic lights.
+- Makes the interface English only.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.0)
+
+## 0.3.7 – 0.6.9
+
+These releases are documented in their [GitHub release notes](https://github.com/PanDuroDev/Anime3rb/releases).
+
 ## 0.3.6 — 2026-11-30
 
 - Restructures the video player settings into a main view and a dedicated Quality subpage.
