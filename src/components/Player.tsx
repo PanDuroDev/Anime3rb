@@ -1575,14 +1575,14 @@ export default function Player({
       {!data && !error && (
         <div className="spinner is-visible" role="status" aria-label="Loading video">
           <svg className="spinner-inner" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-            <rect className="spinner-path" x="2" y="2" width="40" height="40" pathLength="160" />
+            <rect className="spinner-path" x="2" y="2" width="40" height="40" rx="20" pathLength="160" />
           </svg>
         </div>
       )}
       {data && buffering && (
         <div className="spinner" role="status" aria-label="Buffering video">
           <svg className="spinner-inner" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
-            <rect className="spinner-path" x="2" y="2" width="40" height="40" pathLength="160" />
+            <rect className="spinner-path" x="2" y="2" width="40" height="40" rx="20" pathLength="160" />
           </svg>
         </div>
       )}

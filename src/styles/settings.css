@@ -84,27 +84,37 @@
 }
 .settings-switch:hover { background: var(--panel); }
 .settings-switch:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* iOS switch: a white thumb slides across a capsule track. The player's
+   switch in player.css mirrors this geometry. */
 .toggle-switch {
-  display: flex;
-  align-items: center;
-  width: 44px;
-  height: 24px;
-  padding: 3px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--soft);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast);
-}
-.toggle-switch.is-on { justify-content: flex-end; border-color: var(--accent); background: var(--accent); }
-.toggle-switch-thumb {
+  position: relative;
   display: block;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-avatar);
-  background: var(--muted);
-  transition: background-color var(--transition-fast);
+  width: 42px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--line-strong);
+  transition: background-color .2s ease;
 }
-.toggle-switch.is-on .toggle-switch-thumb { background: var(--accent-contrast); }
+.toggle-switch.is-on {
+  justify-content: normal;
+  border-color: transparent;
+  background: var(--accent);
+}
+.toggle-switch-thumb {
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  display: block;
+  width: 21px;
+  height: 21px;
+  border-radius: var(--radius-avatar);
+  background: #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .3);
+  transition: transform .22s cubic-bezier(.3, .7, .2, 1), background-color .2s ease;
+}
+.toggle-switch.is-on .toggle-switch-thumb { background: var(--accent-contrast); transform: translateX(17px); }
 
 /* ---------- Theme selection ---------- */
 .theme-options {
