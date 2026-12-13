@@ -307,6 +307,10 @@ input[type="file"]::file-selector-button:hover { background: var(--line-strong);
 
 /* ---------- Who's watching?: fill everything below the top bar ---------- */
 .app-main:has(> main > .profile-picker) { padding-bottom: 0; }
+/* The picker already fills the window, so the page's own bottom padding (the
+   desktop rail shell adds one) only made it scroll. */
+html body .app[data-shell][data-tauri-desktop] #main-content:has(> .profile-picker),
+html body .app #main-content:has(> .profile-picker) { padding-bottom: 0; }
 .profile-picker {
   min-height: calc(100dvh - var(--topbar-height, 52px));
   margin-block: 0;

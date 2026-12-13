@@ -38,6 +38,13 @@ import {
   shouldRefreshSources,
 } from "./source-refresh-policy";
 
+type ProgressMeta = {
+  anime: string;
+  image: string;
+  name: string;
+  identity?: ProgressIdentityFields;
+};
+
 type PlayerMediaLifecycleOptions = {
   video: RefObject<HTMLVideoElement | null>;
   url: string;
@@ -125,6 +132,23 @@ export function usePlayerMediaLifecycle({
   const accountIdRef = useRef(getCurrentAccountId());
   const progressIdentityRef = useRef(progressIdentity);
   progressIdentityRef.current = progressIdentity;
+  // Saves for an outgoing episode (teardown, flush) run after the props have
+  // already moved to the next one, so each episode's identity and labels are
+  // remembered by URL. Without this the old episode's position was stored under
+  // the new episode's identity and resumed there after a restart.
+  const progressMetaByUrl = useRef(new Map<string, ProgressMeta>());
+  progressMetaByUrl.current.delete(url);
+  progressMetaByUrl.current.set(url, {
+    anime: animeName,
+    image: animeImage,
+    name: progressName ?? "Episode " + episodeNumber,
+    identity: progressIdentity,
+  });
+  while (progressMetaByUrl.current.size > 8) {
+    const oldest = progressMetaByUrl.current.keys().next().value;
+    if (oldest === undefined) break;
+    progressMetaByUrl.current.delete(oldest);
+  }
   const providerIdRef = useRef(providerId);
   providerIdRef.current = providerId;
   const activeEpisodeUrl = useRef(url);
@@ -195,16 +219,18 @@ export function usePlayerMediaLifecycle({
   }, []);
 
   const save = useCallback((entry: Progress, targetUrl = url) => {
+    const meta = progressMetaByUrl.current.get(targetUrl);
+    if (!meta) return;
     saveProgress({
       ...entry,
       url: targetUrl,
-      anime: animeName,
-      image: animeImage,
-      name: progressName ?? "Episode " + episodeNumber,
-      ...progressIdentityRef.current,
+      anime: meta.anime,
+      image: meta.image,
+      name: meta.name,
+      ...meta.identity,
     }, accountIdRef.current);
     onProgressSaved();
-  }, [url, animeName, animeImage, episodeNumber, progressName, onProgressSaved]);
+  }, [url, onProgressSaved]);
 
   const reportExternalProgress = useCallback((
     position: number,

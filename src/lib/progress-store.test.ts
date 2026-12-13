@@ -176,3 +176,26 @@ describe("provider-aware progress storage", () => {
     }
   });
 });
+
+describe("rows corrupted by the episode-switch bug", () => {
+  const identity = (number: number) => ({
+    providerId: "anime3rb",
+    mediaId: "anime3rb:one-piece",
+    playbackItemId: "anime3rb:one-piece:episode:" + number,
+  });
+  const episodeUrl = (number: number) => "https://anime3rb.com/episode/one-piece/" + number;
+
+  it("does not resume an episode from a row that carries another episode's URL", () => {
+    const corrupted = { ...progress, url: episodeUrl(12), time: 600, ...identity(13) };
+    const { storage } = memoryStorage(JSON.stringify({ version: PROGRESS_STORAGE_VERSION, records: [corrupted] }));
+    const store = createProgressStore(storage);
+
+    expect(store.find(episodeUrl(13), identity(13))).toBeUndefined();
+    // The position belongs to the episode in the row's URL, so it moves there.
+    expect(store.find(episodeUrl(12), identity(12))).toEqual(expect.objectContaining({
+      url: episodeUrl(12),
+      time: 600,
+      playbackItemId: "anime3rb:one-piece:episode:12",
+    }));
+  });
+});
