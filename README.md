@@ -4,7 +4,7 @@ An unofficial desktop and Android client for [anime3rb.com](https://anime3rb.com
 **Tauri 2, React 19 and TypeScript**, with a Rust backend for scraping and metadata. The
 interface is English only and styled after macOS and iOS.
 
-**Current release: [v0.7.0](https://github.com/PanDuroDev/Anime3rb/releases/latest)** ·
+**Current release: [v0.7.2](https://github.com/PanDuroDev/Anime3rb/releases/latest)** ·
 [All releases](https://github.com/PanDuroDev/Anime3rb/releases) · [Changelog](CHANGELOG.md)
 
 ## Download
@@ -54,7 +54,8 @@ The release workflow builds no Linux, macOS or iOS packages, and those platforms
   frame thumbnail.
 - **Auto Next** (off by default) moves to the next episode when one ends.
 - **Cinematic light**: an ambient glow from the video around the player.
-- Hover previews on the seek bar.
+- Hover previews on the seek bar, and an app-styled right-click menu on the video.
+- Each episode resumes where you left it.
 - Keyboard shortcuts: `Space`/`K` to play or pause, `←`/`→` to seek 5 s, `M` to mute,
   `F` for fullscreen, and `Esc` to close the settings menu. The on-screen buttons skip 10 s.
 - Phone layout with larger controls, a control lock, and a first tap that only reveals hidden controls.
@@ -70,7 +71,8 @@ The release workflow builds no Linux, macOS or iOS packages, and those platforms
   content, a desktop window halo, and update checks.
 
 ### Desktop
-- A frameless window with macOS-style traffic-light buttons.
+- A frameless window with macOS-style traffic-light buttons, draggable from the top bar and sidebar.
+- Right-click or long-press an anime card to add it to Favorites or the Watchlist.
 - An `anime3rb://` deep link scheme on desktop and Android.
 - A custom Windows installer and uninstaller UI.
 
@@ -166,7 +168,7 @@ npm run tauri android dev
 - **Releasing:** a maintainer comments on [issue #15](https://github.com/PanDuroDev/Anime3rb/issues/15):
 
   ```
-  /release 0.7.1
+  /release 0.7.2
   Release notes…
   ```
 

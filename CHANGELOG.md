@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.2 — 2026-12-14
+
+- Fixes a bug where, after closing the app, an episode could resume at the minute you reached in the episode before it. Positions the bug already saved are no longer used.
+- Replaces the WebView right-click menu on the player with a short app menu: Play/Pause, Mute, Picture in Picture, Theater Mode and Full Screen. Elsewhere it is hidden, except in text fields and on selected text.
+- Opens the anime card menu where you right-click or long-press, without a Close button, and gives it and the account menu a blurred macOS look.
+- Shows the player loading indicator as an Apple-style spinner.
+- Restyles the season picker, Watchlist cards, the Favorites heart, History rows, the theme picker and the image file pickers.
+- Fixes window dragging, rounds window-wide overlays to the window corners on Windows, and stops Who's watching? from scrolling.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.2)
+
 ## 0.7.1 — 2026-12-13
 
 - Adds real anime pictures to Profile picture, taken from the posters of titles you watched or saved.
