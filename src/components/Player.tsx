@@ -1593,7 +1593,9 @@ export default function Player({
   const glowCanvas = ambient && (
     <canvas ref={glow} className="ambient-glow" width={32} height={18} aria-hidden="true" />
   );
-  const glowPortalTarget = document.getElementById("root") ?? document.body;
+  // Inside .app the glow paints above the app background; in #root it sat
+  // behind that opaque background and never showed.
+  const glowPortalTarget = document.querySelector(".app") ?? document.getElementById("root") ?? document.body;
 
   return (
     <>

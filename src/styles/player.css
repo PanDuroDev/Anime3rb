@@ -70,6 +70,8 @@
 }
 
 html[data-anime3rb-cinema="true"] .ambient-glow {
+  /* Cinema mode fills the screen and frames the glow itself. */
+  clip-path: none;
   inset: 12.5%;
   width: 75vw;
   height: 75vh;
@@ -148,13 +150,6 @@ html[data-anime3rb-cinema="true"] .watch-details {
   display: none !important;
 }
 
-/* The glow canvas sits behind the app (z-index -1). The app's opaque
-   background covered it completely, so Cinematic light never showed; while
-   the glow is mounted the page colour comes from body instead. */
-div:has(> .ambient-glow) > .app {
-  background: transparent;
-}
-
 .ambient-glow {
   position: fixed;
   top: -72px;
@@ -166,6 +161,11 @@ div:has(> .ambient-glow) > .app {
   object-fit: cover;
   filter: blur(72px) saturate(1.8);
   opacity: 0.3;
+  /* The canvas is rendered inside .app (its own stacking context), so z-index
+     -1 sits above the app background and below the page. Clip the blurred
+     result to the window, including the rounded Windows corners: a fixed
+     element is not clipped by .app's overflow. */
+  clip-path: inset(72px round var(--window-overlay-radius, 0px));
 }
 
 .player video {
@@ -1100,4 +1100,17 @@ div:has(> .ambient-glow) > .app {
   .player .controls .pills .pill {
     min-height: 48px;
   }
+}
+
+/* The controls gradient spans the player's bottom edge; with square corners
+   it showed sharp dark corners under the rounded video, which Cinematic light
+   made obvious. It follows the player's radius, and drops it edge-to-edge. */
+.player .controls {
+  border-radius: 0 0 8px 8px;
+}
+.player:fullscreen .controls,
+.player:-webkit-full-screen .controls,
+.player.is-native-fullscreen .controls,
+.player.theater .controls {
+  border-radius: 0;
 }
