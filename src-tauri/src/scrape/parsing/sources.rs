@@ -36,6 +36,10 @@ pub struct Source {
     pub audio_tracks: Vec<AudioTrack>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transcript: Option<Transcript>,
+    /// HLS that must be loaded through the `stream_media` command, which adds
+    /// the embed host Referer the webview cannot send.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub proxied: bool,
 }
 
 
@@ -373,6 +377,7 @@ pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
         subtitles: normalize_subtitle_tracks(item.get("subtitles")),
         audio_tracks: normalize_audio_tracks(item.get("audioTracks").or_else(|| item.get("audio_tracks"))),
         transcript: normalize_transcript(item.get("transcript")),
+        proxied: false,
     })
 }
 

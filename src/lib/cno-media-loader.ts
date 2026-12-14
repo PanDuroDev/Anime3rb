@@ -44,6 +44,8 @@ class CnoMediaLoader<T extends LoaderContext = LoaderContext> implements Loader<
   context: T | null = null;
   stats = emptyStats();
   protected binary: boolean | null = null;
+  /** The Rust command that fetches each playlist, key and segment. */
+  protected command = "cno_media";
   private controller: AbortController | null = null;
 
   constructor(_config?: HlsConfig) {}
@@ -79,7 +81,7 @@ class CnoMediaLoader<T extends LoaderContext = LoaderContext> implements Loader<
         ? `bytes=${context.rangeStart ?? 0}-${context.rangeEnd - 1}`
         : null;
 
-    invoke<ArrayBuffer>("cno_media", { url: context.url, range })
+    invoke<ArrayBuffer>(this.command, { url: context.url, range })
       .then(buffer => {
         if (controller.signal.aborted) {
           callbacks.onAbort?.(this.stats, context, null);
@@ -119,3 +121,18 @@ export class CnoFragmentLoader extends CnoMediaLoader<FragmentLoaderContext> {
   protected binary = true;
 }
 export { CnoMediaLoader };
+
+/**
+ * HLS pulled out of a third-party embed page (TopCinema servers). Rust adds
+ * the embed host Referer that the webview cannot send, and only fetches hosts
+ * its embed resolver granted.
+ */
+export class StreamMediaLoader<T extends LoaderContext = LoaderContext> extends CnoMediaLoader<T> {
+  protected command = "stream_media";
+}
+export class StreamPlaylistLoader extends StreamMediaLoader<PlaylistLoaderContext> {
+  protected binary = false;
+}
+export class StreamFragmentLoader extends StreamMediaLoader<FragmentLoaderContext> {
+  protected binary = true;
+}

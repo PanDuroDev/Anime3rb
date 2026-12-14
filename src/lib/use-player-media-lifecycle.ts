@@ -4,6 +4,9 @@ import hlsWorkerUrl from "hls.js/dist/hls.worker.js?url";
 import {
   CnoFragmentLoader,
   CnoMediaLoader,
+  StreamMediaLoader,
+  StreamPlaylistLoader,
+  StreamFragmentLoader,
   CnoPlaylistLoader,
   needsCnoMediaProxy,
 } from "./cno-media-loader";
@@ -794,10 +797,17 @@ export function usePlayerMediaLifecycle({
         typeof ReadableStream === "function";
       if (Hls.isSupported() && fetchLoaderSupported) {
         const proxyCnoMedia = needsCnoMediaProxy(sourceData.src);
+        const proxyStream = sourceData.proxied === true;
         const activeHls = new Hls({
           workerPath: hlsWorkerUrl,
           progressive: true,
-          ...(proxyCnoMedia
+          ...(proxyStream
+            ? {
+                loader: StreamMediaLoader,
+                pLoader: StreamPlaylistLoader,
+                fLoader: StreamFragmentLoader,
+              }
+            : proxyCnoMedia
             ? {
                 loader: CnoMediaLoader,
                 pLoader: CnoPlaylistLoader,

@@ -134,6 +134,8 @@ export type Source = {
   subtitles?: SubtitleTrack[];
   audioTracks?: AudioTrack[];
   transcript?: Transcript | null;
+  /** HLS that must load through the Rust `stream_media` command. */
+  proxied?: boolean;
 };
 export type EpisodeData = {
   sources: Source[];

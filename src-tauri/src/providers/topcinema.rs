@@ -877,7 +877,75 @@ fn embed_source(label: String, url: reqwest::Url) -> Source {
         subtitles: Vec::new(),
         audio_tracks: Vec::new(),
         transcript: None,
+        proxied: false,
     }
+}
+
+/// An embed server whose stream was pulled out of its page, so it plays in
+/// the app's own player instead of the host's iframe.
+fn own_player_source(embed: &Source, stream: crate::providers::embeds::ResolvedStream) -> Source {
+    let (target, mime) = if stream.hls {
+        (
+            PlaybackTarget::Direct { url: stream.url.clone() },
+            Some("application/vnd.apple.mpegurl".to_owned()),
+        )
+    } else {
+        (PlaybackTarget::Direct { url: stream.url.clone() }, Some("video/mp4".to_owned()))
+    };
+    Source {
+        label: embed.label.clone(),
+        res: None,
+        premium: false,
+        src: stream.url,
+        provider_id: TOPCINEMA_PROVIDER_ID.to_owned(),
+        server_id: embed.server_id.clone(),
+        server_name: embed.server_name.clone(),
+        target,
+        mime,
+        headers: BTreeMap::new(),
+        referer: None,
+        subtitles: Vec::new(),
+        audio_tracks: Vec::new(),
+        transcript: None,
+        proxied: stream.hls && stream.referer.is_some(),
+    }
+}
+
+/// Resolves every embed server at once. Servers whose stream was found come
+/// first (HLS, then files) and play in the app's player; the rest stay as
+/// iframes so a title never loses a server.
+async fn prefer_own_player(sources: Vec<Source>) -> Vec<Source> {
+    let mut tasks = tokio::task::JoinSet::new();
+    for (position, source) in sources.iter().enumerate() {
+        let Ok(url) = reqwest::Url::parse(&source.src) else { continue };
+        tasks.spawn(async move {
+            let resolved = tokio::time::timeout(
+                std::time::Duration::from_secs(15),
+                crate::providers::embeds::resolve(&url, &format!("{BASE}/")),
+            )
+            .await
+            .ok()
+            .flatten();
+            (position, resolved)
+        });
+    }
+    let mut resolved: Vec<Option<crate::providers::embeds::ResolvedStream>> = vec![None; sources.len()];
+    while let Some(joined) = tasks.join_next().await {
+        if let Ok((position, stream)) = joined {
+            resolved[position] = stream;
+        }
+    }
+    let mut hls = Vec::new();
+    let mut files = Vec::new();
+    let mut embeds = Vec::new();
+    for (source, stream) in sources.into_iter().zip(resolved) {
+        match stream {
+            Some(stream) if stream.hls => hls.push(own_player_source(&source, stream)),
+            Some(stream) => files.push(own_player_source(&source, stream)),
+            None => embeds.push(source),
+        }
+    }
+    hls.into_iter().chain(files).chain(embeds).collect()
 }
 
 /// Turns resolved servers into embed sources. Every server is kept unless its
@@ -986,15 +1054,16 @@ fn offers_from_sources(sources: Vec<Source>) -> Vec<PlaybackOffer> {
             let server = reqwest::Url::parse(&source.src)
                 .ok()
                 .and_then(|url| url.host_str().map(str::to_owned));
+            let embed = matches!(source.target, PlaybackTarget::Embed { .. });
             PlaybackOffer {
                 label: source.label,
                 resolution: None,
                 url: source.src,
-                mime: None,
+                mime: source.mime,
                 headers: source.headers,
                 referer: source.referer,
                 server,
-                embed: true,
+                embed,
                 subtitles: source.subtitles,
                 audio_tracks: source.audio_tracks,
                 transcript: source.transcript,
@@ -1131,7 +1200,7 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
     let servers = parse_watch_page(&html)?;
     let poster = poster(&Document::from(html.as_str()));
     let servers = resolve_servers(&watch, servers).await;
-    let sources = sources_from_servers(servers)?;
+    let sources = prefer_own_player(sources_from_servers(servers)?).await;
     Ok(EpisodeData {
         sources,
         poster,
@@ -1829,6 +1898,17 @@ mod tests {
             movie_servers.sources.len() >= 2,
             "only {} movie servers",
             movie_servers.sources.len()
+        );
+        for source in &movie_servers.sources {
+            eprintln!("{} {:?} proxied={} {}", source.server_id, source.target, source.proxied, source.label);
+        }
+        // Embed hosts rotate, but the JW Player hosts are nearly always listed.
+        assert!(
+            movie_servers
+                .sources
+                .iter()
+                .any(|source| matches!(source.target, PlaybackTarget::Direct { .. })),
+            "no movie server plays in the app player"
         );
 
         let series_card = &home

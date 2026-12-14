@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 use tauri::AppHandle;
 
 pub mod cno;
+pub(crate) mod embeds;
 pub(crate) mod topcinema;
 
 pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;

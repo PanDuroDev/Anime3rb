@@ -690,6 +690,7 @@ fn source_from_entry(entry: SourceEntry) -> Option<Source> {
         subtitles: Vec::new(),
         audio_tracks: Vec::new(),
         transcript: None,
+        proxied: false,
     })
 }
 
