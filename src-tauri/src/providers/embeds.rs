@@ -62,12 +62,23 @@ fn safe_url(value: &str) -> Option<reqwest::Url> {
     Some(url)
 }
 
+/// SSL2BUY EMEA RSA Domain Validation Secure Server CA, issued by Sectigo
+/// Public Server Authentication Root R46 (valid to 2034-07-30), from
+/// http://crt.sectigo.com/SSL2BUYEMEARSADomainValidationSecureServerCA.crt.
+const MISSING_INTERMEDIATES: &[u8] = include_bytes!("../../certs/ssl2buy-emea-rsa-dv-ca.pem");
+
 fn client() -> Result<&'static reqwest::Client, String> {
     static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     CLIENT
         .get_or_init(|| {
-            reqwest::Client::builder()
-                .user_agent(UA)
+            let mut builder = reqwest::Client::builder().user_agent(UA);
+            // Akwam's file hosts (*.dl365s.com) send only their leaf
+            // certificate. Browsers fetch the missing intermediate; rustls
+            // does not, so the public intermediate ships with the app.
+            if let Ok(certificate) = reqwest::Certificate::from_pem(MISSING_INTERMEDIATES) {
+                builder = builder.add_root_certificate(certificate);
+            }
+            builder
                 // Hosts bounce between mirror domains (d0o0d -> playmogo,
                 // streamtape -> tapecontent); never to a private address.
                 .redirect(reqwest::redirect::Policy::custom(|attempt| {
@@ -275,9 +286,52 @@ async fn verify(stream: reqwest::Url, embed: &reqwest::Url) -> Option<ResolvedSt
     })
 }
 
+/// Vidara's player page asks its own JSON API for the stream, the same
+/// request every visitor's browser makes: `POST /api/stream` with the file
+/// code from `/e/<code>`.
+fn vidara_file_code(embed: &reqwest::Url) -> Option<String> {
+    if !matches!(embed.host_str(), Some("vidara.to" | "www.vidara.to")) {
+        return None;
+    }
+    let mut segments = embed.path_segments()?;
+    let (Some("e" | "v" | "embed"), Some(code), None) = (segments.next(), segments.next(), segments.next()) else {
+        return None;
+    };
+    (!code.is_empty() && code.len() <= 64 && code.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+        .then(|| code.to_owned())
+}
+
+fn vidara_stream(body: &[u8]) -> Option<reqwest::Url> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    safe_url(value.get("streaming_url")?.as_str()?).filter(is_hls)
+}
+
+async fn resolve_vidara(embed: &reqwest::Url, code: &str) -> Option<ResolvedStream> {
+    let api = embed.join("/api/stream").ok()?;
+    let response = client()
+        .ok()?
+        .post(api)
+        .header("referer", embed.as_str())
+        .header("origin", origin_referer(embed).trim_end_matches('/'))
+        .header("content-type", "application/json")
+        .json(&serde_json::json!({ "filecode": code, "device": "desktop", "codecs": ["h264"] }))
+        .timeout(Duration::from_secs(12))
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let body = read_limited(response, 256 * 1024).await.ok()?;
+    verify(vidara_stream(&body)?, embed).await
+}
+
 /// Fetches an embed page the way the provider's own site loads it and returns
 /// a stream the app's player can play, or `None` to keep the iframe.
 pub async fn resolve(embed: &reqwest::Url, page_referer: &str) -> Option<ResolvedStream> {
+    if let Some(code) = vidara_file_code(embed) {
+        return resolve_vidara(embed, &code).await;
+    }
     let response = client()
         .ok()?
         .get(embed.clone())
@@ -477,7 +531,10 @@ pub async fn stream_protocol_response(request: tauri::http::Request<Vec<u8>>) ->
     // and start sending the whole file. Such an answer is dropped and asked
     // again; from the start of the file its first chunk is still usable.
     let mut last_error = String::new();
-    for _ in 0..STREAM_ATTEMPTS {
+    for attempt in 0..STREAM_ATTEMPTS {
+        if attempt > 0 {
+            tokio::time::sleep(Duration::from_millis(150 * attempt as u64)).await;
+        }
         let response = match client
             .get(url.clone())
             .header("referer", &referer)
@@ -492,6 +549,10 @@ pub async fn stream_protocol_response(request: tauri::http::Request<Vec<u8>>) ->
             }
         };
         let status = response.status().as_u16();
+        if is_transient(status) {
+            last_error = format!("Stream request failed with HTTP {status}");
+            continue;
+        }
         if status != 200 && status != 206 {
             return stream_error(502, &format!("Stream request failed with HTTP {status}"));
         }
@@ -541,6 +602,11 @@ pub async fn stream_protocol_response(request: tauri::http::Request<Vec<u8>>) ->
 
 const STREAM_ATTEMPTS: usize = 4;
 
+/// Answers worth asking again: overloaded or restarting backends.
+fn is_transient(status: u16) -> bool {
+    status == 429 || status == 408 || (500..=599).contains(&status)
+}
+
 /// The first `wanted` bytes of a body; the rest is never downloaded.
 async fn read_prefix(mut response: reqwest::Response, wanted: usize) -> Result<Vec<u8>, String> {
     let mut body = Vec::with_capacity(wanted.min(STREAM_CHUNK as usize));
@@ -561,12 +627,7 @@ pub async fn stream_media(url: String, range: Option<String>) -> Result<tauri::i
     let url = safe_url(&url).ok_or_else(|| "Unsupported stream URL".to_owned())?;
     let referer = granted_referer(&url).ok_or_else(|| "This stream host was not resolved by the app".to_owned())?;
     let origin = referer.trim_end_matches('/').to_owned();
-    let mut request = client()?
-        .get(url.clone())
-        .header("referer", &referer)
-        .header("origin", origin)
-        .header("accept", "*/*");
-    if let Some(range) = range {
+    if let Some(range) = &range {
         let valid = range
             .strip_prefix("bytes=")
             .and_then(|value| value.split('-').next())
@@ -574,18 +635,48 @@ pub async fn stream_media(url: String, range: Option<String>) -> Result<tauri::i
         if !valid {
             return Err("Unsupported range header".to_owned());
         }
-        request = request.header("range", range);
     }
-    let response = request
-        .send()
-        .await
-        .map_err(|error| format!("Stream request failed: {error}"))?;
-    if !response.status().is_success() {
-        return Err(format!("Stream request failed with HTTP {}", response.status()));
+    let client = client()?;
+    // Segment hosts reset connections and answer 5xx/429 now and then; hls.js
+    // would give up on the whole level, so a transient failure is retried here.
+    let mut last_error = String::new();
+    let mut body = None;
+    for attempt in 0..STREAM_ATTEMPTS {
+        if attempt > 0 {
+            tokio::time::sleep(Duration::from_millis(250 * attempt as u64)).await;
+        }
+        let mut request = client
+            .get(url.clone())
+            .header("referer", &referer)
+            .header("origin", &origin)
+            .header("accept", "*/*");
+        if let Some(range) = &range {
+            request = request.header("range", range);
+        }
+        let response = match request.send().await {
+            Ok(response) => response,
+            Err(error) => {
+                last_error = format!("Stream request failed: {error}");
+                continue;
+            }
+        };
+        let status = response.status();
+        if is_transient(status.as_u16()) {
+            last_error = format!("Stream request failed with HTTP {status}");
+            continue;
+        }
+        if !status.is_success() {
+            return Err(format!("Stream request failed with HTTP {status}"));
+        }
+        match read_limited(response, MEDIA_MAX_BYTES).await {
+            Ok(read) => {
+                body = Some(read);
+                break;
+            }
+            Err(error) => last_error = format!("Stream response could not be read: {error}"),
+        }
     }
-    let body = read_limited(response, MEDIA_MAX_BYTES)
-        .await
-        .map_err(|error| format!("Stream response could not be read: {error}"))?;
+    let body = body.ok_or(last_error)?;
     if body.trim_ascii_start().starts_with(b"#EXTM3U") {
         grant_playlist_hosts(&url, &body, &referer);
     }
@@ -595,6 +686,27 @@ pub async fn stream_media(url: String, range: Option<String>) -> Result<tauri::i
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vidara_embeds_use_their_stream_api() {
+        let url = |value: &str| reqwest::Url::parse(value).unwrap();
+        assert_eq!(vidara_file_code(&url("https://vidara.to/e/RfCYD1U9LTB2X")).as_deref(), Some("RfCYD1U9LTB2X"));
+        assert_eq!(vidara_file_code(&url("https://vidara.to/e/a/b")), None);
+        assert_eq!(vidara_file_code(&url("https://evil.example/e/RfCYD1U9LTB2X")), None);
+        assert_eq!(
+            vidara_stream(br#"{"streaming_url":"https://s11.example/hls/x/master.m3u8?token=t","subtitles":null}"#)
+                .map(|url| url.to_string()),
+            Some("https://s11.example/hls/x/master.m3u8?token=t".to_owned())
+        );
+        assert!(vidara_stream(br#"{"streaming_url":"http://s11.example/a.m3u8"}"#).is_none());
+        assert!(vidara_stream(b"not json").is_none());
+    }
+
+    #[test]
+    fn only_overload_answers_are_retried() {
+        assert!(is_transient(503) && is_transient(429) && is_transient(408) && is_transient(500));
+        assert!(!is_transient(200) && !is_transient(206) && !is_transient(403) && !is_transient(404));
+    }
 
     #[test]
     fn stream_ranges_are_capped_to_one_chunk() {

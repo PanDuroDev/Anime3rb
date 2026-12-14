@@ -1426,6 +1426,28 @@ fn ajax_endpoint(page: &WatchPage, landed: &reqwest::Url, name: &str) -> Result<
     reqwest::Url::parse(&format!("https://{host}/{name}/")).map_err(|error| error.to_string())
 }
 
+/// The site drops some requests at random (one live run lost the 480p direct
+/// server this way), so each server lookup gets a few attempts.
+async fn with_retries<T, F, Fut>(mut attempt: F) -> Result<T, String>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, String>>,
+{
+    let mut last_error = String::new();
+    for round in 0..LOOKUP_ATTEMPTS {
+        match attempt().await {
+            Ok(value) => return Ok(value),
+            Err(error) => last_error = error,
+        }
+        if round + 1 < LOOKUP_ATTEMPTS {
+            tokio::time::sleep(std::time::Duration::from_millis(350 * (round as u64 + 1))).await;
+        }
+    }
+    Err(last_error)
+}
+
+const LOOKUP_ATTEMPTS: usize = 3;
+
 /// Follows the direct server: `vids.php` (with the watch page as Referer),
 /// then the player gateway (with the site's origin as Referer, as the
 /// iframe's `referrerpolicy="origin"` sends it).
@@ -1467,14 +1489,17 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
             let (post_id, token, quality) = (page.post_id.clone(), page.csrf_token.clone(), *quality);
             async move {
                 let quality_text = quality.to_string();
-                let body = SITE
-                    .post_form(
-                        &endpoint,
-                        &referer,
-                        &[("post_id", &post_id), ("quality", &quality_text), ("csrf_token", &token)],
-                    )
-                    .await?;
-                parse_quality_response(&body, quality)
+                with_retries(|| async {
+                    let body = SITE
+                        .post_form(
+                            &endpoint,
+                            &referer,
+                            &[("post_id", &post_id), ("quality", &quality_text), ("csrf_token", &token)],
+                        )
+                        .await?;
+                    parse_quality_response(&body, quality)
+                })
+                .await
             }
         })
         .collect();
@@ -1497,19 +1522,22 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
             let (post_id, token) = (page.post_id.clone(), page.csrf_token.clone());
             let (quality, index) = (server.quality.to_string(), server.index.clone());
             async move {
-                let body = SITE
-                    .post_form(
-                        &endpoint,
-                        &referer,
-                        &[
-                            ("post_id", &post_id),
-                            ("quality", &quality),
-                            ("server", &index),
-                            ("csrf_token", &token),
-                        ],
-                    )
-                    .await?;
-                parse_watch_server_response(&body)
+                with_retries(|| async {
+                    let body = SITE
+                        .post_form(
+                            &endpoint,
+                            &referer,
+                            &[
+                                ("post_id", &post_id),
+                                ("quality", &quality),
+                                ("server", &index),
+                                ("csrf_token", &token),
+                            ],
+                        )
+                        .await?;
+                    parse_watch_server_response(&body)
+                })
+                .await
             }
         })
         .collect();
@@ -1538,7 +1566,10 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
     }
     let tasks: Vec<_> = direct
         .iter()
-        .map(|(_, _, vids)| resolve_direct(vids.clone(), landed.clone()))
+        .map(|(_, _, vids)| {
+            let (vids, landed) = (vids.clone(), landed.clone());
+            async move { with_retries(|| resolve_direct(vids.clone(), landed.clone())).await }
+        })
         .collect();
     let mut direct_errors: Vec<String> = Vec::new();
     for ((quality, index, _), file) in direct.into_iter().zip(parallel(tasks).await) {

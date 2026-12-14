@@ -739,6 +739,11 @@ fn direct_sources(files: Vec<MediaFile>) -> Vec<Source> {
                 format!("{base} ({})", repeats + 1)
             };
             let host = file.url.host_str().unwrap_or_default().to_owned();
+            // Akwam's file hosts send no intermediate certificate. WebView2
+            // completes the chain, Android's WebView does not, so every file
+            // plays through the `stream` protocol, whose client carries that
+            // intermediate (src-tauri/certs/).
+            crate::providers::embeds::grant(&file.url, &format!("https://{HOST}/"));
             Source {
                 label: label.clone(),
                 res: file.resolution,
@@ -756,7 +761,7 @@ fn direct_sources(files: Vec<MediaFile>) -> Vec<Source> {
                 subtitles: Vec::new(),
                 audio_tracks: Vec::new(),
                 transcript: None,
-                proxied: false,
+                proxied: true,
             }
         })
         .collect()
@@ -1307,7 +1312,7 @@ mod tests {
         for source in &sources {
             assert!(matches!(&source.target, PlaybackTarget::Direct { url } if *url == source.src));
             assert_eq!(source.mime.as_deref(), Some("video/mp4"));
-            assert!(!source.proxied);
+            assert!(source.proxied, "played through the stream protocol");
             assert!(source.referer.is_none() && source.headers.is_empty());
             assert_eq!(source.provider_id, AKWAM_PROVIDER_ID);
         }
@@ -1433,73 +1438,27 @@ mod tests {
         }
     }
 
-    /// Range-GETs a media file, with a few attempts because the file hosts
-    /// drop some connections at random. Some hosts (s203d1/s204d1) also send
-    /// only their leaf certificate; browsers and WebView2 complete the chain
-    /// but rustls reports `UnknownIssuer`, so callers check several files.
-    async fn range_status(url: &str) -> Result<u16, String> {
-        let client = reqwest::Client::builder()
-            .user_agent(crate::providers::site::UA)
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(30))
-            .build()
-            .unwrap();
-        let mut last_error = String::new();
-        for _ in 0..3 {
-            match client.get(url).header("range", "bytes=0-1023").send().await {
-                Ok(response) => return Ok(response.status().as_u16()),
-                Err(error) => {
-                    let mut chain = error.to_string();
-                    let mut source = std::error::Error::source(&error);
-                    while let Some(cause) = source {
-                        chain.push_str(&format!(" <- {cause}"));
-                        source = cause.source();
-                    }
-                    last_error = chain;
-                }
-            }
-        }
-        Err(last_error)
-    }
-
-    /// `curl` uses the OS certificate verifier, which completes a missing
-    /// intermediate the way browsers do. `None` when curl is unavailable or
-    /// could not connect.
-    fn curl_range_status(url: &str) -> Option<u16> {
-        let sink = std::env::temp_dir().join("akwam-live-range.bin");
-        let output = std::process::Command::new("curl")
-            .args(["-s", "--max-time", "30", "-r", "0-1023", "-w", "%{http_code}", "-A", crate::providers::site::UA, "-o"])
-            .arg(&sink)
-            .arg(url)
-            .output()
-            .ok()?;
-        let _ = std::fs::remove_file(&sink);
-        String::from_utf8_lossy(&output.stdout).trim().parse().ok().filter(|status| *status > 0)
-    }
-
+    /// Plays the first chunk of each file through the `stream` protocol,
+    /// which is how the app loads them. The file hosts drop some connections
+    /// at random, so one playable file is enough.
     async fn assert_some_range_playable(sources: &[&Source]) {
         let mut playable = 0;
         for source in sources {
-            match range_status(&source.src).await {
-                Ok(status) => {
-                    eprintln!("  range GET {} -> HTTP {status}", source.server_id);
-                    assert!(status == 200 || status == 206, "range GET on {} answered {status}", source.src);
-                    playable += 1;
-                }
-                Err(error) if error.contains("UnknownIssuer") => {
-                    // The host sends no intermediate certificate. Check the
-                    // file with the system TLS stack (as the webview does).
-                    let status = curl_range_status(&source.src);
-                    eprintln!("  range GET {} -> rustls UnknownIssuer; system curl HTTP {status:?}", source.server_id);
-                    if let Some(status) = status {
-                        assert!(status == 200 || status == 206, "range GET on {} answered {status}", source.src);
-                        playable += 1;
-                    }
-                }
-                Err(error) => eprintln!("  range GET {} failed: {error}", source.server_id),
+            assert!(source.proxied, "{} is not played through the stream protocol", source.src);
+            let request = tauri::http::Request::builder()
+                .uri(format!("http://stream.localhost/{}", urlencoding::encode(&source.src)))
+                .header("range", "bytes=0-")
+                .body(Vec::new())
+                .unwrap();
+            let response = crate::providers::embeds::stream_protocol_response(request).await;
+            eprintln!("  stream {} -> HTTP {}", source.server_id, response.status());
+            if response.status() == 206 {
+                playable += 1;
+            } else {
+                eprintln!("    {}", String::from_utf8_lossy(response.body()));
             }
         }
-        assert!(playable > 0, "no source answered a range GET");
+        assert!(playable > 0, "no source played through the stream protocol");
     }
 
     #[tokio::test]
