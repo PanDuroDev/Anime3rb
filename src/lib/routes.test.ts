@@ -269,3 +269,12 @@ describe("providerUrlFromMediaId", () => {
     expect(providerUrlFromMediaId("cno", "anime3rb:one-piece")).toBeNull();
   });
 });
+
+describe("Browse sort from a Home shelf", () => {
+  it("round-trips a sort key and rejects malformed ones", () => {
+    expect(parseRoute("/browse?sort=rate")).toEqual({ kind: "browse", page: 1, sort: "rate" });
+    expect(serializeRoute({ kind: "browse", page: 1, sort: "release_date" })).toBe("/browse?sort=release_date");
+    expect(parseRoute("/browse?sort=bad%20value").kind).toBe("not-found");
+    expect(parseRoute("/browse?sort=a&sort=b").kind).toBe("not-found");
+  });
+});

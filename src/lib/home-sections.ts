@@ -57,11 +57,11 @@ export function discoverPlans(
   const plans: DiscoverPlan[] = [];
   const rating = findSortValue(sortOptions, [/^rate$/, /rat(e|ing)/, /score/]);
   if (rating) {
-    plans.push({ key: "top-rated", title: "Top rated", filters: NO_FILTERS, sortValue: rating, ascending: false });
+    plans.push({ key: "top-rated", title: "Top rated", filters: NO_FILTERS, sortValue: rating, ascending: false, seeAll: { ...NO_FILTERS, sort: rating } });
   }
   const release = findSortValue(sortOptions, [/^release_date$/, /release|aired|year/]);
   if (release) {
-    plans.push({ key: "new-releases", title: "New releases", filters: NO_FILTERS, sortValue: release, ascending: false });
+    plans.push({ key: "new-releases", title: "New releases", filters: NO_FILTERS, sortValue: release, ascending: false, seeAll: { ...NO_FILTERS, sort: release } });
   }
   const movie = filters?.types?.find((option) => /^movies?$/.test(option.value));
   if (movie) {

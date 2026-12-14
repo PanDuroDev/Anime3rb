@@ -30,7 +30,7 @@ const anime = {
 it("shows an empty state and lets users return to Browse", async () => {
   const onBrowse = vi.fn();
   render(<WatchlistScreen open={vi.fn()} onBrowse={onBrowse} />);
-  expect(screen.getByRole("heading", { name: "Your watchlist is empty" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Your Watchlist is empty" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Browse anime" }));
   expect(onBrowse).toHaveBeenCalledTimes(1);
 });

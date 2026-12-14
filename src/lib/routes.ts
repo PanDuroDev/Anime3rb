@@ -23,7 +23,7 @@ const REGISTERED_PROVIDER_IDS = new Set([ANIME3RB_PROVIDER_ID, CNO_PROVIDER_ID])
 export type AppRoute =
   | { kind: "home" }
   | { kind: "search"; query: string }
-  | { kind: "browse"; page: number; genre?: string; catalogType?: string }
+  | { kind: "browse"; page: number; genre?: string; catalogType?: string; sort?: string }
   | { kind: "anime"; url: string }
   | { kind: "watch"; url: string; number: number; seasonNumber?: number }
   | { kind: "watch-media"; url: string; mediaId: string }
@@ -43,6 +43,11 @@ export type AppRoute =
 
 function notFound(path: string): AppRoute {
   return { kind: "not-found", path: path.slice(0, 256) || "/" };
+}
+
+/** A provider sort key such as "rate" or "release_date". */
+function isValidSortValue(value: string): boolean {
+  return /^[a-z0-9_-]{1,40}$/.test(value);
 }
 
 function isValidSlug(value: string): boolean {
@@ -173,19 +178,22 @@ function parseAppUrl(url: URL): AppRoute {
   }
 
   if (segments.length === 1 && segments[0] === "browse") {
-    if (!hasOnlyQueryKeys(url, ["page", "genre", "type"])) return notFound(url.pathname);
+    if (!hasOnlyQueryKeys(url, ["page", "genre", "type", "sort"])) return notFound(url.pathname);
     const pageValues = url.searchParams.getAll("page");
     const genreValues = url.searchParams.getAll("genre");
     const typeValues = url.searchParams.getAll("type");
-    if (pageValues.length > 1 || genreValues.length > 1 || typeValues.length > 1) {
+    const sortValues = url.searchParams.getAll("sort");
+    if (pageValues.length > 1 || genreValues.length > 1 || typeValues.length > 1 || sortValues.length > 1) {
       return notFound(url.pathname);
     }
 
     const page = pageValues.length === 0 ? 1 : parsePositiveInteger(pageValues[0], MAX_BROWSE_PAGE);
     const genre = genreValues[0]?.toLowerCase();
     const catalogType = typeValues[0];
+    const sort = sortValues[0];
     if (
       page === null ||
+      (sort !== undefined && !isValidSortValue(sort)) ||
       (genre !== undefined && !isValidSlug(genre)) ||
       (catalogType !== undefined && !SUPPORTED_CATALOG_TYPES.has(catalogType)) ||
       (genre !== undefined && catalogType !== undefined)
@@ -197,6 +205,7 @@ function parseAppUrl(url: URL): AppRoute {
       page,
       ...(genre ? { genre } : {}),
       ...(catalogType ? { catalogType } : {}),
+      ...(sort ? { sort } : {}),
     };
   }
 
@@ -423,7 +432,8 @@ export function serializeRoute(route: AppRoute): string | null {
         route.page > MAX_BROWSE_PAGE ||
         (route.genre !== undefined && !isValidSlug(route.genre)) ||
         (route.catalogType !== undefined && !SUPPORTED_CATALOG_TYPES.has(route.catalogType)) ||
-        (route.genre !== undefined && route.catalogType !== undefined)
+        (route.genre !== undefined && route.catalogType !== undefined) ||
+        (route.sort !== undefined && !isValidSortValue(route.sort))
       ) {
         return null;
       }
@@ -431,6 +441,7 @@ export function serializeRoute(route: AppRoute): string | null {
       if (route.page > 1) params.set("page", String(route.page));
       if (route.genre) params.set("genre", route.genre);
       if (route.catalogType) params.set("type", route.catalogType);
+      if (route.sort) params.set("sort", route.sort);
       const query = params.toString();
       return query ? "/browse?" + query : "/browse";
     }

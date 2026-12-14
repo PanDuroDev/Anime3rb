@@ -33,7 +33,7 @@ export type Rail = { title: string; items: Card[] };
 export type Home = { rails: Rail[]; warnings?: string[] };
 export type BrowseFilterOption = { value: string; label: string };
 export type BrowseFilterOptions = { genres: BrowseFilterOption[]; types: BrowseFilterOption[] };
-export type BrowseSelection = { genre: string | null; catalogType: string | null };
+export type BrowseSelection = { genre: string | null; catalogType: string | null; sort?: string | null };
 export type FillerStatus = "filler" | "mixed" | "anime-canon" | "canon" | "disputed";
 export type FillerInfo = {
   status: FillerStatus;

@@ -57,9 +57,9 @@ it("shows all settings and preserves theme and playback choices across remounts"
 
   const cinematicLight = screen.getByRole("switch", { name: "Cinematic light" });
   const desktopHalo = screen.getByRole("switch", { name: "Desktop window halo" });
-  const autoNext = screen.getByRole("switch", { name: "Auto Next" });
-  const autoSkipOpening = screen.getByRole("switch", { name: "Auto Skip Opening" });
-  const autoSkipEnding = screen.getByRole("switch", { name: "Auto Skip Ending" });
+  const autoNext = screen.getByRole("switch", { name: "Auto-play next episode" });
+  const autoSkipOpening = screen.getByRole("switch", { name: "Auto-skip openings" });
+  const autoSkipEnding = screen.getByRole("switch", { name: "Auto-skip endings" });
   const hideAdultContent = screen.getByRole("switch", { name: "Hide adult content" });
 
   expect(hideAdultContent.getAttribute("aria-checked")).toBe("true");
@@ -108,9 +108,9 @@ it("shows all settings and preserves theme and playback choices across remounts"
   expect(screen.getByRole("button", { name: /^Dark/ }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByRole("switch", { name: "Cinematic light" }).getAttribute("aria-checked")).toBe("false");
   expect(screen.getByRole("switch", { name: "Desktop window halo" }).getAttribute("aria-checked")).toBe("true");
-  expect(screen.getByRole("switch", { name: "Auto Next" }).getAttribute("aria-checked")).toBe("true");
-  expect(screen.getByRole("switch", { name: "Auto Skip Opening" }).getAttribute("aria-checked")).toBe("true");
-  expect(screen.getByRole("switch", { name: "Auto Skip Ending" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("switch", { name: "Auto-play next episode" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("switch", { name: "Auto-skip openings" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("switch", { name: "Auto-skip endings" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("switch", { name: "Hide adult content" }).getAttribute("aria-checked")).toBe("false");
 });
 

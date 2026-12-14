@@ -193,6 +193,7 @@ export default function EpisodeCard({
             fallbackImage={fallbackImage}
             root={thumbnailRoot}
           />
+          <span className="ep-play-glyph" aria-hidden="true"><Icon name="play" size={18} /></span>
           {percent > 0 && (
             <span className="ep-bar">
               <i style={{ width: `${percent}%` }} />
@@ -224,7 +225,7 @@ export default function EpisodeCard({
         title={watched ? "Mark as unwatched" : "Mark as watched"}
         onClick={() => onToggleWatched?.(!watched)}
       >
-        <Icon name={watched ? "refresh" : "check"} size={16} />
+        <Icon name="check" size={16} />
       </button>
     </div>
   );

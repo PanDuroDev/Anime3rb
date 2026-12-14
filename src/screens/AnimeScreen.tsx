@@ -34,6 +34,8 @@ export type AnimeScreenProps = {
   onEpisodeQueryChange?: (query: string) => void;
   onEpisodePageChange?: (page: number) => void;
   onSelectRelatedAnime?: (url: string) => void;
+  /** Back to the previous screen; the page had no way back but the sidebar. */
+  onBack?: () => void;
 };
 
 export default function AnimeScreen({
@@ -45,6 +47,7 @@ export default function AnimeScreen({
   onEpisodeQueryChange,
   onEpisodePageChange,
   onSelectRelatedAnime,
+  onBack,
 }: AnimeScreenProps) {
   const { state, retry } = useAnimeRequest(url);
   const library = usePersonalLibrary();
@@ -140,6 +143,11 @@ export default function AnimeScreen({
 
   return (
     <div className="anime-page">
+      {onBack && (
+        <button className="ghost back anime-back" type="button" onClick={onBack} aria-label="Back" title="Back">
+          <Icon name="chevron-right" size={18} />
+        </button>
+      )}
       <section className={`anime-head is-spotlight${banner ? " has-banner" : ""}`} aria-labelledby="anime-heading">
         <div className="anime-head-art" aria-hidden="true">
           {banner

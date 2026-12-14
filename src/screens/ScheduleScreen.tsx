@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { animeSchedule as fetchAnimeSchedule, type AnimeSchedule } from "../lib/api";
 import type { PersonalLibraryRecord } from "../lib/personal-library";
 import { usePersonalLibrary } from "../lib/use-personal-library";
+import { Icon } from "../components/Icon";
 
 type LoadState =
   | { status: "idle" }
@@ -154,10 +155,11 @@ export default function ScheduleScreen({ onBrowse }: { onBrowse: () => void }) {
   return (
     <section className="results schedule-page" aria-labelledby="schedule-heading">
       <header className="schedule-heading">
-        <p className="schedule-eyebrow">Personal library</p>
-        <div className="schedule-heading-row">
+        <div className="schedule-heading-row library-section-head">
           <h1 id="schedule-heading">Upcoming releases</h1>
-          <span className="schedule-count">{items.length} {items.length === 1 ? "title" : "titles"}</span>
+          {items.length > 0 && (
+            <span className="count library-count">{items.length === 1 ? "1 title" : `${items.length} titles`}</span>
+          )}
         </div>
       </header>
       <p className="schedule-intro">
@@ -169,7 +171,7 @@ export default function ScheduleScreen({ onBrowse }: { onBrowse: () => void }) {
         </div>
       ) : (
         <div className="empty-state schedule-empty">
-          <span className="empty-state-mark schedule-empty-mark" aria-hidden="true">▦</span>
+          <span className="empty-state-mark" aria-hidden="true"><Icon name="calendar" size={22} /></span>
           <h2>Your Watchlist is empty</h2>
           <p>Save anime to your Watchlist to see upcoming episodes.</p>
           <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>

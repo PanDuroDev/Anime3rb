@@ -1,0 +1,342 @@
+/* Design audit fixes (0.7.4). Loaded last so each rule here wins over the
+   older page sheets without raising their specificity further. */
+
+/* ---------- Shelf titles: one line, "See all" never wraps ----------
+   "Because you watched <long title>" used to wrap to two lines on phones and
+   squeeze "See all" into "See / all". */
+html body .section-head.rail-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+html body .section-head.rail-head h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html body .section-head.rail-head .rail-see-all {
+  flex: 0 0 auto;
+  margin-inline-start: 0;
+  white-space: nowrap;
+}
+html body .section-head.rail-head .rail-controls { flex: 0 0 auto; }
+
+/* ---------- No focus ring around the whole page ----------
+   #main-content takes focus after navigation (so screen readers start at
+   the new page). Pressing Enter in search made that show as a white square
+   around everything. */
+html body #main-content:focus,
+html body #main-content:focus-visible { outline: none; }
+
+/* ---------- Primary buttons centre their label ---------- */
+html body button.primary { justify-content: center; }
+
+/* ---------- Sign in: saved accounts ----------
+   The card had no padding, so its heading sat on the border and the account
+   row read as a second card inside it. */
+html body .account-card.account-profile-list {
+  gap: 8px;
+  padding: 14px 16px 16px;
+}
+html body .account-card.account-profile-list > h2 {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ---------- Episode "watched" button ----------
+   Watched and unwatched looked the same (a grey disc with a tick), so on
+   phones every episode read as watched. Unwatched is an empty ring now, with
+   the tick shown on hover or focus; watched is a filled accent disc. */
+html body .app .ep-status-toggle.ep-status-toggle:not(.is-watched) {
+  background: rgba(0, 0, 0, .28);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .7);
+  color: #fff;
+}
+html body .app .ep-status-toggle.ep-status-toggle:not(.is-watched) svg {
+  opacity: 0;
+  transition: opacity .15s ease;
+}
+html body .app .ep-status-toggle.ep-status-toggle:not(.is-watched):is(:hover, :focus-visible) svg { opacity: .9; }
+html body .app .ep-status-toggle.ep-status-toggle.is-watched,
+html body .app .ep-status-toggle.ep-status-toggle.is-watched:hover:not(:disabled) {
+  background: var(--accent);
+  box-shadow: none;
+  color: #fff;
+}
+/* Sidebar rows sit on the card surface, not on artwork. */
+html body .app .ep-card.is-sidebar .ep-status-toggle.ep-status-toggle:not(.is-watched) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 35%, transparent);
+  color: var(--text);
+}
+
+/* ---------- Episode hover: a play glyph instead of a blur ---------- */
+html body .ep-card.is-grid:hover .ep-thumb::after,
+html body .ep-card.is-sidebar:hover .ep-thumb::after,
+html body .ep-card.is-sidebar:focus-within .ep-thumb::after {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ep-play-glyph {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .5);
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .35);
+  color: #fff;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.9);
+  transition: opacity .15s ease, transform .15s ease;
+  pointer-events: none;
+}
+.ep-play-glyph svg { margin-inline-start: 2px; }
+.ep-card:hover .ep-play-glyph,
+.ep-card .ep-card-play:focus-visible .ep-play-glyph {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+.ep-card.is-sidebar .ep-play-glyph { width: 28px; height: 28px; }
+.ep-card.is-sidebar .ep-play-glyph svg { width: 14px; height: 14px; }
+@media (hover: none) { .ep-play-glyph { display: none; } }
+
+/* ---------- One page header for every screen ----------
+   Titles were four sizes, some pages had a blue eyebrow and Browse had no
+   title at all. Every page now opens with the same 28px title, the same
+   top spacing and, where there is one, the same count pill on the right. */
+html body .catalog-page-heading,
+html body .library-section-head,
+html body .schedule-heading,
+html body .settings-intro,
+html body .search-page > .section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  margin: 24px 0 16px;
+  padding: 0;
+  border: 0;
+}
+html body .catalog-page-heading h1,
+html body .library-section-head h1,
+html body .schedule-heading h1,
+html body .settings-intro h1,
+html body .search-page > .section-head h1,
+html body .account-page > h1 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html body .account-page > h1 { white-space: normal; margin-top: 24px; }
+html body .schedule-heading .schedule-heading-row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+html body .library-count,
+html body .search-page > .section-head .count {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Pages line up with Home's left edge instead of floating in the middle. */
+html body .settings-page,
+html body .schedule-page,
+html body .account-page[data-page="account"] {
+  margin-inline: 0;
+  padding-top: 0;
+}
+html body .account-page:not([data-page="account"]) { padding-top: 0; }
+html body .schedule-intro { margin-top: -8px; }
+
+/* ---------- Empty and error states: icon, title, text, blue button ---------- */
+html body .empty-state .empty-state-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+  font-size: 0;
+}
+html body .empty-state .primary {
+  margin-top: 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+}
+html body .empty-state .primary:hover:not(:disabled) { background: var(--accent-hover, var(--accent)); color: #fff; }
+html body #main-content > .empty-state { margin-top: 24px; }
+
+/* Sign in uses the sign-out glyph turned around (arrow into the door). */
+.account-menu-sign-in-icon { display: inline-grid; transform: scaleX(-1); }
+
+/* ---------- Settings on phones: switches stay on the right ----------
+   Rows stacked their switch on its own line under the label on narrow
+   screens. Rows with a switch now keep the iOS layout. */
+@media (max-width: 420px) {
+  html body .settings-row:has(> .settings-switch) {
+    flex-direction: row;
+    align-items: center;
+  }
+  html body .settings-row:has(> .settings-switch) .settings-switch {
+    align-self: center;
+    flex: 0 0 auto;
+    min-height: 44px;
+  }
+}
+
+/* Account page footer: buttons, not bare blue links. */
+html body .account-footer-links { gap: 8px; }
+
+/* ---------- Watch page ---------- */
+/* One scrolling episode list: off-screen rows are not laid out. */
+html body .side-list > .ep-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+@media (max-width: 760px) {
+  /* Previous / Next become icon buttons so the series title has room. */
+  html body .watch-nav .watch-nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  html body .watch-nav > button {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  /* "About this anime" spans the player's full width. */
+  html body .watch-details {
+    width: auto;
+    margin-inline: 0;
+  }
+}
+
+/* ---------- Anime page ---------- */
+html body .anime-page .anime-back {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 16px 0 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+}
+html body .anime-page .anime-back:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+html body .anime-page .anime-back svg { transform: rotate(180deg); fill: currentColor; }
+html body .anime-extra-meta-source a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+html body .anime-extra-meta-source a:hover { color: var(--text); }
+@media (max-width: 760px) {
+  /* Three smaller episode tiles per row instead of two large ones. */
+  html body .app[data-shell] .anime-page .ep-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  html body .anime-page .ep-card.is-grid .ep-num { font-size: 11px; white-space: nowrap; }
+  html body .anime-page .ep-card.is-grid .ep-name { display: none; }
+  html body .app .anime-page .ep-card.is-grid .ep-status-toggle.ep-status-toggle {
+    top: 5px;
+    inset-inline-end: 5px;
+    width: 26px;
+    min-width: 26px;
+    height: 26px;
+    min-height: 26px;
+  }
+  html body .anime-page .ep-card.is-grid .ep-status-toggle svg { width: 13px; height: 13px; }
+}
+
+/* ---------- History on phones: play button stays on the row ---------- */
+@media (max-width: 680px) {
+  html body .history-item-open {
+    grid-template-columns: 88px minmax(0, 1fr) 32px;
+    align-items: center;
+  }
+  html body .history-open-label {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    min-height: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 50%;
+    grid-column: 3;
+    grid-row: 1;
+  }
+  html body .history-anime {
+    display: -webkit-box;
+    overflow: hidden;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+/* ---------- Home spotlight on phones: both buttons on one row ---------- */
+@media (max-width: 760px) {
+  html body .home-spotlight-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  html body .home-spotlight-actions > button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 10px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+}

@@ -156,10 +156,10 @@ it("opens an accessible account menu beside the app menu and restores focus on E
   const menu = screen.getByRole("menu", { name: "Account menu" });
   expect(within(menu).getByText("Guest profile")).toBeTruthy();
   expect(within(menu).getByRole("menuitem", { name: "Switch profile" })).toBeTruthy();
-  expect(within(menu).getByRole("menuitem", { name: "Add account" })).toBeTruthy();
+  expect(within(menu).getByRole("menuitem", { name: "Create account" })).toBeTruthy();
   expect(within(menu).getByRole("menuitem", { name: "Account settings" })).toBeTruthy();
   const switchItem = within(menu).getByRole("menuitem", { name: "Switch profile" });
-  const addItem = within(menu).getByRole("menuitem", { name: "Add account" });
+  const addItem = within(menu).getByRole("menuitem", { name: "Create account" });
   expect(document.activeElement).toBe(switchItem);
   await user.keyboard("{ArrowDown}");
   expect(document.activeElement).toBe(addItem);
@@ -497,7 +497,7 @@ it("opens Settings as its own route and restores the persisted Auto Next choice"
   expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
   expect(window.location.pathname).toBe("/settings");
 
-  const toggle = screen.getByRole("switch", { name: "Auto Next" });
+  const toggle = screen.getByRole("switch", { name: "Auto-play next episode" });
   expect(toggle.getAttribute("aria-checked")).toBe("false");
   await user.click(toggle);
   expect(readAutoNextPreference()).toBe(true);
@@ -505,7 +505,7 @@ it("opens Settings as its own route and restores the persisted Auto Next choice"
   await selectMenuDestination(user, "History");
   expect(await screen.findByRole("heading", { name: "Watch history" })).toBeTruthy();
   await selectMenuDestination(user, "Settings");
-  expect(screen.getByRole("switch", { name: "Auto Next" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("switch", { name: "Auto-play next episode" }).getAttribute("aria-checked")).toBe("true");
 });
 
 
@@ -544,7 +544,7 @@ it("closes the app drawer when a destination is selected", async () => {
   expect(screen.queryByRole("dialog", { name: "App navigation" })).toBeNull();
 });
 
-it("hides global search on Settings, Anime details, and Watch while keeping it on catalog screens", async () => {
+it("keeps global search on Settings and Anime details and hides it only on Watch", async () => {
   configureRequests();
   const user = userEvent.setup();
   render(<App />);
@@ -553,13 +553,13 @@ it("hides global search on Settings, Anime details, and Watch while keeping it o
 
   await selectMenuDestination(user, "Settings");
   expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
-  expect(screen.queryByRole("search", { name: "Anime search" })).toBeNull();
+  expect(screen.getByRole("search", { name: "Anime search" })).toBeTruthy();
 
   await selectMenuDestination(user, "Home");
   expect(await screen.findByRole("search", { name: "Anime search" })).toBeTruthy();
   await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
   expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
-  expect(screen.queryByRole("search", { name: "Anime search" })).toBeNull();
+  expect(screen.getByRole("search", { name: "Anime search" })).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Play episode 1" }));
   expect(await screen.findByRole("heading", { name: "Episode 1" })).toBeTruthy();

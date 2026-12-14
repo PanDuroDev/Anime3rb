@@ -27,8 +27,9 @@ describe("discoverPlans", () => {
     const plans = discoverPlans(filters, sorts);
     expect(plans.slice(0, 3).map((plan) => plan.key)).toEqual(["top-rated", "new-releases", "movies"]);
     expect(plans[0]).toMatchObject({ sortValue: "rate", ascending: false });
-    expect(plans[0].seeAll).toBeUndefined();
-    expect(plans[1]).toMatchObject({ sortValue: "release_date", ascending: false });
+    // "See all" opens Browse sorted the same way.
+    expect(plans[0].seeAll).toEqual({ genre: null, catalogType: null, sort: "rate" });
+    expect(plans[1]).toMatchObject({ sortValue: "release_date", ascending: false, seeAll: { sort: "release_date" } });
     expect(plans[2]).toMatchObject({ filters: { genre: null, catalogType: "movie" }, seeAll: { genre: null, catalogType: "movie" } });
 
     const genres = plans.filter((plan) => plan.key.startsWith("genre-"));
