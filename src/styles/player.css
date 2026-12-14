@@ -95,8 +95,32 @@ html[data-anime3rb-cinema="true"] .app {
   overflow: hidden;
 }
 
-html[data-anime3rb-cinema="true"] .app > :not(main) {
+/* Hide everything around the watch page. main sits inside the shell
+   (.app-shell > .app-main > main), so hiding every non-main child of .app
+   used to hide the player too and leave a blank grey screen. */
+html[data-anime3rb-cinema="true"] .app > :not(.app-shell),
+html[data-anime3rb-cinema="true"] .app-shell > :not(.app-main),
+html[data-anime3rb-cinema="true"] .app-main > :not(main) {
   display: none !important;
+}
+
+html[data-anime3rb-cinema="true"] .app-shell,
+html[data-anime3rb-cinema="true"] .app-main {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  contain: none;
 }
 
 html[data-anime3rb-cinema="true"] #main-content,
@@ -119,8 +143,16 @@ html[data-anime3rb-cinema="true"] .watch-layout {
 }
 
 html[data-anime3rb-cinema="true"] .watch-side,
-html[data-anime3rb-cinema="true"] .watch-bar {
+html[data-anime3rb-cinema="true"] .watch-bar,
+html[data-anime3rb-cinema="true"] .watch-details {
   display: none !important;
+}
+
+/* The glow canvas sits behind the app (z-index -1). The app's opaque
+   background covered it completely, so Cinematic light never showed; while
+   the glow is mounted the page colour comes from body instead. */
+div:has(> .ambient-glow) > .app {
+  background: transparent;
 }
 
 .ambient-glow {

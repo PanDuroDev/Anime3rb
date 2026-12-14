@@ -592,6 +592,11 @@ export default function Player({
     }
   }, []);
 
+  // On a phone the player already fills the screen in full screen, so cinema
+  // mode (a smaller frame in the middle) only got in the way.
+  const cinemaAvailable = !window.Anime3rbAndroid &&
+    !(typeof window.matchMedia === "function" && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
+
   const toggleTheaterMode = useCallback(async () => {
     if (theater) {
       setTheater(false);
@@ -1626,7 +1631,7 @@ export default function Player({
                 });
               },
             }] : []),
-            { label: theater ? "Exit Theater Mode" : "Theater Mode", icon: "cinema", onSelect: () => { void toggleTheaterMode(); } },
+            ...(cinemaAvailable || theater ? [{ label: theater ? "Exit Theater Mode" : "Theater Mode", icon: "cinema", onSelect: () => { void toggleTheaterMode(); } }] : []),
             {
               label: fullscreen ? "Exit Full Screen" : "Full Screen",
               icon: fullscreen ? "fullscreen-exit" : "fullscreen",
@@ -1923,15 +1928,17 @@ export default function Player({
             {formatTime(time)} / {formatTime(duration)}
           </span>
           <span className="grow" />
-          <button
-            className="btn theater-toggle"
-            type="button"
-            onClick={() => { void toggleTheaterMode(); }}
-            aria-label="Theater mode"
-            aria-pressed={theater}
-          >
-            <Icon name="cinema" />
-          </button>
+          {(cinemaAvailable || theater) && (
+            <button
+              className="btn theater-toggle"
+              type="button"
+              onClick={() => { void toggleTheaterMode(); }}
+              aria-label="Theater mode"
+              aria-pressed={theater}
+            >
+              <Icon name="cinema" />
+            </button>
+          )}
           {/* Controls that cannot work here are hidden rather than shown disabled. */}
           {pipSupported && (
           <button
