@@ -34,6 +34,8 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Used from Rust only (no JavaScript fs permissions are granted).
+        .plugin(tauri_plugin_fs::init())
         .setup(move |_app| {
             #[cfg(desktop)]
             {
