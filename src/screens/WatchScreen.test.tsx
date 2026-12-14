@@ -304,3 +304,29 @@ it("returns a clear empty state for an episode outside the catalog", async () =>
 
   expect(await screen.findByText("Episode not found.")).toBeTruthy();
 });
+
+it("shows the episode list ten at a time, opening on the page of the current episode", async () => {
+  mockAnime.mockResolvedValue({
+    ...createAnime(),
+    episodes: Array.from({ length: 23 }, (_, index) => ({
+      number: index + 1,
+      name: `Episode ${index + 1}`,
+      url: `${animeUrl}/episode/${index + 1}`,
+    })),
+  });
+  render(<WatchScreen url={animeUrl} episodeNumber={14} onSelectEpisode={vi.fn()} onBack={vi.fn()} />);
+
+  const list = await screen.findByRole("group", { name: "Episodes for Example Anime" });
+  const shown = () => Array.from(list.querySelectorAll("button")).map((button) => button.textContent);
+  expect(shown()).toEqual(Array.from({ length: 10 }, (_, index) => `Episode ${index + 11}`));
+  expect(screen.getByLabelText("Page 2 of 3")).toBeTruthy();
+
+  await userEvent.click(screen.getByRole("button", { name: "Next episodes" }));
+  expect(shown()).toEqual(["Episode 21", "Episode 22", "Episode 23"]);
+  expect(screen.getByRole("button", { name: "Next episodes" }).hasAttribute("disabled")).toBe(true);
+
+  await userEvent.click(screen.getByRole("button", { name: "Previous episodes" }));
+  await userEvent.click(screen.getByRole("button", { name: "Previous episodes" }));
+  expect(shown()[0]).toBe("Episode 1");
+  expect(screen.getByRole("button", { name: "Previous episodes" }).hasAttribute("disabled")).toBe(true);
+});

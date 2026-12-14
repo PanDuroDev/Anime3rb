@@ -996,7 +996,9 @@ export function usePlayerMediaLifecycle({
       const bufferedEnd = node.buffered.length
         ? node.buffered.end(node.buffered.length - 1)
         : 0;
-      setBuffered(bufferedEnd);
+      // Whole seconds are enough for the buffer bar; a raw value re-rendered
+      // the whole player on every progress event.
+      setBuffered(Math.floor(bufferedEnd));
 
       if (lastBufferedSourceRef.current !== activeSourceRef.current) {
         lastBufferedSourceRef.current = activeSourceRef.current;

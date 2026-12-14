@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.7 — 2026-12-14
+
+- The watch page episode list shows 10 episodes per page again, with the same arrows as the anime page, and opens on the page of the episode you are watching. Showing a whole series at once made phones lag.
+- A lighter player:
+  - A playing video skips the effects that are only needed while paused or loading.
+  - Cinematic light updates only when needed.
+  - On phones, the buttons and the settings panel over the video use solid backgrounds instead of glass.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.7)
+
 ## 0.7.6 — 2026-12-14
 
 - Fixes the watch page feeling heavy on phones, with taps lagging. On phones, Cinematic light now looks the same but costs almost nothing to draw.

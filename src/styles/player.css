@@ -202,6 +202,14 @@ html[data-anime3rb-cinema="true"] .watch-details {
   filter: blur(6px);
 }
 
+/* While a video plays there is no blur to clip: drop the filter and the
+   clip-path so every frame skips those GPU passes (and phones can hand the
+   video to their hardware overlay). border-radius still rounds it. */
+.player.is-playing:not(.is-buffering) video {
+  filter: none;
+  clip-path: none;
+}
+
 .player button {
   appearance: none;
   margin: 0;
@@ -1120,4 +1128,26 @@ html[data-anime3rb-cinema="true"] .watch-details {
 .player.is-native-fullscreen .controls,
 .player.theater .controls {
   border-radius: 0;
+}
+
+/* ---------- Lighter glass over a playing video ----------
+   A backdrop blur over moving video is redone on every frame. The hidden
+   centre button keeps none, and touch devices use solid tints for the skip
+   pills and the settings panel instead of glass. */
+.player.is-playing .center,
+.player.is-buffering .center {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (hover: none), (pointer: coarse) {
+  .player.hide .controls .pills .pill {
+    background: rgba(15, 15, 15, .86) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .player .panel {
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }

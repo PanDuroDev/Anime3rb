@@ -119,6 +119,8 @@ type PlayerAudioChoice = {
 const DOUBLE_TAP_MS = 300;
 /** Canvas-pixel blur for the phone glow: about the desktop 72px CSS blur once scaled up. */
 const GLOW_LITE_BLUR_PX = 4;
+/** How often Cinematic light copies the current frame (10 times a second). */
+const GLOW_PAINT_MS = 100;
 
 /** Twelve spokes, like the Apple activity indicator. */
 const SPINNER_SPOKES = Array.from({ length: 12 }, (_, index) => index);
@@ -703,17 +705,15 @@ export default function Player({
     const lite = !IS_DESKTOP;
     if (lite) context.filter = `blur(${GLOW_LITE_BLUR_PX}px) saturate(1.8)`;
 
-    let frame = 0;
-    let last = 0;
+    // A timer at the paint rate, not a per-frame loop: requestAnimationFrame
+    // woke the page 60 times a second, even while paused, to skip 5 of 6 frames.
     let paintedTime = -1;
     let paintedSource = "";
-    const paint = (now: number) => {
-      frame = requestAnimationFrame(paint);
-      if (node.readyState < 2 || now - last < 100) return;
+    const paint = () => {
+      if (document.hidden || node.readyState < 2) return;
       // A paused frame does not change: repainting it re-blurred the whole
       // screen ten times a second for nothing.
       if (node.paused && node.currentTime === paintedTime && node.currentSrc === paintedSource) return;
-      last = now;
       paintedTime = node.currentTime;
       paintedSource = node.currentSrc;
       try {
@@ -725,8 +725,9 @@ export default function Player({
         // The next frame will try again.
       }
     };
-    frame = requestAnimationFrame(paint);
-    return () => cancelAnimationFrame(frame);
+    paint();
+    const timer = window.setInterval(paint, GLOW_PAINT_MS);
+    return () => window.clearInterval(timer);
   }, [ambient, url, source, sourceRetryKey]);
 
   // Show or hide the desktop halo. It is created from the frontend because
