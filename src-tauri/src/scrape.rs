@@ -12,6 +12,7 @@ use crate::providers::{self, AdapterFuture, Anime3rbAdapter, Capability, MediaKi
 pub(crate) mod parsing;
 mod metadata;
 mod english;
+mod search_query;
 pub use metadata::{AnimeMetadata, AnimeSchedule, MaturityRating};
 
 async fn anime3rb_anime_metadata(
@@ -2555,9 +2556,53 @@ pub async fn browse(
         .await
 }
 
+/// Searches one provider. An Arabic query that finds nothing is tried again
+/// with folded spellings (أ/ا, ة/ه, ى/ي), then with the English title CNo's
+/// catalogue (TMDB) gives for it: ArabSeed and TopCinema list many titles
+/// only under their Latin name.
 #[tauri::command]
 pub async fn search(query: String, provider: Option<String>) -> Result<Vec<Card>, String> {
-    providers::resolve(provider.as_deref())?.search(query).await
+    let adapter = providers::resolve(provider.as_deref())?;
+    let query = search_query::clean(&query);
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let results = adapter.search(query.clone()).await?;
+    if !results.is_empty() || !english::has_arabic(&query) {
+        return Ok(results);
+    }
+    if let Some(variant) = search_query::arabic_spelling_variant(&query) {
+        if let Ok(found) = adapter.search(variant).await {
+            if !found.is_empty() {
+                return Ok(found);
+            }
+        }
+    }
+    let provider_id = adapter.entry().id;
+    if provider_id == providers::cno::CNO_PROVIDER_ID {
+        return Ok(results);
+    }
+    let Ok(catalogue) = providers::resolve(Some(providers::cno::CNO_PROVIDER_ID)) else {
+        return Ok(results);
+    };
+    let Ok(titles) = catalogue.search(query).await else {
+        return Ok(results);
+    };
+    let mut seen_titles = HashSet::new();
+    let mut seen_urls = HashSet::new();
+    let mut merged = Vec::new();
+    for title in titles.iter().map(|card| search_query::plain_latin(&card.name)) {
+        if english::has_arabic(&title) || !seen_titles.insert(title.to_lowercase()) {
+            continue;
+        }
+        if seen_titles.len() > 2 {
+            break;
+        }
+        if let Ok(found) = adapter.search(title).await {
+            merged.extend(found.into_iter().filter(|card| seen_urls.insert(card.url.clone())));
+        }
+    }
+    Ok(merged)
 }
 
 #[tauri::command]

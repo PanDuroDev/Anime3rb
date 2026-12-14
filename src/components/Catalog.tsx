@@ -106,7 +106,7 @@ function maturityKeyForCard(item: Card): string | null {
 }
 
 /** Resolve visibility before rendering cards so adult titles never flash. */
-function useVisibleCatalogItems(items: Card[]): Card[] | null {
+export function useVisibleCatalogItems(items: Card[]): Card[] | null {
   const hideAdultContent = getPreference("hideAdultContent");
   const key = JSON.stringify(items);
   const stableItems = useMemo(() => items.map((item) => ({ ...item })), [key]);

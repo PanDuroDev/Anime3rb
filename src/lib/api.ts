@@ -1,3 +1,4 @@
+import { cleanSearchText } from "./search-text";
 import { invoke } from "@tauri-apps/api/core";
 import { createProgressStore, type StoredProgress, type ProgressStorage } from "./progress-store";
 import { filterFreeSources } from "./quality-sources.js";
@@ -175,10 +176,11 @@ export const home = (provider?: string) => {
 };
 export const search = (query: string, provider?: string) => {
   const providerId = resolveProvider(provider);
+  const text = cleanSearchText(query);
   return cachedRequest(
-    `${providerId}:search:${query.trim().toLowerCase()}`,
+    `${providerId}:search:${text.toLowerCase()}`,
     5 * 60 * 1000,
-    () => invoke<Card[]>("search", { query, provider: providerId })
+    () => invoke<Card[]>("search", { query: text, provider: providerId })
   );
 };
 export const browseFilters = (provider?: string) => {

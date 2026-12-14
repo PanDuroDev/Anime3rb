@@ -40,7 +40,7 @@ export default function SearchScreen({ query, open }: { query: string; open: (ur
       ) : null}
       <section className="results catalog-page search-page" aria-labelledby="search-results-heading" aria-busy={state.status === "loading"}>
       <div className="section-head">
-        <h1 id="search-results-heading">Results for “{query}”</h1>
+        <h1 id="search-results-heading">Results for “<bdi>{query}</bdi>”</h1>
         {state.status === "success" && state.data.length > 0 && (
           <span className="count">{state.data.length === 1 ? "1 result" : `${state.data.length} results`}</span>
         )}

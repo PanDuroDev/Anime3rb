@@ -1085,7 +1085,8 @@ html body .rail-scroll {
    Same translucent material, radius and accent highlight as the Browse
    pop-up menus. */
 html body .account-menu-popover,
-html body .card-context-menu {
+html body .card-context-menu,
+html body .search-suggestions {
   gap: 1px;
   padding: 5px;
   border: 0;
@@ -1227,7 +1228,8 @@ html body .card-context-menu > button:is(:hover, :focus-visible, :active) svg { 
 
 /* Stronger glass: a thinner tint lets the blurred content show through. */
 html body .account-menu-popover,
-html body .card-context-menu {
+html body .card-context-menu,
+html body .search-suggestions {
   background: color-mix(in srgb, var(--panel) 58%, transparent);
   -webkit-backdrop-filter: saturate(190%) blur(40px);
   backdrop-filter: saturate(190%) blur(40px);
@@ -1597,3 +1599,161 @@ html body .ep-card.is-sidebar::after {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+/* ---------- Search: lifted field and title suggestions ----------
+   Focusing the search field blurs and dims everything else with the card
+   menu's blur, and the field rises above it. The scrim lives inside the top
+   bar (like the account menu's), so the field can sit on top of it. */
+.search-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 115;
+  background: rgba(0, 0, 0, .18);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: card-menu-layer-in var(--motion-fast) ease-out;
+}
+html body .searchbox { position: relative; }
+/* While the field is lifted out, this keeps its place in the top bar. */
+html body .searchbox-placeholder { visibility: hidden; pointer-events: none; }
+/* The focused field moves to the top centre of the window and widens.
+   Its glass sits on a pseudo-element: a backdrop-filter on the field itself
+   would stop the suggestions inside it from blurring the page. */
+html body .app .topbar form.searchbox.is-active[role="search"] {
+  position: fixed;
+  z-index: 116;
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+  left: 50%;
+  width: min(720px, calc(100vw - 32px));
+  max-width: none;
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 6px 14px;
+  border-radius: 12px;
+  isolation: isolate;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    inset 0 0 0 .5px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent),
+    0 14px 34px rgba(0, 0, 0, .32);
+  transform: translateX(-50%);
+}
+html body .app .topbar form.searchbox.is-active[role="search"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(28px);
+  backdrop-filter: saturate(180%) blur(28px);
+  pointer-events: none;
+}
+html body .app .topbar form.searchbox.is-active[role="search"] input { font-size: 16px; padding-block: 10px; }
+
+html body .searchbox input { text-align: start; }
+html body .searchbox input:placeholder-shown { direction: ltr; }
+
+/* Same material as the card menu (shared rules above); only its place here. */
+html body .search-suggestions {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline: 0;
+  display: grid;
+  max-height: calc(100vh - env(safe-area-inset-top, 0px) - 96px);
+  overflow-y: auto;
+  animation: card-menu-in var(--motion-fast) var(--ease-out);
+  transform-origin: top center;
+}
+@media (hover: none), (pointer: coarse) {
+  html body .search-suggestions { border-radius: 14px; }
+}
+.search-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.search-suggestion.is-highlighted,
+.search-suggestion:active {
+  background: var(--accent);
+  color: #fff;
+}
+.search-suggestion-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 34px;
+  color: var(--muted);
+}
+.search-suggestion.is-highlighted :is(.search-suggestion-icon, .search-suggestion-meta) { color: rgba(255, 255, 255, .82); }
+.search-suggestion-text {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-suggestion-poster {
+  position: relative;
+  flex: 0 0 auto;
+  width: 34px;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.search-suggestion-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.search-suggestion-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.search-suggestion-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-suggestion-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+.search-suggestion-skeletons { display: grid; gap: 6px; padding: 4px 8px 6px; }
+.search-suggestion-skeleton {
+  height: 51px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  animation: search-suggestion-pulse 1.1s ease-in-out infinite alternate;
+}
+@keyframes search-suggestion-pulse { from { opacity: .55; } to { opacity: 1; } }
+.search-suggestion-note {
+  margin: 0;
+  padding: 8px 10px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (hover: none), (pointer: coarse) {
+  .search-suggestion { min-height: 44px; font-size: 15px; }
+  .search-suggestion-poster, .search-suggestion-icon { width: 40px; }
+  .search-suggestion-meta { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-scrim,
+  .search-suggestions,
+  .search-suggestion-skeleton { animation: none; }
+}
+html body .search-scrim { border-radius: var(--window-overlay-radius, 0px); }
