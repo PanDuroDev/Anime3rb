@@ -10,6 +10,9 @@ import { WatchSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
 import { englishDescription, englishGenres, westernDigits } from "../lib/english-text";
 
+/** Episodes per page in the watch page list; rendering a whole long series at once made phones lag. */
+const WATCH_EPISODES_PER_PAGE = 10;
+
 
 function progressIdentityFor(
   data: Anime,
@@ -74,14 +77,26 @@ export default function WatchScreen({
     return seasonEpisodes.filter((item) => String(item.number).includes(query));
   }, [seasonEpisodes, episodeQuery]);
 
-  // One scrolling list (it used to be split into pages of 24 with its own
-  // Previous/Next, next to the episode Previous/Next). Off-screen rows are
-  // skipped by content-visibility, so long series stay light.
-  const visibleSidebarEpisodes = filteredEpisodes;
+  const [sidebarPage, setSidebarPage] = useState(1);
+  const sidebarPageCount = Math.max(1, Math.ceil(filteredEpisodes.length / WATCH_EPISODES_PER_PAGE));
+  const activeSidebarPage = Math.min(sidebarPage, sidebarPageCount);
+  const firstSidebarIndex = (activeSidebarPage - 1) * WATCH_EPISODES_PER_PAGE;
+  const visibleSidebarEpisodes = useMemo(
+    () => filteredEpisodes.slice(firstSidebarIndex, firstSidebarIndex + WATCH_EPISODES_PER_PAGE),
+    [filteredEpisodes, firstSidebarIndex],
+  );
 
   useEffect(() => {
     setEpisodeQuery("");
+    setSidebarPage(1);
   }, [url, seasonNumber]);
+
+  // Open the list on the page that holds the episode being watched.
+  useEffect(() => {
+    if (!data || episodeQuery) return;
+    const index = seasonEpisodes.findIndex((item) => item.number === episodeNumber);
+    if (index >= 0) setSidebarPage(Math.floor(index / WATCH_EPISODES_PER_PAGE) + 1);
+  }, [data, episodeNumber, episodeQuery, seasonEpisodes]);
 
   // Keep the active episode visible in the sidebar without scrolling the page.
   useEffect(() => {
@@ -232,6 +247,7 @@ export default function WatchScreen({
                 value={episodeQuery}
                 onChange={(event) => {
                   setEpisodeQuery(event.currentTarget.value);
+                  setSidebarPage(1);
                 }}
                 placeholder="Episode #"
                 aria-label="Search episodes by number"
@@ -271,6 +287,39 @@ export default function WatchScreen({
               </div>
             )}
           </div>
+          {filteredEpisodes.length > WATCH_EPISODES_PER_PAGE && (
+            <nav className="episode-pagination watch-episode-pagination" aria-label="Episode pages">
+              <button
+                className="ghost episode-page-arrow is-previous"
+                type="button"
+                aria-label="Previous episodes"
+                disabled={activeSidebarPage <= 1}
+                onClick={() => setSidebarPage(Math.max(1, activeSidebarPage - 1))}
+              >
+                <Icon name="arrowRight" size={18} />
+              </button>
+              <span className="episode-pagination-info" aria-live="polite">
+                <span
+                  className="episode-range"
+                  aria-label={`Episodes ${firstSidebarIndex + 1} to ${firstSidebarIndex + visibleSidebarEpisodes.length} of ${filteredEpisodes.length}`}
+                >
+                  {firstSidebarIndex + 1}–{firstSidebarIndex + visibleSidebarEpisodes.length} / {filteredEpisodes.length}
+                </span>
+                <span className="episode-page-number" aria-label={`Page ${activeSidebarPage} of ${sidebarPageCount}`}>
+                  {activeSidebarPage} / {sidebarPageCount}
+                </span>
+              </span>
+              <button
+                className="ghost episode-page-arrow"
+                type="button"
+                aria-label="Next episodes"
+                disabled={activeSidebarPage >= sidebarPageCount}
+                onClick={() => setSidebarPage(Math.min(sidebarPageCount, activeSidebarPage + 1))}
+              >
+                <Icon name="arrowRight" size={18} />
+              </button>
+            </nav>
+          )}
         </aside>
       </div>
     </div>
