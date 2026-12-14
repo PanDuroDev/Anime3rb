@@ -7,6 +7,7 @@ import { Icon } from "../components/Icon";
 
 type HistoryScreenProps = {
   onOpenEpisode: (animeUrl: string, episodeNumber: number) => void;
+  onBrowse?: () => void;
 };
 
 function formatActivity(timestamp: number): { label: string; dateTime?: string } {
@@ -26,7 +27,7 @@ function formatActivity(timestamp: number): { label: string; dateTime?: string }
   }
 }
 
-export default function HistoryScreen({ onOpenEpisode }: HistoryScreenProps) {
+export default function HistoryScreen({ onOpenEpisode, onBrowse }: HistoryScreenProps) {
   const entries = useMemo(() => watchedHistoryEntries(readProgress()), []);
   const countLabel = entries.length === 1 ? "1 episode" : `${entries.length} episodes`;
 
@@ -36,13 +37,17 @@ export default function HistoryScreen({ onOpenEpisode }: HistoryScreenProps) {
         <div className="history-heading-copy library-heading-copy">
           <h1 id="history-title">Watch history</h1>
         </div>
-        <span className="count library-count" aria-live="polite" aria-atomic="true">{countLabel}</span>
+        {entries.length > 0 && (
+          <span className="count library-count" aria-live="polite" aria-atomic="true">{countLabel}</span>
+        )}
       </header>
 
       {entries.length === 0 ? (
         <div className="empty-state history-empty" role="status">
+          <span className="empty-state-mark" aria-hidden="true"><Icon name="history" size={22} /></span>
           <h2>No watch history yet</h2>
           <p>Episodes you watch show up here.</p>
+          {onBrowse && <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>}
         </div>
       ) : (
         <ul className="history-list" aria-label="Saved episode history">

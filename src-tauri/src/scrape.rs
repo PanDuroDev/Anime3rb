@@ -1304,6 +1304,35 @@ fn https_image_url(url: &str) -> String {
 }
 
 async fn anime3rb_image(url: String) -> Result<String, String> {
+    let (mime, bytes) = fetch_anime3rb_image(url).await?;
+    use base64::Engine;
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+/// Frames raw image bytes for the webview: one length byte, the MIME type,
+/// then the image. Posters used to cross the bridge as base64 data URLs,
+/// a third larger and kept by the page as long strings.
+fn frame_image_bytes(mime: &str, bytes: Vec<u8>) -> Vec<u8> {
+    let mime = if mime.len() <= u8::MAX as usize { mime } else { "image/jpeg" };
+    let mut framed = Vec::with_capacity(1 + mime.len() + bytes.len());
+    framed.push(mime.len() as u8);
+    framed.extend_from_slice(mime.as_bytes());
+    framed.extend(bytes);
+    framed
+}
+
+/// Anime3rb posters as raw bytes. Other providers' images keep the
+/// data-URL `image` command.
+#[tauri::command]
+pub async fn image_bytes(url: String) -> Result<tauri::ipc::Response, String> {
+    if providers::provider_for_image_url(&url).is_some() {
+        return Err("This image is served by the data-URL image command".to_string());
+    }
+    let (mime, bytes) = fetch_anime3rb_image(url).await?;
+    Ok(tauri::ipc::Response::new(frame_image_bytes(&mime, bytes)))
+}
+
+async fn fetch_anime3rb_image(url: String) -> Result<(String, Vec<u8>), String> {
     let url = https_image_url(url.trim());
     if !valid_anime3rb_image_url(&url) { return Err("Unsupported image URL".to_string()); }
     let mut res = network::image_response(&url).await?;
@@ -1316,8 +1345,7 @@ async fn anime3rb_image(url: String) -> Result<String, String> {
         append_limited_image_chunk(&mut bytes, &chunk)?;
     }
     if bytes.is_empty() { return Err("The image response was empty".to_string()); }
-    use base64::Engine;
-    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    Ok((mime, bytes))
 }
 
 #[cfg(test)]
@@ -4187,5 +4215,20 @@ mod player_page_outage_tests {
         assert!(player_page_outage("Provider 'anime3rb' is temporarily unavailable (circuit open)"));
         assert!(!player_page_outage("HTTP 403 Forbidden"));
         assert!(!player_page_outage("HTTP 404 Not Found"));
+    }
+}
+
+#[cfg(test)]
+mod image_bytes_tests {
+    use super::frame_image_bytes;
+
+    #[test]
+    fn frames_the_mime_type_before_the_image() {
+        let framed = frame_image_bytes("image/webp", vec![1, 2, 3]);
+        assert_eq!(framed[0] as usize, "image/webp".len());
+        assert_eq!(&framed[1..11], b"image/webp");
+        assert_eq!(&framed[11..], &[1, 2, 3]);
+        let long = "image/".to_string() + &"x".repeat(300);
+        assert_eq!(&frame_image_bytes(&long, vec![9])[1..11], b"image/jpeg");
     }
 }

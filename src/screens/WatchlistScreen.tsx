@@ -24,7 +24,11 @@ export default function WatchlistScreen({
         <div className="library-heading-copy">
           <h1 id="watchlist-heading">Watchlist</h1>
         </div>
-        <span className="count library-count" aria-live="polite" aria-atomic="true">{items.length}</span>
+        {items.length > 0 && (
+          <span className="count library-count" aria-live="polite" aria-atomic="true">
+            {items.length === 1 ? "1 title" : `${items.length} titles`}
+          </span>
+        )}
       </header>
       {items.length ? (
         <div className="grid watchlist-grid">
@@ -61,7 +65,8 @@ export default function WatchlistScreen({
         </div>
       ) : (
         <div className="empty-state watchlist-empty" role="status">
-          <h2>Your watchlist is empty</h2>
+          <span className="empty-state-mark" aria-hidden="true"><Icon name="bookmark" size={22} /></span>
+          <h2>Your Watchlist is empty</h2>
           <p>Save anime to watch later.</p>
           <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>
         </div>

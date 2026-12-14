@@ -336,7 +336,7 @@ export function Rail({
   return (
     <section className="rail">
       <div className="section-head rail-head">
-        <h2 dir="auto">{title}</h2>
+        <h2 dir="auto" title={title}>{title}</h2>
         {onSeeAll && (
           <button className="rail-see-all" type="button" onClick={onSeeAll} aria-label={`See all ${title}`}>
             See all

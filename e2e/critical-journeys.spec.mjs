@@ -221,7 +221,7 @@ describe("critical Anime3rb renderer journeys", () => {
       const navigationMenu = $('[role="dialog"][aria-label="App navigation"]');
       await navigationMenu.waitForDisplayed();
       await navigationMenu.$('.navigation-menu-links button:nth-of-type(2)').click();
-      await waitForText(".results .section-head h1", "All anime");
+      await waitForText(".results .section-head #browse-heading", "All anime");
       await $(".results button.card").waitForDisplayed();
       await $(".results button.card").click();
       await waitForText(".anime-info h1", animeFixture.name);

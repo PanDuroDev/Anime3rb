@@ -28,10 +28,8 @@ import {
   getPickerBackground,
   getPickerBackgroundPoster,
   putAsset,
-  resetPickerBackground,
-  setPickerBackground,
 } from "../lib/avatar-assets";
-import { processAvatarFile, processPickerBackgroundFile } from "../lib/avatar-image";
+import { processAvatarFile } from "../lib/avatar-image";
 import { BUNDLED_AVATARS } from "../lib/avatars";
 import { avatarPosterChoices, posterDataUrlToFile } from "../lib/avatar-posters";
 import { readProgress } from "../lib/api";
@@ -287,51 +285,6 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
     if (current) applyAvatar(createInitialAvatar(profileLabel(current), current.email));
   };
 
-  const onBackgroundFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    setError("");
-    setNotice("");
-    try {
-      const processed = await processPickerBackgroundFile(file);
-      await setPickerBackground(
-        {
-          blob: processed.image.blob,
-          mime: processed.image.mime,
-          width: processed.image.width,
-          height: processed.image.height,
-          animated: processed.image.animated,
-          updatedAt: Date.now(),
-        },
-        processed.poster && {
-          blob: processed.poster.blob,
-          mime: processed.poster.mime,
-          width: processed.poster.width,
-          height: processed.poster.height,
-          animated: false,
-          updatedAt: Date.now(),
-        },
-      );
-      setNotice("Profile picker background updated.");
-      setRevision((value) => value + 1);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not use that background.");
-    }
-  };
-
-  const clearBackground = async () => {
-    setError("");
-    setNotice("");
-    try {
-      await resetPickerBackground();
-      setNotice("Profile picker background reset.");
-      setRevision((value) => value + 1);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not reset the background.");
-    }
-  };
-
   const submitPasswordChange = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
@@ -383,7 +336,6 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
   if (status.corrupt) {
     return (
       <section className="account-page" aria-labelledby="account-title">
-        <p className="settings-eyebrow">Local profiles</p>
         <h1 id="account-title">Account data needs attention</h1>
         <p role="alert" className="notice account-error">
           Account storage is damaged. The original data has not been replaced or deleted.
@@ -467,8 +419,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
   }
 
   return (
-    <section className="account-page" aria-labelledby="account-title">
-      <p className="settings-eyebrow">Local profiles</p>
+    <section className="account-page" data-page={page} aria-labelledby="account-title">
       <h1 id="account-title">
         {page === "signup" ? "Create an account" :
           page === "signin" ? (selectedProfile ? `Sign in as ${selectedProfile.displayName}` : "Sign in") :
@@ -603,7 +554,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
               <button className="account-text-button" type="button" onClick={resetAvatar}>Reset to initials</button>
             </div>
             <div className="account-actions">
-              <button className="settings-action" type="button" onClick={saveProfile}>Save profile</button>
+              <button className="primary" type="button" onClick={saveProfile}>Save profile</button>
               {current.kind === "account" && <button className="settings-action" type="button" onClick={() => {
                 signOut();
                 onNavigate(profiles.length > 0 ? "profiles" : "home");
@@ -628,19 +579,6 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
               <button className="settings-action" type="submit" disabled={busy}>Update password</button>
             </form>
           )}
-          <div className="account-card">
-            <h2>Profile picker background</h2>
-            <p className="account-local-note">
-              Shared by every profile. Images up to 20 MB.
-            </p>
-            <div className="account-field">
-              <span>Background image</span>
-              <FilePickButton accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" label="Background image" onChange={(event) => void onBackgroundFile(event)} />
-            </div>
-            {backgroundUrl && (
-              <button className="account-text-button" type="button" onClick={() => void clearBackground()}>Remove background</button>
-            )}
-          </div>
           {current.kind === "account" && (
             <form className="account-card account-danger" onSubmit={(event) => void submitDelete(event)}>
               <h2>Delete account permanently</h2>
@@ -662,9 +600,9 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
       {error && <p className="notice account-error" role="alert" aria-live="polite">{error}</p>}
       {notice && <p className="notice state-success account-notice" role="status" aria-live="polite">{notice}</p>}
       <div className="account-footer-links">
-        <button className="account-text-button" type="button" onClick={() => onNavigate("profiles")}>Switch profile</button>
-        {page !== "account" && current?.kind === "account" && <button className="account-text-button" type="button" onClick={() => onNavigate("account")}>Account settings</button>}
-        <button className="account-text-button" type="button" onClick={() => onNavigate("home")}>Back to app</button>
+        <button className="settings-action" type="button" onClick={() => onNavigate("profiles")}>Switch profile</button>
+        {page !== "account" && current?.kind === "account" && <button className="settings-action" type="button" onClick={() => onNavigate("account")}>Account settings</button>}
+        <button className="settings-action" type="button" onClick={() => onNavigate("home")}>Back to app</button>
       </div>
     </section>
   );

@@ -10,7 +10,6 @@ import { WatchSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
 import { englishDescription, englishGenres, westernDigits } from "../lib/english-text";
 
-const WATCH_SIDEBAR_PAGE_SIZE = 24;
 
 function progressIdentityFor(
   data: Anime,
@@ -49,7 +48,6 @@ export default function WatchScreen({
   const data = state.status === "success" ? state.data : null;
   const [side, setSide] = useState<HTMLDivElement | null>(null);
   const [episodeQuery, setEpisodeQuery] = useState("");
-  const [sidebarPage, setSidebarPage] = useState(1);
   const [progressRevision, setProgressRevision] = useState(0);
   // The player saves every few seconds; re-reading all progress and
   // re-rendering the whole page each time was wasted work. Sidebar progress
@@ -76,23 +74,14 @@ export default function WatchScreen({
     return seasonEpisodes.filter((item) => String(item.number).includes(query));
   }, [seasonEpisodes, episodeQuery]);
 
-  const sidebarPageCount = Math.max(1, Math.ceil(filteredEpisodes.length / WATCH_SIDEBAR_PAGE_SIZE));
-  const activeSidebarPage = Math.min(sidebarPage, sidebarPageCount);
-  const visibleSidebarEpisodes = filteredEpisodes.slice(
-    (activeSidebarPage - 1) * WATCH_SIDEBAR_PAGE_SIZE,
-    activeSidebarPage * WATCH_SIDEBAR_PAGE_SIZE
-  );
+  // One scrolling list (it used to be split into pages of 24 with its own
+  // Previous/Next, next to the episode Previous/Next). Off-screen rows are
+  // skipped by content-visibility, so long series stay light.
+  const visibleSidebarEpisodes = filteredEpisodes;
 
   useEffect(() => {
     setEpisodeQuery("");
-    setSidebarPage(1);
   }, [url, seasonNumber]);
-
-  useEffect(() => {
-    if (!data || episodeQuery) return;
-    const episodeIndex = seasonEpisodes.findIndex((item) => item.number === episodeNumber);
-    if (episodeIndex >= 0) setSidebarPage(Math.floor(episodeIndex / WATCH_SIDEBAR_PAGE_SIZE) + 1);
-  }, [data, episodeNumber, episodeQuery, seasonEpisodes]);
 
   // Keep the active episode visible in the sidebar without scrolling the page.
   useEffect(() => {
@@ -197,14 +186,14 @@ export default function WatchScreen({
             selectEpisode(previous.number, previous.seasonNumber);
           }}>
             <span className="watch-nav-icon is-previous"><Icon name="chevron-right" size={16} /></span>
-            Previous
+            <span className="watch-nav-label">Previous</span>
           </button>
           <button className="ghost" type="button" disabled={!next || !onSelectEpisode} onClick={() => {
             if (!next) return;
             armEpisodeAutoplay(next.url);
             selectEpisode(next.number, next.seasonNumber);
           }}>
-            Next
+            <span className="watch-nav-label">Next</span>
             <span className="watch-nav-icon"><Icon name="chevron-right" size={16} /></span>
           </button>
         </nav>
@@ -243,7 +232,6 @@ export default function WatchScreen({
                 value={episodeQuery}
                 onChange={(event) => {
                   setEpisodeQuery(event.currentTarget.value);
-                  setSidebarPage(1);
                 }}
                 placeholder="Episode #"
                 aria-label="Search episodes by number"
@@ -283,13 +271,6 @@ export default function WatchScreen({
               </div>
             )}
           </div>
-          {filteredEpisodes.length > WATCH_SIDEBAR_PAGE_SIZE && (
-            <nav className="side-pagination" aria-label="Episode list pages">
-              <button type="button" className="ghost" disabled={activeSidebarPage <= 1} onClick={() => setSidebarPage((page) => Math.max(1, page - 1))}>Previous</button>
-              <span>{activeSidebarPage} / {sidebarPageCount}</span>
-              <button type="button" className="ghost" disabled={activeSidebarPage >= sidebarPageCount} onClick={() => setSidebarPage((page) => Math.min(sidebarPageCount, page + 1))}>Next</button>
-            </nav>
-          )}
         </aside>
       </div>
     </div>

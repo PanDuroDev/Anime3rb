@@ -3,6 +3,7 @@ import { search as searchTitles } from "../lib/api";
 import type { Card } from "../lib/api";
 import { createLatestRequest, type RequestState } from "../lib/request-lifecycle";
 import { CardGrid, CardSkeletonGrid, ErrorState } from "../components/Catalog";
+import { Icon } from "../components/Icon";
 
 export default function SearchScreen({ query, open }: { query: string; open: (url: string) => void }) {
   const requests = useRef(createLatestRequest<Card[]>());
@@ -40,14 +41,16 @@ export default function SearchScreen({ query, open }: { query: string; open: (ur
       <section className="results catalog-page search-page" aria-labelledby="search-results-heading" aria-busy={state.status === "loading"}>
       <div className="section-head">
         <h1 id="search-results-heading">Results for “{query}”</h1>
-        {state.status === "success" && <span className="count">{state.data.length}</span>}
+        {state.status === "success" && state.data.length > 0 && (
+          <span className="count">{state.data.length === 1 ? "1 result" : `${state.data.length} results`}</span>
+        )}
       </div>
       {state.status === "loading" ? (
         <CardSkeletonGrid count={10} />
       ) : state.status === "error" ? (
         <ErrorState message={state.message} onRetry={retry} />
       ) : state.data.length === 0 ? (
-        <div className="empty-state"><h2>No results found</h2><p>Try another title or check the spelling.</p></div>
+        <div className="empty-state"><span className="empty-state-mark" aria-hidden="true"><Icon name="search" size={22} /></span><h2>No results found</h2><p>Try another title or check the spelling.</p></div>
       ) : (
         <CardGrid items={state.data} open={open} />
       )}

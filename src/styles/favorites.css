@@ -1,15 +1,7 @@
 /* ---------- Favorites, shared library headings, and favorite actions ---------- */
 
-/* Keep these library screens monochrome across global theme changes. */
-.favorites-page,
-.watchlist-page,
-.history-page {
-  --accent: var(--text);
-  --accent-hover: var(--text);
-  --accent-contrast: var(--bg);
-  --accent-soft-text: var(--text);
-  --focus-ring: var(--text);
-}
+/* Library screens use the app accent like every other page (they used to
+   be forced monochrome, which made their buttons white). */
 
 .library-section-head {
   display: flex;

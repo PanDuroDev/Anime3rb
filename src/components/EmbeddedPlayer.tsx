@@ -91,7 +91,8 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress, onPlayba
     loadTimer.current = window.setTimeout(() => setLoadFailed(true), 20_000);
     // TopCinema providers post Player.js messages from an opaque sandbox.
     // Vidfast and CineSrc refuse sandboxed frames / controls, so they run
-    // unsandboxed in their own origin.
+    // unsandboxed in their own origin. The Rust navigation guard stops them
+    // from navigating the app window itself.
     const expectedOrigin = sandboxed ? "null" : new URL(target.url).origin;
 
     const onMessage = (event: MessageEvent<unknown>) => {

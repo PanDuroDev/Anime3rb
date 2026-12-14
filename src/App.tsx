@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -21,15 +21,18 @@ import { parseRoute, providerUrlFromMediaId, serializeRoute, type AppRoute } fro
 import { mediaIdentityFromUrl } from "./lib/media-identity";
 import type { MediaKind } from "./lib/providers";
 import HomeScreen from "./screens/HomeScreen";
-import SearchScreen from "./screens/SearchScreen";
-import BrowseScreen from "./screens/BrowseScreen";
-import AnimeScreen from "./screens/AnimeScreen";
-import WatchScreen from "./screens/WatchScreen";
-import HistoryScreen from "./screens/HistoryScreen";
-import WatchlistScreen from "./screens/WatchlistScreen";
-import ScheduleScreen from "./screens/ScheduleScreen";
-import SettingsScreen from "./screens/SettingsScreen";
-import FavoritesScreen from "./screens/FavoritesScreen";
+// Home and Who's watching? open first and stay in the main bundle. Every other
+// screen (the watch page brings the player and hls.js) loads on first visit,
+// so startup no longer parses one ~870 KB script.
+const SearchScreen = lazy(() => import("./screens/SearchScreen"));
+const BrowseScreen = lazy(() => import("./screens/BrowseScreen"));
+const AnimeScreen = lazy(() => import("./screens/AnimeScreen"));
+const WatchScreen = lazy(() => import("./screens/WatchScreen"));
+const HistoryScreen = lazy(() => import("./screens/HistoryScreen"));
+const WatchlistScreen = lazy(() => import("./screens/WatchlistScreen"));
+const ScheduleScreen = lazy(() => import("./screens/ScheduleScreen"));
+const SettingsScreen = lazy(() => import("./screens/SettingsScreen"));
+const FavoritesScreen = lazy(() => import("./screens/FavoritesScreen"));
 import { useThemePreference } from "./lib/use-theme-preference";
 import { reconcileProviderSelection } from "./lib/api";
 import AccountScreen from "./screens/AccountScreen";
@@ -50,7 +53,7 @@ import {
 type View =
   | { kind: "home" }
   | { kind: "search"; query: string; draft: string }
-  | { kind: "browse"; page: number; genre: string | null; catalogType: string | null }
+  | { kind: "browse"; page: number; genre: string | null; catalogType: string | null; sort?: string | null }
   | { kind: "anime"; url: string; episodeQuery: string; episodePage: number; providerId?: string; mediaId?: string; mediaKind?: MediaKind }
   | { kind: "watch"; url: string; number: number; seasonNumber?: number; providerId?: string; mediaId?: string }
   | { kind: "watch-media"; url: string; mediaId: string; providerId?: string }
@@ -158,6 +161,7 @@ function viewFromRoute(route: AppRoute): View {
         page: route.page,
         genre: route.genre ?? null,
         catalogType: route.catalogType ?? null,
+        sort: route.sort ?? null,
       };
     case "history":
       return { kind: "history" };
@@ -270,6 +274,7 @@ function routeFromView(view: View): AppRoute {
         page: view.page,
         ...(view.genre ? { genre: view.genre } : {}),
         ...(view.catalogType ? { catalogType: view.catalogType } : {}),
+        ...(view.sort ? { sort: view.sort } : {}),
       };
     case "history":
       return { kind: "history" };
@@ -938,8 +943,11 @@ export default function App() {
   };
 
   const searchInputValue = view.kind === "search" ? view.draft : query;
-  const showGlobalSearch =
-    view.kind === "home" || view.kind === "search" || view.kind === "browse";
+  // Search stays in the top bar everywhere except the player and the
+  // profile and sign-in screens.
+  const showGlobalSearch = ![
+    "watch", "watch-media", "profiles", "signin", "signup", "account", "provider-not-found", "not-found",
+  ].includes(view.kind);
 
   return (
     <>
@@ -1039,7 +1047,7 @@ export default function App() {
                       <Icon name="people" size={16} /><span>Switch profile</span>
                     </button>
                     <button type="button" role="menuitem" onClick={() => openAccountRoute("signup")}>
-                      <Icon name="person-add" size={16} /><span>Add account</span>
+                      <Icon name="person-add" size={16} /><span>Create account</span>
                     </button>
                     <hr className="account-menu-separator" />
                     <button type="button" role="menuitem" onClick={() => openAccountRoute("account")}>
@@ -1058,7 +1066,7 @@ export default function App() {
                     <hr className="account-menu-separator" />
                     {currentAccount?.kind === "account"
                       ? <button type="button" role="menuitem" onClick={performSignOut}><Icon name="sign-out" size={16} /><span>Sign out</span></button>
-                      : <button type="button" role="menuitem" onClick={() => openAccountRoute("signin")}><Icon name="person" size={16} /><span>Sign in</span></button>}
+                      : <button type="button" role="menuitem" onClick={() => openAccountRoute("signin")}><span className="account-menu-sign-in-icon"><Icon name="sign-out" size={16} /></span><span>Sign in</span></button>}
                   </div>
                 )}
                 <button ref={navigationMenuToggleRef} className="navigation-menu-toggle" type="button"
@@ -1122,8 +1130,10 @@ export default function App() {
             )}
 
       <main id="main-content" ref={mainRef} tabIndex={-1} key={accountStatus.corrupt ? "corrupt" : currentAccount?.id ?? "guest"} data-account-revision={accountRevision}>
+        <Suspense fallback={<div className="screen-loading" aria-busy="true" />}>
         {view.kind === "provider-not-found" && (
           <section className="empty-state state-error" role="alert">
+            <span className="empty-state-mark" aria-hidden="true"><Icon name="warning" size={22} /></span>
             <h1>Provider unavailable</h1>
             <p>
               This link uses the provider "{view.providerId}", which is not registered in this version of Anime3rb.
@@ -1135,6 +1145,7 @@ export default function App() {
         )}
         {view.kind === "not-found" && (
           <section className="empty-state state-error" role="alert">
+            <span className="empty-state-mark" aria-hidden="true"><Icon name="search" size={22} /></span>
             <h1>Page not found</h1>
             <p>This URL is invalid or is not supported by Anime3rb.</p>
             <button className="primary" type="button" onClick={() => go({ kind: "home" })}>
@@ -1150,6 +1161,7 @@ export default function App() {
               page: 1,
               genre: selection.genre,
               catalogType: selection.catalogType,
+              sort: selection.sort ?? null,
             })}
             resume={(url, play) => {
               const identity = mediaIdentityFromUrl(url);
@@ -1175,9 +1187,12 @@ export default function App() {
                 mediaId: identity.mediaId,
               });
             }}
+            onBrowse={() => go({ kind: "browse", page: 1, genre: null, catalogType: null })}
           />
         )}
-        {view.kind === "favorites" && <FavoritesScreen open={openCard} />}
+        {view.kind === "favorites" && (
+          <FavoritesScreen open={openCard} onBrowse={() => go({ kind: "browse", page: 1, genre: null, catalogType: null })} />
+        )}
         {view.kind === "watchlist" && (
           <WatchlistScreen
             open={openCard}
@@ -1213,14 +1228,18 @@ export default function App() {
             page={view.page}
             genre={view.genre}
             catalogType={view.catalogType}
+            sort={view.sort ?? null}
             open={openCard}
             onPage={(page) => go({ ...view, page }, "replace")}
-            onFilters={(filters) => go({ ...view, page: 1, ...filters }, "replace")}
+            onFilters={(filters) => {
+              go({ ...view, page: 1, sort: null, ...filters }, "replace");
+            }}
           />
         )}
         {view.kind === "anime" && (
           <AnimeScreen
             url={view.url}
+            onBack={() => { back(); }}
             episodeQuery={view.episodeQuery}
             episodePage={view.episodePage}
             onEpisodeQueryChange={(episodeQuery) => go(
@@ -1282,6 +1301,7 @@ export default function App() {
             onBack={back}
           />
         )}
+        </Suspense>
             </main>
             <UpdateBanner />
             <StorageFullNotice />

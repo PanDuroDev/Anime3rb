@@ -5,9 +5,14 @@ import { Img } from "./Img";
 
 const mockInvoke = vi.mocked(invoke);
 
-it("renders the proxied image after the native request resolves", async () => {
+it("renders the poster from raw bytes through a Blob URL", async () => {
   const source = "https://images.example.test/anime-poster.webp";
-  let resolveImage: ((value: string) => void) | undefined;
+  const mime = new TextEncoder().encode("image/webp");
+  const framed = new Uint8Array([mime.length, ...mime, 1, 2, 3]);
+  let resolveImage: ((value: ArrayBuffer) => void) | undefined;
+  const createObjectURL = vi.fn((_blob: Blob) => "blob:poster-1");
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
 
   mockInvoke.mockReturnValueOnce(
     new Promise((resolve) => {
@@ -20,12 +25,31 @@ it("renders the proxied image after the native request resolves", async () => {
   expect(screen.queryByRole("img", { name: "Anime poster" })).toBeNull();
 
   await act(async () => {
-    resolveImage?.("data:image/png;base64,AA==");
+    resolveImage?.(framed.buffer);
   });
 
   const image = await screen.findByRole("img", { name: "Anime poster" });
+  expect(image.getAttribute("src")).toBe("blob:poster-1");
+  expect(mockInvoke).toHaveBeenCalledWith("image_bytes", { url: source });
+  const blob = createObjectURL.mock.calls[0][0];
+  expect(blob.type).toBe("image/webp");
+  expect(blob.size).toBe(3);
+  mockInvoke.mockReset();
+});
+
+it("falls back to the data-URL command for images other providers serve", async () => {
+  const source = "https://image.tmdb.org/t/p/w500/poster.jpg";
+  mockInvoke.mockImplementation(async (command) => {
+    if (command === "image_bytes") throw new Error("This image is served by the data-URL image command");
+    return "data:image/png;base64,AA==";
+  });
+
+  render(<Img src={source} alt="Movie poster" />);
+
+  const image = await screen.findByRole("img", { name: "Movie poster" });
   expect(image.getAttribute("src")).toBe("data:image/png;base64,AA==");
   expect(mockInvoke).toHaveBeenCalledWith("image", { url: source });
+  mockInvoke.mockReset();
 });
 
 it("shows the decorative fallback when no source is provided", () => {

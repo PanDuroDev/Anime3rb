@@ -33,10 +33,38 @@ fn cached_client(
         })
 }
 
+/// Hosts a scraper redirect may land on. Redirects used to be refused
+/// outright, so a renamed title or episode (the site answers 301 to its new
+/// URL) failed with "HTTP 301". They are followed only over HTTPS, without
+/// credentials, to Anime3rb or its player host, or within the same host.
+fn redirect_allowed(from: &reqwest::Url, to: &reqwest::Url) -> bool {
+    let trusted = |host: &str| {
+        matches!(host, "anime3rb.com" | "www.anime3rb.com" | "vid3rb.com") || host.ends_with(".vid3rb.com")
+    };
+    to.scheme() == "https"
+        && to.username().is_empty()
+        && to.password().is_none()
+        && to.port_or_known_default() == Some(443)
+        && to.host_str().is_some_and(|host| trusted(host) || Some(host) == from.host_str())
+}
+
+const MAX_SCRAPER_REDIRECTS: usize = 5;
+
+fn scraper_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let allowed = attempt.previous().len() <= MAX_SCRAPER_REDIRECTS
+            && attempt
+                .previous()
+                .last()
+                .is_some_and(|from| redirect_allowed(from, attempt.url()));
+        if allowed { attempt.follow() } else { attempt.stop() }
+    })
+}
+
 pub(super) fn scraper_client() -> Result<&'static reqwest::Client, ProviderError> {
     cached_client(&SCRAPER_CLIENT, "Anime3rb", || {
         reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
+            .redirect(scraper_redirect_policy())
             .user_agent(UA)
             .connect_timeout(Duration::from_secs(8))
             .timeout(Duration::from_secs(30))
@@ -441,6 +469,21 @@ mod tests {
             }
         });
         (format!("http://{address}/test"), worker)
+    }
+
+    #[test]
+    fn redirects_stay_on_https_anime3rb_hosts() {
+        let url = |value: &str| reqwest::Url::parse(value).unwrap();
+        let page = url("https://anime3rb.com/titles/old-name");
+        assert!(super::redirect_allowed(&page, &url("https://anime3rb.com/titles/new-name")));
+        assert!(super::redirect_allowed(&page, &url("https://www.anime3rb.com/titles/new-name")));
+        assert!(super::redirect_allowed(&url("https://video.vid3rb.com/player?id=1"), &url("https://vid3rb.com/player?id=1")));
+        let image = url("https://images.example-cdn.test/poster.jpg");
+        assert!(super::redirect_allowed(&image, &url("https://images.example-cdn.test/poster-2.jpg")));
+        assert!(!super::redirect_allowed(&page, &url("http://anime3rb.com/titles/new-name")));
+        assert!(!super::redirect_allowed(&page, &url("https://evil.example/titles/new-name")));
+        assert!(!super::redirect_allowed(&page, &url("https://user:pass@anime3rb.com/titles/x")));
+        assert!(!super::redirect_allowed(&page, &url("https://anime3rb.com:8443/titles/x")));
     }
 
     #[test]

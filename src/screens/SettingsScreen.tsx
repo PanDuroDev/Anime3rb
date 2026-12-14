@@ -464,14 +464,14 @@ export default function SettingsScreen({
           )}
           <div className="settings-row">
             <div className="settings-row-copy">
-              <h3>Auto Skip Opening</h3>
+              <h3>Auto-skip openings</h3>
               <p>Skips known openings.</p>
             </div>
             <button
               className="settings-switch"
               type="button"
               role="switch"
-              aria-label="Auto Skip Opening"
+              aria-label="Auto-skip openings"
               aria-checked={autoSkipOpening}
               onClick={toggleAutoSkipOpening}
             >
@@ -482,14 +482,14 @@ export default function SettingsScreen({
           </div>
           <div className="settings-row">
             <div className="settings-row-copy">
-              <h3>Auto Skip Ending</h3>
+              <h3>Auto-skip endings</h3>
               <p>Skips known endings.</p>
             </div>
             <button
               className="settings-switch"
               type="button"
               role="switch"
-              aria-label="Auto Skip Ending"
+              aria-label="Auto-skip endings"
               aria-checked={autoSkipEnding}
               onClick={toggleAutoSkipEnding}
             >
@@ -500,14 +500,14 @@ export default function SettingsScreen({
           </div>
           <div className="settings-row">
             <div className="settings-row-copy">
-              <h3>Auto Next</h3>
+              <h3>Auto-play next episode</h3>
               <p>Plays the next episode when one ends.</p>
             </div>
             <button
               className="settings-switch"
               type="button"
               role="switch"
-              aria-label="Auto Next"
+              aria-label="Auto-play next episode"
               aria-checked={autoNext}
               onClick={toggleAutoNext}
             >

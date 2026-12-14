@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.4 — 2026-12-14
+
+- Fixes Android backups: Export and Import now work with the Android file picker.
+- Skip times match the right season: a "Season 2" title no longer gets season 1's opening and ending times.
+- Opens faster: every screen except Home loads when you first open it, and posters load without the base64 overhead. Cards no longer blur what is behind them, which makes scrolling smoother.
+- Safer pages: Anime3rb redirects are followed only over HTTPS to Anime3rb and vid3rb. On Windows and Android an embedded player can no longer replace the app window with another site.
+- Shelf titles stay on one line, and "See all" no longer wraps. Top rated and New releases get a "See all".
+- The "watched" button on episodes shows an empty circle until you watch an episode, then a blue tick. Hovering an episode shows a play icon.
+- Every page has the same title, count and empty-state style, and search is in the top bar on every page except the player.
+- On the watch page the episode list is one scrolling list. The anime page has a back button.
+- Phone layout fixes:
+  - Settings switches stay on the right.
+  - Previous and Next on the watch page are icon buttons.
+  - The anime page shows three episodes per row.
+  - History keeps its play button on the row.
+  - Home's spotlight buttons share one row.
+- Fixes the sign-in saved-accounts card and the page outline after searching with Enter.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.4)
+
 ## 0.7.3 — 2026-12-14
 
 - Fixes data loss: repairing damaged account data keeps your profiles and their data, and damaged or newer progress and library data is kept read-only instead of being overwritten.

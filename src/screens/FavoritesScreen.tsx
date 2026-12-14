@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { CardGrid } from "../components/Catalog";
 import { usePersonalLibrary } from "../lib/use-personal-library";
 import type { Card } from "../lib/api";
+import { Icon } from "../components/Icon";
 
-export default function FavoritesScreen({ open }: { open: (url: string) => void }) {
+export default function FavoritesScreen({ open, onBrowse }: { open: (url: string) => void; onBrowse?: () => void }) {
   const library = usePersonalLibrary();
   const [ready, setReady] = useState(false);
 
@@ -44,14 +45,20 @@ export default function FavoritesScreen({ open }: { open: (url: string) => void 
         <div className="library-heading-copy">
           <h1 id="favorites-heading">Favorites</h1>
         </div>
-        <span className="count library-count" aria-live="polite" aria-atomic="true">{items.length}</span>
+        {items.length > 0 && (
+          <span className="count library-count" aria-live="polite" aria-atomic="true">
+            {items.length === 1 ? "1 title" : `${items.length} titles`}
+          </span>
+        )}
       </header>
       {items.length ? (
         <CardGrid items={items} open={open} />
       ) : (
         <div className="empty-state favorites-empty" role="status">
+          <span className="empty-state-mark" aria-hidden="true"><Icon name="heart" size={22} /></span>
           <h2>No favorites yet</h2>
           <p>Save an anime from its card or details page and it will appear here.</p>
+          {onBrowse && <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>}
         </div>
       )}
     </section>

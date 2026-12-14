@@ -1,4 +1,5 @@
 mod backup;
+mod navigation_guard;
 pub mod installer;
 // Provider-neutral contracts and registry used by the content command dispatch.
 mod providers;
@@ -30,10 +31,19 @@ pub fn run() {
         }
     }
 
+    // WebView2 and Android report main-frame navigations only. WKWebView also
+    // reports iframe loads to this hook, which would block embedded players.
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    {
+        builder = builder.plugin(navigation_guard::init());
+    }
+
     builder
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Used from Rust only (no JavaScript fs permissions are granted).
+        .plugin(tauri_plugin_fs::init())
         .setup(move |_app| {
             #[cfg(desktop)]
             {
@@ -61,6 +71,7 @@ pub fn run() {
             scrape::thumbnail_vtt,
             scrape::subtitle_track,
             scrape::image,
+            scrape::image_bytes,
             providers::provider_registry,
             providers::provider_health,
             providers::cno::cno_media,

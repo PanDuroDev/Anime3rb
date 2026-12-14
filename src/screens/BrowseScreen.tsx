@@ -14,7 +14,10 @@ export default function BrowseScreen({
   open,
   onPage,
   onFilters,
+  sort = null,
 }: {
+  /** Opening sort from a Home shelf's "See all" (newest or best first). */
+  sort?: string | null;
   page: number;
   genre: string | null;
   catalogType: string | null;
@@ -24,8 +27,8 @@ export default function BrowseScreen({
 }) {
   const requests = useRef(createLatestRequest<BrowseResult>());
   const filterRequests = useRef(createLatestRequest<BrowseFilterOptions>());
-  const [sortValue, setSortValue] = useState<string | null>(null);
-  const [ascending, setAscending] = useState<boolean | null>(null);
+  const [sortValue, setSortValue] = useState<string | null>(sort);
+  const [ascending, setAscending] = useState<boolean | null>(sort ? false : null);
   const requestKey = `${page}:${genre ?? ""}:${catalogType ?? ""}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`;
   const [result, setResult] = useState<{
     key: string;
@@ -109,6 +112,9 @@ export default function BrowseScreen({
         </p>
       ) : null}
       <section className="results catalog-page browse-page" aria-labelledby="browse-heading" aria-busy={state.status === "loading"}>
+        <header className="catalog-page-heading">
+          <h1>Browse</h1>
+        </header>
         <div className="browse-filters" role="group" aria-label="Catalog filters">
           <label className="browse-filter">
             <span>Genre</span>
@@ -130,14 +136,16 @@ export default function BrowseScreen({
               onChange={(value) => changeFilters({ genre: null, catalogType: value || null })}
             />
           </label>
-          <button
-            className="ghost"
-            type="button"
-            disabled={!hasActiveFilters}
-            onClick={() => changeFilters({ genre: null, catalogType: null })}
-          >
-            Reset filters
-          </button>
+          {/* Shown only once a filter is set; disabled it took a row on phones. */}
+          {hasActiveFilters && (
+            <button
+              className="ghost"
+              type="button"
+              onClick={() => changeFilters({ genre: null, catalogType: null })}
+            >
+              Reset filters
+            </button>
+          )}
           {filterState.status === "loading" ? (
             <p className="browse-filter-note" role="status">Loading available catalog filters…</p>
           ) : filterState.status === "error" ? (
@@ -149,7 +157,7 @@ export default function BrowseScreen({
         </div>
 
         <div className="section-head browse-head">
-          <h1 id="browse-heading">{activeFilterLabel ?? "All anime"}</h1>
+          <h2 id="browse-heading">{activeFilterLabel ?? "All anime"}</h2>
           <div className="browse-sort-controls" role="group" aria-label="Browse sorting">
             {state.status === "success" && state.data.sortOptions.length > 0 && (
               <label className="browse-sort-select">
