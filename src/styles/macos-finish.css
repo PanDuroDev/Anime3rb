@@ -140,7 +140,7 @@ input[type="checkbox"]:not([role="switch"]):not(.switch-input)::before {
   background: #fff;
   clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
   transform: scale(0);
-  transition: transform 120ms ease;
+  transition: transform var(--motion-fast) ease;
   content: "";
 }
 input[type="checkbox"]:not([role="switch"]):not(.switch-input):checked {
@@ -237,6 +237,8 @@ input[type="file"]::file-selector-button:hover { background: var(--line-strong);
   color: var(--muted);
   font-weight: 600;
 }
+.schedule-entry-chevron svg { transition: transform var(--motion-fast) ease; }
+.schedule-entry-toggle[aria-expanded="true"] .schedule-entry-chevron svg { transform: rotate(180deg); }
 .schedule-entry-toggle[aria-expanded="true"] .schedule-entry-chevron {
   background: var(--accent-tint);
   color: var(--accent-text, var(--accent));
@@ -371,7 +373,7 @@ html body .app.app[data-tauri-windows="true"]:is([data-shell="rail"], [data-shel
   font-weight: 600;
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
-  transition: background-color 160ms ease, transform 120ms ease, color 160ms ease;
+  transition: background-color var(--motion-fast) ease, transform var(--motion-fast) ease, color var(--motion-fast) ease;
 }
 .anime-page .anime-head.anime-head.anime-head .anime-actions > .anime-favorite > svg { width: 16px; height: 16px; }
 .anime-page .anime-head.anime-head.anime-head .anime-actions > .watchlist-toggle:hover:not(:disabled),
@@ -424,7 +426,7 @@ html body :is(.rail-item, .catalog-card):not(#__overlay) :is(.rail-watchlist, .c
   color: #fff;
   -webkit-backdrop-filter: saturate(180%) blur(16px);
   backdrop-filter: saturate(180%) blur(16px);
-  transition: background-color 160ms ease, color 160ms ease, transform 120ms ease, opacity 160ms ease;
+  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease, transform var(--motion-fast) ease, opacity var(--motion-fast) ease;
 }
 html body :is(.rail-item, .catalog-card):not(#__overlay) :is(.rail-watchlist, .catalog-watchlist, .rail-favorite, .card-favorite, .favorite-toggle, .rail-remove) > svg {
   width: 16px;
@@ -480,7 +482,7 @@ html body .catalog-page .rail-arrow {
   background: var(--soft, rgba(255, 255, 255, .08));
   box-shadow: inset 0 0 0 .5px var(--line);
   color: var(--text);
-  transition: background-color 160ms ease, opacity 160ms ease, transform 120ms ease;
+  transition: background-color var(--motion-fast) ease, opacity var(--motion-fast) ease, transform var(--motion-fast) ease;
 }
 html body .rail-arrow:hover:not(:disabled),
 html body .home-page .rail-arrow:hover:not(:disabled),
@@ -513,7 +515,8 @@ html body .searchbox {
   border-radius: 10px;
   background: color-mix(in srgb, var(--text) 9%, transparent);
   box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 12%, transparent);
-  transition: background-color 160ms ease, box-shadow 160ms ease, width 200ms ease;
+  /* Width follows the window instantly; animating it lagged behind resizes. */
+  transition: background-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
 }
 html body .searchbox:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
 html body .searchbox:focus-within {
@@ -645,7 +648,7 @@ html body :is(.browse-page, .settings-page, .anime-page) .browse-select-menu {
     inset 0 0 0 .5px color-mix(in srgb, var(--text) 18%, transparent),
     0 12px 32px rgba(0, 0, 0, .35),
     0 2px 6px rgba(0, 0, 0, .2);
-  animation: macos-menu-in 120ms ease-out;
+  animation: macos-menu-in var(--motion-fast) ease-out;
 }
 @keyframes macos-menu-in {
   from { opacity: 0; transform: translateY(-4px) scale(.98); }
@@ -708,7 +711,7 @@ html body :is(.rail-card, .card) .poster {
   border: 0;
   border-radius: 12px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .18), 0 6px 16px rgba(0, 0, 0, .18);
-  transition: transform 260ms cubic-bezier(.2, .8, .2, 1), box-shadow 260ms ease;
+  transition: transform var(--motion-medium) var(--ease-out), box-shadow var(--motion-medium) ease;
 }
 /* Hairline drawn above the artwork so it stays crisp on every image. */
 html body :is(.rail-card, .card) .poster::before {
@@ -967,7 +970,7 @@ html body .app .ep-card.ep-card.is-sidebar {
   border-radius: 10px;
   background: transparent;
   box-shadow: none;
-  transition: background-color 140ms ease;
+  transition: background-color var(--motion-fast) ease;
 }
 html body .app .ep-card.ep-card.is-sidebar:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
 html body .app .ep-card.ep-card.is-sidebar.is-current,
@@ -1102,7 +1105,7 @@ html body .account-menu-popover {
   top: calc(100% + 6px);
   width: min(248px, calc(100vw - 24px));
   transform-origin: top right;
-  animation: macos-menu-in 120ms ease-out;
+  animation: macos-menu-in var(--motion-fast) ease-out;
 }
 html body .account-menu-popover .account-menu-current {
   display: flex;
@@ -1169,10 +1172,11 @@ html body .card-context-menu {
   width: max-content;
   min-width: 200px;
   max-width: min(280px, calc(100vw - 16px));
-  animation: card-menu-in 160ms cubic-bezier(.2, .9, .3, 1.2);
+  animation: card-menu-in var(--motion-fast) var(--ease-out);
 }
+/* Same gentle entrance as the other menus: no overshoot. */
 @keyframes card-menu-in {
-  from { opacity: 0; transform: scale(.85); }
+  from { opacity: 0; transform: scale(.96); }
   to { opacity: 1; transform: none; }
 }
 .card-context-title {
@@ -1239,7 +1243,7 @@ html body .card-context-menu {
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
   pointer-events: none;
-  animation: card-menu-layer-in 160ms ease-out;
+  animation: card-menu-layer-in var(--motion-fast) ease-out;
 }
 @keyframes card-menu-layer-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .card-menu-layer::before { animation: none; } }
@@ -1273,7 +1277,7 @@ html body .topbar::before {
   background: rgba(0, 0, 0, .18);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
-  animation: card-menu-layer-in 160ms ease-out;
+  animation: card-menu-layer-in var(--motion-fast) ease-out;
 }
 @media (prefers-reduced-motion: reduce) { .account-menu-scrim { animation: none; } }
 
@@ -1410,7 +1414,7 @@ html body .watchlist-page .watchlist-remove {
   color: #fff;
   -webkit-backdrop-filter: saturate(180%) blur(16px);
   backdrop-filter: saturate(180%) blur(16px);
-  transition: background-color 160ms ease, transform 120ms ease;
+  transition: background-color var(--motion-fast) ease, transform var(--motion-fast) ease;
 }
 html body .watchlist-page .watchlist-remove:hover:not(:disabled) {
   background: rgba(255, 69, 58, .85);
@@ -1444,7 +1448,7 @@ html body .watchlist-page .watchlist-remove:active:not(:disabled) { transform: s
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition: background-color var(--motion-fast) ease;
 }
 .file-pick-button:hover { background: var(--soft); }
 .file-pick-button:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
@@ -1505,7 +1509,7 @@ html body .settings-page .theme-option .theme-option-preview {
   margin: 0;
   border-radius: 8px;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent), 0 1px 3px rgba(0, 0, 0, .25);
-  transition: box-shadow 140ms ease;
+  transition: box-shadow var(--motion-fast) ease;
 }
 html body .settings-page .theme-option[aria-pressed="true"] .theme-option-preview {
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);

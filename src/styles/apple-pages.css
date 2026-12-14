@@ -74,7 +74,7 @@
   font-size: 34px;
   font-weight: 600;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .12);
-  transition: box-shadow 180ms ease, transform 180ms cubic-bezier(.2, .8, .2, 1);
+  transition: box-shadow var(--motion-fast) ease, transform var(--motion-fast) var(--ease-out);
 }
 .profile-tile:hover .account-avatar-large,
 .profile-tile:focus-visible .account-avatar-large {

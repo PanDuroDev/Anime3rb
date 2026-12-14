@@ -87,16 +87,7 @@ body {
 
 /* ---------- Cards ---------- */
 
-/* Artwork lifts with a soft shadow on hover instead of a hard outline. */
-.rail-card .poster,
-.card .poster { transition: transform 220ms ease, box-shadow 220ms ease; }
-
-.rail-card:hover .poster,
-.card:hover .poster {
-  outline: none;
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, .28);
-}
+/* Card hover and press motion live in macos-finish.css (pointer devices only). */
 
 /* Page titles read as large titles; the divider under them is redundant. */
 .catalog-page-heading {

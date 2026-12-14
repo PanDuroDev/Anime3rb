@@ -68,7 +68,7 @@
   width: 0;
   height: 100%;
   background: var(--accent);
-  transition: width 140ms linear;
+  transition: width var(--motion-fast) linear;
 }
 .update-progress-track.is-indeterminate i {
   width: 36%;
@@ -101,7 +101,7 @@
   color: var(--text);
   font-size: 11px;
   font-weight: 650;
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), transform 120ms ease;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), transform var(--motion-fast) ease;
 }
 .update-install {
   min-width: 96px;

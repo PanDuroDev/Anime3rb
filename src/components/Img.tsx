@@ -184,6 +184,8 @@ export function Img({
   const [decodeRetry, setDecodeRetry] = useState(0);
   const [decodeFailed, setDecodeFailed] = useState(false);
   const { url, failed } = useImage(src, target, decodeRetry);
+  // The poster fades in once its bytes are decoded instead of popping in.
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
 
   useEffect(() => {
     setDecodeRetry(0);
@@ -232,5 +234,16 @@ export function Img({
     );
   }
 
-  return <img className={className} src={url} alt={alt} loading="lazy" decoding="async" onError={handleImageError} />;
+  const fadeClass = `img-fade${loadedUrl === url ? " is-loaded" : ""}`;
+  return (
+    <img
+      className={className ? `${className} ${fadeClass}` : fadeClass}
+      src={url}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      onLoad={() => setLoadedUrl(url)}
+      onError={handleImageError}
+    />
+  );
 }

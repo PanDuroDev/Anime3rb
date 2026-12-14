@@ -155,7 +155,7 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
             <>
               <p className="update-window-status" role="status" aria-live="polite">
                 <span className="update-window-mark" aria-hidden="true">
-                  ✓
+                  <Icon name="check" size={16} />
                 </span>
                 You're up to date.
               </p>
@@ -227,7 +227,7 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
               {notice && (
                 <p className="update-window-status" role="status" aria-live="polite">
                   <span className="update-window-mark" aria-hidden="true">
-                    ✓
+                    <Icon name="check" size={16} />
                   </span>
                   <span>{notice}</span>
                 </p>

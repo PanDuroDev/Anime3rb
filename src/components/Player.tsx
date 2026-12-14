@@ -1,5 +1,7 @@
 import type React from "react";
+import { ToggleSwitch } from "./ToggleSwitch";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -1592,9 +1594,13 @@ export default function Player({
   const glowCanvas = ambient && (
     <canvas ref={glow} className="ambient-glow" width={32} height={18} aria-hidden="true" />
   );
+  // Inside .app the glow paints above the app background; in #root it sat
+  // behind that opaque background and never showed.
+  const glowPortalTarget = document.querySelector(".app") ?? document.getElementById("root") ?? document.body;
 
   return (
     <>
+      {glowCanvas && createPortal(glowCanvas, glowPortalTarget)}
       {contextMenuAt && (
         <ContextMenu
           x={contextMenuAt.x}
@@ -1662,8 +1668,6 @@ export default function Player({
         setContextMenuAt(contextMenuPoint(event));
       }}
     >
-      {/* Cinematic light glows around the player only, behind its frame. */}
-      {glowCanvas}
       {isEmbeddedSource && current?.target?.type === "embed" ? (
         <EmbeddedPlayer
           key={`${url}:${source}:${sourceRetryKey}`}
@@ -2015,9 +2019,7 @@ export default function Player({
                     }}
                   >
                     <span>Cinematic light</span>
-                    <span className={`toggle-switch${ambient ? " is-on" : ""}`} aria-hidden="true">
-                      <span className="toggle-switch-thumb" />
-                    </span>
+                    <ToggleSwitch on={ambient} />
                   </button>
                   {IS_DESKTOP && (
                     <button
@@ -2033,9 +2035,7 @@ export default function Player({
                       }}
                     >
                       <span>Desktop window halo</span>
-                      <span className={`toggle-switch${desktopHalo ? " is-on" : ""}`} aria-hidden="true">
-                        <span className="toggle-switch-thumb" />
-                      </span>
+                      <ToggleSwitch on={desktopHalo} />
                     </button>
                   )}
                   {!isEmbeddedSource && (
