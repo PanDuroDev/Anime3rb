@@ -181,31 +181,85 @@ fn cache_mal_id(title: &str, mal_id: u64) {
     cache.insert(title, mal_id, Instant::now());
 }
 
-fn parse_mal_id_response(body: Value) -> Result<Option<u64>, LookupError> {
+/// The season a title names: "Season 2", "2nd Season", "S2", "Second Season",
+/// "الموسم 2", "II", or a small trailing number ("Spy x Family 2").
+fn season_marker(title: &str) -> Option<u32> {
+    let lower = title.to_lowercase();
+    let patterns = [
+        r"\bseason\s*(\d{1,2})\b",
+        r"\b(\d{1,2})(?:st|nd|rd|th)\s+season\b",
+        r"\bs(\d{1,2})\b",
+        r"الموسم\s*(\d{1,2})",
+    ];
+    for pattern in patterns {
+        if let Some(number) = regex::Regex::new(pattern)
+            .ok()
+            .and_then(|re| re.captures(&lower))
+            .and_then(|captures| captures.get(1)?.as_str().parse::<u32>().ok())
+        {
+            return Some(number);
+        }
+    }
+    let words = [("second", 2), ("third", 3), ("fourth", 4), ("fifth", 5), ("sixth", 6)];
+    for (word, number) in words {
+        if lower.contains(&format!("{word} season")) {
+            return Some(number);
+        }
+    }
+    let trimmed = lower.trim_end_matches(|c: char| !c.is_alphanumeric());
+    let last = trimmed.rsplit(|c: char| c.is_whitespace()).next().unwrap_or("");
+    match last {
+        "ii" => return Some(2),
+        "iii" => return Some(3),
+        "iv" => return Some(4),
+        _ => {}
+    }
+    if trimmed.contains(' ') {
+        if let Ok(number) = last.parse::<u32>() {
+            if (2..=9).contains(&number) {
+                return Some(number);
+            }
+        }
+    }
+    None
+}
+
+/// AniList's single best `Media(search:)` hit was often another season of the
+/// same show (a "Season 2" title matched season 1), so skip times landed on
+/// the wrong moments. Take a page of hits and keep the one whose own titles
+/// name the same season; with no such hit for a later season, report none.
+fn parse_mal_id_response(body: Value, title: &str) -> Result<Option<u64>, LookupError> {
     if body.get("errors").and_then(Value::as_array).is_some_and(|errors| !errors.is_empty()) {
         return Err(LookupError::retryable("AniList returned GraphQL errors"));
     }
 
-    let media = body.pointer("/data/Media")
-        .ok_or_else(|| LookupError::retryable("AniList response did not contain data.Media"))?;
-    if media.is_null() {
-        return Ok(None);
-    }
+    let media = body.pointer("/data/Page/media")
+        .and_then(Value::as_array)
+        .ok_or_else(|| LookupError::retryable("AniList response did not contain data.Page.media"))?;
 
-    match media.get("idMal") {
-        Some(Value::Null) => Ok(None),
-        Some(value) => value.as_u64()
-            .map(Some)
-            .ok_or_else(|| LookupError::retryable("AniList returned an invalid MAL ID")),
-        None => Err(LookupError::retryable("AniList response did not contain Media.idMal")),
+    let wanted = season_marker(title).unwrap_or(1);
+    let mut first = None;
+    for item in media {
+        let Some(mal) = item.get("idMal").and_then(Value::as_u64) else { continue };
+        first.get_or_insert(mal);
+        let names = ["/title/romaji", "/title/english"]
+            .iter()
+            .filter_map(|pointer| item.pointer(pointer).and_then(Value::as_str))
+            .chain(item.get("synonyms").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str));
+        let season = names.filter_map(season_marker).next().unwrap_or(1);
+        if season == wanted {
+            return Ok(Some(mal));
+        }
     }
+    // A first-season title keeps the old best-hit behaviour.
+    Ok(if wanted == 1 { first } else { None })
 }
 
 async fn mal_id_lookup(title: &str) -> Result<Option<u64>, LookupError> {
     let response = client()
         .post("https://graphql.anilist.co")
         .json(&json!({
-            "query": "query($s:String){Media(search:$s,type:ANIME){idMal}}",
+            "query": "query($s:String){Page(perPage:8){media(search:$s,type:ANIME){idMal title{romaji english} synonyms}}}",
             "variables": { "s": title }
         }))
         .send()
@@ -219,7 +273,7 @@ async fn mal_id_lookup(title: &str) -> Result<Option<u64>, LookupError> {
 
     let body = response.json::<Value>().await
         .map_err(|error| LookupError::retryable(format!("AniList response was invalid: {error}")))?;
-    parse_mal_id_response(body)
+    parse_mal_id_response(body, title)
 }
 
 async fn mal_id(title: &str) -> Result<Option<u64>, String> {
@@ -417,9 +471,37 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_season_a_title_names() {
+        assert_eq!(season_marker("Mushoku Tensei II: Isekai Ittara Honki Dasu"), None);
+        assert_eq!(season_marker("Mushoku Tensei: Jobless Reincarnation Season 2"), Some(2));
+        assert_eq!(season_marker("Shingeki no Kyojin 3rd Season"), Some(3));
+        assert_eq!(season_marker("Kaguya-sama: Love is War Second Season"), Some(2));
+        assert_eq!(season_marker("Overlord III"), Some(3));
+        assert_eq!(season_marker("Spy x Family 2"), Some(2));
+        assert_eq!(season_marker("Jujutsu Kaisen S2"), Some(2));
+        assert_eq!(season_marker("الموسم 4"), Some(4));
+        assert_eq!(season_marker("Mob Psycho 100"), None);
+        assert_eq!(season_marker("Frieren: Beyond Journey's End"), None);
+    }
+
+    #[test]
+    fn picks_the_anilist_hit_for_the_same_season() {
+        let page = json!({ "data": { "Page": { "media": [
+            { "idMal": 101, "title": { "romaji": "Kimetsu no Yaiba", "english": "Demon Slayer" }, "synonyms": [] },
+            { "idMal": 202, "title": { "romaji": "Kimetsu no Yaiba: Yuukaku-hen", "english": "Demon Slayer Season 2" }, "synonyms": [] },
+            { "idMal": 303, "title": { "romaji": "Kimetsu no Yaiba 3rd Season", "english": null }, "synonyms": ["Demon Slayer Season 3"] }
+        ] } } });
+        assert_eq!(parse_mal_id_response(page.clone(), "Demon Slayer Season 2").unwrap(), Some(202));
+        assert_eq!(parse_mal_id_response(page.clone(), "Demon Slayer 3rd Season").unwrap(), Some(303));
+        assert_eq!(parse_mal_id_response(page.clone(), "Demon Slayer").unwrap(), Some(101));
+        // No hit names season 5: no skip times rather than another season's.
+        assert_eq!(parse_mal_id_response(page, "Demon Slayer Season 5").unwrap(), None);
+    }
+
+    #[test]
     fn valid_no_data_responses_are_not_errors() {
         assert_eq!(
-            parse_mal_id_response(json!({ "data": { "Media": null } })).unwrap(),
+            parse_mal_id_response(json!({ "data": { "Page": { "media": [] } } }), "Frieren").unwrap(),
             None
         );
         assert_eq!(
@@ -443,7 +525,7 @@ mod tests {
 
     #[test]
     fn malformed_provider_responses_are_retryable_errors() {
-        assert!(parse_mal_id_response(json!({})).unwrap_err().retryable);
+        assert!(parse_mal_id_response(json!({}), "Frieren").unwrap_err().retryable);
         assert!(parse_aniskip_response(json!({ "results": [] })).unwrap_err().retryable);
         assert!(parse_aniskip_response(json!({ "found": false })).unwrap_err().retryable);
         assert!(

@@ -1,4 +1,5 @@
 mod backup;
+mod navigation_guard;
 pub mod installer;
 // Provider-neutral contracts and registry used by the content command dispatch.
 mod providers;
@@ -28,6 +29,13 @@ pub fn run() {
                 }
             }));
         }
+    }
+
+    // WebView2 and Android report main-frame navigations only. WKWebView also
+    // reports iframe loads to this hook, which would block embedded players.
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    {
+        builder = builder.plugin(navigation_guard::init());
     }
 
     builder
@@ -63,6 +71,7 @@ pub fn run() {
             scrape::thumbnail_vtt,
             scrape::subtitle_track,
             scrape::image,
+            scrape::image_bytes,
             providers::provider_registry,
             providers::provider_health,
             providers::cno::cno_media,

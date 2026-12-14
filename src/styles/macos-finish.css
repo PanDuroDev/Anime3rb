@@ -1565,3 +1565,31 @@ html body .settings-page .theme-option .theme-option-description { display: none
 }
 :root[data-theme="light"] .storage-full-text span { color: rgba(0, 0, 0, .6); }
 :root[data-theme="light"] .storage-full-close { background: rgba(0, 0, 0, .06); color: rgba(0, 0, 0, .6); }
+
+/* ---------- No backdrop blur per card ----------
+   Every card carried its own backdrop blur (badges, the two round buttons,
+   and an always-on layer on each episode card), so a Home page with dozens of
+   cards re-blurred dozens of regions on every scroll frame. These sit over
+   poster art, where a slightly denser fill reads the same. Menus, toolbars
+   and other single surfaces keep their blur. */
+html body :is(.rail-item, .catalog-card):not(#__overlay) :is(.rail-watchlist, .catalog-watchlist, .rail-favorite, .card-favorite, .favorite-toggle, .rail-remove),
+html body .watchlist-page .watchlist-remove {
+  background: rgba(30, 30, 34, .68);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html body :is(.rail-card, .card) .poster-caption .badge {
+  background: rgba(40, 40, 44, .62);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html body .badge,
+html body :is(.home-page, .catalog-page, .favorites-page, .related-anime) .badge {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html body .ep-card.is-grid::after,
+html body .ep-card.is-sidebar::after {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

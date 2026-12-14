@@ -11,22 +11,52 @@ let posterObserver: IntersectionObserver | null = null;
 const wait = (milliseconds: number) =>
   new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 
+async function loadDataUrl(src: string) {
+  const data = await invoke<string>("image", { url: src });
+  // A proxy can occasionally return an HTML error page with HTTP 200.
+  if (!data.startsWith("data:image/")) {
+    throw new Error("The image server returned an invalid image.");
+  }
+  return data;
+}
+
+/**
+ * Posters arrive as raw bytes (one length byte, the MIME type, the image) and
+ * are shown through a Blob URL. They used to arrive as base64 data URLs: a
+ * third larger, and up to 500 of them kept here as long strings.
+ */
+async function loadBlobUrl(src: string) {
+  const framed = new Uint8Array(await invoke<ArrayBuffer>("image_bytes", { url: src }));
+  const mimeLength = framed[0] ?? 0;
+  const mime = new TextDecoder().decode(framed.subarray(1, 1 + mimeLength));
+  if (!mime.startsWith("image/") || framed.length <= 1 + mimeLength) {
+    throw new Error("The image server returned an invalid image.");
+  }
+  return URL.createObjectURL(new Blob([framed.subarray(1 + mimeLength)], { type: mime }));
+}
+
 async function loadImage(src: string) {
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const data = await invoke<string>("image", { url: src });
-      // A proxy can occasionally return an HTML error page with HTTP 200.
-      if (!data.startsWith("data:image/")) {
-        throw new Error("The image server returned an invalid image.");
-      }
-      return data;
+      return await loadBlobUrl(src);
     } catch (error) {
       lastError = error;
-      if (attempt === 0) await wait(350);
+      // Images from other providers only have the data-URL command.
+      try {
+        return await loadDataUrl(src);
+      } catch {
+        if (attempt === 0) await wait(350);
+      }
     }
   }
   throw lastError;
+}
+
+function forget(src: string) {
+  const url = cache.get(src);
+  cache.delete(src);
+  if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
 }
 
 function requestImage(src: string) {
@@ -37,7 +67,7 @@ function requestImage(src: string) {
     .then((data) => {
       if (cache.size >= 500) {
         const oldest = cache.keys().next().value;
-        if (oldest) cache.delete(oldest);
+        if (oldest) forget(oldest);
       }
       cache.set(src, data);
       return data;
@@ -51,7 +81,7 @@ function requestImage(src: string) {
 /** Loads a provider poster through the Rust proxy and returns it as a data URL. */
 export function loadPosterDataUrl(src: string): Promise<string> {
   const cached = cache.get(src);
-  return cached ? Promise.resolve(cached) : requestImage(src);
+  return cached?.startsWith("data:") ? Promise.resolve(cached) : loadDataUrl(src);
 }
 
 function observePoster(target: Element, onVisible: () => void) {
@@ -163,7 +193,7 @@ export function Img({
 
   const handleImageError = () => {
     if (src && decodeRetry < 1) {
-      cache.delete(src);
+      forget(src);
       setDecodeRetry((current) => current + 1);
       return;
     }

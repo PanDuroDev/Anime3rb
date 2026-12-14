@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -21,15 +21,18 @@ import { parseRoute, providerUrlFromMediaId, serializeRoute, type AppRoute } fro
 import { mediaIdentityFromUrl } from "./lib/media-identity";
 import type { MediaKind } from "./lib/providers";
 import HomeScreen from "./screens/HomeScreen";
-import SearchScreen from "./screens/SearchScreen";
-import BrowseScreen from "./screens/BrowseScreen";
-import AnimeScreen from "./screens/AnimeScreen";
-import WatchScreen from "./screens/WatchScreen";
-import HistoryScreen from "./screens/HistoryScreen";
-import WatchlistScreen from "./screens/WatchlistScreen";
-import ScheduleScreen from "./screens/ScheduleScreen";
-import SettingsScreen from "./screens/SettingsScreen";
-import FavoritesScreen from "./screens/FavoritesScreen";
+// Home and Who's watching? open first and stay in the main bundle. Every other
+// screen (the watch page brings the player and hls.js) loads on first visit,
+// so startup no longer parses one ~870 KB script.
+const SearchScreen = lazy(() => import("./screens/SearchScreen"));
+const BrowseScreen = lazy(() => import("./screens/BrowseScreen"));
+const AnimeScreen = lazy(() => import("./screens/AnimeScreen"));
+const WatchScreen = lazy(() => import("./screens/WatchScreen"));
+const HistoryScreen = lazy(() => import("./screens/HistoryScreen"));
+const WatchlistScreen = lazy(() => import("./screens/WatchlistScreen"));
+const ScheduleScreen = lazy(() => import("./screens/ScheduleScreen"));
+const SettingsScreen = lazy(() => import("./screens/SettingsScreen"));
+const FavoritesScreen = lazy(() => import("./screens/FavoritesScreen"));
 import { useThemePreference } from "./lib/use-theme-preference";
 import { reconcileProviderSelection } from "./lib/api";
 import AccountScreen from "./screens/AccountScreen";
@@ -1122,6 +1125,7 @@ export default function App() {
             )}
 
       <main id="main-content" ref={mainRef} tabIndex={-1} key={accountStatus.corrupt ? "corrupt" : currentAccount?.id ?? "guest"} data-account-revision={accountRevision}>
+        <Suspense fallback={<div className="screen-loading" aria-busy="true" />}>
         {view.kind === "provider-not-found" && (
           <section className="empty-state state-error" role="alert">
             <h1>Provider unavailable</h1>
@@ -1282,6 +1286,7 @@ export default function App() {
             onBack={back}
           />
         )}
+        </Suspense>
             </main>
             <UpdateBanner />
             <StorageFullNotice />
