@@ -9,8 +9,12 @@ export type AmbientState = {
   playing: boolean;
 };
 
+/** False on Android, iPhone and iPad (iPadOS reports a Mac with a touch screen). */
 export const IS_DESKTOP =
-  typeof navigator === "undefined" || !/Android/i.test(navigator.userAgent || "");
+  typeof navigator === "undefined" || !(
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+    (/Macintosh/i.test(navigator.userAgent || "") && (navigator.maxTouchPoints || 0) > 1)
+  );
 
 /** How far the desktop halo sticks out around the main window, in physical pixels. */
 export const HALO_MARGIN = 160;

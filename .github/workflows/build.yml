@@ -477,10 +477,223 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  macos:
+    name: macOS app
+    needs: [prepare, preflight]
+    if: "!cancelled() && needs.prepare.result != 'failure'"
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Read app version
+        id: app-version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      # One universal app for Apple silicon and Intel Macs. It is ad-hoc
+      # signed (tauri.macos.conf.json), not notarized.
+      - name: Build universal app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build -- --target universal-apple-darwin
+
+      - name: Name the updater bundle by version
+        env:
+          VERSION: ${{ steps.app-version.outputs.version }}
+        run: |
+          set -euo pipefail
+          dir=src-tauri/target/universal-apple-darwin/release/bundle/macos
+          mv "$dir/Anime3rb.app.tar.gz" "$dir/Anime3rb_${VERSION}_universal.app.tar.gz"
+          mv "$dir/Anime3rb.app.tar.gz.sig" "$dir/Anime3rb_${VERSION}_universal.app.tar.gz.sig"
+
+      - name: Verify generated updater signatures
+        env:
+          VERSION: ${{ steps.app-version.outputs.version }}
+          UPDATER_PLATFORM: macos
+        run: node scripts/verify-updater-signatures.mjs src-tauri/target/universal-apple-darwin/release/bundle
+
+      - name: Upload macOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Anime3rb-v${{ steps.app-version.outputs.version }}-macOS
+          path: |
+            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
+          if-no-files-found: error
+          retention-days: 30
+
+  linux:
+    name: Linux packages
+    needs: [prepare, preflight]
+    if: "!cancelled() && needs.prepare.result != 'failure'"
+    # The oldest supported runner, so the AppImage runs on older distributions.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Read app version
+        id: app-version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # WebKitGTK plays <video> through GStreamer; the AppImage bundles these
+      # plugins and the .deb depends on them.
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Run deterministic Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+      - name: Build Linux packages
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build
+
+      - name: Verify generated updater signatures
+        env:
+          VERSION: ${{ steps.app-version.outputs.version }}
+          UPDATER_PLATFORM: linux
+        run: node scripts/verify-updater-signatures.mjs src-tauri/target/release/bundle
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Anime3rb-v${{ steps.app-version.outputs.version }}-Linux
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/appimage/*.AppImage.sig
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/deb/*.deb.sig
+            src-tauri/target/release/bundle/rpm/*.rpm
+            src-tauri/target/release/bundle/rpm/*.rpm.sig
+          if-no-files-found: error
+          retention-days: 30
+
+  ios:
+    name: iOS app (unsigned IPA)
+    needs: [prepare, preflight]
+    if: "!cancelled() && needs.prepare.result != 'failure'"
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Read app version
+        id: app-version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      # The Xcode project is generated here (it needs a Mac) instead of being
+      # kept in the repository.
+      - name: Generate the Xcode project and app icons
+        run: |
+          set -euo pipefail
+          npm run tauri ios init -- --ci
+          npm run tauri icon -- src-tauri/icons/icon.png
+
+      # There is no Apple developer account, so the app is built unsigned.
+      # Sideloading apps (AltStore, Sideloadly) sign it with the user's own
+      # Apple ID when installing.
+      - name: Turn off code signing
+        run: |
+          set -euo pipefail
+          for pbxproj in src-tauri/gen/apple/*.xcodeproj/project.pbxproj; do
+            perl -0pi -e 's/(buildSettings = \{)/$1\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n\t\t\t\tCODE_SIGN_IDENTITY = "";\n\t\t\t\tDEVELOPMENT_TEAM = "";/g' "$pbxproj"
+          done
+
+      - name: Build the app archive
+        run: |
+          set -uo pipefail
+          # The archive is all that is needed; exporting needs a signing team
+          # and is expected to fail.
+          npm run tauri ios build -- --ci 2>&1 | tee "$RUNNER_TEMP/ios-build.log" || true
+          archive="$(find src-tauri/gen/apple/build -maxdepth 3 -name '*.xcarchive' -type d | head -n 1)"
+          if [ -z "$archive" ]; then
+            echo "No .xcarchive was produced." >&2
+            exit 1
+          fi
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+
+      - name: Package the unsigned IPA
+        env:
+          VERSION: ${{ steps.app-version.outputs.version }}
+        run: |
+          set -euo pipefail
+          app="$(find "$ARCHIVE/Products/Applications" -maxdepth 1 -name '*.app' -type d | head -n 1)"
+          test -n "$app"
+          staging="$RUNNER_TEMP/ipa"
+          mkdir -p "$staging/Payload" dist-ios
+          cp -R "$app" "$staging/Payload/"
+          (cd "$staging" && zip -qry "$GITHUB_WORKSPACE/dist-ios/Anime3rb_${VERSION}_unsigned.ipa" Payload)
+          ls -l dist-ios
+
+      - name: Upload iOS app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Anime3rb-v${{ steps.app-version.outputs.version }}-iOS
+          path: dist-ios/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+
   release:
     name: Publish release
-    needs: [prepare, windows, android]
-    if: "!cancelled() && needs.prepare.result != 'failure' && needs.windows.result == 'success' && needs.android.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/') || inputs.version != '')"
+    # iOS is published when it builds, but an unsigned iOS build never holds
+    # back the other platforms.
+    needs: [prepare, windows, android, macos, linux, ios]
+    if: "!cancelled() && needs.prepare.result != 'failure' && needs.windows.result == 'success' && needs.android.result == 'success' && needs.macos.result == 'success' && needs.linux.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/') || inputs.version != '')"
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -510,7 +723,7 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Verify Windows updater signatures
+      - name: Verify updater signatures
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: node scripts/verify-updater-signatures.mjs dist
@@ -531,7 +744,7 @@ jobs:
 
   release-status:
     name: Report release result
-    needs: [preflight, prepare, windows, android, release]
+    needs: [preflight, prepare, windows, android, macos, linux, release]
     if: always() && inputs.issue_number != ''
     runs-on: ubuntu-latest
     permissions:

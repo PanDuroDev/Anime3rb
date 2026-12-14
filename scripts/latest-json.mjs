@@ -42,6 +42,35 @@ if (mismatchedInstallers.length > 0) {
 }
 
 const base = `https://github.com/PanDuroDev/Anime3rb/releases/download/v${version}`;
+const entry = (artifact) => ({
+  signature: readFileSync(siblingSignature(artifact), "utf8").trim(),
+  url: `${base}/${basename(artifact)}`,
+});
+const signed = (suffix) => {
+  const artifact = findFile(suffix);
+  return artifact && siblingSignature(artifact) ? artifact : null;
+};
+
+// macOS ships one universal app (Apple silicon and Intel); Linux an AppImage,
+// and .deb/.rpm when the bundler signed them. Their keys are added only when
+// the release carries them.
+const otherPlatforms = {};
+const macApp = signed(".app.tar.gz");
+if (macApp) {
+  for (const key of ["darwin-aarch64", "darwin-x86_64", "darwin-aarch64-app", "darwin-x86_64-app"]) {
+    otherPlatforms[key] = entry(macApp);
+  }
+}
+const appImage = signed(".appimage");
+if (appImage) {
+  otherPlatforms["linux-x86_64"] = entry(appImage);
+  otherPlatforms["linux-x86_64-appimage"] = entry(appImage);
+}
+const deb = signed(".deb");
+if (deb) otherPlatforms["linux-x86_64-deb"] = entry(deb);
+const rpm = signed(".rpm");
+if (rpm) otherPlatforms["linux-x86_64-rpm"] = entry(rpm);
+
 writeFileSync(
   join(dir, "latest.json"),
   JSON.stringify(
@@ -63,10 +92,11 @@ writeFileSync(
           signature: readFileSync(msiSignature, "utf8").trim(),
           url: `${base}/${basename(msiInstaller)}`,
         },
+        ...otherPlatforms,
       },
     },
     null,
     2,
   ),
 );
-console.log(`latest.json -> ${version} (NSIS: ${basename(nsisInstaller)}, MSI: ${basename(msiInstaller)})`);
+console.log(`latest.json -> ${version} (NSIS: ${basename(nsisInstaller)}, MSI: ${basename(msiInstaller)}; also ${Object.keys(otherPlatforms).join(", ") || "no other platforms"})`);

@@ -1,7 +1,12 @@
 import { emitTo } from "@tauri-apps/api/event";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { AmbientState, IS_DESKTOP, haloBounds } from "./ambient";
+import { AmbientState, IS_DESKTOP as DESKTOP, haloBounds } from "./ambient";
+
+// The halo is a transparent window around the main one. WebView2 draws it
+// transparent; macOS needs a private API for that and Linux a compositor, so
+// elsewhere it would be an opaque frame.
+const IS_DESKTOP = DESKTOP && typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent || "");
 
 const LABEL = "ambient";
 
