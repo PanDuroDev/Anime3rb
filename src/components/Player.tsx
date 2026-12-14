@@ -1164,12 +1164,21 @@ export default function Player({
     const onKey = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       const isSeekSlider = Boolean(target?.closest(".seek"));
+      // A clicked player button keeps focus, which used to swallow every
+      // shortcut (or let Space press that button again: exit fullscreen, seek
+      // back again). Buttons on the player bar take the shortcuts; menus and
+      // other controls keep their own keys.
+      const isPlayerButton = Boolean(
+        target?.closest("button") &&
+        wrap.current?.contains(target) &&
+        !target.closest(".settings, [role='menu'], [role='dialog']"),
+      );
       if (
         latestLocked.current ||
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
-        (target && !isSeekSlider &&
+        (target && !isSeekSlider && !isPlayerButton &&
           target.closest(
             "input, textarea, select, button, a[href], summary, " +
             "[contenteditable]:not([contenteditable='false']), " +

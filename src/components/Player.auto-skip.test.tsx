@@ -274,3 +274,17 @@ it("does not auto-seek when playback is paused or the marker end boundary has pa
   fireEvent.timeUpdate(video);
   expect(video.currentTime).toBe(180);
 });
+
+it("keeps shortcuts working after a player button was clicked, without pressing it again", () => {
+  const { getByRole } = renderPlayer();
+  const fullscreen = getByRole("button", { name: /full ?screen/i });
+  fullscreen.focus();
+
+  const space = fireEvent.keyDown(fullscreen, { key: " " });
+  expect(media.toggle).toHaveBeenCalledOnce();
+  // The default (activating the focused button) is cancelled.
+  expect(space).toBe(false);
+
+  fireEvent.keyDown(fullscreen, { key: "ArrowLeft" });
+  expect(media.seekBy).toHaveBeenCalledWith(-5);
+});
