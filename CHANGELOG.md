@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.5 — 2026-12-14
+
+- Cinematic light tints the whole window again, not just the area around the player.
+- Switches can be dragged as well as tapped, with the mouse or on a touch screen. While you hold one, the thumb stretches toward the side it is moving and the switch gets a soft halo. This applies to Settings and the player's Cinematic light menu.
+- Smoother motion:
+  - The phone navigation menu slides in and out.
+  - Posters fade in instead of popping in.
+  - Moving between pages fades softly.
+  - Every page uses the same loading shimmer.
+  - The card menu opens without a bounce.
+  - All movement uses the same timing.
+- Icons all come from the app's own icon set. Text symbols used as icons (check marks, the Schedule marks, the backup import "+") and the window button glyphs were replaced.
+- Your account picture stays sharp when its menu is open.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.5)
+
 ## 0.7.4 — 2026-12-14
 
 - Fixes Android backups: Export and Import now work with the Android file picker.
