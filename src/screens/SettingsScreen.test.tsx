@@ -1,6 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { providerHealth } from "../lib/api";
 
+// The halo setting is shown on Windows only.
+vi.mock("../lib/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/platform")>()),
+  IS_WINDOWS: true,
+}));
 vi.mock("../lib/api", () => ({
   providerHealth: vi.fn().mockResolvedValue([]),
   readProgress: vi.fn(),

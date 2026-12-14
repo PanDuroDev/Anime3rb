@@ -7,6 +7,10 @@ import { parseSupportedAbis, selectCompatibleApk } from "./android-updater-abi.j
 const RELEASE_API = "https://api.github.com/repos/PanDuroDev/Anime3rb/releases/latest";
 const ANDROID = /Android/i.test(navigator.userAgent);
 const WINDOWS = /Windows/i.test(navigator.userAgent);
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (/Macintosh/i.test(navigator.userAgent) && (navigator.maxTouchPoints || 0) > 1);
+const MACOS = !IOS && /Macintosh|Mac OS X/i.test(navigator.userAgent);
+const LINUX = !ANDROID && /Linux|X11/i.test(navigator.userAgent);
 
 export type DownloadProgress = {
   downloadedBytes: number;
@@ -42,8 +46,9 @@ export const formatBytes = (bytes: number) =>
 
 export async function findUpdate(): Promise<PendingUpdate | null> {
   if (ANDROID) return androidUpdate();
-  // Releases currently provide Windows installers only; avoid broken checks on other desktops.
-  if (!WINDOWS) return null;
+  if (IOS) return iosUpdate();
+  // Releases ship updater bundles for Windows, macOS and Linux.
+  if (!WINDOWS && !MACOS && !LINUX) return null;
 
   const [update, currentVersion] = await Promise.all([check(), getVersion()]);
   if (!update) return null;
@@ -124,6 +129,31 @@ async function androidUpdate(): Promise<PendingUpdate | null> {
     external: true,
     install: async () => {
       await openUrl(apk.browser_download_url);
+    },
+  };
+}
+
+// iOS has no in-app updater: the new IPA opens in the browser for the
+// sideloading app (AltStore, Sideloadly) to install.
+async function iosUpdate(): Promise<PendingUpdate | null> {
+  const [current, response] = await Promise.all([
+    getVersion(),
+    fetch(RELEASE_API, { headers: { accept: "application/vnd.github+json" } }),
+  ]);
+  if (!response.ok) throw new Error(`Could not reach GitHub releases (HTTP ${response.status}).`);
+  const release = (await response.json()) as Release;
+  const version = (release.tag_name || "").replace(/^v/, "");
+  if (!version || !isNewer(version, current)) return null;
+  const ipa = release.assets?.find((asset) => asset.name.toLowerCase().endsWith(".ipa"));
+  if (!ipa) return null;
+  return {
+    version,
+    currentVersion: current,
+    notes: release.body?.trim() || undefined,
+    size: typeof ipa.size === "number" ? ipa.size : null,
+    external: true,
+    install: async () => {
+      await openUrl(ipa.browser_download_url);
     },
   };
 }

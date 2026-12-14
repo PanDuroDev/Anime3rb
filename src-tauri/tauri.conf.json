@@ -99,6 +99,25 @@
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico"
       }
-    }
+    },
+    "linux": {
+      "deb": {
+        "section": "video",
+        "depends": [
+          "gstreamer1.0-plugins-base",
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-bad",
+          "gstreamer1.0-libav"
+        ]
+      },
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    },
+    "iOS": {
+      "minimumSystemVersion": "15.0"
+    },
+    "category": "Entertainment",
+    "shortDescription": "Anime, movies and series player"
   }
 }

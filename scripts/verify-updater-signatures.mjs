@@ -21,11 +21,23 @@ function walk(directory) {
 }
 
 const files = walk(artifactRoot);
-for (const suffix of [".exe.sig", ".msi.sig"]) {
-  const signaturePath = files.find((path) => path.toLowerCase().endsWith(suffix));
-  if (!signaturePath) {
-    throw new Error("Missing required Windows updater signature: *" + suffix);
-  }
+// Windows installers are required (that job always runs here); macOS and
+// Linux updater bundles are checked whenever they are present.
+const required = process.env.UPDATER_PLATFORM === "macos"
+  ? [".app.tar.gz.sig"]
+  : process.env.UPDATER_PLATFORM === "linux"
+    ? [".appimage.sig"]
+    : [".exe.sig", ".msi.sig"];
+const optional = [".app.tar.gz.sig", ".appimage.sig", ".deb.sig", ".rpm.sig"].filter((suffix) => !required.includes(suffix));
+const signatures = [
+  ...required.map((suffix) => {
+    const found = files.find((path) => path.toLowerCase().endsWith(suffix));
+    if (!found) throw new Error("Missing required updater signature: *" + suffix);
+    return found;
+  }),
+  ...optional.flatMap((suffix) => files.filter((path) => path.toLowerCase().endsWith(suffix))),
+];
+for (const signaturePath of signatures) {
 
   const artifactPath = signaturePath.slice(0, -4);
   verifyUpdaterSignature({

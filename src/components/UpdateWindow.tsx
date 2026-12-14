@@ -95,7 +95,9 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
       setBusy(false);
       setNotice(
         update.external
-          ? "The download opened in your browser. Android will ask you to confirm the installation."
+          ? (/iPhone|iPad|iPod/i.test(navigator.userAgent)
+            ? "The new IPA opened in your browser. Install it with your sideloading app."
+            : "The download opened in your browser. Android will ask you to confirm the installation.")
           : "The installer is starting. Anime3rb restarts when it finishes.",
       );
     } catch (cause) {

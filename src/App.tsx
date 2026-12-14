@@ -9,6 +9,7 @@ import { Icon } from "./components/Icon";
 import SearchBox from "./components/SearchBox";
 import { cleanSearchText } from "./lib/search-text";
 import { IS_DESKTOP } from "./lib/ambient";
+import { IS_IOS, IS_MACOS } from "./lib/platform";
 import { animeUrlForEpisode as animeUrlFor, episodeNumber } from "./lib/episode-url";
 import {
   backNavigation,
@@ -972,6 +973,8 @@ export default function App() {
     );
   };
 
+  // macOS keeps its own traffic lights over the top bar (tauri.macos.conf.json).
+  const nativeWindowControls = IS_MACOS && isTauri();
   const searchInputValue = view.kind === "search" ? view.draft : query;
   // Search stays in the top bar everywhere except the player and the
   // profile and sign-in screens.
@@ -990,9 +993,10 @@ export default function App() {
         }
         data-maximized={windowMaximized ? "true" : undefined}
         data-phone-nav={phoneNavVisible ? "true" : "false"}
+        data-platform={IS_IOS ? "ios" : nativeWindowControls ? "macos" : undefined}
       >
         <a className="skip-link" href="#main-content">Skip to main content</a>
-        {IS_DESKTOP && (
+        {IS_DESKTOP && !nativeWindowControls && (
           <div className="window-chrome">
             <WindowControls />
           </div>
@@ -1029,7 +1033,7 @@ export default function App() {
             {/* "deep": the whole bar moves the window, except its buttons and fields. */}
             <header className="topbar" data-tauri-drag-region="deep">
               <div className="topbar-start">
-                {IS_DESKTOP && <WindowControls />}
+                {IS_DESKTOP && !nativeWindowControls && <WindowControls />}
                 <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
                   <img className="brand-logo" src={appLogo} alt="" aria-hidden="true" />
                   <span className="brand-name">Anime<b>3rb</b></span>
