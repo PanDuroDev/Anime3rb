@@ -32,7 +32,7 @@ mod capture;
 mod network;
 
 use parsing::artwork::{
-    kitsu_match_score, nogitsu_match_score, normalize_artwork_title, normalize_kitsu_title,
+    kitsu_match_score, nogitsu_match_score, unique_best_kitsu_id, normalize_artwork_title, normalize_kitsu_title,
     parse_anizip_episode_images, parse_kitsu_episode_images, parse_nogitsu_unit_images,
 };
 use parsing::filler::{
@@ -302,13 +302,7 @@ async fn resolve_kitsu_anime_id(anime_url: &str, anime_name: &str) -> Result<Str
         .and_then(Value::as_array)
         .ok_or_else(|| "Kitsu returned no anime results".to_string())?;
 
-    let best = records
-        .iter()
-        .map(|record| (kitsu_match_score(record, &wanted_name, &wanted_slug), record))
-        .filter(|(score, _)| *score > 0)
-        .max_by_key(|(score, _)| *score)
-        .map(|(_, record)| s(record.get("id")))
-        .filter(|id| !id.is_empty());
+    let best = unique_best_kitsu_id(records, &wanted_name, &wanted_slug);
 
     match best {
         Some(id) => {

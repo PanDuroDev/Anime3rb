@@ -326,7 +326,10 @@ export function mergeBackups(current: BackupData, incoming: BackupData & { profi
   }
 
   return {
-    preferences: { ...incoming.preferences },
+    // Merge adds the backup's library and history; it keeps this profile's
+    // settings (an older backup used to switch off Hide adult content, Auto
+    // Skip and the rest). Settings the profile lacks come from the backup.
+    preferences: { ...incoming.preferences, ...current.preferences },
     library: library.sort((a, b) =>
       b.updatedAt - a.updatedAt || stableLibraryRecordKey(a).localeCompare(stableLibraryRecordKey(b))
     ),

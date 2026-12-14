@@ -155,6 +155,8 @@ export default function Player({
   const pointerType = useRef("");
   const latestLocked = useRef(false);
   const skipRequestFor = useRef("");
+  const skipAttempts = useRef({ url: "", count: 0 });
+  const [skipRetry, setSkipRetry] = useState(0);
   const cueLoadingFor = useRef<string | null>(null);
   const cueRetryAt = useRef(0);
   const cinemaFullscreenSnapshot = useRef<CinemaFullscreenSnapshot | null>(null);
@@ -687,10 +689,17 @@ export default function Player({
 
     let frame = 0;
     let last = 0;
+    let paintedTime = -1;
+    let paintedSource = "";
     const paint = (now: number) => {
       frame = requestAnimationFrame(paint);
       if (node.readyState < 2 || now - last < 100) return;
+      // A paused frame does not change: repainting it re-blurred the whole
+      // screen ten times a second for nothing.
+      if (node.paused && node.currentTime === paintedTime && node.currentSrc === paintedSource) return;
       last = now;
+      paintedTime = node.currentTime;
+      paintedSource = node.currentSrc;
       try {
         context.drawImage(node, 0, 0, canvas.width, canvas.height);
       } catch {
@@ -815,14 +824,29 @@ export default function Player({
 
     // Run once per episode even if metadata or artwork updates trigger more renders.
     skipRequestFor.current = url;
-    fetchSkips(animeName, episode.number, duration)
+    if (skipAttempts.current.url !== url) skipAttempts.current = { url, count: 0 };
+    skipAttempts.current.count += 1;
+    const attempt = skipAttempts.current.count;
+    // The episode's own provider: the globally selected one may differ (an
+    // Anime3rb episode opened from Continue Watching while TopCinema is
+    // selected), and then no skip times were found at all.
+    fetchSkips(animeName, episode.number, duration, playerTrackProviderId)
       .then((result) => {
         if (!isCurrentEpisode(url)) return;
         setRanges(result.ranges);
         setAutoRanges(Array.isArray(result.autoRanges) ? result.autoRanges : []);
       })
-      .catch(() => {});
-  }, [url, animeName, episode.number, duration, isLoadedEpisode, isCurrentEpisode, isMediaOnly]);
+      .catch(() => {
+        // One failed lookup used to hide Skip for the whole episode. Retry a
+        // couple of times, backing off.
+        if (attempt >= 3) return;
+        window.setTimeout(() => {
+          if (skipRequestFor.current !== url || !isCurrentEpisode(url)) return;
+          skipRequestFor.current = "";
+          setSkipRetry((value) => value + 1);
+        }, 4000 * attempt);
+      });
+  }, [url, animeName, episode.number, duration, isLoadedEpisode, isCurrentEpisode, isMediaOnly, playerTrackProviderId, skipRetry]);
 
   // Auto Skip consumes only the explicitly typed OP/ED ranges supplied by AniSkip.
   // Read preferences per event so a Settings change takes effect without reloading playback.

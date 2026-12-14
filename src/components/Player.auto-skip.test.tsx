@@ -288,3 +288,18 @@ it("keeps shortcuts working after a player button was clicked, without pressing 
   fireEvent.keyDown(fullscreen, { key: "ArrowLeft" });
   expect(media.seekBy).toHaveBeenCalledWith(-5);
 });
+
+it("asks the episode's own provider for skip times and retries after a failed lookup", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    api.skips.mockRejectedValueOnce(new Error("offline"));
+    renderPlayer();
+    await waitFor(() => expect(api.skips).toHaveBeenCalledTimes(1));
+    expect(api.skips).toHaveBeenLastCalledWith(expect.any(String), expect.any(Number), 1200, "anime3rb");
+
+    await act(async () => { vi.advanceTimersByTime(4500); });
+    await waitFor(() => expect(api.skips).toHaveBeenCalledTimes(2));
+  } finally {
+    vi.useRealTimers();
+  }
+});

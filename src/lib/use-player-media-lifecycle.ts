@@ -38,6 +38,9 @@ import {
   shouldRefreshSources,
 } from "./source-refresh-policy";
 
+/** Shown while falling back; cleared once the next source is ready. */
+const SOURCE_FALLBACK_MESSAGE = "This source failed. Trying another server or quality…";
+
 type ProgressMeta = {
   anime: string;
   image: string;
@@ -212,6 +215,11 @@ export function usePlayerMediaLifecycle({
   const [hlsLevel, setHlsLevel] = useState(-1);
 
   activeEpisodeUrl.current = url;
+  // Read by the episode-change effect, which runs before it resets playing:
+  // by then video.current is already the new, paused element, so this is the
+  // only record that the outgoing episode was playing.
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   const current = data?.sources[source];
 
   const clearStalledTimer = useCallback(() => {
@@ -373,7 +381,8 @@ export function usePlayerMediaLifecycle({
     lastUiTimeSecond.current = -1;
     const videoNode = video.current;
     const autoplayNext = consumeEpisodeAutoplay(url);
-    autoplayEpisodeRef.current = autoplayNext || Boolean(videoNode && !videoNode.paused && !videoNode.ended);
+    autoplayEpisodeRef.current = autoplayNext || playingRef.current ||
+      Boolean(videoNode && !videoNode.paused && !videoNode.ended);
     playbackIntentRef.current = autoplayEpisodeRef.current;
     resumeAfterSourceSwitchRef.current = false;
     clearStalledTimer();
@@ -486,7 +495,7 @@ export function usePlayerMediaLifecycle({
 
     const nextIndex = sourceOrderRef.current.find((index) => !failed.has(index));
     if (nextIndex !== undefined) {
-      setPlaybackMessage("This source failed. Trying another server or quality…");
+      setPlaybackMessage(SOURCE_FALLBACK_MESSAGE);
       setBuffering(true);
       setSource(nextIndex);
       return;
@@ -1034,7 +1043,7 @@ export function usePlayerMediaLifecycle({
       if (!isCurrentSource(true)) return;
       setBuffering(false);
       clearStalledTimer();
-      setPlaybackMessage((message) => message === "This source failed. Trying another quality…" ? "" : message);
+      setPlaybackMessage((message) => message === SOURCE_FALLBACK_MESSAGE ? "" : message);
     };
     const onPlaying = () => {
       if (!isCurrentSource(true)) return;
@@ -1098,6 +1107,8 @@ export function usePlayerMediaLifecycle({
     const onVisibility = () => {
       if (!document.hidden) return;
       saveCurrentPosition();
+      // Picture in Picture exists to keep playing while the window is hidden.
+      if (document.pictureInPictureElement === node) return;
       playbackIntentRef.current = false;
       resumeAfterSourceSwitchRef.current = false;
       if (!node.paused) node.pause();
