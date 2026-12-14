@@ -1086,7 +1086,8 @@ html body .rail-scroll {
    pop-up menus. */
 html body .account-menu-popover,
 html body .card-context-menu,
-html body .search-suggestions {
+html body .search-suggestions,
+html body .search-provider-menu {
   gap: 1px;
   padding: 5px;
   border: 0;
@@ -1229,7 +1230,8 @@ html body .card-context-menu > button:is(:hover, :focus-visible, :active) svg { 
 /* Stronger glass: a thinner tint lets the blurred content show through. */
 html body .account-menu-popover,
 html body .card-context-menu,
-html body .search-suggestions {
+html body .search-suggestions,
+html body .search-provider-menu {
   background: color-mix(in srgb, var(--panel) 58%, transparent);
   -webkit-backdrop-filter: saturate(190%) blur(40px);
   backdrop-filter: saturate(190%) blur(40px);
@@ -1757,3 +1759,76 @@ html body .search-suggestions {
   .search-suggestion-skeleton { animation: none; }
 }
 html body .search-scrim { border-radius: var(--window-overlay-radius, 0px); }
+
+/* The provider button at the end of the lifted field, and its menu. */
+html body .searchbox button.searchbox-provider {
+  order: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  min-width: 0;
+  max-width: 40%;
+  height: 28px;
+  margin-inline-start: 6px;
+  padding-inline: 10px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  animation: card-menu-in var(--motion-fast) var(--ease-out);
+}
+html body .searchbox button.searchbox-provider > span { overflow: hidden; text-overflow: ellipsis; }
+html body .searchbox button.searchbox-provider > svg { flex: 0 0 auto; width: 14px; height: 14px; color: var(--muted); }
+html body .searchbox button.searchbox-provider:hover { background: color-mix(in srgb, var(--text) 14%, transparent); color: var(--text); }
+html body .searchbox button.searchbox-provider.is-picked {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  color: var(--text);
+}
+html body .searchbox button.searchbox-provider[aria-expanded="true"] > svg { transform: rotate(180deg); }
+html body .search-provider-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 1;
+  display: grid;
+  min-width: 220px;
+  animation: card-menu-in var(--motion-fast) var(--ease-out);
+  transform-origin: top right;
+}
+html body .searchbox button.search-provider-option {
+  order: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  min-height: 34px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: start;
+}
+html body .searchbox button.search-provider-option:hover,
+html body .searchbox button.search-provider-option:focus-visible {
+  background: var(--accent);
+  color: #fff;
+  outline: none;
+}
+.search-provider-check { display: grid; place-items: center; flex: 0 0 auto; width: 18px; }
+.search-provider-name { flex: 1 1 auto; font-weight: 600; }
+.search-provider-note { color: var(--muted); font-size: 11px; }
+html body .searchbox button.search-provider-option:is(:hover, :focus-visible) .search-provider-note { color: rgba(255, 255, 255, .82); }
+.search-page-provider { color: var(--muted); font-weight: 600; }
+@media (hover: none), (pointer: coarse) {
+  html body .searchbox button.searchbox-provider { height: 32px; font-size: 13px; }
+  html body .searchbox button.search-provider-option { min-height: 44px; font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html body .searchbox button.searchbox-provider,
+  html body .search-provider-menu { animation: none; }
+}

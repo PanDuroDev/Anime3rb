@@ -136,6 +136,13 @@ it("Search renders results and forwards title selection to its navigation callba
   expect(open).toHaveBeenCalledWith(searchCard.url);
 });
 
+it("Search names a provider picked in the search field and searches it", async () => {
+  api.search.mockResolvedValue([]);
+  render(<SearchScreen query="naruto" provider="akwam" open={vi.fn()} />);
+  expect((await screen.findByRole("heading", { name: /Results for/ })).textContent).toBe("Results for “naruto” on Akwam");
+  expect(api.search).toHaveBeenCalledWith("naruto", "akwam");
+});
+
 it("Search exposes errors, retries the same query, and renders the empty state", async () => {
   api.search.mockRejectedValueOnce(new Error("Search unavailable")).mockResolvedValue([]);
 

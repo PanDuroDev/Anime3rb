@@ -54,7 +54,7 @@ import {
 
 type View =
   | { kind: "home" }
-  | { kind: "search"; query: string; draft: string }
+  | { kind: "search"; query: string; draft: string; provider?: string }
   | { kind: "browse"; page: number; genre: string | null; catalogType: string | null; sort?: string | null }
   | { kind: "anime"; url: string; episodeQuery: string; episodePage: number; providerId?: string; mediaId?: string; mediaKind?: MediaKind }
   | { kind: "watch"; url: string; number: number; seasonNumber?: number; providerId?: string; mediaId?: string }
@@ -162,7 +162,12 @@ function viewFromRoute(route: AppRoute): View {
     case "home":
       return { kind: "home" };
     case "search":
-      return { kind: "search", query: route.query, draft: route.query };
+      return {
+        kind: "search",
+        query: route.query,
+        draft: route.query,
+        ...(route.provider ? { provider: route.provider } : {}),
+      };
     case "browse":
       return {
         kind: "browse",
@@ -275,7 +280,7 @@ function routeFromView(view: View): AppRoute {
     case "home":
       return { kind: "home" };
     case "search":
-      return { kind: "search", query: view.query };
+      return { kind: "search", query: view.query, ...(view.provider ? { provider: view.provider } : {}) };
     case "browse":
       return {
         kind: "browse",
@@ -429,7 +434,7 @@ export default function App() {
       : view.kind === "anime"
       ? `anime:${view.providerId ?? ""}:${view.mediaId ?? view.url}`
       : view.kind === "search"
-        ? `search:${view.query}`
+        ? `search:${view.provider ?? ""}:${view.query}`
         : view.kind === "browse"
           ? "browse:" + view.page + ":" + (view.genre ?? "") + ":" + (view.catalogType ?? "")
           : view.kind === "history"
@@ -960,14 +965,14 @@ export default function App() {
     }
   };
 
-  const runSearch = (value: string) => {
+  const runSearch = (value: string, provider?: string) => {
     const current = currentNavigation(navigationRef.current);
     const text = cleanSearchText(value);
     if (!text) return;
 
     setQuery(text);
     go(
-      { kind: "search", query: text, draft: text },
+      { kind: "search", query: text, draft: text, ...(provider ? { provider } : {}) },
       current.kind === "search" ? "replace" : "push",
     );
   };
@@ -1038,6 +1043,7 @@ export default function App() {
               {showGlobalSearch && (
                 <SearchBox
                   value={searchInputValue}
+                  provider={view.kind === "search" ? view.provider : undefined}
                   onChange={updateSearchInput}
                   onSearch={runSearch}
                   onOpenTitle={openCard}
@@ -1252,7 +1258,7 @@ export default function App() {
                   : go({ kind: page })}
           />
         )}
-        {view.kind === "search" && <SearchScreen query={view.query} open={openCard} />}
+        {view.kind === "search" && <SearchScreen query={view.query} provider={view.provider} open={openCard} />}
         {view.kind === "browse" && (
           <BrowseScreen
             page={view.page}

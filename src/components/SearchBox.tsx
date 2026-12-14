@@ -1,5 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { search as searchTitles, type Card } from "../lib/api";
+import {
+  useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent,
+} from "react";
+import { providerRegistry, search as searchTitles, type Card } from "../lib/api";
+import { getSelectedProvider, subscribeProvider } from "../lib/provider-selection";
+import type { ProviderEntry } from "../lib/providers";
 import { providerIdFromUrl } from "../lib/media-identity";
 import { providerDefinition } from "../lib/provider-definitions";
 import { cleanSearchText } from "../lib/search-text";
@@ -22,9 +26,24 @@ function prefersReducedMotion(): boolean {
 }
 
 type Suggestions =
-  | { query: string; status: "loading" }
-  | { query: string; status: "success"; items: Card[] }
-  | { query: string; status: "error" };
+  | { key: string; status: "loading" }
+  | { key: string; status: "success"; items: Card[] }
+  | { key: string; status: "error" };
+
+/** Registered providers, read once and shared by every search field. */
+let providerList: Promise<ProviderEntry[]> | null = null;
+function loadProviders(): Promise<ProviderEntry[]> {
+  providerList ??= providerRegistry().catch(() => {
+    providerList = null;
+    return [];
+  });
+  return providerList;
+}
+
+/** The provider name, or its id when this build does not know it. */
+function providerName(id: string, providers: readonly ProviderEntry[]): string {
+  return providers.find((entry) => entry.id === id)?.name ?? providerDefinition(id)?.name ?? id;
+}
 
 function suggestionMeta(card: Card): string {
   if (card.episode) return `Episode ${card.episode}`;
@@ -36,16 +55,21 @@ function suggestionMeta(card: Card): string {
  * The top bar's search field. Focusing it lifts the field over a blurred page
  * (the card menu's blur); typing lists matching titles with their posters.
  * Choosing a title opens it; Enter or the first row opens the results page.
+ * The provider button in the lifted field searches another provider without
+ * changing the one chosen in Settings.
  */
 export default function SearchBox({
   value,
+  provider: shownProvider,
   onChange,
   onSearch,
   onOpenTitle,
 }: {
   value: string;
+  /** The provider of the results page on screen, when it isn't the selected one. */
+  provider?: string;
   onChange: (value: string) => void;
-  onSearch: (text: string) => void;
+  onSearch: (text: string, provider?: string) => void;
   onOpenTitle: (url: string) => void;
 }) {
   const listId = useId();
@@ -54,6 +78,13 @@ export default function SearchBox({
   const [active, setActive] = useState(false);
   const [highlighted, setHighlighted] = useState(-1);
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
+  const selectedProvider = useSyncExternalStore(subscribeProvider, getSelectedProvider, getSelectedProvider);
+  const [providers, setProviders] = useState<ProviderEntry[]>([]);
+  // A provider picked here, for this search only; `null` follows Settings.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuId = useId();
+  const provider = picked ?? selectedProvider;
   // Where the field was just before it moved, so it can glide from there.
   const movedFrom = useRef<DOMRect | null>(null);
   const query = cleanSearchText(value);
@@ -62,7 +93,18 @@ export default function SearchBox({
     if (lifted === active) return;
     movedFrom.current = form.current?.getBoundingClientRect() ?? null;
     setActive(lifted);
+    setMenuOpen(false);
+    // Each search starts from the provider on screen: the results page's,
+    // or the one chosen in Settings.
+    if (lifted) setPicked(shownProvider && shownProvider !== selectedProvider ? shownProvider : null);
   };
+
+  useEffect(() => {
+    if (!active) return;
+    let current = true;
+    void loadProviders().then((list) => { if (current) setProviders(list); });
+    return () => { current = false; };
+  }, [active]);
 
   // FLIP: the field jumps to its new place, then glides there from the old
   // one. Lifted, it stays centred while it widens; back in the bar, its
@@ -87,39 +129,48 @@ export default function SearchBox({
     );
   }, [active]);
   const wantsTitles = active && query.length >= 2;
+  const suggestionKey = `${provider}\u0000${query}`;
 
   useEffect(() => {
     if (!wantsTitles) return;
     let current = true;
+    const key = `${provider}\u0000${query}`;
     const timer = window.setTimeout(() => {
-      setSuggestions({ query, status: "loading" });
-      searchTitles(query).then(
-        (items) => { if (current) setSuggestions({ query, status: "success", items }); },
-        () => { if (current) setSuggestions({ query, status: "error" }); },
+      setSuggestions({ key, status: "loading" });
+      searchTitles(query, provider).then(
+        (items) => { if (current) setSuggestions({ key, status: "success", items }); },
+        () => { if (current) setSuggestions({ key, status: "error" }); },
       );
     }, SUGGESTION_DELAY_MS);
     return () => {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [query, wantsTitles]);
+  }, [query, provider, wantsTitles]);
 
-  const fresh = suggestions?.query === query ? suggestions : null;
+  const fresh = suggestions?.key === suggestionKey ? suggestions : null;
   const found = fresh?.status === "success" ? fresh.items : [];
   // `null` while "Hide adult content" is still checking the found titles:
   // that is loading, not "no titles match".
   const visible = useVisibleCatalogItems(found);
   const titles = (visible ?? []).slice(0, SUGGESTION_LIMIT);
   const loading = wantsTitles && (!fresh || fresh.status === "loading" || visible === null);
-  const showPanel = active && query.length > 0;
+  const canSwitch = active && providers.length > 1;
+  const showMenu = canSwitch && menuOpen;
+  const showPanel = active && query.length > 0 && !showMenu;
   // Row 0 searches for the text; rows 1… open titles.
   const rowCount = showPanel ? 1 + titles.length : 0;
 
-  useEffect(() => { setHighlighted(-1); }, [query]);
+  useEffect(() => { setHighlighted(-1); }, [query, provider]);
 
   const close = () => {
     setLifted(false);
     setHighlighted(-1);
+  };
+  const pickProvider = (id: string) => {
+    setPicked(id === selectedProvider ? null : id);
+    setMenuOpen(false);
+    input.current?.focus();
   };
   const leave = () => {
     close();
@@ -128,7 +179,8 @@ export default function SearchBox({
   const runSearch = () => {
     if (!query) return;
     leave();
-    onSearch(query);
+    if (picked) onSearch(query, picked);
+    else onSearch(query);
   };
   const openTitle = (card: Card) => {
     leave();
@@ -148,7 +200,8 @@ export default function SearchBox({
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
-      leave();
+      if (showMenu) setMenuOpen(false);
+      else leave();
       return;
     }
     if (!rowCount || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
@@ -207,6 +260,48 @@ export default function SearchBox({
         <button type="submit" aria-label="Search">
           <Icon name="search" size={18} />
         </button>
+        {canSwitch && (
+          <button
+            type="button"
+            className={`searchbox-provider${picked ? " is-picked" : ""}`}
+            aria-label={`Search provider: ${providerName(provider, providers)}`}
+            aria-haspopup="menu"
+            aria-expanded={showMenu}
+            aria-controls={showMenu ? menuId : undefined}
+            // Keep focus in the field, so the search stays open.
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <span>{providerName(provider, providers)}</span>
+            <Icon name="chevron-down" size={14} />
+          </button>
+        )}
+        {showMenu && (
+          <div
+            className="search-provider-menu"
+            id={menuId}
+            role="menu"
+            aria-label="Search provider"
+            onPointerDown={(event) => event.preventDefault()}
+          >
+            {providers.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={entry.id === provider}
+                className={`search-provider-option${entry.id === provider ? " is-current" : ""}`}
+                onClick={() => pickProvider(entry.id)}
+              >
+                <span className="search-provider-check" aria-hidden="true">
+                  {entry.id === provider && <Icon name="check" size={14} />}
+                </span>
+                <span className="search-provider-name">{entry.name}</span>
+                {entry.id === selectedProvider && <span className="search-provider-note">Default</span>}
+              </button>
+            ))}
+          </div>
+        )}
         {showPanel && (
           <div
             className="search-suggestions"
