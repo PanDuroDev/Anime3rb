@@ -69,6 +69,15 @@
   object-fit: contain;
 }
 
+html[data-anime3rb-cinema="true"] .ambient-glow {
+  /* Cinema mode fills the screen and frames the glow itself. */
+  clip-path: none;
+  inset: 12.5%;
+  width: 75vw;
+  height: 75vh;
+  height: 75dvh;
+}
+
 html[data-anime3rb-cinema="true"],
 html[data-anime3rb-cinema="true"] body {
   width: 100%;
@@ -141,33 +150,22 @@ html[data-anime3rb-cinema="true"] .watch-details {
   display: none !important;
 }
 
-/* Cinematic light: a blurred copy of the frame that glows around the player
-   only. It sits behind the player's black frame (z-index -1 in .app's
-   stacking context) and spills a little past its edges. */
 .ambient-glow {
-  position: absolute;
-  top: -40px;
-  left: -40px;
+  position: fixed;
+  top: -72px;
+  left: -72px;
   z-index: -1;
-  width: calc(100% + 80px);
-  height: calc(100% + 80px);
+  width: calc(100vw + 144px);
+  height: calc(100vh + 144px);
   pointer-events: none;
   object-fit: cover;
-  filter: blur(48px) saturate(1.6);
-  opacity: 0.55;
-}
-
-/* Edge-to-edge full screen leaves no room around the player. */
-.player:fullscreen .ambient-glow,
-.player:-webkit-full-screen .ambient-glow,
-.player.is-native-fullscreen .ambient-glow {
-  display: none;
-}
-
-/* Cinema mode frames the player in the middle of the screen; let the glow
-   reach past that frame. */
-.player.theater {
-  overflow: visible;
+  filter: blur(72px) saturate(1.8);
+  opacity: 0.3;
+  /* The canvas is rendered inside .app (its own stacking context), so z-index
+     -1 sits above the app background and below the page. Clip the blurred
+     result to the window, including the rounded Windows corners: a fixed
+     element is not clipped by .app's overflow. */
+  clip-path: inset(72px round var(--window-overlay-radius, 0px));
 }
 
 .player video {
@@ -1116,4 +1114,3 @@ html[data-anime3rb-cinema="true"] .watch-details {
 .player.theater .controls {
   border-radius: 0;
 }
-

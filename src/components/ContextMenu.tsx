@@ -11,23 +11,6 @@ export type ContextMenuItem = {
 export type ContextMenuPoint = { x: number; y: number };
 
 const MARGIN = 8;
-/** Space kept clear of the blur around the window buttons. */
-const WINDOW_CONTROLS_PAD = 6;
-
-/**
- * A clip-path that leaves a hole over the window buttons, so the menu's
- * blur and dim skip them (as under the account menu) and they stay usable.
- */
-function windowControlsHole(): string | undefined {
-  const controls = document.querySelector<HTMLElement>(".window-controls");
-  const box = controls?.getBoundingClientRect();
-  if (!box || box.width === 0 || box.height === 0) return undefined;
-  const x1 = Math.max(0, box.left - WINDOW_CONTROLS_PAD);
-  const y1 = Math.max(0, box.top - WINDOW_CONTROLS_PAD);
-  const x2 = box.right + WINDOW_CONTROLS_PAD;
-  const y2 = box.bottom + WINDOW_CONTROLS_PAD;
-  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x1}px ${y1}px, ${x2}px ${y1}px, ${x2}px ${y2}px, ${x1}px ${y2}px, ${x1}px ${y1}px)`;
-}
 
 /** The press point of a contextmenu event; keyboard menu keys report 0,0, so they use the element's centre. */
 export function contextMenuPoint(event: ReactMouseEvent): ContextMenuPoint {
@@ -61,7 +44,6 @@ export default function ContextMenu({
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number; origin: string } | null>(null);
-  const [hole] = useState(windowControlsHole);
 
   useLayoutEffect(() => {
     const box = menu.current;
@@ -96,7 +78,6 @@ export default function ContextMenu({
     <div
       className="card-menu-layer"
       data-tauri-drag-region="false"
-      style={hole ? { clipPath: hole } : undefined}
       onPointerDown={(event) => {
         event.stopPropagation();
         if (event.target === event.currentTarget) { event.preventDefault(); onClose(); }

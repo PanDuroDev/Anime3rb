@@ -92,6 +92,8 @@ playerVariables.delete("--volume-progress");
 playerVariables.delete("--transition-fast");
 // Each loading-indicator spoke sets its own index inline; not a theme token.
 playerVariables.delete("--spoke");
+// The window's corner radius clips the Cinematic light glow; window shape, not a theme token.
+playerVariables.delete("--window-overlay-radius");
 
 const darkRule = readRule(foundation, ".player");
 const lightRule = readRule(foundation, ':root[data-theme="light"] .player');
@@ -246,15 +248,15 @@ const rootRule = readRule(foundation, "#root");
 assert.equal(previewFrameRule["border-radius"], "8px");
 assert.equal(previewTimeRule["border-radius"], "var(--radius-xs)");
 assert.equal(currentTimeChipRule["border-radius"], "var(--radius-xs)");
-// The glow surrounds the player only (not the whole window).
-assert.equal(playerGlowRule.position, "absolute");
-assert.equal(playerGlowRule.left, "-40px");
-assert.equal(playerGlowRule.top, "-40px");
-assert.equal(playerGlowRule.width, "calc(100% + 80px)");
-assert.equal(playerGlowRule.height, "calc(100% + 80px)");
+assert.equal(playerGlowRule.position, "fixed");
+assert.equal(playerGlowRule.left, "-72px");
+assert.equal(playerGlowRule.top, "-72px");
+assert.equal(playerGlowRule.width, "calc(100vw + 144px)");
+assert.equal(playerGlowRule.height, "calc(100vh + 144px)");
 assert.equal(playerGlowRule["z-index"], "-1");
 assert.equal(rootRule.position, "relative");
 assert.equal(rootRule.isolation, "isolate");
+assert.ok(playerComponent.includes("createPortal(glowCanvas, glowPortalTarget)"));
 assert.ok(playerComponent.includes('className="ambient-glow"'));
 assert.equal(appGlowRule["mask-composite"], "intersect");
 assert.ok(appGlowRule["mask-image"].includes("linear-gradient(to right"));
