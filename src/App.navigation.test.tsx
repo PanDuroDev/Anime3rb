@@ -204,7 +204,7 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
     await screen.findByRole("heading", { name: "Latest Episodes" });
     await waitFor(() => expect(android.getHandler()).toBeDefined());
 
-    const search = screen.getByRole("textbox", { name: "Search" });
+    const search = screen.getByRole("combobox", { name: "Search" });
     await user.type(search, "Navigation Fixture");
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("heading", {
@@ -252,7 +252,7 @@ it("restores Search and Anime state through Watch and Android Back", async () =>
     expect(await screen.findByRole("heading", {
       name: "Results for “Navigation Fixture”",
     })).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "Search" })).toHaveProperty(
+    expect(screen.getByRole("combobox", { name: "Search" })).toHaveProperty(
       "value",
       "Navigation Fixture",
     );

@@ -1,0 +1,102 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import SearchBox, { SUGGESTION_DELAY_MS } from "./SearchBox";
+
+const api = vi.hoisted(() => ({ search: vi.fn() }));
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return { ...actual, search: api.search };
+});
+vi.mock("./Img", () => ({ Img: ({ src }: { src?: string }) => <img data-testid="poster" alt="" src={src} /> }));
+
+const results = [
+  { name: "ناروتو الموسم الأول", url: "https://akwam.ss/series/1/naruto", image: "https://img-akwam.dl365s.com/a.jpg", providerId: "akwam" },
+  { name: "Naruto Shippuden", url: "https://akwam.ss/series/2/shippuden", image: "https://img-akwam.dl365s.com/b.jpg", providerId: "akwam" },
+];
+
+function Harness({ onSearch, onOpenTitle }: { onSearch: (text: string) => void; onOpenTitle: (url: string) => void }) {
+  const [value, setValue] = useState("");
+  return <SearchBox value={value} onChange={setValue} onSearch={onSearch} onOpenTitle={onOpenTitle} />;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  api.search.mockReset();
+  api.search.mockResolvedValue(results);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function typeAndWait(text: string) {
+  const field = screen.getByRole("combobox", { name: "Search" });
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: text } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(SUGGESTION_DELAY_MS + 10); });
+  return field;
+}
+
+it("lifts the field over a blurred page when it is focused", () => {
+  const { container } = render(<Harness onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
+  const field = screen.getByRole("combobox", { name: "Search" });
+  expect(container.querySelector(".search-scrim")).toBeNull();
+  fireEvent.focus(field);
+  expect(container.querySelector(".search-scrim")).not.toBeNull();
+  expect(container.querySelector(".searchbox.is-active")).not.toBeNull();
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(container.querySelector(".search-scrim")).toBeNull();
+});
+
+it("lists matching titles with their posters while typing Arabic", async () => {
+  render(<Harness onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
+  const field = await typeAndWait("نَاروتو");
+  expect(field.getAttribute("dir")).toBe("auto");
+  // Diacritics are dropped before the lookup.
+  expect(api.search).toHaveBeenCalledWith("ناروتو");
+  const options = screen.getAllByRole("option");
+  expect(options).toHaveLength(3);
+  expect(options[0].textContent).toBe("Search for “ناروتو”");
+  expect(options[1].textContent).toContain("ناروتو الموسم الأول");
+  expect(options[1].textContent).toContain("Akwam");
+  expect(screen.getAllByTestId("poster").map((image) => image.getAttribute("src"))).toEqual(results.map((card) => card.image));
+});
+
+it("opens a chosen title directly", async () => {
+  const onOpenTitle = vi.fn();
+  const onSearch = vi.fn();
+  render(<Harness onSearch={onSearch} onOpenTitle={onOpenTitle} />);
+  await typeAndWait("naruto");
+  fireEvent.click(screen.getAllByRole("option")[2]);
+  expect(onOpenTitle).toHaveBeenCalledWith(results[1].url);
+  expect(onSearch).not.toHaveBeenCalled();
+  expect(screen.queryByRole("listbox")).toBeNull();
+});
+
+it("opens the results page from the search row, from Enter, and from the keyboard", async () => {
+  const onSearch = vi.fn();
+  const onOpenTitle = vi.fn();
+  render(<Harness onSearch={onSearch} onOpenTitle={onOpenTitle} />);
+  let field = await typeAndWait("one piece");
+  fireEvent.click(screen.getAllByRole("option")[0]);
+  expect(onSearch).toHaveBeenLastCalledWith("one piece");
+
+  field = await typeAndWait("  one   piece ");
+  fireEvent.submit(field.closest("form") as HTMLFormElement);
+  expect(onSearch).toHaveBeenLastCalledWith("one piece");
+
+  field = await typeAndWait("naruto");
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  expect(field.getAttribute("aria-activedescendant")).toBe(screen.getAllByRole("option")[1].id);
+  fireEvent.submit(field.closest("form") as HTMLFormElement);
+  expect(onOpenTitle).toHaveBeenCalledWith(results[0].url);
+  expect(onSearch).toHaveBeenCalledTimes(2);
+});
+
+it("waits for a pause in typing and skips one-letter lookups", async () => {
+  render(<Harness onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
+  await typeAndWait("n");
+  expect(api.search).not.toHaveBeenCalled();
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+});

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -6,6 +6,8 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import UpdateBanner from "./components/UpdateBanner";
 import { WindowControls } from "./components/WindowControls";
 import { Icon } from "./components/Icon";
+import SearchBox from "./components/SearchBox";
+import { cleanSearchText } from "./lib/search-text";
 import { IS_DESKTOP } from "./lib/ambient";
 import { animeUrlForEpisode as animeUrlFor, episodeNumber } from "./lib/episode-url";
 import {
@@ -958,10 +960,9 @@ export default function App() {
     }
   };
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const runSearch = (value: string) => {
     const current = currentNavigation(navigationRef.current);
-    const text = (current.kind === "search" ? current.draft : query).trim();
+    const text = cleanSearchText(value);
     if (!text) return;
 
     setQuery(text);
@@ -1035,17 +1036,12 @@ export default function App() {
                 </button>
               </div>
               {showGlobalSearch && (
-                <form className="searchbox" role="search" aria-label="Anime search" onSubmit={submit}>
-                  <input
-                    value={searchInputValue}
-                    onChange={(event) => updateSearchInput(event.target.value)}
-                    placeholder="Search anime…"
-                    aria-label="Search"
-                  />
-                  <button type="submit" aria-label="Search">
-                    <Icon name="search" size={18} />
-                  </button>
-                </form>
+                <SearchBox
+                  value={searchInputValue}
+                  onChange={updateSearchInput}
+                  onSearch={runSearch}
+                  onOpenTitle={openCard}
+                />
               )}
               <div className="topbar-actions">
                 <button ref={accountMenuToggleRef} className="account-menu-toggle" type="button"
