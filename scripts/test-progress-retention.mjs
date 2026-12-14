@@ -9,11 +9,17 @@ const providersOutput = ts.transpileModule(providersSource, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const providersModuleUrl = `data:text/javascript;base64,${Buffer.from(providersOutput).toString("base64")}`;
+const definitionsSource = await readFile(new URL("../src/lib/provider-definitions.ts", import.meta.url), "utf8");
+const definitionsOutput = ts.transpileModule(definitionsSource, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const definitionsModuleUrl = `data:text/javascript;base64,${Buffer.from(definitionsOutput).toString("base64")}`;
 const identityOutput = ts
   .transpileModule(identitySource, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   })
-  .outputText.replaceAll('"./providers"', `"${providersModuleUrl}"`);
+  .outputText.replaceAll('"./providers"', `"${providersModuleUrl}"`)
+  .replaceAll('"./provider-definitions.ts"', `"${definitionsModuleUrl}"`);
 const identityModuleUrl = `data:text/javascript;base64,${Buffer.from(identityOutput).toString("base64")}`;
 const { outputText: rawOutputText, diagnostics = [] } = ts.transpileModule(source, {
   compilerOptions: {

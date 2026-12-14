@@ -1,7 +1,9 @@
 import type { PlaybackTarget, Source } from "./api";
 
 export const EMBEDDED_PLAYER_HOSTS = {
-  topcinema: [
+  // Shared file hosts used by TopCinema and ArabSeed servers. They run in an
+  // opaque sandbox. Keep in sync with `embedded_player_provider` in Rust.
+  filehost: [
     "topcinema.media",
     "web.topcinema.cam",
     "web10.topcinema.cam",
@@ -22,6 +24,29 @@ export const EMBEDDED_PLAYER_HOSTS = {
     "vidoba.org",
     "vidspeed.org",
     "voe.sx",
+    // topcineema.com servers (December 2026).
+    "byseqekaho.com",
+    "d0o0d.com",
+    "down.vidtube.one",
+    "firestream.to",
+    "goodstream.one",
+    "lulustream.com",
+    "mixdrop.ps",
+    "ok.ru",
+    "okstream.online",
+    "streamhide.online",
+    "streamtape.cc",
+    "updown.cam",
+    "uptostream.com",
+    "uqload.co",
+    "uqload.cx",
+    "uqload.io",
+    "uqload.is",
+    "uqload.net",
+    // ArabSeed servers (December 2026).
+    "vidmoly.org",
+    "bysezejataos.com",
+    "playmogo.com",
   ],
   cinesrc: ["cinesrc.st"],
   vidfast: ["vidfast.vc"],

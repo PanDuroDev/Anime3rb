@@ -24,8 +24,13 @@ describe("embedded player allowlist", () => {
       "https://mp4plus.org/embed-0bwbsp7wkdo2.html",
       "https://voe.sx/e/1",
       "https://play.abyssplayer.com/embed/1",
+      "https://down.vidtube.one/embed-1a4247ufqyva.html",
+      "https://okstream.online/embed-a4gch5k74nim.html",
+      "https://d0o0d.com/e/rkamvumdr7ax",
+      "https://streamtape.cc/e/rorJAqlxMMfbjbX",
+      "https://ok.ru/videoembed/6988493818565",
     ]) {
-      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "topcinema", url })).toBe(true);
+      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "filehost", url })).toBe(true);
     }
   });
 
@@ -71,7 +76,7 @@ describe("embedded player allowlist", () => {
       "https://voe.sx/e/1#fragment",
       "https://voe.sx./e/1",
     ]) {
-      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "topcinema", url })).toBe(false);
+      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "filehost", url })).toBe(false);
     }
   });
 
@@ -94,7 +99,7 @@ describe("embedded player allowlist", () => {
     expect(resolvePlaybackTarget({
       ...directSource,
       src: "https://attacker.example/embed/1",
-      target: { type: "embed", provider: "topcinema", url: "https://topcinema.media/embed/1" },
+      target: { type: "embed", provider: "filehost", url: "https://topcinema.media/embed/1" },
     })).toBeNull();
   });
 

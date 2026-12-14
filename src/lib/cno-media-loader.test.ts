@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { LoaderContextType, type FragmentLoaderContext, type LoaderConfiguration, type LoaderContext, type PlaylistLoaderContext } from "hls.js";
-import { CnoFragmentLoader, CnoMediaLoader, CnoPlaylistLoader, needsCnoMediaProxy } from "./cno-media-loader";
+import {
+  CnoFragmentLoader,
+  CnoMediaLoader,
+  CnoPlaylistLoader,
+  StreamFragmentLoader,
+  StreamPlaylistLoader,
+  needsCnoMediaProxy,
+} from "./cno-media-loader";
 
 const CONFIG = {} as LoaderConfiguration;
 
@@ -34,6 +41,33 @@ describe("needsCnoMediaProxy", () => {
     expect(needsCnoMediaProxy("https://evilcno.to/hls/master.m3u8")).toBe(false);
     expect(needsCnoMediaProxy("https://anime3rb.com/stream.m3u8")).toBe(false);
     expect(needsCnoMediaProxy("not a url")).toBe(false);
+  });
+});
+
+describe("StreamMediaLoader", () => {
+  it("loads resolved embed streams through stream_media", async () => {
+    vi.mocked(invoke).mockResolvedValue(bufferOf("#EXTM3U\n"));
+    const playlist = callbacks();
+    new StreamPlaylistLoader().load(
+      context({ url: "https://cdn.example/hls2/master.m3u8" }) as PlaylistLoaderContext,
+      CONFIG,
+      playlist,
+    );
+    await vi.waitFor(() => expect(playlist.onSuccess).toHaveBeenCalled());
+    expect(invoke).toHaveBeenLastCalledWith("stream_media", { url: "https://cdn.example/hls2/master.m3u8", range: null });
+    expect(playlist.onSuccess.mock.calls[0][0].data).toBe("#EXTM3U\n");
+
+    const segment = bufferOf("seg");
+    vi.mocked(invoke).mockResolvedValue(segment);
+    const fragment = callbacks();
+    new StreamFragmentLoader().load(
+      context({ url: "https://cdn.example/seg-1.ts", type: undefined, responseType: "arraybuffer" }) as unknown as FragmentLoaderContext,
+      CONFIG,
+      fragment,
+    );
+    await vi.waitFor(() => expect(fragment.onSuccess).toHaveBeenCalled());
+    expect(invoke).toHaveBeenLastCalledWith("stream_media", { url: "https://cdn.example/seg-1.ts", range: null });
+    expect(fragment.onSuccess.mock.calls[0][0].data).toBe(segment);
   });
 });
 

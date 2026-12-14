@@ -8,6 +8,18 @@ use tokio::sync::Mutex as AsyncMutex;
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const BASE: &str = "https://anime3rb.com";
+
+/// Prefix of the error a Cloudflare browser check returns. Callers match on it
+/// to tell a check apart from an outage.
+pub(super) const CHALLENGE_ERROR: &str = "Cloudflare browser check";
+
+fn is_cloudflare_challenge(response: &reqwest::Response) -> bool {
+    response
+        .headers()
+        .get("cf-mitigated")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.eq_ignore_ascii_case("challenge"))
+}
 pub(super) const KITSU_API: &str = "https://kitsu.io/api/edge";
 const ANIZIP_API: &str = "https://api.ani.zip";
 pub(super) const NOGITSU_API: &str = "https://api.nogitsu.com/v1";
@@ -91,6 +103,11 @@ where
             if status.is_success() {
                 return Ok(response);
             }
+            // A browser check is not an outage: retrying it only repeats the
+            // check and counts against the circuit breaker.
+            if is_cloudflare_challenge(&response) {
+                return Err(RequestFailure::permanent(format!("{CHALLENGE_ERROR} (HTTP {status})")));
+            }
             // A 4xx means the provider answered; only a transient status is
             // retried or allowed to trip the provider circuit.
             let retryable = status == reqwest::StatusCode::REQUEST_TIMEOUT
@@ -113,19 +130,26 @@ async fn get_text_with_policy(
     timeout: Duration,
     attempts: usize,
     provider_id: &str,
+    referer: &str,
 ) -> Result<String, String> {
     let response = send_with_policy(provider_id, attempts, || {
         client
             .get(url)
             .timeout(timeout)
             .header("accept-language", "ar,en;q=0.8")
-            .header("referer", BASE)
+            .header("referer", referer)
     })
     .await?;
 
     response.text().await.map_err(|error| error.to_string())
 }
 pub(super) async fn get(url: &str) -> Result<String, String> {
+    get_with_referer(url, BASE).await
+}
+
+/// The player page is embedded by the episode page, so a browser sends that
+/// episode as its Referer; sending the same is less likely to be refused.
+pub(super) async fn get_with_referer(url: &str, referer: &str) -> Result<String, String> {
     // Retry transient transport and HTTP failures with bounded backoff.
     get_text_with_policy(
         scraper_client().map_err(|error| error.to_string())?,
@@ -133,6 +157,7 @@ pub(super) async fn get(url: &str) -> Result<String, String> {
         Duration::from_secs(20),
         3,
         ANIME3RB_PROVIDER_ID,
+        referer,
     )
     .await
 }
@@ -444,6 +469,13 @@ mod tests {
     use std::time::Duration;
 
     fn test_server(responses: Vec<(u64, u16, &'static str)>) -> (String, thread::JoinHandle<()>) {
+        test_server_with_headers(responses, "")
+    }
+
+    fn test_server_with_headers(
+        responses: Vec<(u64, u16, &'static str)>,
+        headers: &'static str,
+    ) -> (String, thread::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let worker = thread::spawn(move || {
@@ -458,7 +490,7 @@ mod tests {
                     }
                     let reason = if status == 200 { "OK" } else { "Service Unavailable" };
                     let response = format!(
-                        "HTTP/1.1 {status} {reason}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        "HTTP/1.1 {status} {reason}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
                         body.len()
                     );
                     let _ = stream.write_all(response.as_bytes());
@@ -503,6 +535,7 @@ mod tests {
             Duration::from_millis(25),
             2,
             "test-network-timeout",
+            "https://anime3rb.com",
         )
         .await
         .unwrap();
@@ -520,6 +553,7 @@ mod tests {
             Duration::from_secs(1),
             3,
             "test-network-not-found",
+            "https://anime3rb.com",
         )
         .await
         .unwrap_err();
@@ -537,10 +571,33 @@ mod tests {
             Duration::from_secs(1),
             2,
             "test-network-http-error",
+            "https://anime3rb.com",
         )
         .await
         .unwrap_err();
         assert!(error.starts_with("HTTP 503"), "unexpected upstream error: {error}");
+        worker.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_cloudflare_check_is_reported_once_and_not_retried() {
+        // Only one response is queued: a retry would hang on accept().
+        let (url, worker) = test_server_with_headers(
+            vec![(0, 403, "<title>Just a moment...</title>")],
+            "cf-mitigated: challenge\r\n",
+        );
+        let client = reqwest::Client::new();
+        let error = get_text_with_policy(
+            &client,
+            &url,
+            Duration::from_secs(1),
+            3,
+            "test-network-challenge",
+            "https://anime3rb.com",
+        )
+        .await
+        .unwrap_err();
+        assert!(error.starts_with(super::CHALLENGE_ERROR), "unexpected error: {error}");
         worker.join().unwrap();
     }
 }

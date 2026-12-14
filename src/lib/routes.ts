@@ -1,4 +1,5 @@
-import { ANIME3RB_PROVIDER_ID, CNO_PROVIDER_ID, type MediaKind } from "./providers";
+import type { MediaKind } from "./providers";
+import { CATALOG_TYPES, PROVIDER_DEFINITIONS, providerDefinition } from "./provider-definitions.ts";
 
 const SITE_HOSTS = new Set(["anime3rb.com", "www.anime3rb.com"]);
 const LOCAL_APP_HOSTS = new Set(["localhost", "127.0.0.1", "tauri.localhost"]);
@@ -8,9 +9,7 @@ const MAX_SLUG_LENGTH = 128;
 const MAX_SEARCH_LENGTH = 200;
 const MAX_BROWSE_PAGE = 10_000;
 const MAX_EPISODE_NUMBER = 0xffff_ffff;
-const SUPPORTED_CATALOG_TYPES = new Set([
-  "tv", "movie", "ova", "ona", "special", "tv-special", "music", "cm", "pv", "other",
-]);
+const SUPPORTED_CATALOG_TYPES = CATALOG_TYPES;
 
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?$/i;
 const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
@@ -18,7 +17,7 @@ const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/;
 const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const MAX_MEDIA_ID_LENGTH = 2048;
 const ACCOUNT_ID_PATTERN = /^[a-z0-9-]{1,64}$/i;
-const REGISTERED_PROVIDER_IDS = new Set([ANIME3RB_PROVIDER_ID, CNO_PROVIDER_ID]);
+const REGISTERED_PROVIDER_IDS = new Set(PROVIDER_DEFINITIONS.map((definition) => definition.id));
 
 export type AppRoute =
   | { kind: "home" }
@@ -48,6 +47,17 @@ function notFound(path: string): AppRoute {
 /** A provider sort key such as "rate" or "release_date". */
 function isValidSortValue(value: string): boolean {
   return /^[a-z0-9_-]{1,40}$/.test(value);
+}
+
+/**
+ * A Browse genre value: an Anime3rb slug, an Akwam category number or an
+ * ArabSeed category path such as `netflix/netflix-movies` or a lower-case
+ * percent-encoded Arabic slug.
+ */
+function isValidGenre(value: string): boolean {
+  return value.length <= 256 &&
+    /^[a-z0-9%](?:[a-z0-9%_/-]*[a-z0-9])?$/.test(value) &&
+    !value.includes("//");
 }
 
 function isValidSlug(value: string): boolean {
@@ -100,17 +110,9 @@ function isValidMediaId(value: string): boolean {
     !/[\\/]/.test(value);
 }
 
-/** Resolve an Anime3rb provider-scoped work ID to its canonical title URL. */
+/** Resolve a provider-scoped work ID to its canonical title URL. */
 export function providerUrlFromMediaId(providerId: string, mediaId: string): string | null {
-  if (providerId === CNO_PROVIDER_ID) {
-    const match = mediaId.match(/^cno:(movie|tv):([0-9]{1,12})$/);
-    return match ? `https://cno.to/${match[1]}/${match[2]}` : null;
-  }
-  if (providerId !== ANIME3RB_PROVIDER_ID || !mediaId.startsWith(providerId + ":")) {
-    return null;
-  }
-  const slug = mediaId.slice(providerId.length + 1);
-  return isValidSlug(slug) ? animeUrlFromSlug(slug) : null;
+  return providerDefinition(providerId)?.urlFromMediaId(mediaId) ?? null;
 }
 
 function parseAppUrl(url: URL): AppRoute {
@@ -194,7 +196,7 @@ function parseAppUrl(url: URL): AppRoute {
     if (
       page === null ||
       (sort !== undefined && !isValidSortValue(sort)) ||
-      (genre !== undefined && !isValidSlug(genre)) ||
+      (genre !== undefined && !isValidGenre(genre)) ||
       (catalogType !== undefined && !SUPPORTED_CATALOG_TYPES.has(catalogType)) ||
       (genre !== undefined && catalogType !== undefined)
     ) {
@@ -430,7 +432,7 @@ export function serializeRoute(route: AppRoute): string | null {
         !Number.isSafeInteger(route.page) ||
         route.page < 1 ||
         route.page > MAX_BROWSE_PAGE ||
-        (route.genre !== undefined && !isValidSlug(route.genre)) ||
+        (route.genre !== undefined && !isValidGenre(route.genre)) ||
         (route.catalogType !== undefined && !SUPPORTED_CATALOG_TYPES.has(route.catalogType)) ||
         (route.genre !== undefined && route.catalogType !== undefined) ||
         (route.sort !== undefined && !isValidSortValue(route.sort))

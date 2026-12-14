@@ -4,14 +4,13 @@
 //! the shared provider contracts; no CNo URL, parser or source shape leaks into
 //! the generic command dispatchers.
 //!
-//! The provider is registered only when `ANIME3RB_ENABLE_CNO_PROVIDER` is set.
-//! HLS playback is still experimental: CNo may gate the API behind a
-//! Cloudflare/JavaScript challenge, and a live probe on 2026-12-04 returned
-//! 404 for the sample HLS servers even though the detail payload still lists
-//! them. Variant playlists are served from `cno.to` or `v.lumenbox.top`, so
+//! The provider is on by default; `ANIME3RB_ENABLE_CNO_PROVIDER=0` hides it.
+//! CNo's own HLS servers sit behind a browser-only token gate and answer 404
+//! without it (checked live on 2026-12-14), so `keep_answering_servers` drops
+//! any that refuse. Variant playlists are served from `cno.to` or `v.lumenbox.top`, so
 //! both exact hosts are on the frontend media allowlist; if CNo rotates in a
-//! new CDN host, playback fails closed until that host is added. Embeds are
-//! exposed as offers but stay non-playable until #189.
+//! new CDN host, playback fails closed until that host is added. The embed
+//! players (cinesrc.st, vidfast.vc) play through the embedded-player allowlist.
 
 use crate::providers::{
     AdapterFuture, Capabilities, MediaKind, MediaWork, PlaybackItem, PlaybackOffer, ProviderAdapter,
@@ -115,13 +114,8 @@ async fn get_json_inner(path: &str) -> Result<Value, String> {
     serde_json::from_slice(&bytes).map_err(|error| format!("CNo returned invalid JSON: {error}"))
 }
 
-/// CNo is experimental until its JS-gated HLS playback can be served through a
-/// Rust proxy. Set the flag to expose the adapter to commands and the registry.
-pub fn provider_enabled() -> bool {
-    std::env::var("ANIME3RB_ENABLE_CNO_PROVIDER")
-        .map(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
-        .unwrap_or(false)
-}
+pub(crate) const ENABLE_FLAG: &str = "ANIME3RB_ENABLE_CNO_PROVIDER";
+
 
 #[derive(Debug, Deserialize)]
 struct Title {
@@ -472,6 +466,83 @@ fn parse_search(value: &Value) -> Result<Vec<Card>, String> {
     Ok(cards(response.results))
 }
 
+#[derive(Debug, Deserialize)]
+struct Genre {
+    id: u64,
+    name: String,
+}
+
+/// Browse genres are `movie-<id>` or `tv-<id>`: CNo numbers movie and TV
+/// genres separately, and the app's route allows a genre or a type, not both.
+fn parse_genre_filter(value: &str) -> Option<(&'static str, u64)> {
+    let (kind, id) = value.split_once('-')?;
+    let kind = match kind {
+        "movie" => "movie",
+        "tv" => "tv",
+        _ => return None,
+    };
+    let id = id.parse().ok().filter(|id| *id > 0)?;
+    Some((kind, id))
+}
+
+fn browse_kind(catalog_type: Option<&str>) -> Result<&'static str, String> {
+    match catalog_type.map(str::trim).filter(|value| !value.is_empty()) {
+        None | Some("movies") => Ok("movie"),
+        Some("series") => Ok("tv"),
+        Some(_) => Err("Unsupported CNo catalog type".to_owned()),
+    }
+}
+
+fn browse_path(page: u32, genre: Option<&str>, catalog_type: Option<&str>) -> Result<String, String> {
+    let page = page.max(1);
+    match genre.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(genre) => {
+            let (kind, id) = parse_genre_filter(genre).ok_or_else(|| "Unsupported CNo genre filter".to_owned())?;
+            Ok(format!("/api/browse?type={kind}&genre={id}&page={page}"))
+        }
+        None => Ok(format!("/api/browse?type={}&page={page}", browse_kind(catalog_type)?)),
+    }
+}
+
+fn genre_options(kind: &str, label_suffix: &str, value: &Value) -> Vec<crate::scrape::BrowseFilterOption> {
+    serde_json::from_value::<Vec<Genre>>(value.clone())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|genre| !genre.name.trim().is_empty())
+        .map(|genre| crate::scrape::BrowseFilterOption {
+            value: format!("{kind}-{}", genre.id),
+            label: format!("{}{label_suffix}", genre.name.trim()),
+        })
+        .collect()
+}
+
+async fn fetch_browse_filters() -> Result<crate::scrape::BrowseFilterOptions, String> {
+    let movies = get_json("/api/genres/movie").await?;
+    let mut genres = genre_options("movie", "", &movies);
+    // TV genres are listed too, marked so they read apart from movie ones.
+    if let Ok(tv) = get_json("/api/genres/tv").await {
+        genres.extend(genre_options("tv", " (series)", &tv));
+    }
+    Ok(crate::scrape::BrowseFilterOptions {
+        genres,
+        types: vec![
+            crate::scrape::BrowseFilterOption { value: "movies".to_owned(), label: "Movies".to_owned() },
+            crate::scrape::BrowseFilterOption { value: "series".to_owned(), label: "Series".to_owned() },
+        ],
+    })
+}
+
+async fn fetch_browse(page: u32, genre: Option<String>, catalog_type: Option<String>) -> Result<crate::scrape::BrowseResult, String> {
+    let path = browse_path(page, genre.as_deref(), catalog_type.as_deref())?;
+    let items = parse_search(&get_json(&path).await?)?;
+    Ok(crate::scrape::BrowseResult {
+        items,
+        sort_options: Vec::new(),
+        selected_sort: None,
+        ascending: None,
+    })
+}
+
 fn parse_movie(value: &Value) -> Result<Anime, String> {
     let detail: MovieDetail =
         serde_json::from_value(value.clone()).map_err(|error| format!("Invalid CNo movie payload: {error}"))?;
@@ -617,11 +688,47 @@ fn source_from_entry(entry: SourceEntry) -> Option<Source> {
         subtitles: Vec::new(),
         audio_tracks: Vec::new(),
         transcript: None,
+        proxied: false,
     })
 }
 
 fn parse_sources(entries: Vec<SourceEntry>) -> Vec<Source> {
     entries.into_iter().filter_map(source_from_entry).collect()
+}
+
+const SERVER_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(6);
+
+/// CNo lists its own HLS servers ("Server 20", "Server 21") for every title,
+/// but they answer `404 {"error":"Not on this server"}` unless the request
+/// carries a token from the site's browser-only gate. The app does not work
+/// around that gate, so each listed server is asked once and dropped when it
+/// refuses. The working embed players then lead the list instead of a
+/// server that can never start.
+async fn server_answers(url: &str) -> bool {
+    let Ok(client) = client() else { return false };
+    let request = client
+        .get(url)
+        .header("origin", BASE)
+        .header("referer", format!("{BASE}/"))
+        .header("accept", "*/*")
+        .timeout(SERVER_PROBE_TIMEOUT)
+        .send();
+    matches!(request.await, Ok(response) if response.status().is_success())
+}
+
+async fn keep_answering_servers(sources: Vec<Source>) -> Vec<Source> {
+    let mut kept = Vec::with_capacity(sources.len());
+    for source in sources {
+        if is_own_server(&source) && !server_answers(&source.src).await {
+            continue;
+        }
+        kept.push(source);
+    }
+    kept
+}
+
+fn is_own_server(source: &Source) -> bool {
+    matches!(source.target, PlaybackTarget::Direct { .. })
 }
 
 fn subtitle_tracks(value: &Value, kind: &str, id: u64, season: Option<u32>, episode: Option<u32>) -> Vec<SubtitleTrack> {
@@ -727,7 +834,7 @@ async fn fetch_episode_sources(reference: WorkRef) -> Result<(Vec<Source>, Strin
             let value = get_json(&format!("/api/movie/{id}")).await?;
             let detail: MovieDetail = serde_json::from_value(value.clone())
                 .map_err(|error| format!("Invalid CNo movie payload: {error}"))?;
-            let mut sources = parse_sources(detail.sources);
+            let mut sources = keep_answering_servers(parse_sources(detail.sources)).await;
             if sources.is_empty() {
                 return Err("CNo returned no playable sources for this movie".to_owned());
             }
@@ -746,7 +853,7 @@ async fn fetch_episode_sources(reference: WorkRef) -> Result<(Vec<Source>, Strin
             let value = get_json(&format!("/api/tv/{series}/episode/{season}/{episode}")).await?;
             let response: EpisodeResponse = serde_json::from_value(value)
                 .map_err(|error| format!("Invalid CNo episode payload: {error}"))?;
-            let mut sources = parse_sources(response.sources);
+            let mut sources = keep_answering_servers(parse_sources(response.sources)).await;
             if sources.is_empty() {
                 return Err("CNo returned no playable sources for this episode".to_owned());
             }
@@ -904,6 +1011,21 @@ impl ProviderAdapter for CnoAdapter {
         Box::pin(fetch_home())
     }
 
+    fn browse_filters(&self) -> AdapterFuture<'_, crate::scrape::BrowseFilterOptions> {
+        Box::pin(fetch_browse_filters())
+    }
+
+    fn browse(
+        &self,
+        page: u32,
+        genre: Option<String>,
+        catalog_type: Option<String>,
+        _sort_value: Option<String>,
+        _ascending: Option<bool>,
+    ) -> AdapterFuture<'_, crate::scrape::BrowseResult> {
+        Box::pin(fetch_browse(page, genre, catalog_type))
+    }
+
     fn search(&self, query: String) -> AdapterFuture<'_, Vec<Card>> {
         Box::pin(async move { fetch_search(&query).await })
     }
@@ -921,6 +1043,10 @@ impl ProviderAdapter for CnoAdapter {
 
     fn image(&self, url: String) -> AdapterFuture<'_, String> {
         Box::pin(async move { fetch_image(&url).await })
+    }
+
+    fn owns_image_host(&self, host: &str) -> bool {
+        matches!(host, "image.tmdb.org" | "media.themoviedb.org")
     }
 
     fn subtitle_track(&self, url: String, format: String) -> AdapterFuture<'_, String> {
@@ -1103,6 +1229,25 @@ mod tests {
         );
         assert!(english[0].is_default);
         assert!(tracks.iter().any(|track| track.language == "ar"));
+    }
+
+    #[test]
+    fn browse_paths_map_types_and_genres() {
+        assert_eq!(browse_path(1, None, None).unwrap(), "/api/browse?type=movie&page=1");
+        assert_eq!(browse_path(3, None, Some("series")).unwrap(), "/api/browse?type=tv&page=3");
+        assert_eq!(browse_path(2, Some("movie-16"), None).unwrap(), "/api/browse?type=movie&genre=16&page=2");
+        assert_eq!(browse_path(1, Some("tv-10759"), None).unwrap(), "/api/browse?type=tv&genre=10759&page=1");
+        assert!(browse_path(1, Some("anime-1"), None).is_err());
+        assert!(browse_path(1, Some("movie-x"), None).is_err());
+        assert!(browse_path(1, None, Some("ova")).is_err());
+    }
+
+    #[test]
+    fn browse_genres_are_scoped_by_kind() {
+        let options = genre_options("tv", " (series)", &value(r#"[{"id":10759,"name":"Action & Adventure"},{"id":1,"name":" "}]"#));
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].value, "tv-10759");
+        assert_eq!(options[0].label, "Action & Adventure (series)");
     }
 
     #[test]

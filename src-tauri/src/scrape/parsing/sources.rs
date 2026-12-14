@@ -36,6 +36,10 @@ pub struct Source {
     pub audio_tracks: Vec<AudioTrack>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transcript: Option<Transcript>,
+    /// HLS that must be loaded through the `stream_media` command, which adds
+    /// the embed host Referer the webview cannot send.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub proxied: bool,
 }
 
 
@@ -91,6 +95,14 @@ pub(crate) fn source_resolution(value: Option<&Value>) -> Option<u32> {
 
     let resolution = u32::try_from(resolution).ok()?;
     (resolution > 0).then_some(resolution)
+}
+
+/// Fall back to a quality written in the label ("[1080p]", "720p HD") when
+/// `res` is missing, so the source is not shown as an unknown quality.
+pub(crate) fn label_resolution(value: Option<&Value>) -> Option<u32> {
+    let label = value?.as_str()?;
+    let pattern = regex::Regex::new(r"(?i)(?:^|[^0-9])(2160|1440|1080|720|576|480|360|240)p(?:[^a-z0-9]|$)").ok()?;
+    pattern.captures(label)?.get(1)?.as_str().parse().ok()
 }
 
 pub(crate) fn source_label(value: Option<&Value>, resolution: Option<u32>) -> String {
@@ -338,7 +350,8 @@ pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
         return None;
     }
 
-    let resolution = source_resolution(item.get("res"));
+    let resolution = source_resolution(item.get("res"))
+        .or_else(|| label_resolution(item.get("label")));
     let server_id = normalized_source_server_id(item, &src)?;
     let server_name = normalized_source_server_name(item, &server_id);
     let target = if let Some(provider) = embedded_player_provider(&src) {
@@ -364,6 +377,7 @@ pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
         subtitles: normalize_subtitle_tracks(item.get("subtitles")),
         audio_tracks: normalize_audio_tracks(item.get("audioTracks").or_else(|| item.get("audio_tracks"))),
         transcript: normalize_transcript(item.get("transcript")),
+        proxied: false,
     })
 }
 
@@ -556,7 +570,7 @@ mod tests {
             parsed[0].target,
             PlaybackTarget::Embed {
                 url: "https://web.topcinema.cam/embed/film/1".to_owned(),
-                provider: "topcinema".to_owned(),
+                provider: "filehost".to_owned(),
             }
         );
         assert_eq!(

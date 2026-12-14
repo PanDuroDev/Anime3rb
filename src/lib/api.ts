@@ -5,6 +5,7 @@ import { readBackupConsistentValue } from "./backup-transaction.ts";
 import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
 import type { AudioTrack, MediaKind, PlaybackItem, ProviderEntry, ProviderHealth, SubtitleTrack, Transcript } from "./providers";
 import { cachedRequest } from "./request-cache";
+import { providerIdFromUrl } from "./media-identity";
 import {
   DEFAULT_PROVIDER_ID,
   getSelectedProvider,
@@ -133,6 +134,8 @@ export type Source = {
   subtitles?: SubtitleTrack[];
   audioTracks?: AudioTrack[];
   transcript?: Transcript | null;
+  /** HLS that must load through the Rust `stream_media` command. */
+  proxied?: boolean;
 };
 export type EpisodeData = {
   sources: Source[];
@@ -205,8 +208,13 @@ export const browse = (
     })
   );
 };
+/** An explicit provider wins, then the provider the URL belongs to, then Settings. */
+function providerForUrl(url: string, provider?: string): string {
+  return provider?.trim() || providerIdFromUrl(url) || resolveProvider();
+}
+
 export function anime(url: string, provider?: string): Promise<Anime> {
-  const providerId = resolveProvider(provider);
+  const providerId = providerForUrl(url, provider);
   return cachedRequest(`${providerId}:anime:${url}`, 15 * 60 * 1000, () =>
     invoke<Anime>("anime", { url, provider: providerId })
   );
@@ -216,7 +224,7 @@ const fillerRequests = new Map<string, Promise<Record<number, FillerInfo>>>();
 const FILLER_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 export const animeMetadata = (url: string, name: string, provider?: string) => {
-  const providerId = provider ?? "anime3rb";
+  const providerId = providerForUrl(url, provider);
   const normalizedName = name.trim().toLocaleLowerCase();
   return cachedRequest(
     `${providerId}:anime-metadata:${url}:${normalizedName}`,
@@ -229,25 +237,28 @@ export const animeMetadata = (url: string, name: string, provider?: string) => {
   );
 };
 
-export const animeSchedule = (url: string, name: string, today: string, provider?: string) =>
-  cachedRequest(
-    `${provider ? `${provider}:` : ""}anime-schedule:${url}:${today}`,
+export const animeSchedule = (url: string, name: string, today: string, provider?: string) => {
+  const providerId = providerForUrl(url, provider);
+  return cachedRequest(
+    `${providerId}:anime-schedule:${url}:${today}`,
     15 * 60 * 1000,
     () =>
       invoke<AnimeSchedule>("anime_schedule", {
         animeUrl: url,
         animeName: name,
         today,
-        ...(provider ? { provider } : {}),
+        provider: providerId,
       })
   );
+};
 
 export function fillerClassifications(
   animeUrl: string,
   animeName: string,
-  provider?: string
+  providerArg?: string
 ): Promise<Record<number, FillerInfo>> {
-  const key = provider ? `${provider}:${animeUrl}` : animeUrl;
+  const provider = providerForUrl(animeUrl, providerArg);
+  const key = `${provider}:${animeUrl}`;
   const cached = fillerCache.get(key);
   if (cached && cached.expiresAt > Date.now()) {
     return Promise.resolve(cached.data);
@@ -260,7 +271,7 @@ export function fillerClassifications(
   const request = invoke<Record<number, FillerInfo>>("filler_classifications", {
     animeUrl,
     animeName,
-    ...(provider ? { provider } : {}),
+    provider,
   })
     .then((data) => {
       if (fillerCache.size >= 40) {
@@ -276,7 +287,7 @@ export function fillerClassifications(
   return request;
 }
 export const episode = async (url: string, provider?: string): Promise<EpisodeData> => {
-  const providerId = resolveProvider(provider);
+  const providerId = providerForUrl(url, provider);
   const data = await invoke<EpisodeData>("episode", { url, provider: providerId });
   // Enforce the product policy even if a native response contains Premium entries.
   const sources = filterFreeSources(data.sources).map((source) => ({

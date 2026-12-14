@@ -401,16 +401,23 @@ export default function SettingsScreen({
                       ? ` · ${provider.consecutiveFailures} consecutive ${provider.consecutiveFailures === 1 ? "failure" : "failures"}`
                       : ""}
                   </p>
-                  {provider.lastSuccessAt !== null && (
-                    <p>Last successful request: {new Date(provider.lastSuccessAt).toLocaleString()}</p>
-                  )}
-                  {provider.lastFailureAt !== null && (
-                    <p>Last failed request: {new Date(provider.lastFailureAt).toLocaleString()}</p>
+                  {(provider.lastSuccessAt !== null || provider.lastFailureAt !== null || provider.circuitOpenUntil !== null) && (
+                    // Folded so five providers still fit on one screen; an
+                    // error stays visible below.
+                    <details className="provider-health-details" open={provider.status === "unavailable"}>
+                      <summary>Details</summary>
+                      {provider.lastSuccessAt !== null && (
+                        <p>Last successful request: {new Date(provider.lastSuccessAt).toLocaleString()}</p>
+                      )}
+                      {provider.lastFailureAt !== null && (
+                        <p>Last failed request: {new Date(provider.lastFailureAt).toLocaleString()}</p>
+                      )}
+                      {provider.circuitOpenUntil !== null && (
+                        <p>Circuit open until: {new Date(provider.circuitOpenUntil).toLocaleTimeString()}</p>
+                      )}
+                    </details>
                   )}
                   {provider.lastError && <p className="provider-health-error">{provider.lastError}</p>}
-                  {provider.circuitOpenUntil !== null && (
-                    <p>Circuit open until: {new Date(provider.circuitOpenUntil).toLocaleTimeString()}</p>
-                  )}
                 </div>
               </div>
             ))}

@@ -3,7 +3,7 @@ import { fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { episode, progressEntryFor, progressFor, saveProgress } from "./api";
 import { act, render, screen, waitFor } from "../test/test-utils";
-import { usePlayerMediaLifecycle } from "./use-player-media-lifecycle";
+import { isStreamProtocolUrl, usePlayerMediaLifecycle } from "./use-player-media-lifecycle";
 import { armEpisodeAutoplay } from "./episode-autoplay";
 import { readPreferredPlaybackServer } from "./source-servers";
 
@@ -154,6 +154,69 @@ it("persists the chosen provider server across episodes before applying quality 
   view.unmount();
 });
 
+it("loads a proxied direct file through the stream protocol", async () => {
+  const file = "https://cdn9.cdn.makeup/d/abc/video.mp4";
+  vi.mocked(episode).mockResolvedValueOnce({
+    sources: [{
+      label: "MySeed 1080p",
+      res: 1080,
+      premium: false,
+      src: file,
+      mime: "video/mp4",
+      proxied: true,
+      target: { type: "direct", url: file },
+    }],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  });
+  render(<Harness url="https://myseed.tv/movie-x/" />);
+
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  await waitFor(() => expect(video.src).toBe(`http://stream.localhost/${encodeURIComponent(file)}`));
+});
+
+it("reopens a dropped proxied file at the same position before trying another server", async () => {
+  const file = "https://cdn9.cdn.makeup/d/abc/video.mp4";
+  const backup = "https://vidara.example/hls/master.m3u8";
+  vi.mocked(episode).mockResolvedValueOnce({
+    sources: [
+      { label: "MySeed 1080p", res: 1080, premium: false, src: file, mime: "video/mp4", proxied: true, target: { type: "direct", url: file } },
+      { label: "Backup", res: 720, premium: false, src: backup, mime: "application/vnd.apple.mpegurl", target: { type: "direct", url: backup } },
+    ],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  });
+  render(<Harness url="https://myseed.tv/movie-y/" />);
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  const streamed = `http://stream.localhost/${encodeURIComponent(file)}`;
+  await waitFor(() => expect(video.src).toBe(streamed));
+  await act(async () => {});
+  const load = vi.spyOn(video, "load");
+  const networkError = { code: 2, message: "" } as MediaError;
+  Object.defineProperty(video, "error", { configurable: true, get: () => networkError });
+
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const before = load.mock.calls.length;
+    fireEvent.error(video);
+    expect(video.src).toBe(streamed);
+    expect(load.mock.calls.length).toBeGreaterThan(before);
+    expect(screen.getByTestId("selected-source").textContent).toBe(file);
+  }
+  expect(screen.getByTestId("selected-source").textContent).toBe(file);
+  // The fourth drop gives up on this server.
+  fireEvent.error(video);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(backup));
+});
+
+it("recognises stream protocol URLs on every platform", () => {
+  expect(isStreamProtocolUrl("http://stream.localhost/https%3A%2F%2Fa")).toBe(true);
+  expect(isStreamProtocolUrl("stream://localhost/https%3A%2F%2Fa")).toBe(true);
+  expect(isStreamProtocolUrl("https://cdn.example/video.mp4")).toBe(false);
+  expect(isStreamProtocolUrl(null)).toBe(false);
+});
+
 it("tracks embedded progress without loading the iframe URL as a video or marking it failed", async () => {
   const embedUrl = "https://topcinema.media/embed/film/1";
   vi.mocked(episode).mockResolvedValueOnce({
@@ -162,7 +225,7 @@ it("tracks embedded progress without loading the iframe URL as a video or markin
       res: null,
       premium: false,
       src: embedUrl,
-      target: { type: "embed", provider: "topcinema", url: embedUrl },
+      target: { type: "embed", provider: "filehost", url: embedUrl },
     }],
     poster: "",
     thumbs: "",
@@ -197,7 +260,7 @@ it("persists a backward embedded seek immediately instead of waiting for the nex
       res: null,
       premium: false,
       src: embedUrl,
-      target: { type: "embed", provider: "topcinema", url: embedUrl },
+      target: { type: "embed", provider: "filehost", url: embedUrl },
     }],
     poster: "",
     thumbs: "",
@@ -228,7 +291,7 @@ it("flushes an outgoing episode's embedded checkpoint under its own URL", async 
       res: null,
       premium: false,
       src: embedUrl,
-      target: { type: "embed", provider: "topcinema", url: embedUrl },
+      target: { type: "embed", provider: "filehost", url: embedUrl },
     }],
     poster: "",
     thumbs: "",
@@ -662,7 +725,7 @@ it("continues from the embedded server's position when switching back to a direc
   const embedUrl = "https://topcinema.media/embed/film/1";
   vi.mocked(episode).mockResolvedValueOnce({
     sources: [
-      { label: "TopCinema", res: null, premium: false, src: embedUrl, target: { type: "embed", provider: "topcinema", url: embedUrl } },
+      { label: "TopCinema", res: null, premium: false, src: embedUrl, target: { type: "embed", provider: "filehost", url: embedUrl } },
       { label: "720p", res: 720, premium: false, src: sourceA },
     ],
     poster: "",

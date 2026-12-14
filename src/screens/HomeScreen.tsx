@@ -192,7 +192,13 @@ export default function HomeScreen({
           open={(item) => {
             if (!item.providerId || item.providerId === "anime3rb") {
               resume(animeUrlFor(item.url), episodeNumber(item.url));
+              return;
             }
+            // Other providers' episode URLs carry no Anime3rb-style episode
+            // number, so their card opens the title, where the next episode
+            // is marked.
+            const mediaUrl = seen.get(item.url)?.mediaUrl;
+            open(mediaUrl || item.url);
           }}
           onRemove={removeFromHistory}
         />

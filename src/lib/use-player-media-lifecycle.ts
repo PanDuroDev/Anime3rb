@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import Hls from "hls.js";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import hlsWorkerUrl from "hls.js/dist/hls.worker.js?url";
 import {
   CnoFragmentLoader,
   CnoMediaLoader,
+  StreamMediaLoader,
+  StreamPlaylistLoader,
+  StreamFragmentLoader,
   CnoPlaylistLoader,
   needsCnoMediaProxy,
 } from "./cno-media-loader";
@@ -40,6 +44,14 @@ import {
 
 /** Shown while falling back; cleared once the next source is ready. */
 const SOURCE_FALLBACK_MESSAGE = "This source failed. Trying another server or quality…";
+const PROXIED_RECONNECT_MESSAGE = "Reconnecting to the video server…";
+const PROXIED_RECONNECT_ATTEMPTS = 3;
+
+/** A URL built by `convertFileSrc(..., "stream")`: http://stream.localhost/ on Windows and Android, stream://localhost/ elsewhere. */
+export function isStreamProtocolUrl(value: string | null | undefined): boolean {
+  return typeof value === "string" &&
+    (value.startsWith("http://stream.localhost/") || value.startsWith("https://stream.localhost/") || value.startsWith("stream://localhost/"));
+}
 
 type ProgressMeta = {
   anime: string;
@@ -168,6 +180,7 @@ export function usePlayerMediaLifecycle({
   const sourceRefreshNeededRef = useRef(false);
   const sourceRefreshInFlightRef = useRef(false);
   const retrySignedSourceRef = useRef<(index: number, kind: "network" | "other") => boolean>(() => false);
+  const proxiedReconnectsRef = useRef(new Map<number, number>());
   const failSourceRef = useRef<((index: number, kind: "network" | "other") => void) | null>(null);
   const sourceSelectionVersionRef = useRef(0);
   const pendingRefreshPositionRef = useRef<number | null>(null);
@@ -357,6 +370,7 @@ export function usePlayerMediaLifecycle({
     setFailedSources([]);
     failedSourcesRef.current.clear();
     sourceFailureKindsRef.current.clear();
+    proxiedReconnectsRef.current.clear();
     sourceRefreshAttemptedRef.current = false;
     sourceRefreshNeededRef.current = false;
     sourceRefreshInFlightRef.current = false;
@@ -452,6 +466,38 @@ export function usePlayerMediaLifecycle({
     setHlsLevel(activeHls.currentLevel);
   }, []);
 
+  // A file played through the app's stream protocol drops when one of its
+  // byte-range requests fails upstream (a CDN backend resetting, a slow
+  // mirror). The same server usually answers the next request, so the file
+  // is reopened at the same position a few times before another server is
+  // tried.
+  const reconnectProxiedFile = useCallback((
+    failedIndex: number,
+    failureKind: "network" | "other",
+  ): boolean => {
+    const node = video.current;
+    const src = activeSourceUrlRef.current;
+    if (failureKind !== "network" || !node || !isStreamProtocolUrl(src)) return false;
+    const attempts = proxiedReconnectsRef.current.get(failedIndex) ?? 0;
+    if (attempts >= PROXIED_RECONNECT_ATTEMPTS) return false;
+    proxiedReconnectsRef.current.set(failedIndex, attempts + 1);
+
+    const position = Number.isFinite(node.currentTime) ? node.currentTime : 0;
+    const resume = playbackIntentRef.current || !node.paused;
+    setBuffering(true);
+    setPlaybackMessage(PROXIED_RECONNECT_MESSAGE);
+    const restore = () => {
+      if (video.current !== node || activeSourceRef.current !== failedIndex || node.src !== src) return;
+      if (position > 0) node.currentTime = position;
+      setPlaybackMessage("");
+      if (resume) void node.play().catch(() => undefined);
+    };
+    node.addEventListener("loadedmetadata", restore, { once: true });
+    node.src = src;
+    node.load();
+    return true;
+  }, []);
+
   const failSource = useCallback((
     failedIndex: number,
     failureKind: "network" | "other" = "other",
@@ -461,6 +507,7 @@ export function usePlayerMediaLifecycle({
       failedIndex !== activeSourceRef.current
     ) return;
 
+    if (reconnectProxiedFile(failedIndex, failureKind)) return;
     if (retrySignedSourceRef.current(failedIndex, failureKind)) return;
 
     const failureKinds = recordSourceFailure(sourceFailureKindsRef.current, failedIndex, failureKind);
@@ -513,7 +560,7 @@ export function usePlayerMediaLifecycle({
     setPlaybackMessage(sourceRefreshNeededRef.current
       ? "All video sources failed. Tap Play to refresh the source list."
       : "Unable to play this video. Select another quality or tap Play to retry.");
-  }, []);
+  }, [reconnectProxiedFile]);
   failSourceRef.current = failSource;
 
   const requestPlay = useCallback((node: HTMLVideoElement | null = video.current) => {
@@ -794,10 +841,17 @@ export function usePlayerMediaLifecycle({
         typeof ReadableStream === "function";
       if (Hls.isSupported() && fetchLoaderSupported) {
         const proxyCnoMedia = needsCnoMediaProxy(sourceData.src);
+        const proxyStream = sourceData.proxied === true;
         const activeHls = new Hls({
           workerPath: hlsWorkerUrl,
           progressive: true,
-          ...(proxyCnoMedia
+          ...(proxyStream
+            ? {
+                loader: StreamMediaLoader,
+                pLoader: StreamPlaylistLoader,
+                fLoader: StreamFragmentLoader,
+              }
+            : proxyCnoMedia
             ? {
                 loader: CnoMediaLoader,
                 pLoader: CnoPlaylistLoader,
@@ -887,7 +941,9 @@ export function usePlayerMediaLifecycle({
         return;
       }
     } else {
-      node.src = sourceData.src;
+      // A proxied file needs a Referer the video element cannot send; the
+      // Rust `stream` protocol fetches it in byte ranges with that Referer.
+      node.src = sourceData.proxied === true ? convertFileSrc(sourceData.src, "stream") : sourceData.src;
       activeSourceUrlRef.current = node.src;
       node.load();
     }

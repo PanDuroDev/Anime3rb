@@ -39,6 +39,12 @@ pub fn run() {
     }
 
     builder
+        // Referer-locked video files (ArabSeed's own server) for <video>.
+        .register_asynchronous_uri_scheme_protocol("stream", |_ctx, request, responder| {
+            tauri::async_runtime::spawn(async move {
+                responder.respond(providers::embeds::stream_protocol_response(request).await);
+            });
+        })
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -75,6 +81,7 @@ pub fn run() {
             providers::provider_registry,
             providers::provider_health,
             providers::cno::cno_media,
+            providers::embeds::stream_media,
             skips::skips,
             backup::backup_read,
             backup::backup_write,

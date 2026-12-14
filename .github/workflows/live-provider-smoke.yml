@@ -27,4 +27,5 @@ jobs:
           workspaces: src-tauri
 
       - name: Run live provider smoke tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib live_provider_smoke_tests -- --ignored --nocapture
+        # Anime3rb smoke test plus each provider module's live parser test.
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib live -- --ignored --nocapture

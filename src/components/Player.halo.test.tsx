@@ -80,7 +80,7 @@ const embedSource = {
   src: "https://topcinema.media/embed/film/1",
   target: {
     type: "embed" as const,
-    provider: "topcinema",
+    provider: "filehost",
     url: "https://topcinema.media/embed/film/1",
   },
 };
