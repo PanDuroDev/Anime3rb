@@ -7,6 +7,8 @@ import { Icon } from "../components/Icon";
 
 type HistoryScreenProps = {
   onOpenEpisode: (animeUrl: string, episodeNumber: number) => void;
+  /** CNo and TopCinema rows open their title page instead. */
+  onOpenTitle?: (titleUrl: string) => void;
   onBrowse?: () => void;
 };
 
@@ -27,7 +29,7 @@ function formatActivity(timestamp: number): { label: string; dateTime?: string }
   }
 }
 
-export default function HistoryScreen({ onOpenEpisode, onBrowse }: HistoryScreenProps) {
+export default function HistoryScreen({ onOpenEpisode, onOpenTitle, onBrowse }: HistoryScreenProps) {
   const entries = useMemo(() => watchedHistoryEntries(readProgress()), []);
   const countLabel = entries.length === 1 ? "1 episode" : `${entries.length} episodes`;
 
@@ -56,7 +58,8 @@ export default function HistoryScreen({ onOpenEpisode, onBrowse }: HistoryScreen
             const episodeName = entry.episodeNumber
               ? englishEpisodeName(entry.name, entry.episodeNumber)
               : englishOr(entry.name, "Unknown episode");
-            const canOpen = Boolean(entry.animeUrl && entry.episodeNumber);
+            const titleUrl = !entry.animeUrl && entry.providerId !== "legacy" ? entry.mediaUrl : undefined;
+            const canOpen = Boolean((entry.animeUrl && entry.episodeNumber) || (titleUrl && onOpenTitle));
             const activity = formatActivity(entry.at);
             const status = entry.completed
               ? "Watched"
@@ -78,6 +81,8 @@ export default function HistoryScreen({ onOpenEpisode, onBrowse }: HistoryScreen
                   onClick={() => {
                     if (entry.animeUrl && entry.episodeNumber) {
                       onOpenEpisode(entry.animeUrl, entry.episodeNumber);
+                    } else if (titleUrl && onOpenTitle) {
+                      onOpenTitle(titleUrl);
                     }
                   }}
                 >

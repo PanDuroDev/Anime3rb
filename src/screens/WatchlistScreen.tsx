@@ -3,6 +3,7 @@ import { Img } from "../components/Img";
 import { Icon } from "../components/Icon";
 import type { PersonalLibraryRecord } from "../lib/personal-library";
 import { usePersonalLibrary } from "../lib/use-personal-library";
+import { isOpenableProvider } from "../lib/media-identity";
 
 export default function WatchlistScreen({
   open,
@@ -38,10 +39,7 @@ export default function WatchlistScreen({
                 className="watchlist-open card"
                 type="button"
                 aria-label={"Open " + item.name}
-                disabled={item.providerId !== "anime3rb"}
-                title={item.providerId !== "anime3rb"
-                  ? "Provider-specific navigation is not available yet"
-                  : undefined}
+                disabled={!isOpenableProvider(item.providerId)}
                 onClick={() => open(item.url)}
               >
                 <span className="poster">

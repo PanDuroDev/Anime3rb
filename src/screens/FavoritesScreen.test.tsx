@@ -58,6 +58,24 @@ it("preserves provider identity and disables navigation until provider routes ar
   expect(open).not.toHaveBeenCalled();
 });
 
+it("opens a saved CNo or TopCinema favorite", async () => {
+  addPersonalLibraryRecord({
+    name: "Saved CNo Movie",
+    url: "https://cno.to/movie/414906",
+    image: "",
+    providerId: "cno",
+    mediaId: "cno:movie:414906",
+    lists: ["favorites"],
+  });
+  const open = vi.fn();
+  render(<FavoritesScreen open={open} />);
+
+  const openButton = await screen.findByRole("button", { name: "Saved CNo Movie" });
+  expect(openButton.hasAttribute("disabled")).toBe(false);
+  await userEvent.click(openButton);
+  expect(open).toHaveBeenCalledWith("https://cno.to/movie/414906");
+});
+
 it("preserves the Watchlist membership when removing a Favorite", async () => {
   const { addPersonalLibraryRecord } = await import("../lib/personal-library");
   addPersonalLibraryRecord({ ...savedAnime, lists: ["favorites", "watchlist"] });

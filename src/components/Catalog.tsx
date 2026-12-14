@@ -10,7 +10,7 @@ import { animeSlugFromUrl } from "../lib/routes";
 import { usePersonalLibrary } from "../lib/use-personal-library";
 import type { PersonalLibraryAnime } from "../lib/use-personal-library";
 import FavoriteButton from "./FavoriteButton";
-import { mediaIdentityKey } from "../lib/media-identity";
+import { isOpenableProvider, mediaIdentityFromUrl, mediaIdentityKey, providerIdFromUrl } from "../lib/media-identity";
 import { useDragScroll } from "../lib/use-drag-scroll";
 
 export function ErrorState({
@@ -75,7 +75,19 @@ export function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
     };
   }
   const url = animeSlugFromUrl(item.url) ? item.url : canonicalAnimeUrlFromEpisode(item.url);
-  return url ? { url, name: item.name, image: item.image } : null;
+  if (url) return { url, name: item.name, image: item.image };
+  // CNo and TopCinema cards carry no identity from the backend; their URL
+  // names the provider and the work, so they can be saved like Anime3rb ones.
+  const providerId = providerIdFromUrl(item.url);
+  if (!providerId || providerId === "anime3rb") return null;
+  const identity = mediaIdentityFromUrl(item.url);
+  return {
+    url: item.url,
+    name: item.name,
+    image: item.image,
+    providerId: identity.providerId,
+    mediaId: identity.mediaId,
+  };
 }
 
 function maturityLookupForCard(item: Card): { url: string; name: string; provider: string } | null {
@@ -84,7 +96,7 @@ function maturityLookupForCard(item: Card): { url: string; name: string; provide
   return {
     url: anime.url,
     name: anime.name || item.name,
-    provider: item.providerId ?? anime.providerId ?? "anime3rb",
+    provider: item.providerId ?? anime.providerId ?? providerIdFromUrl(anime.url) ?? "anime3rb",
   };
 }
 
@@ -218,10 +230,7 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
               }}
               className="card"
               type="button"
-              disabled={Boolean(item.providerId && item.providerId !== "anime3rb")}
-              title={item.providerId && item.providerId !== "anime3rb"
-                ? "Provider-specific navigation is not available yet"
-                : undefined}
+              disabled={!isOpenableProvider(item.providerId)}
               onClick={() => { setContextMenu(null); open(item.url); }}
             >
               <span className="poster">
@@ -381,10 +390,7 @@ export function Rail({
                   }}
                   className="rail-card"
                   type="button"
-                  disabled={Boolean(item.providerId && item.providerId !== "anime3rb")}
-                  title={item.providerId && item.providerId !== "anime3rb"
-                    ? "Provider-specific navigation is not available yet"
-                    : undefined}
+                  disabled={!isOpenableProvider(item.providerId)}
                   onClick={() => { setContextMenu(null); open(item); }}
                 >
                   <span className="poster">

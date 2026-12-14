@@ -39,6 +39,64 @@ const BASE: &str = "https://topcineema.com";
 const SERVER_ENDPOINT: &str =
     "https://topcineema.com/wp-content/themes/movies2023/Ajaxat/Single/Server.php";
 const MAX_PAGE_BYTES: usize = 4 * 1024 * 1024;
+const IMAGE_MAX_BYTES: usize = 6 * 1024 * 1024;
+
+/// Posters live under the site's own uploads folder.
+pub(crate) fn is_image_host(host: &str) -> bool {
+    matches!(host, "topcineema.com" | "www.topcineema.com")
+}
+
+fn validate_image_url(value: &str) -> Result<reqwest::Url, String> {
+    let url = reqwest::Url::parse(value).map_err(|_| "Unsupported TopCinema image URL".to_owned())?;
+    if url.scheme() != "https"
+        || !url.host_str().is_some_and(is_image_host)
+        || !url.path().starts_with("/wp-content/")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port_or_known_default() != Some(443)
+        || url.fragment().is_some()
+    {
+        return Err("Unsupported TopCinema image URL".to_owned());
+    }
+    Ok(url)
+}
+
+/// Posters were not loading at all: the image command had no TopCinema route,
+/// so every poster fell back to the placeholder.
+async fn fetch_image(url: &str) -> Result<String, String> {
+    let url = validate_image_url(url)?;
+    let response = client()?
+        .get(url)
+        .header("referer", format!("{BASE}/"))
+        .header("accept", "image/avif,image/webp,image/*,*/*;q=0.8")
+        .send()
+        .await
+        .map_err(|error| format!("TopCinema image request failed: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("TopCinema image request failed with HTTP {}", response.status()));
+    }
+    if response.content_length().is_some_and(|length| length > IMAGE_MAX_BYTES as u64) {
+        return Err("TopCinema image exceeds the 6 MiB limit".to_owned());
+    }
+    let mime = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("image/jpeg")
+        .to_owned();
+    if !mime.to_ascii_lowercase().starts_with("image/") {
+        return Err(format!("Unexpected TopCinema image content type: {mime}"));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| format!("TopCinema image response could not be read: {error}"))?;
+    if bytes.is_empty() || bytes.len() > IMAGE_MAX_BYTES {
+        return Err("TopCinema image response was empty or too large".to_owned());
+    }
+    use base64::Engine;
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
 /// A series page can list many seasons; each one is a page request.
 const MAX_SEASONS: usize = 40;
 /// Season pages and server lookups run this many requests at a time.
@@ -427,7 +485,18 @@ async fn read_body(response: reqwest::Response) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// Page loads feed the provider health shown in Settings, the same way CNo's
+/// API calls do; without this TopCinema always read "Not checked".
 async fn get_page(path: &str) -> Result<String, String> {
+    let result = get_page_inner(path).await;
+    match &result {
+        Ok(_) => crate::provider_reliability::record_success(TOPCINEMA_PROVIDER_ID),
+        Err(error) => crate::provider_reliability::record_failure(TOPCINEMA_PROVIDER_ID, error),
+    }
+    result
+}
+
+async fn get_page_inner(path: &str) -> Result<String, String> {
     let url = site_url(path).ok_or_else(|| "Unsupported TopCinema request URL".to_owned())?;
     let response = client()?
         .get(url)
@@ -1111,6 +1180,10 @@ impl ProviderAdapter for TopCinemaAdapter {
         }
     }
 
+    fn health_check(&self) -> AdapterFuture<'_, ()> {
+        Box::pin(async { get_page(&category_url("movies", 1, None)?).await.map(|_| ()) })
+    }
+
     fn home(&self) -> AdapterFuture<'_, Home> {
         Box::pin(fetch_home())
     }
@@ -1154,6 +1227,10 @@ impl ProviderAdapter for TopCinemaAdapter {
 
     fn episode(&self, _app: AppHandle, url: String) -> AdapterFuture<'_, EpisodeData> {
         Box::pin(async move { fetch_episode(&url).await })
+    }
+
+    fn image(&self, url: String) -> AdapterFuture<'_, String> {
+        Box::pin(async move { fetch_image(&url).await })
     }
 
     fn work(&self, url: String) -> AdapterFuture<'_, Option<MediaWork>> {

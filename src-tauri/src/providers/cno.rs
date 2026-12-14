@@ -468,6 +468,83 @@ fn parse_search(value: &Value) -> Result<Vec<Card>, String> {
     Ok(cards(response.results))
 }
 
+#[derive(Debug, Deserialize)]
+struct Genre {
+    id: u64,
+    name: String,
+}
+
+/// Browse genres are `movie-<id>` or `tv-<id>`: CNo numbers movie and TV
+/// genres separately, and the app's route allows a genre or a type, not both.
+fn parse_genre_filter(value: &str) -> Option<(&'static str, u64)> {
+    let (kind, id) = value.split_once('-')?;
+    let kind = match kind {
+        "movie" => "movie",
+        "tv" => "tv",
+        _ => return None,
+    };
+    let id = id.parse().ok().filter(|id| *id > 0)?;
+    Some((kind, id))
+}
+
+fn browse_kind(catalog_type: Option<&str>) -> Result<&'static str, String> {
+    match catalog_type.map(str::trim).filter(|value| !value.is_empty()) {
+        None | Some("movies") => Ok("movie"),
+        Some("series") => Ok("tv"),
+        Some(_) => Err("Unsupported CNo catalog type".to_owned()),
+    }
+}
+
+fn browse_path(page: u32, genre: Option<&str>, catalog_type: Option<&str>) -> Result<String, String> {
+    let page = page.max(1);
+    match genre.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(genre) => {
+            let (kind, id) = parse_genre_filter(genre).ok_or_else(|| "Unsupported CNo genre filter".to_owned())?;
+            Ok(format!("/api/browse?type={kind}&genre={id}&page={page}"))
+        }
+        None => Ok(format!("/api/browse?type={}&page={page}", browse_kind(catalog_type)?)),
+    }
+}
+
+fn genre_options(kind: &str, label_suffix: &str, value: &Value) -> Vec<crate::scrape::BrowseFilterOption> {
+    serde_json::from_value::<Vec<Genre>>(value.clone())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|genre| !genre.name.trim().is_empty())
+        .map(|genre| crate::scrape::BrowseFilterOption {
+            value: format!("{kind}-{}", genre.id),
+            label: format!("{}{label_suffix}", genre.name.trim()),
+        })
+        .collect()
+}
+
+async fn fetch_browse_filters() -> Result<crate::scrape::BrowseFilterOptions, String> {
+    let movies = get_json("/api/genres/movie").await?;
+    let mut genres = genre_options("movie", "", &movies);
+    // TV genres are listed too, marked so they read apart from movie ones.
+    if let Ok(tv) = get_json("/api/genres/tv").await {
+        genres.extend(genre_options("tv", " (series)", &tv));
+    }
+    Ok(crate::scrape::BrowseFilterOptions {
+        genres,
+        types: vec![
+            crate::scrape::BrowseFilterOption { value: "movies".to_owned(), label: "Movies".to_owned() },
+            crate::scrape::BrowseFilterOption { value: "series".to_owned(), label: "Series".to_owned() },
+        ],
+    })
+}
+
+async fn fetch_browse(page: u32, genre: Option<String>, catalog_type: Option<String>) -> Result<crate::scrape::BrowseResult, String> {
+    let path = browse_path(page, genre.as_deref(), catalog_type.as_deref())?;
+    let items = parse_search(&get_json(&path).await?)?;
+    Ok(crate::scrape::BrowseResult {
+        items,
+        sort_options: Vec::new(),
+        selected_sort: None,
+        ascending: None,
+    })
+}
+
 fn parse_movie(value: &Value) -> Result<Anime, String> {
     let detail: MovieDetail =
         serde_json::from_value(value.clone()).map_err(|error| format!("Invalid CNo movie payload: {error}"))?;
@@ -935,6 +1012,21 @@ impl ProviderAdapter for CnoAdapter {
         Box::pin(fetch_home())
     }
 
+    fn browse_filters(&self) -> AdapterFuture<'_, crate::scrape::BrowseFilterOptions> {
+        Box::pin(fetch_browse_filters())
+    }
+
+    fn browse(
+        &self,
+        page: u32,
+        genre: Option<String>,
+        catalog_type: Option<String>,
+        _sort_value: Option<String>,
+        _ascending: Option<bool>,
+    ) -> AdapterFuture<'_, crate::scrape::BrowseResult> {
+        Box::pin(fetch_browse(page, genre, catalog_type))
+    }
+
     fn search(&self, query: String) -> AdapterFuture<'_, Vec<Card>> {
         Box::pin(async move { fetch_search(&query).await })
     }
@@ -1134,6 +1226,25 @@ mod tests {
         );
         assert!(english[0].is_default);
         assert!(tracks.iter().any(|track| track.language == "ar"));
+    }
+
+    #[test]
+    fn browse_paths_map_types_and_genres() {
+        assert_eq!(browse_path(1, None, None).unwrap(), "/api/browse?type=movie&page=1");
+        assert_eq!(browse_path(3, None, Some("series")).unwrap(), "/api/browse?type=tv&page=3");
+        assert_eq!(browse_path(2, Some("movie-16"), None).unwrap(), "/api/browse?type=movie&genre=16&page=2");
+        assert_eq!(browse_path(1, Some("tv-10759"), None).unwrap(), "/api/browse?type=tv&genre=10759&page=1");
+        assert!(browse_path(1, Some("anime-1"), None).is_err());
+        assert!(browse_path(1, Some("movie-x"), None).is_err());
+        assert!(browse_path(1, None, Some("ova")).is_err());
+    }
+
+    #[test]
+    fn browse_genres_are_scoped_by_kind() {
+        let options = genre_options("tv", " (series)", &value(r#"[{"id":10759,"name":"Action & Adventure"},{"id":1,"name":" "}]"#));
+        assert_eq!(options.len(), 1);
+        assert_eq!(options[0].value, "tv-10759");
+        assert_eq!(options[0].label, "Action & Adventure (series)");
     }
 
     #[test]

@@ -1210,6 +1210,7 @@ export default function App() {
         )}
         {view.kind === "history" && (
           <HistoryScreen
+            onOpenTitle={openCard}
             onOpenEpisode={(url, number) => {
               const identity = mediaIdentityFromUrl(url);
               go({

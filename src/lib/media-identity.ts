@@ -2,6 +2,12 @@ import type { MediaKind } from "./providers";
 
 // Kept local so strip-types scripts can import this module without resolving providers.
 const CNO_PROVIDER_ID = "cno";
+const TOPCINEMA_PROVIDER_ID = "topcinema";
+const TOPCINEMA_HOSTS = ["topcineema.com", "www.topcineema.com", "topcinema.guru", "www.topcinema.guru"];
+const TOPCINEMA_SLUG = /^[a-z0-9%._~-]{1,512}$/i;
+/** Root paths on TopCinema that are listings, not posts. */
+const TOPCINEMA_RESERVED = new Set(["movies", "series", "recent", "genre", "category", "page", "wp-content", "wp-json", "feed", "search", "tag", "author"]);
+const REAL_PROVIDER_IDS = new Set(["anime3rb", CNO_PROVIDER_ID, TOPCINEMA_PROVIDER_ID]);
 
 export type MediaIdentity = {
   providerId?: string;
@@ -93,6 +99,28 @@ export function mediaIdentityFromUrl(urlValue: string): Required<Pick<MediaIdent
         };
       }
     }
+    if (
+      url.protocol === "https:" &&
+      TOPCINEMA_HOSTS.includes(url.hostname) &&
+      !url.username &&
+      !url.password &&
+      !url.port
+    ) {
+      // Mirrors `work_id` in src-tauri/src/providers/topcinema.rs.
+      const path = url.pathname.replace(/^\/+|\/+$/g, "");
+      const series = path.match(/^series\/([^/]+)$/i);
+      const slug = series ? series[1] : path;
+      if (
+        TOPCINEMA_SLUG.test(slug) &&
+        !slug.includes("/") &&
+        (series || !TOPCINEMA_RESERVED.has(slug.toLowerCase()))
+      ) {
+        return {
+          providerId: TOPCINEMA_PROVIDER_ID,
+          mediaId: series ? `${TOPCINEMA_PROVIDER_ID}:series:${slug}` : `${TOPCINEMA_PROVIDER_ID}:${slug}`,
+        };
+      }
+    }
   } catch {
     // Preserve legacy rows even when their old URL is no longer parseable.
   }
@@ -102,6 +130,21 @@ export function mediaIdentityFromUrl(urlValue: string): Required<Pick<MediaIdent
     mediaId: "legacy:" + urlValue,
     playbackItemId: "legacy-item:" + urlValue,
   };
+}
+
+/**
+ * The provider that serves a URL, or null for anything else. Requests for a
+ * title or episode go to this provider, whatever is selected in Settings, so
+ * a saved CNo or TopCinema item opens while Anime3rb is selected.
+ */
+/** Whether this build can open a saved item from this provider. */
+export function isOpenableProvider(providerId: string | undefined): boolean {
+  return !providerId || REAL_PROVIDER_IDS.has(providerId);
+}
+
+export function providerIdFromUrl(urlValue: string): string | null {
+  const { providerId } = mediaIdentityFromUrl(urlValue);
+  return REAL_PROVIDER_IDS.has(providerId) ? providerId : null;
 }
 
 export function normalizeMediaIdentity(

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import BrowseSelect from "../components/BrowseSelect";
 import { browse, browseFilters } from "../lib/api";
-import { browseOptionLabel } from "../lib/browse-labels";
+import { browseFilterLabel, browseOptionLabel } from "../lib/browse-labels";
+import { getSelectedProvider } from "../lib/provider-selection";
 import type { BrowseFilterOptions, BrowseResult } from "../lib/api";
 import { createLatestRequest, type RequestState } from "../lib/request-lifecycle";
 import { CardGrid, CardSkeletonGrid, ErrorState } from "../components/Catalog";
@@ -76,11 +77,12 @@ export default function BrowseScreen({
   const options = filterState.status === "success" ? filterState.data : null;
   const canAdvance = state.status === "success" && state.data.items.length > 0;
   const hasActiveFilters = Boolean(genre || catalogType);
-  const activeFilterLabel = genre
-    ? browseOptionLabel(genre)
+  const activeOption = genre
+    ? options?.genres.find((option) => option.value === genre) ?? { value: genre }
     : catalogType
-      ? browseOptionLabel(catalogType)
+      ? options?.types.find((option) => option.value === catalogType) ?? { value: catalogType }
       : null;
+  const activeFilterLabel = activeOption ? browseFilterLabel(activeOption) : null;
   const selectedSort = sortValue ?? (
     state.status === "success" ? state.data.selectedSort ?? "" : ""
   );
@@ -122,7 +124,7 @@ export default function BrowseScreen({
               label="Genre filter"
               value={genre ?? ""}
               disabled={!options}
-              options={[{ value: "", label: "All genres" }, ...(options?.genres ?? []).map((option) => ({ value: option.value, label: browseOptionLabel(option.value) }))]}
+              options={[{ value: "", label: "All genres" }, ...(options?.genres ?? []).map((option) => ({ value: option.value, label: browseFilterLabel(option) }))]}
               onChange={(value) => changeFilters({ genre: value || null, catalogType: null })}
             />
           </label>
@@ -132,7 +134,7 @@ export default function BrowseScreen({
               label="Type filter"
               value={catalogType ?? ""}
               disabled={!options}
-              options={[{ value: "", label: "All types" }, ...(options?.types ?? []).map((option) => ({ value: option.value, label: browseOptionLabel(option.value) }))]}
+              options={[{ value: "", label: "All types" }, ...(options?.types ?? []).map((option) => ({ value: option.value, label: browseFilterLabel(option) }))]}
               onChange={(value) => changeFilters({ genre: null, catalogType: value || null })}
             />
           </label>
@@ -157,7 +159,7 @@ export default function BrowseScreen({
         </div>
 
         <div className="section-head browse-head">
-          <h2 id="browse-heading">{activeFilterLabel ?? "All anime"}</h2>
+          <h2 id="browse-heading">{activeFilterLabel ?? (getSelectedProvider() === "anime3rb" ? "All anime" : "All titles")}</h2>
           <div className="browse-sort-controls" role="group" aria-label="Browse sorting">
             {state.status === "success" && state.data.sortOptions.length > 0 && (
               <label className="browse-sort-select">

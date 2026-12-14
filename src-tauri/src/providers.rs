@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use tauri::AppHandle;
 
 pub mod cno;
-mod topcinema;
+pub(crate) mod topcinema;
 
 pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
@@ -398,6 +398,8 @@ pub fn provider_for_image_url(url: &str) -> Option<&'static str> {
     let host = reqwest::Url::parse(url).ok()?.host_str()?.to_owned();
     if matches!(host.as_str(), "image.tmdb.org" | "media.themoviedb.org") {
         cno::provider_enabled().then_some(cno::CNO_PROVIDER_ID)
+    } else if topcinema::is_image_host(&host) {
+        topcinema::provider_enabled().then_some(topcinema::TOPCINEMA_PROVIDER_ID)
     } else {
         None
     }
