@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.6 — 2026-12-14
+
+- Fixes the watch page feeling heavy on phones, with taps lagging. On phones, Cinematic light now looks the same but costs almost nothing to draw.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.6)
+
 ## 0.7.5 — 2026-12-14
 
 - Cinematic light tints the whole window again, not just the area around the player.

@@ -4,7 +4,7 @@ An unofficial desktop and Android client for [anime3rb.com](https://anime3rb.com
 **Tauri 2, React 19 and TypeScript**, with a Rust backend for scraping and metadata. The
 interface is English only and styled after macOS and iOS.
 
-**Current release: [v0.7.5](https://github.com/PanDuroDev/Anime3rb/releases/latest)** ·
+**Current release: [v0.7.6](https://github.com/PanDuroDev/Anime3rb/releases/latest)** ·
 [All releases](https://github.com/PanDuroDev/Anime3rb/releases) · [Changelog](CHANGELOG.md)
 
 ## Download
@@ -168,7 +168,7 @@ npm run tauri android dev
 - **Releasing:** a maintainer comments on [issue #15](https://github.com/PanDuroDev/Anime3rb/issues/15):
 
   ```
-  /release 0.7.5
+  /release 0.7.6
   Release notes…
   ```
 
