@@ -38,3 +38,40 @@ img.img-fade.is-loaded { animation: motion-fade-in var(--motion-medium) ease-out
 @media (prefers-reduced-motion: reduce) {
   img.img-fade:not(.is-loaded) { opacity: 1; }
 }
+
+/* Switches can be dragged as well as tapped (ToggleSwitch.tsx). A sideways
+   touch drag belongs to the switch; vertical swipes still scroll the page. */
+.toggle-switch {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Pressed and dragged feedback. The thumb stretches toward the middle while
+   held (it keeps its far edge when on), the track gets a soft halo, and the
+   grabbed thumb lifts with a deeper shadow while it follows the pointer. */
+/* A capsule radius keeps the stretched thumb a pill, not an ellipse. */
+.toggle-switch .toggle-switch-thumb {
+  border-radius: 999px;
+  transition:
+    transform .22s cubic-bezier(.3, .7, .2, 1),
+    width .22s cubic-bezier(.3, .7, .2, 1),
+    box-shadow var(--motion-fast) ease,
+    background-color .2s ease;
+}
+.toggle-switch {
+  --toggle-thumb-pressed: 27px;
+  transition: background-color .2s ease, box-shadow var(--motion-fast) ease;
+}
+.toggle-switch.is-pressed {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.toggle-switch.is-pressed .toggle-switch-thumb {
+  width: var(--toggle-thumb-pressed);
+}
+.toggle-switch.is-on.is-pressed .toggle-switch-thumb {
+  transform: translateX(11px);
+}
+.toggle-switch.is-dragging .toggle-switch-thumb {
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .38), 0 0 0 .5px rgba(0, 0, 0, .08);
+}

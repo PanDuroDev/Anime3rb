@@ -161,8 +161,8 @@
   list-style: none;
 }
 .settings-import-trigger::-webkit-details-marker { display: none; }
-.settings-import-trigger::after { content: "+"; color: var(--muted); font-size: 16px; }
-.settings-import[open] > .settings-import-trigger::after { content: "−"; }
+.settings-import-chevron { display: inline-grid; color: var(--muted); transition: transform var(--motion-fast) ease; }
+.settings-import[open] > .settings-import-trigger .settings-import-chevron { transform: rotate(180deg); }
 .settings-import > :not(summary) { margin-inline: 20px; }
 .settings-import > .settings-note { margin-inline: 0; padding-inline: 20px; }
 .settings-import > .settings-actions { margin-bottom: 16px; }

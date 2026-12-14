@@ -1,4 +1,5 @@
 import type React from "react";
+import { ToggleSwitch } from "./ToggleSwitch";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -2015,9 +2016,7 @@ export default function Player({
                     }}
                   >
                     <span>Cinematic light</span>
-                    <span className={`toggle-switch${ambient ? " is-on" : ""}`} aria-hidden="true">
-                      <span className="toggle-switch-thumb" />
-                    </span>
+                    <ToggleSwitch on={ambient} />
                   </button>
                   {IS_DESKTOP && (
                     <button
@@ -2033,9 +2032,7 @@ export default function Player({
                       }}
                     >
                       <span>Desktop window halo</span>
-                      <span className={`toggle-switch${desktopHalo ? " is-on" : ""}`} aria-hidden="true">
-                        <span className="toggle-switch-thumb" />
-                      </span>
+                      <ToggleSwitch on={desktopHalo} />
                     </button>
                   )}
                   {!isEmbeddedSource && (

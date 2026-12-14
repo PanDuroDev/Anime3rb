@@ -118,7 +118,7 @@ export default function InstallerScreen({ mode }: InstallerScreenProps) {
       {done ? (
         <main className="installer-done" role="status">
           <span className="installer-mark" aria-hidden="true">
-            ✓
+            <Icon name="check" size={28} />
           </span>
           <h1>{setup ? "Anime3rb is installed." : "Anime3rb was removed."}</h1>
           <p className="installer-copy">

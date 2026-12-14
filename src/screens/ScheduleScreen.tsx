@@ -59,21 +59,21 @@ function ScheduleEntry({ item }: { item: PersonalLibraryRecord }) {
         aria-label={`${expanded ? "Hide" : "Show"} release dates for ${item.name}`}
         onClick={toggle}
       >
-        <span className="schedule-entry-mark" aria-hidden="true">▦</span>
+        <span className="schedule-entry-mark" aria-hidden="true"><Icon name="calendar" size={16} /></span>
         <span className="schedule-entry-copy">
           <span className="schedule-entry-name" dir="auto">{item.name}</span>
           <span className="schedule-entry-meta">Saved to your Watchlist</span>
         </span>
         <span className="schedule-entry-action">
           <span>{expanded ? "Hide dates" : "Show dates"}</span>
-          <span className="schedule-entry-chevron" aria-hidden="true">{expanded ? "−" : "+"}</span>
+          <span className="schedule-entry-chevron" aria-hidden="true"><Icon name="chevron-down" size={16} /></span>
         </span>
       </button>
       {expanded && (
         <div className="schedule-entry-content" aria-live="polite">
           {state.status === "loading" && (
             <div className="schedule-feedback is-loading" role="status" aria-live="polite">
-              <span className="schedule-feedback-mark" aria-hidden="true">…</span>
+              <span className="schedule-feedback-mark" aria-hidden="true"><Icon name="refresh" size={16} /></span>
               <div className="schedule-feedback-copy">
                 <strong>Loading release dates</strong>
                 <p>Checking the schedule source…</p>

@@ -1,25 +1,13 @@
 import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Icon } from "./Icon";
 
-/** macOS traffic-light glyphs, drawn on a 12px grid in dark ink. */
-function Glyph({ kind }: { kind: "close" | "minimize" | "maximize" | "restore" }) {
-  return (
-    <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
-      {kind === "close" && (
-        <path d="M3.6 3.6l4.8 4.8M8.4 3.6l-4.8 4.8" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" fill="none" />
-      )}
-      {kind === "minimize" && (
-        <path d="M2.8 6h6.4" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" fill="none" />
-      )}
-      {kind === "maximize" && (
-        <path d="M3.3 3.3h4.3L3.3 7.6zM8.7 8.7H4.4l4.3-4.3z" fill="currentColor" />
-      )}
-      {kind === "restore" && (
-        <path d="M5.7 5.7H1.9l3.8-3.8zM6.3 6.3h3.8L6.3 10.1z" fill="currentColor" />
-      )}
-    </svg>
-  );
+const GLYPHS = { close: "close", minimize: "minimize", maximize: "fullscreen", restore: "fullscreen-exit" } as const;
+
+/** Traffic-light glyphs from the shared MingCute set, in dark ink. */
+function Glyph({ kind }: { kind: keyof typeof GLYPHS }) {
+  return <Icon name={GLYPHS[kind]} size={10} />;
 }
 
 type WindowControlsProps = {

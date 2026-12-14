@@ -237,6 +237,8 @@ input[type="file"]::file-selector-button:hover { background: var(--line-strong);
   color: var(--muted);
   font-weight: 600;
 }
+.schedule-entry-chevron svg { transition: transform var(--motion-fast) ease; }
+.schedule-entry-toggle[aria-expanded="true"] .schedule-entry-chevron svg { transform: rotate(180deg); }
 .schedule-entry-toggle[aria-expanded="true"] .schedule-entry-chevron {
   background: var(--accent-tint);
   color: var(--accent-text, var(--accent));

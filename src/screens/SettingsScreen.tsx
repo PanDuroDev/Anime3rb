@@ -1,6 +1,8 @@
 import { useEffect, useState, type ChangeEvent } from "react";
+import { ToggleSwitch } from "../components/ToggleSwitch";
 import { version as appVersion } from "../../package.json";
 import UpdateWindow from "../components/UpdateWindow";
+import { Icon } from "../components/Icon";
 import {
   readAmbientPreference,
   readDesktopHaloPreference,
@@ -437,9 +439,7 @@ export default function SettingsScreen({
               aria-checked={cinematicLight}
               onClick={toggleCinematicLight}
             >
-              <span className={`toggle-switch${cinematicLight ? " is-on" : ""}`} aria-hidden="true">
-                <span className="toggle-switch-thumb" />
-              </span>
+              <ToggleSwitch on={cinematicLight} />
             </button>
           </div>
           {IS_DESKTOP && (
@@ -456,9 +456,7 @@ export default function SettingsScreen({
                 aria-checked={desktopHalo}
                 onClick={toggleDesktopHalo}
               >
-                <span className={`toggle-switch${desktopHalo ? " is-on" : ""}`} aria-hidden="true">
-                  <span className="toggle-switch-thumb" />
-                </span>
+                <ToggleSwitch on={desktopHalo} />
               </button>
             </div>
           )}
@@ -475,9 +473,7 @@ export default function SettingsScreen({
               aria-checked={autoSkipOpening}
               onClick={toggleAutoSkipOpening}
             >
-              <span className={`toggle-switch${autoSkipOpening ? " is-on" : ""}`} aria-hidden="true">
-                <span className="toggle-switch-thumb" />
-              </span>
+              <ToggleSwitch on={autoSkipOpening} />
             </button>
           </div>
           <div className="settings-row">
@@ -493,9 +489,7 @@ export default function SettingsScreen({
               aria-checked={autoSkipEnding}
               onClick={toggleAutoSkipEnding}
             >
-              <span className={`toggle-switch${autoSkipEnding ? " is-on" : ""}`} aria-hidden="true">
-                <span className="toggle-switch-thumb" />
-              </span>
+              <ToggleSwitch on={autoSkipEnding} />
             </button>
           </div>
           <div className="settings-row">
@@ -511,9 +505,7 @@ export default function SettingsScreen({
               aria-checked={autoNext}
               onClick={toggleAutoNext}
             >
-              <span className={`toggle-switch${autoNext ? " is-on" : ""}`} aria-hidden="true">
-                <span className="toggle-switch-thumb" />
-              </span>
+              <ToggleSwitch on={autoNext} />
             </button>
           </div>
         </div>
@@ -538,9 +530,7 @@ export default function SettingsScreen({
               aria-checked={hideAdultContent}
               onClick={toggleHideAdultContent}
             >
-              <span className={`toggle-switch${hideAdultContent ? " is-on" : ""}`} aria-hidden="true">
-                <span className="toggle-switch-thumb" />
-              </span>
+              <ToggleSwitch on={hideAdultContent} />
             </button>
           </div>
         </div>
@@ -623,7 +613,10 @@ export default function SettingsScreen({
 
               {pendingBackup && pendingSummary && (
                 <details className="settings-import" open>
-                  <summary className="settings-import-trigger">Review backup import</summary>
+                  <summary className="settings-import-trigger">
+                    Review backup import
+                    <span className="settings-import-chevron" aria-hidden="true"><Icon name="chevron-down" size={16} /></span>
+                  </summary>
                   <div className="settings-import-summary">
                     <strong>Backup contents</strong>
                     <p>
@@ -689,7 +682,7 @@ export default function SettingsScreen({
             )}
             {notice && (
               <p className="settings-note state-success" role="status">
-                <span className="settings-note-mark" aria-hidden="true">✓</span>
+                <span className="settings-note-mark" aria-hidden="true"><Icon name="check" size={14} /></span>
                 <span>{notice}</span>
               </p>
             )}
