@@ -11,6 +11,8 @@ import {
   getCurrentAccountId,
   hashPassword,
   initializeAccounts,
+  isProfilePickerRequired,
+  lockProfileForNewSession,
   createInitialAvatar,
   isAllowedAvatarDataUrl,
   MAX_LOCAL_ACCOUNTS,
@@ -341,5 +343,24 @@ describe("repairing a damaged account index keeps profiles and their data", () =
 
     expect(() => repairCorruptAccounts()).not.toThrow();
     expect(getAccountStorage("guest").getItem("a3:progress")).toBe("newer guest data");
+  });
+});
+
+describe("password profiles after a restart", () => {
+  it("stays signed in across a reload but asks for the password after a restart", async () => {
+    const account = await createAccount({ email: "locked@example.com", password: "locked-pass", confirmPassword: "locked-pass" });
+    expect(getCurrentAccountId()).toBe(account.id);
+
+    // A reload keeps sessionStorage: still unlocked.
+    lockProfileForNewSession();
+    expect(getCurrentAccountId()).toBe(account.id);
+
+    // A restart clears sessionStorage: back to Who's watching?.
+    sessionStorage.clear();
+    resetAccountsForTests();
+    lockProfileForNewSession();
+    expect(getCurrentAccountId()).toBe("guest");
+    expect(isProfilePickerRequired()).toBe(true);
+    expect(getAccountStorage(account.id).getItem("a3:progress")).toBeNull();
   });
 });

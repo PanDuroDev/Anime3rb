@@ -193,6 +193,7 @@ export default function Player({
   const handledAutoSkipRangesRef = useRef(new Set<string>());
   const [ambient, setAmbient] = useState(readAmbientPreference);
   const [desktopHalo, setDesktopHalo] = useState(readDesktopHaloPreference);
+  const [windowMaximized, setWindowMaximized] = useState(false);
   const autoNextRef = useRef<boolean | null>(null);
   if (autoNextRef.current === null) {
     autoNextRef.current = readAutoNextPreference();
@@ -559,7 +560,9 @@ export default function Player({
   latestLocked.current = locked;
   latestMenu.current = menu;
   latestPlaying.current = playing;
-  const glowOn = IS_DESKTOP && shouldGlow(desktopHalo, Boolean(current), fullscreen, theater);
+  // A maximized window leaves the halo off-screen, so it would decode a
+  // second video for nothing.
+  const glowOn = IS_DESKTOP && !windowMaximized && shouldGlow(desktopHalo, Boolean(current), fullscreen, theater);
 
   const restoreCinemaFullscreen = useCallback(async () => {
     const snapshot = cinemaFullscreenSnapshot.current;
@@ -722,13 +725,40 @@ export default function Player({
     if (desktopHalo && current) void prepareHalo();
   }, [desktopHalo, current?.src]);
 
+  // Track maximize only while the halo is enabled.
+  useEffect(() => {
+    if (!IS_DESKTOP || !desktopHalo) return;
+    let disposed = false;
+    let stop: (() => void) | null = null;
+    try {
+      const appWindow = getCurrentWindow();
+      const check = () => {
+        void appWindow.isMaximized().then((maximized) => {
+          if (!disposed) setWindowMaximized(maximized);
+        }).catch(() => {});
+      };
+      check();
+      void appWindow.onResized(check).then((off) => {
+        if (disposed) off();
+        else stop = off;
+      }).catch(() => {});
+    } catch {
+      // Outside Tauri there is no window to track.
+    }
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  }, [desktopHalo]);
+
   // Feed the halo the same source and position, and answer its ready signal.
   useEffect(() => {
     if (!glowOn || !current) return;
 
     const send = () => {
       const node = video.current;
-      if (!node) {
+      // A hidden halo still decoded its video; unload it while minimized.
+      if (!node || document.hidden) {
         syncHalo({ src: "", time: 0, playing: false });
         return;
       }
@@ -748,12 +778,18 @@ export default function Player({
   useEffect(() => {
     if (!glowOn) return;
     const onVisibility = () => {
-      if (document.hidden) void hideHalo();
-      else void showHalo();
+      if (document.hidden) {
+        syncHalo({ src: "", time: 0, playing: false });
+        void hideHalo();
+      } else {
+        void showHalo();
+        const node = video.current;
+        if (node && current) syncHalo({ src: current.src, time: node.currentTime, playing: !node.paused });
+      }
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [glowOn]);
+  }, [glowOn, current]);
 
   useEffect(() => () => disposeHalo(), []);
 

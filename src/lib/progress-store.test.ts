@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createProgressStore,
+  MAX_PROGRESS_RECORDS,
   PROGRESS_STORAGE_VERSION,
   type ProgressStorage,
 } from "./progress-store";
@@ -232,5 +233,34 @@ describe("unreadable stored progress", () => {
     expect(store.read()).toEqual([]);
     expect(() => store.save(progress)).toThrow(/read-only/);
     expect(setItem).not.toHaveBeenCalled();
+  });
+});
+
+describe("progress history size and full storage", () => {
+  it("keeps only the most recent entries once the history passes the limit", () => {
+    const full = Array.from({ length: MAX_PROGRESS_RECORDS }, (_, index) => ({
+      ...progress,
+      url: "https://anime3rb.com/episode/one-piece/" + (index + 1),
+      at: index + 1,
+    }));
+    const { storage, readRaw } = memoryStorage(JSON.stringify({ version: PROGRESS_STORAGE_VERSION, records: full }));
+    const store = createProgressStore(storage);
+    store.save({ ...progress, url: "https://anime3rb.com/episode/one-piece/99999", at: 1_000_000 });
+    const saved = JSON.parse(readRaw() ?? "{}").records as { at: number }[];
+    expect(saved).toHaveLength(MAX_PROGRESS_RECORDS);
+    expect(saved.some((entry) => entry.at === 1)).toBe(false);
+    expect(saved.some((entry) => entry.at === 1_000_000)).toBe(true);
+  });
+
+  it("raises the storage-full notice when the device rejects a save", () => {
+    const listener = vi.fn();
+    window.addEventListener("a3:storage-full", listener);
+    const store = createProgressStore({
+      getItem: () => null,
+      setItem: () => { throw new DOMException("full", "QuotaExceededError"); },
+    });
+    store.save(progress);
+    window.removeEventListener("a3:storage-full", listener);
+    expect(listener).toHaveBeenCalledOnce();
   });
 });

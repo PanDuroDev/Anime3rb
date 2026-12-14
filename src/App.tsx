@@ -33,6 +33,7 @@ import FavoritesScreen from "./screens/FavoritesScreen";
 import { useThemePreference } from "./lib/use-theme-preference";
 import { reconcileProviderSelection } from "./lib/api";
 import AccountScreen from "./screens/AccountScreen";
+import StorageFullNotice from "./components/StorageFullNotice";
 import { ProfileAvatarImage } from "./components/ProfileAvatar";
 import appLogo from "../src-tauri/icons/128x128.png";
 import {
@@ -1283,6 +1284,7 @@ export default function App() {
         )}
             </main>
             <UpdateBanner />
+            <StorageFullNotice />
           </div>
         </div>
 

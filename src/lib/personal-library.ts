@@ -1,4 +1,5 @@
 import { preserveCorruptCopy } from "./progress-store";
+import { reportStorageWriteFailure } from "./storage-warning";
 import { readBackupConsistentValue } from "./backup-transaction.ts";
 import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
 import {
@@ -301,8 +302,10 @@ export function createPersonalLibraryStore(
     const payload: StoredLibraryV2 = { version: PERSONAL_LIBRARY_VERSION, records: cloneRecords(records) };
     try {
       storage.setItem(key, JSON.stringify(payload));
-    } catch {
-      // Keep this session's updates in memory when device storage is unavailable.
+    } catch (error) {
+      // Keep this session's updates in memory, and tell the user when the
+      // device is full instead of failing silently.
+      reportStorageWriteFailure(error);
     }
   };
 

@@ -64,7 +64,7 @@ it("shows all settings and preserves theme and playback choices across remounts"
 
   expect(hideAdultContent.getAttribute("aria-checked")).toBe("true");
   expect(cinematicLight.getAttribute("aria-checked")).toBe("true");
-  expect(desktopHalo.getAttribute("aria-checked")).toBe("true");
+  expect(desktopHalo.getAttribute("aria-checked")).toBe("false");
   expect(autoNext.getAttribute("aria-checked")).toBe("false");
   expect(autoSkipOpening.getAttribute("aria-checked")).toBe("false");
   expect(autoSkipEnding.getAttribute("aria-checked")).toBe("false");
@@ -80,12 +80,12 @@ it("shows all settings and preserves theme and playback choices across remounts"
   expect(hideAdultContent.getAttribute("aria-checked")).toBe("false");
   expect(readPreferences().hideAdultContent).toBe(false);
   expect(cinematicLight.getAttribute("aria-checked")).toBe("false");
-  expect(desktopHalo.getAttribute("aria-checked")).toBe("false");
+  expect(desktopHalo.getAttribute("aria-checked")).toBe("true");
   expect(autoNext.getAttribute("aria-checked")).toBe("true");
   expect(autoSkipOpening.getAttribute("aria-checked")).toBe("true");
   expect(autoSkipEnding.getAttribute("aria-checked")).toBe("true");
   expect(readAmbientPreference()).toBe(false);
-  expect(readDesktopHaloPreference()).toBe(false);
+  expect(readDesktopHaloPreference()).toBe(true);
   expect(readAutoNextPreference()).toBe(true);
   expect(readAutoSkipOpeningPreference()).toBe(true);
   expect(readAutoSkipEndingPreference()).toBe(true);
@@ -94,7 +94,7 @@ it("shows all settings and preserves theme and playback choices across remounts"
   expect(stored.schemaVersion).toBe(2);
   expect(stored.preferences).toMatchObject({
     cinematicLight: false,
-    desktopHalo: false,
+    desktopHalo: true,
     autoNext: true,
     theme: "dark",
     autoSkipOpening: true,
@@ -107,7 +107,7 @@ it("shows all settings and preserves theme and playback choices across remounts"
   renderSettings();
   expect(screen.getByRole("button", { name: /^Dark/ }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.getByRole("switch", { name: "Cinematic light" }).getAttribute("aria-checked")).toBe("false");
-  expect(screen.getByRole("switch", { name: "Desktop window halo" }).getAttribute("aria-checked")).toBe("false");
+  expect(screen.getByRole("switch", { name: "Desktop window halo" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("switch", { name: "Auto Next" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("switch", { name: "Auto Skip Opening" }).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("switch", { name: "Auto Skip Ending" }).getAttribute("aria-checked")).toBe("true");

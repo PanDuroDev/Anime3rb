@@ -377,7 +377,43 @@ function persistStore(store: AccountsStore): void {
   } catch {
     throw new Error("Could not save account data. Check the device's available storage and try again.");
   }
+  rememberUnlockedAccount(store.activeAccountId);
   emitAccountsChanged();
+}
+
+/**
+ * Profiles have passwords, but the active profile used to stay signed in
+ * across restarts, so anyone opening the app got in without one. The profile
+ * unlocked in this app session is kept in sessionStorage, which survives a
+ * reload but not a restart.
+ */
+const UNLOCKED_ACCOUNT_KEY = "a3:unlocked-account";
+
+function rememberUnlockedAccount(accountId: string | null): void {
+  try {
+    if (accountId) sessionStorage.setItem(UNLOCKED_ACCOUNT_KEY, accountId);
+    else sessionStorage.removeItem(UNLOCKED_ACCOUNT_KEY);
+  } catch {
+    // Without sessionStorage every launch asks for the password, which is safe.
+  }
+}
+
+/** Call once at startup: a profile not unlocked in this session asks again. */
+export function lockProfileForNewSession(): void {
+  try {
+    const store = readStore();
+    if (!store.activeAccountId) return;
+    let unlocked: string | null = null;
+    try {
+      unlocked = sessionStorage.getItem(UNLOCKED_ACCOUNT_KEY);
+    } catch {
+      unlocked = null;
+    }
+    if (unlocked === store.activeAccountId) return;
+    persistStore({ ...store, activeAccountId: null });
+  } catch {
+    // Damaged account data is handled by the repair screen.
+  }
 }
 
 export function initializeAccounts(): AccountsStore {

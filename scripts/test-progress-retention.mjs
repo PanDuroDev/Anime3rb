@@ -22,7 +22,14 @@ const { outputText: rawOutputText, diagnostics = [] } = ts.transpileModule(sourc
   },
   reportDiagnostics: true,
 });
-const outputText = rawOutputText.replaceAll('"./media-identity.js"', `"${identityModuleUrl}"`);
+const warningSource = await readFile(new URL("../src/lib/storage-warning.ts", import.meta.url), "utf8");
+const warningOutput = ts.transpileModule(warningSource, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const warningModuleUrl = `data:text/javascript;base64,${Buffer.from(warningOutput).toString("base64")}`;
+const outputText = rawOutputText
+  .replaceAll('"./media-identity.js"', `"${identityModuleUrl}"`)
+  .replaceAll('"./storage-warning.js"', `"${warningModuleUrl}"`);
 const errors = diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
 assert.equal(errors.length, 0, "Progress store should transpile without TypeScript errors");
 
