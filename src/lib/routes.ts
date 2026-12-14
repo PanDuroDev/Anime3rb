@@ -21,7 +21,7 @@ const REGISTERED_PROVIDER_IDS = new Set(PROVIDER_DEFINITIONS.map((definition) =>
 
 export type AppRoute =
   | { kind: "home" }
-  | { kind: "search"; query: string }
+  | { kind: "search"; query: string; provider?: string }
   | { kind: "browse"; page: number; genre?: string; catalogType?: string; sort?: string }
   | { kind: "anime"; url: string }
   | { kind: "watch"; url: string; number: number; seasonNumber?: number }
@@ -126,9 +126,13 @@ function parseAppUrl(url: URL): AppRoute {
   }
 
   if (segments.length === 1 && segments[0] === "search") {
-    if (!hasOnlyQueryKeys(url, ["q"])) return notFound(url.pathname);
+    if (!hasOnlyQueryKeys(url, ["q", "provider"])) return notFound(url.pathname);
     const values = url.searchParams.getAll("q");
     if (values.length !== 1) return notFound(url.pathname);
+    const providerValues = url.searchParams.getAll("provider");
+    if (providerValues.length > 1) return notFound(url.pathname);
+    const provider = providerValues[0];
+    if (provider !== undefined && !PROVIDER_ID_PATTERN.test(provider)) return notFound(url.pathname);
 
     const query = values[0].trim();
     if (
@@ -139,7 +143,7 @@ function parseAppUrl(url: URL): AppRoute {
       return notFound(url.pathname);
     }
 
-    return { kind: "search", query };
+    return provider ? { kind: "search", query, provider } : { kind: "search", query };
   }
 
   if (segments.length === 1 && segments[0] === "history") {
@@ -405,6 +409,10 @@ export function serializeRoute(route: AppRoute): string | null {
         return null;
       }
       const params = new URLSearchParams({ q: query });
+      if (route.provider) {
+        if (!PROVIDER_ID_PATTERN.test(route.provider)) return null;
+        params.set("provider", route.provider);
+      }
       return "/search?" + params.toString();
     }
     case "history":

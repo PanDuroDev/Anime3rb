@@ -16,6 +16,7 @@ describe("parseRoute", () => {
     ["/profiles", { kind: "profiles" }],
     ["/account", { kind: "account" }],
     ["/search?q=one+piece", { kind: "search", query: "one piece" }],
+    ["/search?q=one+piece&provider=akwam", { kind: "search", query: "one piece", provider: "akwam" }],
     ["/browse", { kind: "browse", page: 1 }],
     ["/browse?page=12", { kind: "browse", page: 12 }],
     ["/browse?genre=action&page=3", { kind: "browse", page: 3, genre: "action" }],
@@ -135,6 +136,8 @@ describe("parseRoute", () => {
     "/search",
     "/search?q=",
     "/search?q=first&q=second",
+    "/search?q=naruto&provider=akwam&provider=arabseed",
+    "/search?q=naruto&provider=..%2Fakwam",
     "/search?q=hello&unexpected=value",
     "/settings?unexpected=value",
     "/signin?email=person%40example.com",
@@ -280,5 +283,14 @@ describe("Browse sort from a Home shelf", () => {
     expect(serializeRoute({ kind: "browse", page: 1, sort: "release_date" })).toBe("/browse?sort=release_date");
     expect(parseRoute("/browse?sort=bad%20value").kind).toBe("not-found");
     expect(parseRoute("/browse?sort=a&sort=b").kind).toBe("not-found");
+  });
+});
+
+describe("search provider in the URL", () => {
+  it("round-trips a provider picked in the search field", () => {
+    const path = serializeRoute({ kind: "search", query: "ون بيس", provider: "akwam" });
+    expect(path).toBe("/search?q=%D9%88%D9%86+%D8%A8%D9%8A%D8%B3&provider=akwam");
+    expect(parseRoute(path as string)).toEqual({ kind: "search", query: "ون بيس", provider: "akwam" });
+    expect(serializeRoute({ kind: "search", query: "naruto" })).toBe("/search?q=naruto");
   });
 });

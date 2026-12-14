@@ -1,13 +1,21 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SearchBox, { SUGGESTION_DELAY_MS } from "./SearchBox";
 
 const api = vi.hoisted(() => ({ search: vi.fn() }));
+const registry = vi.hoisted(() => [
+  { id: "anime3rb", name: "Anime3rb", capabilities: {} },
+  { id: "akwam", name: "Akwam", capabilities: {} },
+  { id: "arabseed", name: "ArabSeed", capabilities: {} },
+]);
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
-  return { ...actual, search: api.search };
+  return { ...actual, search: api.search, providerRegistry: () => Promise.resolve(registry) };
 });
+// Stands in for "Hide adult content": `pending` keeps the titles unchecked.
+const visibility = vi.hoisted(() => ({ pending: false }));
+vi.mock("./Catalog", () => ({ useVisibleCatalogItems: (items: unknown[]) => (visibility.pending && items.length ? null : items) }));
 vi.mock("./Img", () => ({ Img: ({ src }: { src?: string }) => <img data-testid="poster" alt="" src={src} /> }));
 
 const results = [
@@ -15,15 +23,21 @@ const results = [
   { name: "Naruto Shippuden", url: "https://akwam.ss/series/2/shippuden", image: "https://img-akwam.dl365s.com/b.jpg", providerId: "akwam" },
 ];
 
-function Harness({ onSearch, onOpenTitle }: { onSearch: (text: string) => void; onOpenTitle: (url: string) => void }) {
+function Harness({ onSearch, onOpenTitle, provider }: {
+  onSearch: (text: string, provider?: string) => void;
+  onOpenTitle: (url: string) => void;
+  provider?: string;
+}) {
   const [value, setValue] = useState("");
-  return <SearchBox value={value} onChange={setValue} onSearch={onSearch} onOpenTitle={onOpenTitle} />;
+  return <SearchBox value={value} provider={provider} onChange={setValue} onSearch={onSearch} onOpenTitle={onOpenTitle} />;
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
   api.search.mockReset();
   api.search.mockResolvedValue(results);
+  visibility.pending = false;
+  localStorage.removeItem("anime3rb.provider");
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -53,7 +67,7 @@ it("lists matching titles with their posters while typing Arabic", async () => {
   const field = await typeAndWait("نَاروتو");
   expect(field.getAttribute("dir")).toBe("auto");
   // Diacritics are dropped before the lookup.
-  expect(api.search).toHaveBeenCalledWith("ناروتو");
+  expect(api.search).toHaveBeenCalledWith("ناروتو", "anime3rb");
   const options = screen.getAllByRole("option");
   expect(options).toHaveLength(3);
   expect(options[0].textContent).toBe("Search for “ناروتو”");
@@ -99,4 +113,113 @@ it("waits for a pause in typing and skips one-letter lookups", async () => {
   await typeAndWait("n");
   expect(api.search).not.toHaveBeenCalled();
   expect(screen.getAllByRole("option")).toHaveLength(1);
+});
+
+it("shows titles still being checked for adult content as loading, not as no match", async () => {
+  visibility.pending = true;
+  const { container } = render(<Harness onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
+  await typeAndWait("naruto");
+  expect(screen.queryByText(/No titles match yet/)).toBeNull();
+  expect(container.querySelector(".search-suggestion-skeletons")).not.toBeNull();
+  expect(screen.getByRole("listbox").getAttribute("aria-busy")).toBe("true");
+});
+
+it("says so when nothing matches", async () => {
+  api.search.mockResolvedValue([]);
+  render(<Harness onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
+  await typeAndWait("zzzz");
+  expect(screen.getByText(/No titles match yet/)).not.toBeNull();
+});
+
+// Search has no platform branch; these pin that the phone (Android/iOS,
+// touch) and desktop (Windows/macOS/Linux, mouse) builds behave the same.
+describe.each([
+  ["Android phone", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", true],
+  ["iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", true],
+  ["Windows desktop", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36 Edg/131.0", false],
+  ["macOS desktop", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15", false],
+])("on %s", (_label, userAgent, coarse) => {
+  beforeEach(() => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: coarse && /coarse|hover: none/.test(query),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["هجوم العمالقة", "  ون   بيس ", "الهيـــبة", "attack on titan", "naruto "])("looks up %j cleaned and lists its titles", async (typed) => {
+    const onOpenTitle = vi.fn();
+    render(<Harness onSearch={vi.fn()} onOpenTitle={onOpenTitle} />);
+    await typeAndWait(typed);
+    expect(api.search).toHaveBeenCalledTimes(1);
+    expect(api.search.mock.calls[0][0]).toBe(typed.replace(/\u0640/g, "").replace(/\s+/g, " ").trim());
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1 + results.length);
+    fireEvent.click(options[1]);
+    expect(onOpenTitle).toHaveBeenCalledWith(results[0].url);
+  });
+});
+
+describe("provider button", () => {
+  it("searches another provider without changing the one chosen in Settings", async () => {
+    const onSearch = vi.fn();
+    render(<Harness onSearch={onSearch} onOpenTitle={vi.fn()} />);
+    const field = await typeAndWait("one piece");
+    expect(api.search).toHaveBeenLastCalledWith("one piece", "anime3rb");
+
+    const button = screen.getByRole("button", { name: "Search provider: Anime3rb" });
+    fireEvent.click(button);
+    // The menu replaces the suggestions while it is open.
+    expect(screen.queryByRole("listbox")).toBeNull();
+    const items = screen.getAllByRole("menuitemradio");
+    expect(items.map((item) => item.textContent)).toEqual(["Anime3rbDefault", "Akwam", "ArabSeed"]);
+    expect(items[0].getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(items[1]);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByRole("button", { name: "Search provider: Akwam" })).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(SUGGESTION_DELAY_MS + 10); });
+    expect(api.search).toHaveBeenLastCalledWith("one piece", "akwam");
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+
+    fireEvent.submit(field.closest("form") as HTMLFormElement);
+    expect(onSearch).toHaveBeenLastCalledWith("one piece", "akwam");
+    expect(localStorage.getItem("anime3rb.provider")).toBeNull();
+  });
+
+  it("goes back to the Settings provider when it is picked again or the search reopens", async () => {
+    const onSearch = vi.fn();
+    render(<Harness onSearch={onSearch} onOpenTitle={vi.fn()} />);
+    let field = await typeAndWait("naruto");
+    fireEvent.click(screen.getByRole("button", { name: "Search provider: Anime3rb" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /ArabSeed/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Search provider: ArabSeed" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Anime3rb/ }));
+    fireEvent.submit(field.closest("form") as HTMLFormElement);
+    expect(onSearch).toHaveBeenLastCalledWith("naruto");
+
+    field = await typeAndWait("naruto");
+    fireEvent.click(screen.getByRole("button", { name: "Search provider: Anime3rb" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Akwam/ }));
+    fireEvent.keyDown(field, { key: "Escape" });
+    await typeAndWait("naruto");
+    expect(screen.getByRole("button", { name: "Search provider: Anime3rb" })).toBeTruthy();
+  });
+
+  it("starts from the provider of the results page on screen, and Escape closes only the menu", async () => {
+    render(<Harness provider="akwam" onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
+    const field = await typeAndWait("naruto");
+    expect(api.search).toHaveBeenLastCalledWith("naruto", "akwam");
+    fireEvent.click(screen.getByRole("button", { name: "Search provider: Akwam" }));
+    expect(screen.getByRole("menu")).toBeTruthy();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.querySelector(".searchbox.is-active")).not.toBeNull();
+  });
 });

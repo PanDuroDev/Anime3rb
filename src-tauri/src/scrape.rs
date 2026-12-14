@@ -1867,8 +1867,47 @@ async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
     browse_catalog_path(page, "/titles/list").await
 }
 
-/// Search is a Livewire component; its bootstrap and response shape are validated explicitly.
-async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
+/// What one search needs from Anime3rb's catalogue page: the Livewire
+/// endpoint, the search component's snapshot and the session's tokens.
+#[derive(Clone)]
+struct SearchSession {
+    csrf: String,
+    xsrf: String,
+    cookies: Vec<String>,
+    endpoint: String,
+    snapshot: String,
+}
+
+/// How long a fetched search session is reused. Fetching it is a full page
+/// load; doing that for every search (each typing pause in the suggestions)
+/// doubled the requests and ran into Anime3rb's HTTP 429 rate limit after a
+/// dozen searches. Laravel sessions last far longer than this.
+const SEARCH_SESSION_TTL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+fn search_session_slot() -> &'static tokio::sync::Mutex<Option<(std::time::Instant, SearchSession)>> {
+    static SLOT: OnceLock<tokio::sync::Mutex<Option<(std::time::Instant, SearchSession)>>> = OnceLock::new();
+    SLOT.get_or_init(|| tokio::sync::Mutex::new(None))
+}
+
+/// A cached session still inside its lifetime.
+fn usable_session(
+    cached: &Option<(std::time::Instant, SearchSession)>,
+    now: std::time::Instant,
+) -> Option<SearchSession> {
+    cached
+        .as_ref()
+        .filter(|(fetched, _)| now.saturating_duration_since(*fetched) < SEARCH_SESSION_TTL)
+        .map(|(_, session)| session.clone())
+}
+
+/// Whether a failed search on a reused session is worth one retry on a fresh
+/// one: an expired token (HTTP 419) or a changed snapshot is; a rate limit or
+/// a browser check is not, since another page load only makes those worse.
+fn retry_with_fresh_session(error: &str) -> bool {
+    !error.contains("429") && !error.contains(network::CHALLENGE_ERROR)
+}
+
+async fn fetch_search_session() -> Result<SearchSession, String> {
     let response = network::livewire_page().await?;
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));
@@ -1909,16 +1948,19 @@ async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
                 "a Livewire component snapshot containing the search state",
             ).to_string()
         })?;
+    Ok(SearchSession { csrf, xsrf, cookies, endpoint, snapshot })
+}
 
+async fn search_in_session(session: &SearchSession, query: &str) -> Result<Vec<Card>, String> {
     let payload = serde_json::json!({
-        "_token": csrf,
+        "_token": session.csrf,
         "components": [{
-            "snapshot": snapshot,
+            "snapshot": session.snapshot,
             "updates": { "query": query, "ready": true },
             "calls": [{ "path": "", "method": "$refresh", "params": [] }]
         }]
     });
-    let result = network::livewire_update(&endpoint, &csrf, &xsrf, &cookies, &payload).await?;
+    let result = network::livewire_update(&session.endpoint, &session.csrf, &session.xsrf, &session.cookies, &payload).await?;
     if !result.status().is_success() {
         return Err(format!("HTTP {}", result.status()));
     }
@@ -1931,6 +1973,57 @@ async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
             "components[0].effects.html containing the rendered result markup",
         ).to_string())?;
     extract_search_cards(results_html).map_err(|error| error.to_string())
+}
+
+/// Search is a Livewire component; its bootstrap and response shape are
+/// validated explicitly. The bootstrap is reused across searches.
+async fn anime3rb_search(query: String) -> Result<Vec<Card>, String> {
+    let slot = search_session_slot();
+    let cached = usable_session(&*slot.lock().await, std::time::Instant::now());
+    if let Some(session) = cached {
+        match search_in_session(&session, &query).await {
+            Ok(cards) => return Ok(cards),
+            Err(error) if !retry_with_fresh_session(&error) => return Err(error),
+            Err(_) => {}
+        }
+    }
+    let session = fetch_search_session().await?;
+    *slot.lock().await = Some((std::time::Instant::now(), session.clone()));
+    search_in_session(&session, &query).await
+}
+
+#[cfg(test)]
+mod search_session_tests {
+    use super::{retry_with_fresh_session, usable_session, SearchSession, SEARCH_SESSION_TTL};
+    use std::time::{Duration, Instant};
+
+    fn session() -> SearchSession {
+        SearchSession {
+            csrf: "csrf".into(),
+            xsrf: "xsrf".into(),
+            cookies: vec!["anime3rb_session=abc".into()],
+            endpoint: "livewire/update".into(),
+            snapshot: "{}".into(),
+        }
+    }
+
+    #[test]
+    fn a_fetched_session_is_reused_until_it_expires() {
+        let fetched = Instant::now();
+        let cached = Some((fetched, session()));
+        assert!(usable_session(&None, fetched).is_none());
+        assert_eq!(usable_session(&cached, fetched).map(|session| session.csrf).as_deref(), Some("csrf"));
+        assert!(usable_session(&cached, fetched + SEARCH_SESSION_TTL - Duration::from_secs(1)).is_some());
+        assert!(usable_session(&cached, fetched + SEARCH_SESSION_TTL).is_none());
+    }
+
+    #[test]
+    fn only_a_stale_session_earns_a_fresh_page_load() {
+        assert!(retry_with_fresh_session("HTTP 419 unknown"));
+        assert!(retry_with_fresh_session("Anime3rb provider returned an invalid search payload"));
+        assert!(!retry_with_fresh_session("HTTP 429 Too Many Requests"));
+        assert!(!retry_with_fresh_session("Cloudflare browser check (HTTP 403 Forbidden)"));
+    }
 }
 
 /// Read only the provider's explicit similar-anime shelf/// Read only the provider's explicit similar-anime shelf from the current detail page.
@@ -2557,13 +2650,18 @@ pub async fn browse(
 }
 
 /// Searches one provider. An Arabic query that finds nothing is tried again
-/// with folded spellings (أ/ا, ة/ه, ى/ي), then with the English title CNo's
+/// with other spellings (أ/ا, ة/ه, ى/ي), then with the English title CNo's
 /// catalogue (TMDB) gives for it: ArabSeed and TopCinema list many titles
-/// only under their Latin name.
+/// only under their Latin name. Results that contain the query come first.
 #[tauri::command]
 pub async fn search(query: String, provider: Option<String>) -> Result<Vec<Card>, String> {
-    let adapter = providers::resolve(provider.as_deref())?;
-    let query = search_query::clean(&query);
+    let mut results = search_unranked(provider.as_deref(), search_query::clean(&query)).await?;
+    search_query::rank_results(&search_query::clean(&query), &mut results);
+    Ok(results)
+}
+
+async fn search_unranked(provider: Option<&str>, query: String) -> Result<Vec<Card>, String> {
+    let adapter = providers::resolve(provider)?;
     if query.is_empty() {
         return Ok(Vec::new());
     }
@@ -2571,7 +2669,7 @@ pub async fn search(query: String, provider: Option<String>) -> Result<Vec<Card>
     if !results.is_empty() || !english::has_arabic(&query) {
         return Ok(results);
     }
-    if let Some(variant) = search_query::arabic_spelling_variant(&query) {
+    for variant in search_query::arabic_spelling_variants(&query) {
         if let Ok(found) = adapter.search(variant).await {
             if !found.is_empty() {
                 return Ok(found);
@@ -2582,10 +2680,8 @@ pub async fn search(query: String, provider: Option<String>) -> Result<Vec<Card>
     if provider_id == providers::cno::CNO_PROVIDER_ID {
         return Ok(results);
     }
-    let Ok(catalogue) = providers::resolve(Some(providers::cno::CNO_PROVIDER_ID)) else {
-        return Ok(results);
-    };
-    let Ok(titles) = catalogue.search(query).await else {
+    // CNo is searched through the command so it gets the spelling retries too.
+    let Ok(titles) = Box::pin(search_unranked(Some(providers::cno::CNO_PROVIDER_ID), query)).await else {
         return Ok(results);
     };
     let mut seen_titles = HashSet::new();
@@ -2598,8 +2694,10 @@ pub async fn search(query: String, provider: Option<String>) -> Result<Vec<Card>
         if seen_titles.len() > 2 {
             break;
         }
-        if let Ok(found) = adapter.search(title).await {
-            merged.extend(found.into_iter().filter(|card| seen_urls.insert(card.url.clone())));
+        if let Ok(found) = adapter.search(title.clone()).await {
+            merged.extend(found.into_iter().filter(|card| {
+                search_query::matches_title(&title, &card.name) && seen_urls.insert(card.url.clone())
+            }));
         }
     }
     Ok(merged)
