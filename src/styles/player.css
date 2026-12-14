@@ -168,6 +168,13 @@ html[data-anime3rb-cinema="true"] .watch-details {
   clip-path: inset(72px round var(--window-overlay-radius, 0px));
 }
 
+/* Phones: the canvas is already blurred (Player.tsx), so the browser only
+   scales a 32x18 image. No full-screen filter or clip to redo per frame. */
+.ambient-glow[data-lite="true"] {
+  filter: none;
+  clip-path: none;
+}
+
 .player video {
   position: relative;
   z-index: 1;

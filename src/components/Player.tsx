@@ -117,6 +117,8 @@ type PlayerAudioChoice = {
 };
 
 const DOUBLE_TAP_MS = 300;
+/** Canvas-pixel blur for the phone glow: about the desktop 72px CSS blur once scaled up. */
+const GLOW_LITE_BLUR_PX = 4;
 
 /** Twelve spokes, like the Apple activity indicator. */
 const SPINNER_SPOKES = Array.from({ length: 12 }, (_, index) => index);
@@ -695,6 +697,11 @@ export default function Player({
     if (!ambient || !canvas || !node) return;
     const context = canvas.getContext("2d");
     if (!context) return;
+    // Phones blur the tiny 32x18 frame here, in the canvas, and the browser
+    // only scales it up. A CSS blur over the whole screen was redone on every
+    // repaint at the phone's pixel density and made the watch page lag.
+    const lite = !IS_DESKTOP;
+    if (lite) context.filter = `blur(${GLOW_LITE_BLUR_PX}px) saturate(1.8)`;
 
     let frame = 0;
     let last = 0;
@@ -710,6 +717,9 @@ export default function Player({
       paintedTime = node.currentTime;
       paintedSource = node.currentSrc;
       try {
+        // A blurred draw leaves soft transparent edges; clear the last frame
+        // so it does not build up there.
+        if (lite) context.clearRect(0, 0, canvas.width, canvas.height);
         context.drawImage(node, 0, 0, canvas.width, canvas.height);
       } catch {
         // The next frame will try again.
@@ -1592,7 +1602,7 @@ export default function Player({
   // and focusing this large container triggers Android WebView focus feedback.
 
   const glowCanvas = ambient && (
-    <canvas ref={glow} className="ambient-glow" width={32} height={18} aria-hidden="true" />
+    <canvas ref={glow} className="ambient-glow" data-lite={IS_DESKTOP ? undefined : "true"} width={32} height={18} aria-hidden="true" />
   );
   // Inside .app the glow paints above the app background; in #root it sat
   // behind that opaque background and never showed.
