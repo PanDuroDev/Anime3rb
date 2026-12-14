@@ -1,4 +1,5 @@
-import { ANIME3RB_PROVIDER_ID, CNO_PROVIDER_ID, TOPCINEMA_PROVIDER_ID, type MediaKind } from "./providers";
+import type { MediaKind } from "./providers";
+import { CATALOG_TYPES, PROVIDER_DEFINITIONS, providerDefinition } from "./provider-definitions";
 
 const SITE_HOSTS = new Set(["anime3rb.com", "www.anime3rb.com"]);
 const LOCAL_APP_HOSTS = new Set(["localhost", "127.0.0.1", "tauri.localhost"]);
@@ -8,11 +9,7 @@ const MAX_SLUG_LENGTH = 128;
 const MAX_SEARCH_LENGTH = 200;
 const MAX_BROWSE_PAGE = 10_000;
 const MAX_EPISODE_NUMBER = 0xffff_ffff;
-const SUPPORTED_CATALOG_TYPES = new Set([
-  "tv", "movie", "ova", "ona", "special", "tv-special", "music", "cm", "pv", "other",
-  // CNo and TopCinema catalogs.
-  "movies", "series",
-]);
+const SUPPORTED_CATALOG_TYPES = CATALOG_TYPES;
 
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])?$/i;
 const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
@@ -20,8 +17,7 @@ const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/;
 const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const MAX_MEDIA_ID_LENGTH = 2048;
 const ACCOUNT_ID_PATTERN = /^[a-z0-9-]{1,64}$/i;
-const REGISTERED_PROVIDER_IDS = new Set([ANIME3RB_PROVIDER_ID, CNO_PROVIDER_ID, TOPCINEMA_PROVIDER_ID]);
-const TOPCINEMA_SLUG_PATTERN = /^[a-z0-9%._~-]{1,512}$/i;
+const REGISTERED_PROVIDER_IDS = new Set(PROVIDER_DEFINITIONS.map((definition) => definition.id));
 
 export type AppRoute =
   | { kind: "home" }
@@ -105,22 +101,7 @@ function isValidMediaId(value: string): boolean {
 
 /** Resolve a provider-scoped work ID to its canonical title URL. */
 export function providerUrlFromMediaId(providerId: string, mediaId: string): string | null {
-  if (providerId === CNO_PROVIDER_ID) {
-    const match = mediaId.match(/^cno:(movie|tv):([0-9]{1,12})$/);
-    return match ? `https://cno.to/${match[1]}/${match[2]}` : null;
-  }
-  if (providerId === TOPCINEMA_PROVIDER_ID) {
-    const match = mediaId.match(/^topcinema:(?:(series):)?(.+)$/);
-    if (!match || !TOPCINEMA_SLUG_PATTERN.test(match[2])) return null;
-    return match[1]
-      ? `https://topcineema.com/series/${match[2]}/`
-      : `https://topcineema.com/${match[2]}/`;
-  }
-  if (providerId !== ANIME3RB_PROVIDER_ID || !mediaId.startsWith(providerId + ":")) {
-    return null;
-  }
-  const slug = mediaId.slice(providerId.length + 1);
-  return isValidSlug(slug) ? animeUrlFromSlug(slug) : null;
+  return providerDefinition(providerId)?.urlFromMediaId(mediaId) ?? null;
 }
 
 function parseAppUrl(url: URL): AppRoute {

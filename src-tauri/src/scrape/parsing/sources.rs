@@ -570,7 +570,7 @@ mod tests {
             parsed[0].target,
             PlaybackTarget::Embed {
                 url: "https://web.topcinema.cam/embed/film/1".to_owned(),
-                provider: "topcinema".to_owned(),
+                provider: "filehost".to_owned(),
             }
         );
         assert_eq!(

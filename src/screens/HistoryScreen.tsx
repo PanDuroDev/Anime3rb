@@ -7,7 +7,7 @@ import { Icon } from "../components/Icon";
 
 type HistoryScreenProps = {
   onOpenEpisode: (animeUrl: string, episodeNumber: number) => void;
-  /** CNo and TopCinema rows open their title page instead. */
+  /** Rows from other providers open their title page instead. */
   onOpenTitle?: (titleUrl: string) => void;
   onBrowse?: () => void;
 };

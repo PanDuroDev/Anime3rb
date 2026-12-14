@@ -1,13 +1,7 @@
 import type { MediaKind } from "./providers";
+import { PROVIDER_DEFINITIONS, providerIdentityFromUrl } from "./provider-definitions";
 
-// Kept local so strip-types scripts can import this module without resolving providers.
-const CNO_PROVIDER_ID = "cno";
-const TOPCINEMA_PROVIDER_ID = "topcinema";
-const TOPCINEMA_HOSTS = ["topcineema.com", "www.topcineema.com", "topcinema.guru", "www.topcinema.guru"];
-const TOPCINEMA_SLUG = /^[a-z0-9%._~-]{1,512}$/i;
-/** Root paths on TopCinema that are listings, not posts. */
-const TOPCINEMA_RESERVED = new Set(["movies", "series", "recent", "genre", "category", "page", "wp-content", "wp-json", "feed", "search", "tag", "author"]);
-const REAL_PROVIDER_IDS = new Set(["anime3rb", CNO_PROVIDER_ID, TOPCINEMA_PROVIDER_ID]);
+const REAL_PROVIDER_IDS = new Set(PROVIDER_DEFINITIONS.map((definition) => definition.id));
 
 export type MediaIdentity = {
   providerId?: string;
@@ -52,75 +46,8 @@ export function mediaIdentityFromUrl(urlValue: string): Required<Pick<MediaIdent
   playbackItemId?: string;
 } {
   try {
-    const url = new URL(urlValue);
-    if (
-      url.protocol === "https:" &&
-      ["anime3rb.com", "www.anime3rb.com"].includes(url.hostname) &&
-      !url.username &&
-      !url.password &&
-      !url.port
-    ) {
-      const title = url.pathname.match(/^\/titles\/([a-z0-9-]+)\/?$/i);
-      const episode = url.pathname.match(/^\/episode\/([a-z0-9-]+)\/([0-9]+)\/?$/i);
-      const slug = (title?.[1] ?? episode?.[1])?.toLowerCase();
-      if (slug) {
-        const mediaId = "anime3rb:" + slug;
-        const episodeNumber = episode ? Number(episode[2]) : null;
-        return {
-          providerId: "anime3rb",
-          mediaId,
-          ...(episodeNumber !== null && Number.isSafeInteger(episodeNumber) && episodeNumber > 0
-            ? { playbackItemId: mediaId + ":episode:unknown:" + episodeNumber }
-            : {}),
-        };
-      }
-    }
-    if (
-      url.protocol === "https:" &&
-      url.hostname === "cno.to" &&
-      !url.username &&
-      !url.password &&
-      !url.port
-    ) {
-      const work = url.pathname.match(/^\/(movie|tv)\/([0-9]{1,12})\/?$/i);
-      const episode = url.pathname.match(/^\/tv\/([0-9]{1,12})\/([0-9]{1,6})\/([0-9]{1,6})\/?$/i);
-      const kind = (work?.[1] ?? (episode ? "tv" : null))?.toLowerCase();
-      const id = work?.[2] ?? episode?.[1];
-      if (kind && id) {
-        const mediaId = `${CNO_PROVIDER_ID}:${kind}:${id}`;
-        const season = episode ? Number(episode[2]) : null;
-        const number = episode ? Number(episode[3]) : null;
-        return {
-          providerId: CNO_PROVIDER_ID,
-          mediaId,
-          ...(season && number && Number.isSafeInteger(season) && Number.isSafeInteger(number)
-            ? { playbackItemId: `${mediaId}:season:${season}:episode:${number}` }
-            : {}),
-        };
-      }
-    }
-    if (
-      url.protocol === "https:" &&
-      TOPCINEMA_HOSTS.includes(url.hostname) &&
-      !url.username &&
-      !url.password &&
-      !url.port
-    ) {
-      // Mirrors `work_id` in src-tauri/src/providers/topcinema.rs.
-      const path = url.pathname.replace(/^\/+|\/+$/g, "");
-      const series = path.match(/^series\/([^/]+)$/i);
-      const slug = series ? series[1] : path;
-      if (
-        TOPCINEMA_SLUG.test(slug) &&
-        !slug.includes("/") &&
-        (series || !TOPCINEMA_RESERVED.has(slug.toLowerCase()))
-      ) {
-        return {
-          providerId: TOPCINEMA_PROVIDER_ID,
-          mediaId: series ? `${TOPCINEMA_PROVIDER_ID}:series:${slug}` : `${TOPCINEMA_PROVIDER_ID}:${slug}`,
-        };
-      }
-    }
+    const identity = providerIdentityFromUrl(new URL(urlValue));
+    if (identity) return identity;
   } catch {
     // Preserve legacy rows even when their old URL is no longer parseable.
   }
@@ -132,16 +59,16 @@ export function mediaIdentityFromUrl(urlValue: string): Required<Pick<MediaIdent
   };
 }
 
-/**
- * The provider that serves a URL, or null for anything else. Requests for a
- * title or episode go to this provider, whatever is selected in Settings, so
- * a saved CNo or TopCinema item opens while Anime3rb is selected.
- */
 /** Whether this build can open a saved item from this provider. */
 export function isOpenableProvider(providerId: string | undefined): boolean {
   return !providerId || REAL_PROVIDER_IDS.has(providerId);
 }
 
+/**
+ * The provider that serves a URL, or null for anything else. Requests for a
+ * title or episode go to this provider, whatever is selected in Settings, so
+ * a saved item from another provider still opens.
+ */
 export function providerIdFromUrl(urlValue: string): string | null {
   const { providerId } = mediaIdentityFromUrl(urlValue);
   return REAL_PROVIDER_IDS.has(providerId) ? providerId : null;

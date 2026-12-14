@@ -7,6 +7,7 @@ import { getSelectedProvider } from "../lib/provider-selection";
 import type { BrowseFilterOptions, BrowseResult } from "../lib/api";
 import { createLatestRequest, type RequestState } from "../lib/request-lifecycle";
 import { CardGrid, CardSkeletonGrid, ErrorState } from "../components/Catalog";
+import { providerDefinition } from "../lib/provider-definitions";
 
 export default function BrowseScreen({
   page,
@@ -159,7 +160,7 @@ export default function BrowseScreen({
         </div>
 
         <div className="section-head browse-head">
-          <h2 id="browse-heading">{activeFilterLabel ?? (getSelectedProvider() === "anime3rb" ? "All anime" : "All titles")}</h2>
+          <h2 id="browse-heading">{activeFilterLabel ?? (providerDefinition(getSelectedProvider())?.anime !== false ? "All anime" : "All titles")}</h2>
           <div className="browse-sort-controls" role="group" aria-label="Browse sorting">
             {state.status === "success" && state.data.sortOptions.length > 0 && (
               <label className="browse-sort-select">

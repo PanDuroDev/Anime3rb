@@ -30,7 +30,6 @@ use crate::scrape::parsing::sources::{PlaybackTarget, Source};
 use crate::scrape::{Anime, Card, Episode, EpisodeData, Home, Rail, Season};
 use dom_query::{Document, Selection};
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
 use tauri::AppHandle;
 
 pub const TOPCINEMA_PROVIDER_ID: &str = "topcinema";
@@ -38,99 +37,44 @@ const BASE: &str = "https://topcineema.com";
 /// The theme's AJAX handler that returns one server's iframe for a post.
 const SERVER_ENDPOINT: &str =
     "https://topcineema.com/wp-content/themes/movies2023/Ajaxat/Single/Server.php";
-const MAX_PAGE_BYTES: usize = 4 * 1024 * 1024;
-const IMAGE_MAX_BYTES: usize = 6 * 1024 * 1024;
+/// The site's pages and posters, through the shared website plumbing.
+pub(crate) const SITE: crate::providers::site::Site = crate::providers::site::Site {
+    id: TOPCINEMA_PROVIDER_ID,
+    name: "TopCinema",
+    hosts: &["topcineema.com", "www.topcineema.com"],
+    image_hosts: &["topcineema.com", "www.topcineema.com"],
+    max_page_bytes: 4 * 1024 * 1024,
+};
 
 /// Posters live under the site's own uploads folder.
 pub(crate) fn is_image_host(host: &str) -> bool {
-    matches!(host, "topcineema.com" | "www.topcineema.com")
-}
-
-fn validate_image_url(value: &str) -> Result<reqwest::Url, String> {
-    let url = reqwest::Url::parse(value).map_err(|_| "Unsupported TopCinema image URL".to_owned())?;
-    if url.scheme() != "https"
-        || !url.host_str().is_some_and(is_image_host)
-        || !url.path().starts_with("/wp-content/")
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.port_or_known_default() != Some(443)
-        || url.fragment().is_some()
-    {
-        return Err("Unsupported TopCinema image URL".to_owned());
-    }
-    Ok(url)
+    SITE.owns_image_host(host)
 }
 
 /// Posters were not loading at all: the image command had no TopCinema route,
 /// so every poster fell back to the placeholder.
 async fn fetch_image(url: &str) -> Result<String, String> {
-    let url = validate_image_url(url)?;
-    let response = client()?
-        .get(url)
-        .header("referer", format!("{BASE}/"))
-        .header("accept", "image/avif,image/webp,image/*,*/*;q=0.8")
-        .send()
-        .await
-        .map_err(|error| format!("TopCinema image request failed: {error}"))?;
-    if !response.status().is_success() {
-        return Err(format!("TopCinema image request failed with HTTP {}", response.status()));
+    let parsed = reqwest::Url::parse(url).map_err(|_| "Unsupported TopCinema image URL".to_owned())?;
+    if !parsed.path().starts_with("/wp-content/") {
+        return Err("Unsupported TopCinema image URL".to_owned());
     }
-    if response.content_length().is_some_and(|length| length > IMAGE_MAX_BYTES as u64) {
-        return Err("TopCinema image exceeds the 6 MiB limit".to_owned());
-    }
-    let mime = response
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("image/jpeg")
-        .to_owned();
-    if !mime.to_ascii_lowercase().starts_with("image/") {
-        return Err(format!("Unexpected TopCinema image content type: {mime}"));
-    }
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|error| format!("TopCinema image response could not be read: {error}"))?;
-    if bytes.is_empty() || bytes.len() > IMAGE_MAX_BYTES {
-        return Err("TopCinema image response was empty or too large".to_owned());
-    }
-    use base64::Engine;
-    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+    SITE.image(url).await
 }
+
 /// A series page can list many seasons; each one is a page request.
 const MAX_SEASONS: usize = 40;
 /// Season pages and server lookups run this many requests at a time.
 const PARALLEL_REQUESTS: usize = 4;
-const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
-static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
-
-fn client() -> Result<&'static reqwest::Client, String> {
-    CLIENT
-        .get_or_init(|| {
-            reqwest::Client::builder()
-                // Detail links are canonical and include their trailing slash;
-                // refusing redirects keeps a hostile page from bouncing the
-                // request to another host.
-                .redirect(reqwest::redirect::Policy::none())
-                .user_agent(UA)
-                .connect_timeout(std::time::Duration::from_secs(8))
-                .timeout(std::time::Duration::from_secs(30))
-                .build()
-                .map_err(|error| error.to_string())
-        })
-        .as_ref()
-        .map_err(Clone::clone)
-}
-
 fn layout_changed(flow: &'static str, expected: &'static str) -> String {
-    format!("TopCinema provider layout changed while parsing {flow}; expected {expected}.")
+    SITE.layout_changed(flow, expected)
 }
 
 /// TopCinema is on unless its flag is set to a false value.
 pub fn provider_enabled() -> bool {
-    crate::providers::provider_flag_enabled("ANIME3RB_ENABLE_TOPCINEMA_PROVIDER")
+    crate::providers::provider_flag_enabled(ENABLE_FLAG)
 }
+
+pub(crate) const ENABLE_FLAG: &str = "ANIME3RB_ENABLE_TOPCINEMA_PROVIDER";
 
 fn decode(value: &str) -> String {
     urlencoding::decode(value)
@@ -464,47 +408,10 @@ fn category_url(kind: &str, page: u32, genre: Option<&str>) -> Result<String, St
     Ok(path)
 }
 
-async fn read_body(response: reqwest::Response) -> Result<String, String> {
-    if response
-        .content_length()
-        .is_some_and(|length| length > MAX_PAGE_BYTES as u64)
-    {
-        return Err("TopCinema response exceeds the 4 MiB limit".to_owned());
-    }
-    let status = response.status();
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|error| format!("TopCinema response could not be read: {error}"))?;
-    if bytes.len() > MAX_PAGE_BYTES {
-        return Err("TopCinema response exceeds the 4 MiB limit".to_owned());
-    }
-    if !status.is_success() {
-        return Err(format!("TopCinema request failed with HTTP {status}"));
-    }
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
-
-/// Page loads feed the provider health shown in Settings, the same way CNo's
-/// API calls do; without this TopCinema always read "Not checked".
+/// Page loads feed the provider health shown in Settings.
 async fn get_page(path: &str) -> Result<String, String> {
-    let result = get_page_inner(path).await;
-    match &result {
-        Ok(_) => crate::provider_reliability::record_success(TOPCINEMA_PROVIDER_ID),
-        Err(error) => crate::provider_reliability::record_failure(TOPCINEMA_PROVIDER_ID, error),
-    }
-    result
-}
-
-async fn get_page_inner(path: &str) -> Result<String, String> {
     let url = site_url(path).ok_or_else(|| "Unsupported TopCinema request URL".to_owned())?;
-    let response = client()?
-        .get(url)
-        .header("accept", "text/html,application/xhtml+xml")
-        .send()
-        .await
-        .map_err(|error| format!("TopCinema request failed: {error}"))?;
-    read_body(response).await
+    SITE.get(&url).await
 }
 
 fn ascii_digit(character: char) -> Option<char> {
@@ -869,7 +776,7 @@ fn embed_source(label: String, url: reqwest::Url) -> Source {
         server_name: label,
         target: PlaybackTarget::Embed {
             url: url.to_string(),
-            provider: TOPCINEMA_PROVIDER_ID.to_owned(),
+            provider: crate::scrape::parsing::urls::FILEHOST_EMBEDS.to_owned(),
         },
         mime: None,
         headers: BTreeMap::new(),
@@ -879,73 +786,6 @@ fn embed_source(label: String, url: reqwest::Url) -> Source {
         transcript: None,
         proxied: false,
     }
-}
-
-/// An embed server whose stream was pulled out of its page, so it plays in
-/// the app's own player instead of the host's iframe.
-fn own_player_source(embed: &Source, stream: crate::providers::embeds::ResolvedStream) -> Source {
-    let (target, mime) = if stream.hls {
-        (
-            PlaybackTarget::Direct { url: stream.url.clone() },
-            Some("application/vnd.apple.mpegurl".to_owned()),
-        )
-    } else {
-        (PlaybackTarget::Direct { url: stream.url.clone() }, Some("video/mp4".to_owned()))
-    };
-    Source {
-        label: embed.label.clone(),
-        res: None,
-        premium: false,
-        src: stream.url,
-        provider_id: TOPCINEMA_PROVIDER_ID.to_owned(),
-        server_id: embed.server_id.clone(),
-        server_name: embed.server_name.clone(),
-        target,
-        mime,
-        headers: BTreeMap::new(),
-        referer: None,
-        subtitles: Vec::new(),
-        audio_tracks: Vec::new(),
-        transcript: None,
-        proxied: stream.hls && stream.referer.is_some(),
-    }
-}
-
-/// Resolves every embed server at once. Servers whose stream was found come
-/// first (HLS, then files) and play in the app's player; the rest stay as
-/// iframes so a title never loses a server.
-async fn prefer_own_player(sources: Vec<Source>) -> Vec<Source> {
-    let mut tasks = tokio::task::JoinSet::new();
-    for (position, source) in sources.iter().enumerate() {
-        let Ok(url) = reqwest::Url::parse(&source.src) else { continue };
-        tasks.spawn(async move {
-            let resolved = tokio::time::timeout(
-                std::time::Duration::from_secs(15),
-                crate::providers::embeds::resolve(&url, &format!("{BASE}/")),
-            )
-            .await
-            .ok()
-            .flatten();
-            (position, resolved)
-        });
-    }
-    let mut resolved: Vec<Option<crate::providers::embeds::ResolvedStream>> = vec![None; sources.len()];
-    while let Some(joined) = tasks.join_next().await {
-        if let Ok((position, stream)) = joined {
-            resolved[position] = stream;
-        }
-    }
-    let mut hls = Vec::new();
-    let mut files = Vec::new();
-    let mut embeds = Vec::new();
-    for (source, stream) in sources.into_iter().zip(resolved) {
-        match stream {
-            Some(stream) if stream.hls => hls.push(own_player_source(&source, stream)),
-            Some(stream) => files.push(own_player_source(&source, stream)),
-            None => embeds.push(source),
-        }
-    }
-    hls.into_iter().chain(files).chain(embeds).collect()
 }
 
 /// Turns resolved servers into embed sources. Every server is kept unless its
@@ -963,7 +803,7 @@ fn sources_from_servers(servers: Vec<ServerEntry>) -> Result<Vec<Source>, String
             continue;
         };
         if crate::scrape::parsing::urls::embedded_player_provider(url.as_str())
-            != Some(TOPCINEMA_PROVIDER_ID)
+            != Some(crate::scrape::parsing::urls::FILEHOST_EMBEDS)
         {
             // The site rotates third-party hosts; an unreviewed host must never
             // reach the iframe. Keep the reviewed servers and report the rest.
@@ -999,22 +839,11 @@ async fn fetch_server_embed(
     post_id: String,
     index: String,
 ) -> Result<Option<String>, String> {
-    // Both values passed `small_number`, so they are plain ASCII digits and
-    // need no form encoding.
-    let response = client()?
-        .post(SERVER_ENDPOINT)
-        .header("accept", "text/html, */*; q=0.01")
-        .header("x-requested-with", "XMLHttpRequest")
-        .header("referer", referer)
-        .header(
-            "content-type",
-            "application/x-www-form-urlencoded; charset=UTF-8",
-        )
-        .body(format!("id={post_id}&i={index}"))
-        .send()
-        .await
-        .map_err(|error| format!("TopCinema server request failed: {error}"))?;
-    let body = read_body(response).await?;
+    let endpoint = reqwest::Url::parse(SERVER_ENDPOINT).map_err(|error| error.to_string())?;
+    let referer = reqwest::Url::parse(&referer).map_err(|error| error.to_string())?;
+    let body = SITE
+        .post_form(&endpoint, &referer, &[("id", &post_id), ("i", &index)])
+        .await?;
     Ok(parse_server_response(&body))
 }
 
@@ -1200,7 +1029,8 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
     let servers = parse_watch_page(&html)?;
     let poster = poster(&Document::from(html.as_str()));
     let servers = resolve_servers(&watch, servers).await;
-    let sources = prefer_own_player(sources_from_servers(servers)?).await;
+    let sources =
+        crate::providers::embeds::prefer_own_player(sources_from_servers(servers)?, &format!("{BASE}/")).await;
     Ok(EpisodeData {
         sources,
         poster,
@@ -1300,6 +1130,10 @@ impl ProviderAdapter for TopCinemaAdapter {
 
     fn image(&self, url: String) -> AdapterFuture<'_, String> {
         Box::pin(async move { fetch_image(&url).await })
+    }
+
+    fn owns_image_host(&self, host: &str) -> bool {
+        is_image_host(host)
     }
 
     fn work(&self, url: String) -> AdapterFuture<'_, Option<MediaWork>> {
@@ -1642,7 +1476,7 @@ mod tests {
             .all(|source| source.provider_id == TOPCINEMA_PROVIDER_ID));
         assert!(sources.iter().all(|source| matches!(
             &source.target,
-            PlaybackTarget::Embed { provider, url } if provider == TOPCINEMA_PROVIDER_ID && *url == source.src
+            PlaybackTarget::Embed { provider, url } if provider == crate::scrape::parsing::urls::FILEHOST_EMBEDS && *url == source.src
         )));
         assert!(sources.iter().all(|source| source.mime.is_none()));
         assert!(sources.iter().all(|source| source.res.is_none()));

@@ -5,7 +5,7 @@ import { EmbeddedPlayer } from "./EmbeddedPlayer";
 
 const target = {
   type: "embed" as const,
-  provider: "topcinema",
+  provider: "filehost",
   url: "https://topcinema.media/embed/film/1",
 };
 const episodeUrl = "https://anime3rb.com/episode/example/1";

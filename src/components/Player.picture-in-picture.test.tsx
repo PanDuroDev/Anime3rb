@@ -42,7 +42,7 @@ const media = vi.hoisted(() => ({
       src: "https://topcinema.media/embed/film/1",
       target: {
         type: "embed",
-        provider: "topcinema",
+        provider: "filehost",
         url: "https://topcinema.media/embed/film/1",
       },
     },

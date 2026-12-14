@@ -1,0 +1,1 @@
+//! ArabSeed provider (being written).

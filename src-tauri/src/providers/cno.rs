@@ -114,9 +114,11 @@ async fn get_json_inner(path: &str) -> Result<Value, String> {
     serde_json::from_slice(&bytes).map_err(|error| format!("CNo returned invalid JSON: {error}"))
 }
 
+pub(crate) const ENABLE_FLAG: &str = "ANIME3RB_ENABLE_CNO_PROVIDER";
+
 /// CNo is on unless its flag is set to a false value.
 pub fn provider_enabled() -> bool {
-    crate::providers::provider_flag_enabled("ANIME3RB_ENABLE_CNO_PROVIDER")
+    crate::providers::provider_flag_enabled(ENABLE_FLAG)
 }
 
 #[derive(Debug, Deserialize)]
@@ -1045,6 +1047,10 @@ impl ProviderAdapter for CnoAdapter {
 
     fn image(&self, url: String) -> AdapterFuture<'_, String> {
         Box::pin(async move { fetch_image(&url).await })
+    }
+
+    fn owns_image_host(&self, host: &str) -> bool {
+        matches!(host, "image.tmdb.org" | "media.themoviedb.org")
     }
 
     fn subtitle_track(&self, url: String, format: String) -> AdapterFuture<'_, String> {

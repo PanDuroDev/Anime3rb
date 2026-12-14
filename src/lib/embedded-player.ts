@@ -1,7 +1,9 @@
 import type { PlaybackTarget, Source } from "./api";
 
 export const EMBEDDED_PLAYER_HOSTS = {
-  topcinema: [
+  // Shared file hosts used by TopCinema and ArabSeed servers. They run in an
+  // opaque sandbox. Keep in sync with `embedded_player_provider` in Rust.
+  filehost: [
     "topcinema.media",
     "web.topcinema.cam",
     "web10.topcinema.cam",

@@ -297,6 +297,75 @@ pub async fn resolve(embed: &reqwest::Url, page_referer: &str) -> Option<Resolve
     verify(stream, &landed).await
 }
 
+// --- Sources ---------------------------------------------------------------
+
+use crate::scrape::parsing::sources::{PlaybackTarget, Source};
+
+/// An embed server whose stream was pulled out of its page, so it plays in
+/// the app's own player instead of the host's iframe.
+fn own_player_source(embed: &Source, stream: ResolvedStream) -> Source {
+    let mime = if stream.hls { "application/vnd.apple.mpegurl" } else { "video/mp4" };
+    Source {
+        label: embed.label.clone(),
+        res: embed.res,
+        premium: false,
+        src: stream.url.clone(),
+        provider_id: embed.provider_id.clone(),
+        server_id: embed.server_id.clone(),
+        server_name: embed.server_name.clone(),
+        target: PlaybackTarget::Direct { url: stream.url },
+        mime: Some(mime.to_owned()),
+        headers: std::collections::BTreeMap::new(),
+        referer: None,
+        subtitles: Vec::new(),
+        audio_tracks: Vec::new(),
+        transcript: None,
+        proxied: stream.hls && stream.referer.is_some(),
+    }
+}
+
+/// Resolves every embed source at once, loading each embed page with
+/// `page_referer` (the provider page that hosts the iframe). Sources whose
+/// stream was found come first (direct ones untouched, then HLS, then files)
+/// and play in the app's player; the rest stay as iframes so a title never
+/// loses a server.
+pub async fn prefer_own_player(sources: Vec<Source>, page_referer: &str) -> Vec<Source> {
+    let mut tasks = tokio::task::JoinSet::new();
+    for (position, source) in sources.iter().enumerate() {
+        if !matches!(source.target, PlaybackTarget::Embed { .. }) {
+            continue;
+        }
+        let Ok(url) = reqwest::Url::parse(&source.src) else { continue };
+        let referer = page_referer.to_owned();
+        tasks.spawn(async move {
+            let resolved = tokio::time::timeout(Duration::from_secs(15), resolve(&url, &referer))
+                .await
+                .ok()
+                .flatten();
+            (position, resolved)
+        });
+    }
+    let mut resolved: Vec<Option<ResolvedStream>> = vec![None; sources.len()];
+    while let Some(joined) = tasks.join_next().await {
+        if let Ok((position, stream)) = joined {
+            resolved[position] = stream;
+        }
+    }
+    let mut direct = Vec::new();
+    let mut hls = Vec::new();
+    let mut files = Vec::new();
+    let mut embeds = Vec::new();
+    for (source, stream) in sources.into_iter().zip(resolved) {
+        match stream {
+            Some(stream) if stream.hls => hls.push(own_player_source(&source, stream)),
+            Some(stream) => files.push(own_player_source(&source, stream)),
+            None if matches!(source.target, PlaybackTarget::Direct { .. }) => direct.push(source),
+            None => embeds.push(source),
+        }
+    }
+    direct.into_iter().chain(hls).chain(files).chain(embeds).collect()
+}
+
 // --- Stream proxy ---------------------------------------------------------
 
 struct Grant {

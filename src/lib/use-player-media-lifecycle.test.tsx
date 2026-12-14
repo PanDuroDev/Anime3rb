@@ -162,7 +162,7 @@ it("tracks embedded progress without loading the iframe URL as a video or markin
       res: null,
       premium: false,
       src: embedUrl,
-      target: { type: "embed", provider: "topcinema", url: embedUrl },
+      target: { type: "embed", provider: "filehost", url: embedUrl },
     }],
     poster: "",
     thumbs: "",
@@ -197,7 +197,7 @@ it("persists a backward embedded seek immediately instead of waiting for the nex
       res: null,
       premium: false,
       src: embedUrl,
-      target: { type: "embed", provider: "topcinema", url: embedUrl },
+      target: { type: "embed", provider: "filehost", url: embedUrl },
     }],
     poster: "",
     thumbs: "",
@@ -228,7 +228,7 @@ it("flushes an outgoing episode's embedded checkpoint under its own URL", async 
       res: null,
       premium: false,
       src: embedUrl,
-      target: { type: "embed", provider: "topcinema", url: embedUrl },
+      target: { type: "embed", provider: "filehost", url: embedUrl },
     }],
     poster: "",
     thumbs: "",
@@ -662,7 +662,7 @@ it("continues from the embedded server's position when switching back to a direc
   const embedUrl = "https://topcinema.media/embed/film/1";
   vi.mocked(episode).mockResolvedValueOnce({
     sources: [
-      { label: "TopCinema", res: null, premium: false, src: embedUrl, target: { type: "embed", provider: "topcinema", url: embedUrl } },
+      { label: "TopCinema", res: null, premium: false, src: embedUrl, target: { type: "embed", provider: "filehost", url: embedUrl } },
       { label: "720p", res: 720, premium: false, src: sourceA },
     ],
     poster: "",

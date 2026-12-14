@@ -76,7 +76,7 @@ export function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
   }
   const url = animeSlugFromUrl(item.url) ? item.url : canonicalAnimeUrlFromEpisode(item.url);
   if (url) return { url, name: item.name, image: item.image };
-  // CNo and TopCinema cards carry no identity from the backend; their URL
+  // Cards from non-Anime3rb providers carry no identity from the backend; their URL
   // names the provider and the work, so they can be saved like Anime3rb ones.
   const providerId = providerIdFromUrl(item.url);
   if (!providerId || providerId === "anime3rb") return null;

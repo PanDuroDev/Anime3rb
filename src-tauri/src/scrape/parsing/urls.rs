@@ -158,6 +158,11 @@ pub(crate) fn valid_video_source_url(value: &str) -> bool {
         && host.split('.').count() >= 2
 }
 
+/// The iframe group of the shared third-party file hosts (vidtube, streamtape,
+/// voe, ...) that TopCinema and ArabSeed servers point at. The webview runs
+/// them in an opaque sandbox.
+pub(crate) const FILEHOST_EMBEDS: &str = "filehost";
+
 /// Resolve an embedded player only for providers explicitly approved by the app.
 /// Host matching is exact: subdomains and lookalike suffixes are not trusted.
 pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
@@ -210,14 +215,14 @@ pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
         | "uqload.cx"
         | "uqload.io"
         | "uqload.is"
-        | "uqload.net" => Some("topcinema"),
+        | "uqload.net" => Some(FILEHOST_EMBEDS),
         _ => None,
     }
 }
 
 #[cfg(test)]
 mod embedded_player_tests {
-    use super::embedded_player_provider;
+    use super::{embedded_player_provider, FILEHOST_EMBEDS};
 
     #[test]
     fn accepts_only_the_exact_https_topcinema_hosts() {
@@ -242,7 +247,7 @@ mod embedded_player_tests {
             "https://ok.ru/videoembed/6988493818565",
             "https://uqload.io/embed-8f86630exopi.html",
         ] {
-            assert_eq!(embedded_player_provider(url), Some("topcinema"));
+            assert_eq!(embedded_player_provider(url), Some(FILEHOST_EMBEDS));
         }
     }
 

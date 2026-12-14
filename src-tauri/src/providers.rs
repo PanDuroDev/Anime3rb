@@ -9,7 +9,10 @@ use std::sync::OnceLock;
 use tauri::AppHandle;
 
 pub mod cno;
+pub(crate) mod akwam;
+pub(crate) mod arabseed;
 pub(crate) mod embeds;
+pub(crate) mod site;
 pub(crate) mod topcinema;
 
 pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
@@ -275,6 +278,12 @@ pub trait ProviderAdapter: Send + Sync {
     fn image(&self, _url: String) -> AdapterFuture<'_, String> {
         Box::pin(async { Err("Provider does not implement image proxying".to_owned()) })
     }
+    /// Poster hosts this provider serves through [`ProviderAdapter::image`].
+    /// The webview's image command has no provider argument, so it asks every
+    /// registered provider.
+    fn owns_image_host(&self, _host: &str) -> bool {
+        false
+    }
     fn anime_metadata(
         &self,
         _anime_url: String,
@@ -363,28 +372,46 @@ impl ProviderRegistry {
     pub fn supports(&self, id: &str, capability: Capability) -> Result<bool, String> {
         Ok(self.get(id)?.entry().capabilities.supports(capability))
     }
+
+    /// The id of the provider that proxies posters from `host`.
+    pub fn image_provider(&self, host: &str) -> Option<&str> {
+        self.adapters
+            .iter()
+            .find(|(_, adapter)| adapter.owns_image_host(host))
+            .map(|(id, _)| id.as_str())
+    }
 }
 
 static REGISTRY: OnceLock<ProviderRegistry> = OnceLock::new();
 
+/// A provider that ships on and can be hidden with an environment flag.
+struct OptionalProvider {
+    flag: &'static str,
+    adapter: fn() -> Box<dyn ProviderAdapter>,
+}
+
+/// Every provider besides Anime3rb, in Settings order. Adding a provider is
+/// one module plus one line here (and its entry in src/lib/provider-definitions.ts).
+const OPTIONAL_PROVIDERS: &[OptionalProvider] = &[
+    OptionalProvider { flag: cno::ENABLE_FLAG, adapter: || Box::new(cno::CnoAdapter) },
+    OptionalProvider { flag: topcinema::ENABLE_FLAG, adapter: || Box::new(topcinema::TopCinemaAdapter) },
+];
+
+fn build_registry(enabled: impl Fn(&str) -> bool) -> ProviderRegistry {
+    let mut registry = ProviderRegistry::new();
+    registry
+        .register(Box::new(Anime3rbAdapter))
+        .expect("the Anime3rb adapter is registered exactly once");
+    for provider in OPTIONAL_PROVIDERS.iter().filter(|provider| enabled(provider.flag)) {
+        registry
+            .register((provider.adapter)())
+            .expect("each optional provider is registered exactly once");
+    }
+    registry
+}
+
 pub fn registry() -> &'static ProviderRegistry {
-    REGISTRY.get_or_init(|| {
-        let mut registry = ProviderRegistry::new();
-        registry
-            .register(Box::new(Anime3rbAdapter))
-            .expect("the Anime3rb adapter is registered exactly once");
-        if cno::provider_enabled() {
-            registry
-                .register(Box::new(cno::CnoAdapter))
-                .expect("the CNo adapter is registered exactly once");
-        }
-        if topcinema::provider_enabled() {
-            registry
-                .register(Box::new(topcinema::TopCinemaAdapter))
-                .expect("the TopCinema adapter is registered exactly once");
-        }
-        registry
-    })
+    REGISTRY.get_or_init(|| build_registry(provider_flag_enabled))
 }
 
 /// Resolve a command's optional provider id. Omitting it keeps the existing
@@ -393,17 +420,10 @@ pub fn resolve(provider: Option<&str>) -> Result<&'static dyn ProviderAdapter, S
     registry().get(provider.unwrap_or(ANIME3RB_PROVIDER_ID))
 }
 
-/// Images have no provider argument in the webview, so route the hosts that
-/// only CNo uses to the CNo adapter.
+/// Images have no provider argument in the webview, so route a poster to the
+/// registered provider that owns its host.
 pub fn provider_for_image_url(url: &str) -> Option<&'static str> {
-    let host = reqwest::Url::parse(url).ok()?.host_str()?.to_owned();
-    if matches!(host.as_str(), "image.tmdb.org" | "media.themoviedb.org") {
-        cno::provider_enabled().then_some(cno::CNO_PROVIDER_ID)
-    } else if topcinema::is_image_host(&host) {
-        topcinema::provider_enabled().then_some(topcinema::TOPCINEMA_PROVIDER_ID)
-    } else {
-        None
-    }
+    registry().image_provider(reqwest::Url::parse(url).ok()?.host_str()?)
 }
 
 /// Capability lookup for optional enrichment. Unknown providers still error;
@@ -689,6 +709,28 @@ mod contract_tests {
     #[tokio::test]
     async fn topcinema_adapter_passes_the_shared_contract_suite() {
         assert_provider_contract(&topcinema::TopCinemaAdapter).await;
+    }
+
+    #[test]
+    fn every_optional_provider_registers_once_and_flags_hide_them() {
+        let all = build_registry(|_| true);
+        let ids: Vec<String> = all.entries().into_iter().map(|entry| entry.id).collect();
+        assert_eq!(ids.len(), OPTIONAL_PROVIDERS.len() + 1, "{ids:?}");
+        assert!(ids.contains(&ANIME3RB_PROVIDER_ID.to_owned()));
+        let flags: std::collections::BTreeSet<&str> = OPTIONAL_PROVIDERS.iter().map(|p| p.flag).collect();
+        assert_eq!(flags.len(), OPTIONAL_PROVIDERS.len(), "each provider has its own flag");
+
+        let anime_only = build_registry(|_| false);
+        assert_eq!(anime_only.entries().len(), 1);
+    }
+
+    #[test]
+    fn posters_route_to_the_provider_that_owns_their_host() {
+        let all = build_registry(|_| true);
+        assert_eq!(all.image_provider("image.tmdb.org"), Some(cno::CNO_PROVIDER_ID));
+        assert_eq!(all.image_provider("topcineema.com"), Some(topcinema::TOPCINEMA_PROVIDER_ID));
+        assert_eq!(all.image_provider("example.com"), None);
+        assert_eq!(build_registry(|_| false).image_provider("image.tmdb.org"), None);
     }
 
     #[test]

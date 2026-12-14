@@ -194,7 +194,7 @@ export default function HomeScreen({
               resume(animeUrlFor(item.url), episodeNumber(item.url));
               return;
             }
-            // CNo and TopCinema episode URLs carry no Anime3rb-style episode
+            // Other providers' episode URLs carry no Anime3rb-style episode
             // number, so their card opens the title, where the next episode
             // is marked.
             const mediaUrl = seen.get(item.url)?.mediaUrl;

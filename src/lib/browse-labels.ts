@@ -21,7 +21,7 @@ const ARABIC = /[\u0600-\u06ff]/;
 
 /**
  * Anime3rb sends Arabic labels, so its options get a label derived from the
- * value. CNo and TopCinema send English labels ("Action & Adventure"), which
+ * value. Movie providers send English labels ("Action & Adventure"), which
  * read better than anything derived from their values ("tv-10759").
  */
 export function browseFilterLabel(option: { value: string; label?: string }): string {

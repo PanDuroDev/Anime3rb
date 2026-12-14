@@ -30,7 +30,7 @@ describe("embedded player allowlist", () => {
       "https://streamtape.cc/e/rorJAqlxMMfbjbX",
       "https://ok.ru/videoembed/6988493818565",
     ]) {
-      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "topcinema", url })).toBe(true);
+      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "filehost", url })).toBe(true);
     }
   });
 
@@ -76,7 +76,7 @@ describe("embedded player allowlist", () => {
       "https://voe.sx/e/1#fragment",
       "https://voe.sx./e/1",
     ]) {
-      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "topcinema", url })).toBe(false);
+      expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "filehost", url })).toBe(false);
     }
   });
 
@@ -99,7 +99,7 @@ describe("embedded player allowlist", () => {
     expect(resolvePlaybackTarget({
       ...directSource,
       src: "https://attacker.example/embed/1",
-      target: { type: "embed", provider: "topcinema", url: "https://topcinema.media/embed/1" },
+      target: { type: "embed", provider: "filehost", url: "https://topcinema.media/embed/1" },
     })).toBeNull();
   });
 
