@@ -4,7 +4,7 @@ An unofficial desktop and Android client for [anime3rb.com](https://anime3rb.com
 **Tauri 2, React 19 and TypeScript**, with a Rust backend for scraping and metadata. The
 interface is English only and styled after macOS and iOS.
 
-**Current release: [v0.7.2](https://github.com/PanDuroDev/Anime3rb/releases/latest)** ·
+**Current release: [v0.7.3](https://github.com/PanDuroDev/Anime3rb/releases/latest)** ·
 [All releases](https://github.com/PanDuroDev/Anime3rb/releases) · [Changelog](CHANGELOG.md)
 
 ## Download
@@ -49,26 +49,26 @@ The release workflow builds no Linux, macOS or iOS packages, and those platforms
 ### Player
 - HLS and MP4 playback (hls.js), with several servers and qualities per episode, including Auto quality.
 - Subtitle and audio track selection, and a transcript panel when the source provides one.
-- Playback speed from 0.5× to 2×, theater mode, fullscreen and picture-in-picture.
+- Playback speed from 0.5× to 2×, theater mode (desktop), fullscreen and picture-in-picture.
 - **Skip opening / ending** using AniSkip times, optionally automatic, plus a **Next** pill with a
   frame thumbnail.
 - **Auto Next** (off by default) moves to the next episode when one ends.
-- **Cinematic light**: an ambient glow from the video around the player.
+- **Cinematic light**: a glow from the video around the player.
 - Hover previews on the seek bar, and an app-styled right-click menu on the video.
 - Each episode resumes where you left it.
 - Keyboard shortcuts: `Space`/`K` to play or pause, `←`/`→` to seek 5 s, `M` to mute,
   `F` for fullscreen, and `Esc` to close the settings menu. The on-screen buttons skip 10 s.
-- Phone layout with larger controls, a control lock, and a first tap that only reveals hidden controls.
+- Phone layout with compact controls, a control lock, and a first tap that only reveals hidden controls.
 
 ### Profiles, library and data
 - Up to 8 **local profiles** on the *Who's watching?* screen, each with its own avatar, history,
   Watchlist, Favorites and settings. A profile can have an optional password, stored as a salted
-  PBKDF2 hash. Everything stays on the device: there is no server account.
+  PBKDF2 hash and asked for each time the app starts. Everything stays on the device: there is no server account.
 - **Watch history**, **Watchlist** and **Favorites** screens.
 - **Backup**: export the active profile's history, Watchlist, Favorites and settings to a JSON
   file, and import it again by merging or replacing.
 - **Settings**: Light, Dark or System appearance, playback options, a filter that hides adult
-  content, a desktop window halo, and update checks.
+  content, a desktop window halo (off by default), and update checks.
 
 ### Desktop
 - A frameless window with macOS-style traffic-light buttons, draggable from the top bar and sidebar.
@@ -168,7 +168,7 @@ npm run tauri android dev
 - **Releasing:** a maintainer comments on [issue #15](https://github.com/PanDuroDev/Anime3rb/issues/15):
 
   ```
-  /release 0.7.2
+  /release 0.7.3
   Release notes…
   ```
 

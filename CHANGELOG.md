@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.3 — 2026-12-14
+
+- Fixes data loss: repairing damaged account data keeps your profiles and their data, and damaged or newer progress and library data is kept read-only instead of being overwritten.
+- Locks a profile that has a password again each time the app starts.
+- Shows a notice when a save fails because the device is full, and limits watch history to the newest 2000 entries per profile.
+- Fixes cinema mode showing a blank grey screen. Cinematic light now shows, as a glow around the player. Cinema mode is hidden on phones.
+- Makes the phone player controls smaller, with the progress bar just above them.
+- Player fixes:
+  - Volume is kept on the next episode.
+  - Keyboard shortcuts work after clicking a player button.
+  - Playback continues when you pick another episode.
+  - Picture in Picture keeps playing when the window is hidden.
+  - Skip times retry after a failed lookup and use the episode's own provider.
+- Shows Home faster on later launches. Desktop window halo is off by default and stops while the window is maximized or minimized.
+- Reports a vid3rb outage at once. Adds timeouts to Kitsu, AniZip and Nogitsu requests, and fixes TopCinema season and episode numbers.
+- Merging a backup keeps this profile's settings. A failed Android update check shows an error. Opening an `anime3rb://` link brings the app forward. The uninstaller removes only its own install folder.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.3)
+
 ## 0.7.2 — 2026-12-14
 
 - Fixes a bug where, after closing the app, an episode could resume at the minute you reached in the episode before it. Positions the bug already saved are no longer used.
