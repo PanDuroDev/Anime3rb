@@ -215,3 +215,13 @@ body {
   border-inline-start-color: var(--accent);
   background: var(--accent-tint);
 }
+
+/* iPhone and iPad: the page reaches under the notch and the home indicator
+   (viewport-fit=cover), so the top bar and the sides keep clear of them. */
+.app[data-platform="ios"] .topbar {
+  padding-top: env(safe-area-inset-top, 0px);
+  min-height: calc(var(--topbar-height, 52px) + env(safe-area-inset-top, 0px));
+}
+.app[data-platform="ios"] .app-main {
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}

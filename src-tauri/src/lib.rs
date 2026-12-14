@@ -58,6 +58,15 @@ pub fn run() {
                 }
                 _app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
+                // Linux has no installer that registers anime3rb:// links for
+                // an AppImage, so the app registers itself when it starts.
+                #[cfg(target_os = "linux")]
+                {
+                    use tauri_plugin_deep_link::DeepLinkExt;
+                    if let Err(error) = _app.deep_link().register_all() {
+                        eprintln!("Unable to register anime3rb:// links: {error}");
+                    }
+                }
                 _app.handle().plugin(tauri_plugin_process::init())?;
             }
             Ok(())

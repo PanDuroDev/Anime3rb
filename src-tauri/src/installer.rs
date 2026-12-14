@@ -677,7 +677,9 @@ fn spawn_detached(program: &str, args: &[&str]) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    // The setup window only runs on Windows; these are Windows paths.
     #[test]
+    #[cfg_attr(not(windows), ignore = "Windows install paths")]
     fn normalizes_install_folder_names() {
         let dir = normalize_install_dir(r"C:\Users\test\Programs").unwrap();
         assert_eq!(dir.file_name().unwrap(), APP_NAME);

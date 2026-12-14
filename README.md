@@ -15,12 +15,23 @@ Every release ships these files:
 | --- | --- |
 | Windows x64 | `Anime3rb_<version>_x64-setup.exe` (NSIS installer) and `Anime3rb_<version>_x64_en-US.msi`, each with an updater `.sig` file |
 | Android | Release-signed APKs, one per ABI: `app-arm64-v8a-release.apk`, `app-armeabi-v7a-release.apk`, `app-x86_64-release.apk` and `app-x86-release.apk` |
+| macOS 11+ | `Anime3rb_<version>_universal.dmg` (Apple silicon and Intel) and the updater bundle `Anime3rb_<version>_universal.app.tar.gz` with its `.sig` |
+| Linux x64 | `Anime3rb_<version>_amd64.AppImage`, `Anime3rb_<version>_amd64.deb` and `Anime3rb-<version>-1.x86_64.rpm`, with updater `.sig` files |
+| iOS / iPadOS 15+ | `Anime3rb_<version>_unsigned.ipa`, for sideloading |
 
 Most phones need `app-arm64-v8a-release.apk`. Release APKs are signed with the project's
 production key, so a new APK installs over the previous one. The APKs are distributed on GitHub
 only, not on Google Play.
 
-The release workflow builds no Linux, macOS or iOS packages, and those platforms are not supported.
+**macOS:** the app is ad-hoc signed but not notarized (there is no Apple developer account), so
+the first launch needs **right-click → Open**, or `xattr -dr com.apple.quarantine /Applications/Anime3rb.app`.
+
+**Linux:** the AppImage runs on most distributions and carries its own GStreamer for video. The
+`.deb` depends on the distribution's GStreamer plugins.
+
+**iOS and iPadOS:** the IPA is unsigned. Install it with a sideloading app such as AltStore or
+Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app re-signed every
+7 days.
 
 ## Features
 
@@ -107,8 +118,8 @@ The app shows only what Anime3rb itself offers. It does not download videos and 
 - When the two filler sources disagree, the episode is labelled **Disputed**. Filler labels are fan
   references, not canon rulings.
 
-**More providers.** CNo, TopCinema, Akwam and ArabSeed ship next to Anime3rb on Windows and
-Android. Akwam and ArabSeed serve their own video files, so they play in the app's player;
+**More providers.** CNo, TopCinema, Akwam and ArabSeed ship next to Anime3rb on every
+platform. Akwam and ArabSeed serve their own video files, so they play in the app's player;
 TopCinema servers are unpacked to their video where possible. Setting
 `ANIME3RB_ENABLE_<CNO|TOPCINEMA|AKWAM|ARABSEED>_PROVIDER=0` hides one.
 
@@ -178,16 +189,18 @@ npm run tauri android dev
   ```
 
   `/release patch`, `/release minor` and `/release major` also work. The **Release command**
-  workflow bumps the version files, tags `v<version>`, builds Windows and Android, and publishes the
+  workflow bumps the version files, tags `v<version>`, builds Windows, Android, macOS, Linux and iOS, and publishes the
   GitHub Release with `latest.json`. A release can also be started from **Actions → Build Anime3rb
   → Run workflow** by entering a version.
-- **Pull requests** to `main` run the frontend, regression, Windows and Android validation builds.
+- **Pull requests** to `main` run the frontend and regression checks and build every platform. A failed
+  iOS build does not hold back a release of the other platforms.
 - **Scheduled checks:** a daily live-provider smoke test confirms that the scrapers still work
   against the real sites.
-- **Windows updates** use the signed Tauri updater manifest (`latest.json`) from the latest release.
+- **Windows, macOS and Linux updates** use the signed Tauri updater manifest (`latest.json`) from the latest release.
   The public key is in `src-tauri/tauri.conf.json`.
 - **Android updates:** the app checks the latest release and opens the matching APK in Android's
   package installer, where you confirm the update.
+- **iOS updates:** the app checks the latest release and opens the new IPA for your sideloading app.
 
 ## Notes
 

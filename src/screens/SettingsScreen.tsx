@@ -11,6 +11,7 @@ import {
   writeDesktopHaloPreference,
 } from "../lib/ambient";
 import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
+import { IS_IOS, IS_WINDOWS } from "../lib/platform";
 import { providerHealth, readProgress } from "../lib/api";
 import type { ProviderHealth } from "../lib/providers";
 import { getSelectedProvider, setSelectedProvider, subscribeProvider } from "../lib/provider-selection";
@@ -449,7 +450,7 @@ export default function SettingsScreen({
               <ToggleSwitch on={cinematicLight} />
             </button>
           </div>
-          {IS_DESKTOP && (
+          {IS_DESKTOP && IS_WINDOWS && (
             <div className="settings-row">
               <div className="settings-row-copy">
                 <h3>Desktop window halo</h3>
@@ -578,7 +579,9 @@ export default function SettingsScreen({
               <p>
                 {IS_DESKTOP
                   ? "Updates install in place."
-                  : "Updates download as an APK."}
+                  : IS_IOS
+                    ? "Updates download as an IPA for your sideloading app."
+                    : "Updates download as an APK."}
               </p>
             </div>
             <div className="settings-actions">
