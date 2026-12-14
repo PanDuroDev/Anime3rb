@@ -1053,7 +1053,7 @@ export default function App() {
                   aria-controls="account-menu" onClick={() => setAccountMenuOpen((open) => !open)}>
                   {currentAccount
                     ? <ProfileAvatarImage avatar={currentAccount.avatar} still initials={accountInitials(currentAccount.displayName, currentAccount.email)} />
-                    : <span>!</span>}
+                    : <Icon name="person" size={18} />}
                 </button>
                 {accountMenuOpen && (
                   <div className="account-menu-scrim" aria-hidden="true" data-tauri-drag-region="false" />
@@ -1064,7 +1064,7 @@ export default function App() {
                       <span className="account-menu-avatar" aria-hidden="true">
                         {currentAccount
                           ? <ProfileAvatarImage avatar={currentAccount.avatar} still initials={accountInitials(currentAccount.displayName, currentAccount.email)} />
-                          : <span>!</span>}
+                          : <Icon name="person" size={18} />}
                       </span>
                       <span className="account-menu-identity">
                         <strong>{accountStatus.corrupt ? "Account data error" : currentAccount?.displayName ?? "Guest"}</strong>

@@ -75,3 +75,10 @@ img.img-fade.is-loaded { animation: motion-fade-in var(--motion-medium) ease-out
 .toggle-switch.is-dragging .toggle-switch-thumb {
   box-shadow: 0 3px 8px rgba(0, 0, 0, .38), 0 0 0 .5px rgba(0, 0, 0, .08);
 }
+
+/* The account picture stays sharp above the blur its own menu casts, like
+   the window buttons; it is the control that closes the menu again. */
+html body .account-menu-toggle[aria-expanded="true"] {
+  position: relative;
+  z-index: 111;
+}
