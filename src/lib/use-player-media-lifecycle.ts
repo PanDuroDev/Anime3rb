@@ -221,14 +221,20 @@ export function usePlayerMediaLifecycle({
   const save = useCallback((entry: Progress, targetUrl = url) => {
     const meta = progressMetaByUrl.current.get(targetUrl);
     if (!meta) return;
-    saveProgress({
-      ...entry,
-      url: targetUrl,
-      anime: meta.anime,
-      image: meta.image,
-      name: meta.name,
-      ...meta.identity,
-    }, accountIdRef.current);
+    try {
+      saveProgress({
+        ...entry,
+        url: targetUrl,
+        anime: meta.anime,
+        image: meta.image,
+        name: meta.name,
+        ...meta.identity,
+      }, accountIdRef.current);
+    } catch {
+      // A read-only or full store must never stop playback; saves run inside
+      // media listeners and effect cleanups.
+      return;
+    }
     onProgressSaved();
   }, [url, onProgressSaved]);
 

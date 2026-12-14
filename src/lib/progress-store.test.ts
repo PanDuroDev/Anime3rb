@@ -199,3 +199,38 @@ describe("rows corrupted by the episode-switch bug", () => {
     }));
   });
 });
+
+describe("unreadable stored progress", () => {
+  it("keeps a copy of damaged text before a new save starts a fresh store", () => {
+    const { storage } = memoryStorage("{damaged");
+    const written = new Map<string, string>();
+    const keyed: ProgressStorage = {
+      getItem: (key) => (key === "a3:progress" ? "{damaged" : written.get(key) ?? null),
+      setItem: (key, value) => { written.set(key, value); },
+    };
+    void storage;
+    const store = createProgressStore(keyed);
+    expect(store.read()).toEqual([]);
+    store.save(progress);
+    const copies = [...written.entries()].filter(([key]) => key.startsWith("a3:progress:corrupt:"));
+    expect(copies).toEqual([[expect.any(String), "{damaged"]]);
+  });
+
+  it("refuses to save over data it could neither read nor back up", () => {
+    const keyed: ProgressStorage = {
+      getItem: (key) => (key === "a3:progress" ? "{damaged" : null),
+      setItem: () => { throw new Error("quota"); },
+    };
+    const store = createProgressStore(keyed);
+    expect(store.read()).toEqual([]);
+    expect(() => store.save(progress)).toThrow(/read-only/);
+  });
+
+  it("refuses to save when the stored value cannot be read at all", () => {
+    const setItem = vi.fn();
+    const store = createProgressStore({ getItem: () => { throw new Error("denied"); }, setItem });
+    expect(store.read()).toEqual([]);
+    expect(() => store.save(progress)).toThrow(/read-only/);
+    expect(setItem).not.toHaveBeenCalled();
+  });
+});

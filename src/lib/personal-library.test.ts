@@ -298,3 +298,16 @@ describe("provider-aware personal library", () => {
   });
 
 });
+
+describe("unreadable stored library", () => {
+  it("keeps a copy of damaged text before the next change starts a fresh library", () => {
+    const written = new Map<string, string>();
+    const store = createPersonalLibraryStore({
+      getItem: (key) => (key === "a3:personal-library" ? "{damaged" : written.get(key) ?? null),
+      setItem: (key, value) => { written.set(key, value); },
+    });
+    store.add(anime);
+    expect([...written.entries()].filter(([key]) => key.startsWith("a3:personal-library:corrupt:")))
+      .toEqual([[expect.any(String), "{damaged"]]);
+  });
+});

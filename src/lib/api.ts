@@ -430,7 +430,9 @@ function progressStoreFor(accountId = getCurrentAccountId()) {
       try {
         return readBackupConsistentValue(scoped, key);
       } catch {
-        return null;
+        // A damaged import journal must not read as "no history": fall back
+        // to the stored value itself rather than an empty store.
+        return scoped.getItem(key);
       }
     },
     setItem(key, value) {

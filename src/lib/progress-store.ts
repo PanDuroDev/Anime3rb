@@ -72,6 +72,17 @@ export function normalizeStoredProgress(value: unknown): StoredProgress | null {
   };
 }
 
+/** Copy unreadable stored text to a side key; false if it could not be kept. */
+export function preserveCorruptCopy(storage: ProgressStorage, key: string, serialized: string): boolean {
+  const copyKey = key + ":corrupt:" + Date.now();
+  try {
+    storage.setItem(copyKey, serialized);
+    return storage.getItem(copyKey) === serialized;
+  } catch {
+    return false;
+  }
+}
+
 function cloneProgress(entry: StoredProgress): StoredProgress {
   return { ...entry };
 }
@@ -101,7 +112,7 @@ export function createProgressStore(
   let records: StoredProgress[] = [];
 
   const persist = (next: StoredProgress[]) => {
-    if (readOnly) throw new Error("Progress data was written by a newer app version and is read-only.");
+    if (readOnly) throw new Error("Progress data could not be read safely (it was damaged or written by a newer app version) and is read-only.");
     records = next.map(cloneProgress);
     try {
       storage.setItem(key, JSON.stringify({ version: PROGRESS_STORAGE_VERSION, records }));
@@ -117,6 +128,8 @@ export function createProgressStore(
     try {
       serialized = storage.getItem(key);
     } catch {
+      // Unreadable is not empty: saving now would overwrite the user's data.
+      readOnly = true;
       records = [];
       return records;
     }
@@ -129,6 +142,9 @@ export function createProgressStore(
     try {
       parsed = JSON.parse(serialized);
     } catch {
+      // Keep the damaged text beside the store before starting over, so a
+      // fresh save never destroys the only copy of the user's history.
+      readOnly = !preserveCorruptCopy(storage, key, serialized);
       records = [];
       return records;
     }
