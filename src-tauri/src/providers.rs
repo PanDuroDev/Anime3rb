@@ -395,6 +395,8 @@ struct OptionalProvider {
 const OPTIONAL_PROVIDERS: &[OptionalProvider] = &[
     OptionalProvider { flag: cno::ENABLE_FLAG, adapter: || Box::new(cno::CnoAdapter) },
     OptionalProvider { flag: topcinema::ENABLE_FLAG, adapter: || Box::new(topcinema::TopCinemaAdapter) },
+    OptionalProvider { flag: akwam::ENABLE_FLAG, adapter: || Box::new(akwam::AkwamAdapter) },
+    OptionalProvider { flag: arabseed::ENABLE_FLAG, adapter: || Box::new(arabseed::ArabSeedAdapter) },
 ];
 
 fn build_registry(enabled: impl Fn(&str) -> bool) -> ProviderRegistry {

@@ -378,7 +378,9 @@ fn grants() -> &'static Mutex<HashMap<String, Grant>> {
     GRANTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn grant(url: &reqwest::Url, referer: &str) {
+/// Lets [`stream_media`] and the `stream` protocol fetch `url`'s host with
+/// `referer`. Providers call this for direct files whose CDN checks the Referer.
+pub(crate) fn grant(url: &reqwest::Url, referer: &str) {
     let Some(host) = url.host_str().map(str::to_ascii_lowercase) else { return };
     let Ok(mut grants) = grants().lock() else { return };
     let now = Instant::now();
@@ -417,6 +419,138 @@ fn grant_playlist_hosts(base: &reqwest::Url, body: &[u8], referer: &str) {
             }
         }
     }
+}
+
+/// The `stream` URI scheme serves a referer-locked video file to the native
+/// video element, which cannot send a Referer of its own. The webview asks for
+/// `http://stream.localhost/<encoded https URL>` (`stream://localhost/...`
+/// on macOS and Linux); only granted hosts are fetched, and every answer is a
+/// byte range of at most [`STREAM_CHUNK`] so a two-hour film never sits in
+/// memory.
+const STREAM_CHUNK: u64 = 4 * 1024 * 1024;
+
+fn stream_error(status: u16, message: &str) -> tauri::http::Response<Vec<u8>> {
+    tauri::http::Response::builder()
+        .status(status)
+        .header("content-type", "text/plain")
+        .header("access-control-allow-origin", "*")
+        .body(message.as_bytes().to_vec())
+        .unwrap_or_default()
+}
+
+/// `bytes=N-` or `bytes=N-M` capped to one chunk; anything else starts at 0.
+fn chunk_range(header: Option<&str>) -> (u64, u64) {
+    let start_end = header
+        .and_then(|value| value.trim().strip_prefix("bytes="))
+        .and_then(|value| value.split_once('-'))
+        .and_then(|(start, end)| {
+            let start: u64 = start.trim().parse().ok()?;
+            let end = end.trim().parse::<u64>().ok();
+            Some((start, end))
+        });
+    let (start, end) = start_end.unwrap_or((0, None));
+    let capped = start.saturating_add(STREAM_CHUNK - 1);
+    (start, end.map_or(capped, |end| end.min(capped)).max(start))
+}
+
+fn stream_target(path: &str) -> Option<reqwest::Url> {
+    let decoded = urlencoding::decode(path.trim_start_matches('/')).ok()?;
+    safe_url(&decoded)
+}
+
+pub async fn stream_protocol_response(request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+    let Some(url) = stream_target(request.uri().path()) else {
+        return stream_error(400, "Unsupported stream URL");
+    };
+    let Some(referer) = granted_referer(&url) else {
+        return stream_error(403, "This stream host was not resolved by the app");
+    };
+    let range = request
+        .headers()
+        .get("range")
+        .and_then(|value| value.to_str().ok());
+    let (start, end) = chunk_range(range);
+    let Ok(client) = client() else {
+        return stream_error(500, "Stream client unavailable");
+    };
+    // ArabSeed's CDN is load balanced and some of its backends ignore Range
+    // and start sending the whole file. Such an answer is dropped and asked
+    // again; from the start of the file its first chunk is still usable.
+    let mut last_error = String::new();
+    for _ in 0..STREAM_ATTEMPTS {
+        let response = match client
+            .get(url.clone())
+            .header("referer", &referer)
+            .header("range", format!("bytes={start}-{end}"))
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                last_error = format!("Stream request failed: {error}");
+                continue;
+            }
+        };
+        let status = response.status().as_u16();
+        if status != 200 && status != 206 {
+            return stream_error(502, &format!("Stream request failed with HTTP {status}"));
+        }
+        let headers = response.headers().clone();
+        let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok()).map(str::to_owned);
+        let content_type = header("content-type")
+            .filter(|value| !value.starts_with("application/octet-stream"))
+            .unwrap_or_else(|| "video/mp4".to_owned());
+        let total = match (status, header("content-range")) {
+            (206, Some(range)) => range.rsplit('/').next().unwrap_or("*").to_owned(),
+            (200, _) if start == 0 => match response.content_length() {
+                Some(total) if total > 0 => total.to_string(),
+                _ => {
+                    last_error = "Stream server ignored the byte range".to_owned();
+                    continue;
+                }
+            },
+            _ => {
+                last_error = "Stream server ignored the byte range".to_owned();
+                continue;
+            }
+        };
+        let body = match read_prefix(response, (end - start + 1) as usize).await {
+            Ok(body) if !body.is_empty() => body,
+            Ok(_) => {
+                last_error = "Stream response was empty".to_owned();
+                continue;
+            }
+            Err(error) => {
+                last_error = format!("Stream response could not be read: {error}");
+                continue;
+            }
+        };
+        let last = start + body.len() as u64 - 1;
+        return tauri::http::Response::builder()
+            .status(206)
+            .header("content-type", content_type)
+            .header("accept-ranges", "bytes")
+            .header("access-control-allow-origin", "*")
+            .header("content-length", body.len().to_string())
+            .header("content-range", format!("bytes {start}-{last}/{total}"))
+            .body(body)
+            .unwrap_or_else(|_| stream_error(500, "Stream response failed"));
+    }
+    stream_error(502, &last_error)
+}
+
+const STREAM_ATTEMPTS: usize = 4;
+
+/// The first `wanted` bytes of a body; the rest is never downloaded.
+async fn read_prefix(mut response: reqwest::Response, wanted: usize) -> Result<Vec<u8>, String> {
+    let mut body = Vec::with_capacity(wanted.min(STREAM_CHUNK as usize));
+    while body.len() < wanted {
+        match response.chunk().await.map_err(|error| error.to_string())? {
+            Some(chunk) => body.extend_from_slice(&chunk[..chunk.len().min(wanted - body.len())]),
+            None => break,
+        }
+    }
+    Ok(body)
 }
 
 /// Plays a resolved embed stream: fetches a playlist, key or segment with the
@@ -461,6 +595,25 @@ pub async fn stream_media(url: String, range: Option<String>) -> Result<tauri::i
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_ranges_are_capped_to_one_chunk() {
+        assert_eq!(chunk_range(None), (0, STREAM_CHUNK - 1));
+        assert_eq!(chunk_range(Some("bytes=0-")), (0, STREAM_CHUNK - 1));
+        assert_eq!(chunk_range(Some("bytes=100-199")), (100, 199));
+        assert_eq!(chunk_range(Some("bytes=10-999999999")), (10, 10 + STREAM_CHUNK - 1));
+        assert_eq!(chunk_range(Some("items=1-2")), (0, STREAM_CHUNK - 1));
+    }
+
+    #[test]
+    fn stream_targets_decode_to_safe_https_urls() {
+        assert_eq!(
+            stream_target("/https%3A%2F%2Fcdn.example%2Fd%2Fvideo.mp4%3Ft%3D1").map(|url| url.to_string()),
+            Some("https://cdn.example/d/video.mp4?t=1".to_owned())
+        );
+        assert!(stream_target("/http%3A%2F%2Fcdn.example%2Fa.mp4").is_none());
+        assert!(stream_target("/https%3A%2F%2F127.0.0.1%2Fa.mp4").is_none());
+    }
 
     #[test]
     fn packer_words_match_the_reference_encoder() {

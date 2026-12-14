@@ -60,6 +60,10 @@ const embeddedPlayerOrigins = [
   "https://uqload.io",
   "https://uqload.is",
   "https://uqload.net",
+  // ArabSeed servers (December 2026).
+  "https://vidmoly.org",
+  "https://bysezejataos.com",
+  "https://playmogo.com",
   "https://vidfast.vc",
   "https://cinesrc.st"
 ];
@@ -103,7 +107,8 @@ assertExactSources(production, "img-src", [
 // Anime3rb's Rust parser accepts media sources from dynamic HTTPS CDNs, while
 // rejecting non-HTTPS URLs, credentials, non-default ports, IP literals and local hostnames.
 // The scheme source is therefore intentionally broad, but HTTP and wildcard sources remain denied.
-assertExactSources(production, "media-src", ["'self'", "blob:", "https:"]);
+// The app's own `stream` protocol serves referer-locked files (ArabSeed).
+assertExactSources(production, "media-src", ["'self'", "blob:", "https:", "http://stream.localhost", "stream:"]);
 assert.ok(!sources(production, "media-src").has("http:"), "Media must not allow plain HTTP");
 for (const directive of ["script-src", "style-src"]) {
   const allowed = sources(production, directive);
@@ -137,7 +142,7 @@ assert.ok(!sources(development, "connect-src").has("https:"), "Connect sources m
 assert.ok(!sources(development, "connect-src").has("http:"), "Network requests must not allow plain HTTP");
 assertExactSources(development, "style-src", ["'self'", "'unsafe-inline'"]);
 assertExactSources(development, "script-src", ["'self'"]);
-assertExactSources(development, "media-src", ["'self'", "blob:", "https:"]);
+assertExactSources(development, "media-src", ["'self'", "blob:", "https:", "http://stream.localhost", "stream:"]);
 assertExactSources(development, "img-src", [
   "'self'",
   "data:",

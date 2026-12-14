@@ -19,6 +19,8 @@ const tauriMocks = vi.hoisted(() => ({
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: tauriMocks.invoke,
   isTauri: tauriMocks.isTauri,
+  // Mirrors the Windows form of Tauri custom-protocol URLs.
+  convertFileSrc: (path: string, protocol = "asset") => `http://${protocol}.localhost/${encodeURIComponent(path)}`,
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: tauriMocks.listen }));
 vi.mock("@tauri-apps/api/window", () => ({

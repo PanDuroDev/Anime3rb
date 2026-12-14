@@ -43,6 +43,10 @@ export const EMBEDDED_PLAYER_HOSTS = {
     "uqload.io",
     "uqload.is",
     "uqload.net",
+    // ArabSeed servers (December 2026).
+    "vidmoly.org",
+    "bysezejataos.com",
+    "playmogo.com",
   ],
   cinesrc: ["cinesrc.st"],
   vidfast: ["vidfast.vc"],

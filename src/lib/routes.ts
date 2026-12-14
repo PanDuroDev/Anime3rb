@@ -49,6 +49,17 @@ function isValidSortValue(value: string): boolean {
   return /^[a-z0-9_-]{1,40}$/.test(value);
 }
 
+/**
+ * A Browse genre value: an Anime3rb slug, an Akwam category number or an
+ * ArabSeed category path such as `netflix/netflix-movies` or a lower-case
+ * percent-encoded Arabic slug.
+ */
+function isValidGenre(value: string): boolean {
+  return value.length <= 256 &&
+    /^[a-z0-9%](?:[a-z0-9%_/-]*[a-z0-9])?$/.test(value) &&
+    !value.includes("//");
+}
+
 function isValidSlug(value: string): boolean {
   return value.length <= MAX_SLUG_LENGTH && SLUG_PATTERN.test(value);
 }
@@ -185,7 +196,7 @@ function parseAppUrl(url: URL): AppRoute {
     if (
       page === null ||
       (sort !== undefined && !isValidSortValue(sort)) ||
-      (genre !== undefined && !isValidSlug(genre)) ||
+      (genre !== undefined && !isValidGenre(genre)) ||
       (catalogType !== undefined && !SUPPORTED_CATALOG_TYPES.has(catalogType)) ||
       (genre !== undefined && catalogType !== undefined)
     ) {
@@ -421,7 +432,7 @@ export function serializeRoute(route: AppRoute): string | null {
         !Number.isSafeInteger(route.page) ||
         route.page < 1 ||
         route.page > MAX_BROWSE_PAGE ||
-        (route.genre !== undefined && !isValidSlug(route.genre)) ||
+        (route.genre !== undefined && !isValidGenre(route.genre)) ||
         (route.catalogType !== undefined && !SUPPORTED_CATALOG_TYPES.has(route.catalogType)) ||
         (route.genre !== undefined && route.catalogType !== undefined) ||
         (route.sort !== undefined && !isValidSortValue(route.sort))

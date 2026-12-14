@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import Hls from "hls.js";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import hlsWorkerUrl from "hls.js/dist/hls.worker.js?url";
 import {
   CnoFragmentLoader,
@@ -897,7 +898,9 @@ export function usePlayerMediaLifecycle({
         return;
       }
     } else {
-      node.src = sourceData.src;
+      // A proxied file needs a Referer the video element cannot send; the
+      // Rust `stream` protocol fetches it in byte ranges with that Referer.
+      node.src = sourceData.proxied === true ? convertFileSrc(sourceData.src, "stream") : sourceData.src;
       activeSourceUrlRef.current = node.src;
       node.load();
     }

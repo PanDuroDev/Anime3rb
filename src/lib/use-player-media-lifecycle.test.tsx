@@ -154,6 +154,28 @@ it("persists the chosen provider server across episodes before applying quality 
   view.unmount();
 });
 
+it("loads a proxied direct file through the stream protocol", async () => {
+  const file = "https://cdn9.cdn.makeup/d/abc/video.mp4";
+  vi.mocked(episode).mockResolvedValueOnce({
+    sources: [{
+      label: "MySeed 1080p",
+      res: 1080,
+      premium: false,
+      src: file,
+      mime: "video/mp4",
+      proxied: true,
+      target: { type: "direct", url: file },
+    }],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  });
+  render(<Harness url="https://myseed.tv/movie-x/" />);
+
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  await waitFor(() => expect(video.src).toBe(`http://stream.localhost/${encodeURIComponent(file)}`));
+});
+
 it("tracks embedded progress without loading the iframe URL as a video or marking it failed", async () => {
   const embedUrl = "https://topcinema.media/embed/film/1";
   vi.mocked(episode).mockResolvedValueOnce({

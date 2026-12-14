@@ -6,6 +6,8 @@ const SAMPLE_TITLE_URLS: Record<string, string> = {
   anime3rb: "https://anime3rb.com/titles/one-piece",
   cno: "https://cno.to/movie/550",
   topcinema: "https://topcineema.com/series/fringe/",
+  akwam: "https://akwam.ss/movie/11331/batman-knightfall-part-1-knightfall",
+  arabseed: "https://myseed.tv/selary/%D9%85%D8%B3%D9%84%D8%B3%D9%84-fringe/",
 };
 
 describe("provider definitions", () => {
@@ -39,6 +41,15 @@ describe("provider definitions", () => {
     ]) {
       expect(providerIdentityFromUrl(new URL(value)), value).toBeNull();
     }
+  });
+
+  it("match the Rust ids for Akwam and ArabSeed", () => {
+    expect(providerIdentityFromUrl(new URL("https://old.akwam.ss/series/6042"))?.mediaId).toBe("akwam:series:6042");
+    expect(providerIdentityFromUrl(new URL("https://akwam.ss/episode/107015/show/ep-1"))?.mediaId).toBe("akwam:episode:107015");
+    expect(providerIdentityFromUrl(new URL("https://akwam.ss/movies"))).toBeNull();
+    expect(providerIdentityFromUrl(new URL("https://myseed.sbs/%D9%81%D9%8A%D9%84%D9%85-x/"))?.mediaId).toBe("arabseed:%d9%81%d9%8a%d9%84%d9%85-x");
+    expect(providerIdentityFromUrl(new URL("https://myseed.tv/category/foreign-movies/"))).toBeNull();
+    expect(providerIdentityFromUrl(new URL("https://myseed.tv/movies/"))).toBeNull();
   });
 
   it("refuse work ids from another provider", () => {

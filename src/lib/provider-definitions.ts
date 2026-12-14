@@ -122,7 +122,63 @@ const topcinema: ProviderDefinition = {
   },
 };
 
-export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [anime3rb, cno, topcinema];
+const akwam: ProviderDefinition = {
+  id: "akwam",
+  name: "Akwam",
+  anime: false,
+  catalogTypes: ["movies", "series"],
+  hosts: ["akwam.ss", "www.akwam.ss", "old.akwam.ss"],
+  // Mirrors `parse_page` in src-tauri/src/providers/akwam.rs. An episode URL
+  // names only the episode; Rust resolves its series when it is opened.
+  identityFromUrl(url) {
+    const match = url.pathname.match(/^\/(movie|series|episode)\/([1-9][0-9]{0,11})(?:\/[^/]+){0,2}\/?$/i);
+    if (!match) return null;
+    return { mediaId: `akwam:${match[1].toLowerCase()}:${match[2]}` };
+  },
+  urlFromMediaId(mediaId) {
+    const match = mediaId.match(/^akwam:(movie|series):([1-9][0-9]{0,11})$/);
+    return match ? `https://akwam.ss/${match[1]}/${match[2]}` : null;
+  },
+};
+
+/** Root paths on ArabSeed that are listings or site pages, not posts. */
+const ARABSEED_RESERVED = new Set([
+  "main", "movies", "series", "recently", "trend", "orders", "myseed", "find", "search",
+  "category", "genre", "release-year", "quality", "country", "selary", "page", "watch",
+  "download", "feed", "tag", "author", "actor", "actors", "wp-content", "wp-admin",
+  "wp-json", "videojs",
+]);
+
+/** ArabSeed ids use lower-case percent escapes, whatever case a link used. */
+function lowerEscapes(value: string): string {
+  return value.replace(/%[0-9a-f]{2}/gi, (escape) => escape.toLowerCase());
+}
+
+const arabseed: ProviderDefinition = {
+  id: "arabseed",
+  name: "ArabSeed",
+  anime: false,
+  catalogTypes: ["movies", "series"],
+  hosts: ["myseed.tv", "www.myseed.tv", "myseed.sbs", "arabseed.ink", "asd.homes"],
+  // Mirrors `work_url`/`work_id` in src-tauri/src/providers/arabseed.rs:
+  // `/<slug>/` is a movie or episode, `/selary/<slug>/` a series.
+  identityFromUrl(url) {
+    if (url.search) return null;
+    const path = lowerEscapes(url.pathname).replace(/^\/+|\/+$/g, "");
+    const series = path.match(/^selary\/([^/]+)$/i);
+    const slug = series ? series[1] : path;
+    if (!WORDPRESS_SLUG.test(slug) || slug.includes(".")) return null;
+    if (!series && ARABSEED_RESERVED.has(slug)) return null;
+    return { mediaId: series ? `arabseed:series:${slug}` : `arabseed:${slug}` };
+  },
+  urlFromMediaId(mediaId) {
+    const match = mediaId.match(/^arabseed:(?:(series):)?([^:/]+)$/);
+    if (!match || !WORDPRESS_SLUG.test(match[2]) || match[2].includes(".")) return null;
+    return match[1] ? `https://myseed.tv/selary/${match[2]}/` : `https://myseed.tv/${match[2]}/`;
+  },
+};
+
+export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [anime3rb, cno, topcinema, akwam, arabseed];
 
 export function providerDefinition(id: string | null | undefined): ProviderDefinition | undefined {
   return id ? PROVIDER_DEFINITIONS.find((definition) => definition.id === id) : undefined;

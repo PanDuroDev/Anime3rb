@@ -116,10 +116,6 @@ async fn get_json_inner(path: &str) -> Result<Value, String> {
 
 pub(crate) const ENABLE_FLAG: &str = "ANIME3RB_ENABLE_CNO_PROVIDER";
 
-/// CNo is on unless its flag is set to a false value.
-pub fn provider_enabled() -> bool {
-    crate::providers::provider_flag_enabled(ENABLE_FLAG)
-}
 
 #[derive(Debug, Deserialize)]
 struct Title {

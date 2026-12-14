@@ -215,7 +215,11 @@ pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
         | "uqload.cx"
         | "uqload.io"
         | "uqload.is"
-        | "uqload.net" => Some(FILEHOST_EMBEDS),
+        | "uqload.net"
+        // ArabSeed servers (December 2026), behind m.myseed.pics/vid/.
+        | "vidmoly.org"
+        | "bysezejataos.com"
+        | "playmogo.com" => Some(FILEHOST_EMBEDS),
         _ => None,
     }
 }
