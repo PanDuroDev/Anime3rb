@@ -2361,6 +2361,9 @@ async fn anime3rb_filler_classifications(
 /// True when the player page failed because the server is down or unreachable,
 /// not because it refused this client (a 4xx the browser capture can pass).
 fn player_page_outage(error: &str) -> bool {
+    if error.starts_with(network::CHALLENGE_ERROR) {
+        return false;
+    }
     match error.strip_prefix("HTTP ") {
         Some(status) => {
             let code = status.split_whitespace().next().unwrap_or("");
@@ -2372,12 +2375,18 @@ fn player_page_outage(error: &str) -> bool {
 
 async fn anime3rb_episode(app: AppHandle, url: String) -> Result<EpisodeData, String> {
     if !valid_anime3rb_episode_url(&url) { return Err("Unsupported episode page URL".to_string()); }
-    let html = unescape(&get(&url).await?);
+    let html = match get(&url).await {
+        Ok(html) => unescape(&html),
+        Err(error) if error.starts_with(network::CHALLENGE_ERROR) => {
+            return Err("Anime3rb is showing a browser check right now. Try again in a few minutes, or pick another provider.".to_string());
+        }
+        Err(error) => return Err(error),
+    };
     let player_url = extract_episode_player_url(&html).ok_or_else(|| "This episode has no player".to_string())?;
     // A refused page (Cloudflare challenge) still goes to the browser capture,
     // which can pass it. An outage used to be swallowed the same way, so the
     // user waited for a slow capture and got a vague error at the end.
-    let page = match get(&player_url).await {
+    let page = match network::get_with_referer(&player_url, &url).await {
         Ok(page) => page,
         Err(error) if player_page_outage(&error) => {
             return Err(format!(
@@ -3307,6 +3316,17 @@ mod source_parser_tests {
     }
 
     #[test]
+    fn label_resolution_reads_the_quality_from_the_label() {
+        use crate::scrape::parsing::sources::label_resolution;
+        assert_eq!(label_resolution(Some(&json!("[1080p]"))), Some(1080));
+        assert_eq!(label_resolution(Some(&json!("720p HD"))), Some(720));
+        assert_eq!(label_resolution(Some(&json!("جودة 480P"))), Some(480));
+        assert_eq!(label_resolution(Some(&json!("Server 1"))), None);
+        assert_eq!(label_resolution(Some(&json!("10800p"))), None);
+        assert_eq!(label_resolution(None), None);
+    }
+
+    #[test]
     fn creates_fallback_labels_without_overwriting_provider_labels() {
         assert_eq!(super::source_label(None, Some(720)), "720p");
         assert_eq!(super::source_label(Some(&json!("  ")), Some(1080)), "1080p");
@@ -4215,6 +4235,8 @@ mod player_page_outage_tests {
         assert!(player_page_outage("Provider 'anime3rb' is temporarily unavailable (circuit open)"));
         assert!(!player_page_outage("HTTP 403 Forbidden"));
         assert!(!player_page_outage("HTTP 404 Not Found"));
+        // A 503 browser check goes to the capture window, which can pass it.
+        assert!(!player_page_outage("Cloudflare browser check (HTTP 503 Service Unavailable)"));
     }
 }
 

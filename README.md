@@ -107,9 +107,8 @@ The app shows only what Anime3rb itself offers. It does not download videos and 
 - When the two filler sources disagree, the episode is labelled **Disputed**. Filler labels are fan
   references, not canon rulings.
 
-**Experimental providers.** The code includes CNo and TopCinema adapters. They are registered only
-when the environment variables `ANIME3RB_ENABLE_CNO_PROVIDER` or `ANIME3RB_ENABLE_TOPCINEMA_PROVIDER`
-are set, and they are off in releases.
+**More providers.** CNo and TopCinema ship next to Anime3rb on Windows and Android. Setting
+`ANIME3RB_ENABLE_CNO_PROVIDER=0` or `ANIME3RB_ENABLE_TOPCINEMA_PROVIDER=0` hides one.
 
 ## Development
 

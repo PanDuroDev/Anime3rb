@@ -93,6 +93,14 @@ pub(crate) fn source_resolution(value: Option<&Value>) -> Option<u32> {
     (resolution > 0).then_some(resolution)
 }
 
+/// Fall back to a quality written in the label ("[1080p]", "720p HD") when
+/// `res` is missing, so the source is not shown as an unknown quality.
+pub(crate) fn label_resolution(value: Option<&Value>) -> Option<u32> {
+    let label = value?.as_str()?;
+    let pattern = regex::Regex::new(r"(?i)(?:^|[^0-9])(2160|1440|1080|720|576|480|360|240)p(?:[^a-z0-9]|$)").ok()?;
+    pattern.captures(label)?.get(1)?.as_str().parse().ok()
+}
+
 pub(crate) fn source_label(value: Option<&Value>, resolution: Option<u32>) -> String {
     let label = source_metadata_text(value);
     if !label.is_empty() {
@@ -338,7 +346,8 @@ pub(crate) fn normalize_source(item: &Value) -> Option<Source> {
         return None;
     }
 
-    let resolution = source_resolution(item.get("res"));
+    let resolution = source_resolution(item.get("res"))
+        .or_else(|| label_resolution(item.get("label")));
     let server_id = normalized_source_server_id(item, &src)?;
     let server_name = normalized_source_server_name(item, &server_id);
     let target = if let Some(provider) = embedded_player_provider(&src) {

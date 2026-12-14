@@ -191,7 +191,26 @@ pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
         | "vidmoly.net"
         | "vidoba.org"
         | "vidspeed.org"
-        | "voe.sx" => Some("topcinema"),
+        | "voe.sx"
+        // topcineema.com servers (December 2026), from Ajaxat/Single/Server.php.
+        | "byseqekaho.com"
+        | "d0o0d.com"
+        | "down.vidtube.one"
+        | "firestream.to"
+        | "goodstream.one"
+        | "lulustream.com"
+        | "mixdrop.ps"
+        | "ok.ru"
+        | "okstream.online"
+        | "streamhide.online"
+        | "streamtape.cc"
+        | "updown.cam"
+        | "uptostream.com"
+        | "uqload.co"
+        | "uqload.cx"
+        | "uqload.io"
+        | "uqload.is"
+        | "uqload.net" => Some("topcinema"),
         _ => None,
     }
 }
@@ -212,6 +231,16 @@ mod embedded_player_tests {
             "https://mp4plus.org/embed-0bwbsp7wkdo2.html",
             "https://voe.sx/e/1",
             "https://play.abyssplayer.com/embed/1",
+            "https://down.vidtube.one/embed-1a4247ufqyva.html",
+            "https://okstream.online/embed-a4gch5k74nim.html",
+            "https://updown.cam/embed-udd4a8jid5lg-1280x640.html",
+            "https://d0o0d.com/e/rkamvumdr7ax",
+            "https://byseqekaho.com/e/yeaol9flj826",
+            "https://firestream.to/e/3eMOW-dd",
+            "https://streamtape.cc/e/rorJAqlxMMfbjbX",
+            "https://lulustream.com/e/jdxs50l3mtr1",
+            "https://ok.ru/videoembed/6988493818565",
+            "https://uqload.io/embed-8f86630exopi.html",
         ] {
             assert_eq!(embedded_player_provider(url), Some("topcinema"));
         }
@@ -232,6 +261,9 @@ mod embedded_player_tests {
             "https://mp5.okhd.site:8443/embed-1.html",
             "https://user@voe.sx/e/1",
             "https://voe.sx/e/1#fragment",
+            "https://ok.ru.attacker.example/videoembed/1",
+            "https://m.ok.ru/videoembed/1",
+            "https://vidtube.one/embed-1.html",
         ] {
             assert_eq!(embedded_player_provider(url), None, "unexpectedly accepted {url}");
         }

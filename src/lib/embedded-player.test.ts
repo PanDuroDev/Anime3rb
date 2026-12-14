@@ -24,6 +24,11 @@ describe("embedded player allowlist", () => {
       "https://mp4plus.org/embed-0bwbsp7wkdo2.html",
       "https://voe.sx/e/1",
       "https://play.abyssplayer.com/embed/1",
+      "https://down.vidtube.one/embed-1a4247ufqyva.html",
+      "https://okstream.online/embed-a4gch5k74nim.html",
+      "https://d0o0d.com/e/rkamvumdr7ax",
+      "https://streamtape.cc/e/rorJAqlxMMfbjbX",
+      "https://ok.ru/videoembed/6988493818565",
     ]) {
       expect(isAllowedEmbeddedPlayerTarget({ type: "embed", provider: "topcinema", url })).toBe(true);
     }

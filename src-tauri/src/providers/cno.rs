@@ -4,14 +4,13 @@
 //! the shared provider contracts; no CNo URL, parser or source shape leaks into
 //! the generic command dispatchers.
 //!
-//! The provider is registered only when `ANIME3RB_ENABLE_CNO_PROVIDER` is set.
-//! HLS playback is still experimental: CNo may gate the API behind a
-//! Cloudflare/JavaScript challenge, and a live probe on 2026-12-04 returned
-//! 404 for the sample HLS servers even though the detail payload still lists
-//! them. Variant playlists are served from `cno.to` or `v.lumenbox.top`, so
+//! The provider is on by default; `ANIME3RB_ENABLE_CNO_PROVIDER=0` hides it.
+//! CNo's own HLS servers sit behind a browser-only token gate and answer 404
+//! without it (checked live on 2026-12-14), so `keep_answering_servers` drops
+//! any that refuse. Variant playlists are served from `cno.to` or `v.lumenbox.top`, so
 //! both exact hosts are on the frontend media allowlist; if CNo rotates in a
-//! new CDN host, playback fails closed until that host is added. Embeds are
-//! exposed as offers but stay non-playable until #189.
+//! new CDN host, playback fails closed until that host is added. The embed
+//! players (cinesrc.st, vidfast.vc) play through the embedded-player allowlist.
 
 use crate::providers::{
     AdapterFuture, Capabilities, MediaKind, MediaWork, PlaybackItem, PlaybackOffer, ProviderAdapter,
@@ -115,12 +114,9 @@ async fn get_json_inner(path: &str) -> Result<Value, String> {
     serde_json::from_slice(&bytes).map_err(|error| format!("CNo returned invalid JSON: {error}"))
 }
 
-/// CNo is experimental until its JS-gated HLS playback can be served through a
-/// Rust proxy. Set the flag to expose the adapter to commands and the registry.
+/// CNo is on unless its flag is set to a false value.
 pub fn provider_enabled() -> bool {
-    std::env::var("ANIME3RB_ENABLE_CNO_PROVIDER")
-        .map(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
-        .unwrap_or(false)
+    crate::providers::provider_flag_enabled("ANIME3RB_ENABLE_CNO_PROVIDER")
 }
 
 #[derive(Debug, Deserialize)]
@@ -624,6 +620,41 @@ fn parse_sources(entries: Vec<SourceEntry>) -> Vec<Source> {
     entries.into_iter().filter_map(source_from_entry).collect()
 }
 
+const SERVER_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(6);
+
+/// CNo lists its own HLS servers ("Server 20", "Server 21") for every title,
+/// but they answer `404 {"error":"Not on this server"}` unless the request
+/// carries a token from the site's browser-only gate. The app does not work
+/// around that gate, so each listed server is asked once and dropped when it
+/// refuses. The working embed players then lead the list instead of a
+/// server that can never start.
+async fn server_answers(url: &str) -> bool {
+    let Ok(client) = client() else { return false };
+    let request = client
+        .get(url)
+        .header("origin", BASE)
+        .header("referer", format!("{BASE}/"))
+        .header("accept", "*/*")
+        .timeout(SERVER_PROBE_TIMEOUT)
+        .send();
+    matches!(request.await, Ok(response) if response.status().is_success())
+}
+
+async fn keep_answering_servers(sources: Vec<Source>) -> Vec<Source> {
+    let mut kept = Vec::with_capacity(sources.len());
+    for source in sources {
+        if is_own_server(&source) && !server_answers(&source.src).await {
+            continue;
+        }
+        kept.push(source);
+    }
+    kept
+}
+
+fn is_own_server(source: &Source) -> bool {
+    matches!(source.target, PlaybackTarget::Direct { .. })
+}
+
 fn subtitle_tracks(value: &Value, kind: &str, id: u64, season: Option<u32>, episode: Option<u32>) -> Vec<SubtitleTrack> {
     let Ok(list) = serde_json::from_value::<SubtitleList>(value.clone()) else {
         return Vec::new();
@@ -727,7 +758,7 @@ async fn fetch_episode_sources(reference: WorkRef) -> Result<(Vec<Source>, Strin
             let value = get_json(&format!("/api/movie/{id}")).await?;
             let detail: MovieDetail = serde_json::from_value(value.clone())
                 .map_err(|error| format!("Invalid CNo movie payload: {error}"))?;
-            let mut sources = parse_sources(detail.sources);
+            let mut sources = keep_answering_servers(parse_sources(detail.sources)).await;
             if sources.is_empty() {
                 return Err("CNo returned no playable sources for this movie".to_owned());
             }
@@ -746,7 +777,7 @@ async fn fetch_episode_sources(reference: WorkRef) -> Result<(Vec<Source>, Strin
             let value = get_json(&format!("/api/tv/{series}/episode/{season}/{episode}")).await?;
             let response: EpisodeResponse = serde_json::from_value(value)
                 .map_err(|error| format!("Invalid CNo episode payload: {error}"))?;
-            let mut sources = parse_sources(response.sources);
+            let mut sources = keep_answering_servers(parse_sources(response.sources)).await;
             if sources.is_empty() {
                 return Err("CNo returned no playable sources for this episode".to_owned());
             }

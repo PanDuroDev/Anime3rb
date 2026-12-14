@@ -15,6 +15,18 @@ pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> +
 
 pub const ANIME3RB_PROVIDER_ID: &str = "anime3rb";
 
+/// Optional providers ship on. Setting their environment variable to
+/// `0`, `false`, `no` or `off` hides one again, e.g. while a site is down.
+pub(crate) fn provider_flag_enabled(name: &str) -> bool {
+    flag_value_enabled(std::env::var(name).ok().as_deref())
+}
+
+fn flag_value_enabled(value: Option<&str>) -> bool {
+    !value.is_some_and(|value| {
+        matches!(value.trim().to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off")
+    })
+}
+
 /// Product features a source can expose. Screens use these flags to hide
 /// controls that the selected provider cannot serve.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -360,8 +372,6 @@ pub fn registry() -> &'static ProviderRegistry {
         registry
             .register(Box::new(Anime3rbAdapter))
             .expect("the Anime3rb adapter is registered exactly once");
-        // CNo ships behind an opt-in flag until its JS-gated playback is
-        // verified end to end; leaving the flag unset keeps it invisible.
         if cno::provider_enabled() {
             registry
                 .register(Box::new(cno::CnoAdapter))
