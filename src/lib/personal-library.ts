@@ -1,3 +1,5 @@
+import { preserveCorruptCopy } from "./progress-store";
+import { reportStorageWriteFailure } from "./storage-warning";
 import { readBackupConsistentValue } from "./backup-transaction.ts";
 import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
 import {
@@ -294,14 +296,16 @@ export function createPersonalLibraryStore(
 
   const persist = (nextRecords: PersonalLibraryRecord[]) => {
     if (readOnly) {
-      throw new Error("Personal library data was written by a newer app version and is read-only.");
+      throw new Error("Personal library data could not be read safely (it was damaged or written by a newer app version) and is read-only.");
     }
     records = cloneRecords(nextRecords);
     const payload: StoredLibraryV2 = { version: PERSONAL_LIBRARY_VERSION, records: cloneRecords(records) };
     try {
       storage.setItem(key, JSON.stringify(payload));
-    } catch {
-      // Keep this session's updates in memory when device storage is unavailable.
+    } catch (error) {
+      // Keep this session's updates in memory, and tell the user when the
+      // device is full instead of failing silently.
+      reportStorageWriteFailure(error);
     }
   };
 
@@ -312,6 +316,8 @@ export function createPersonalLibraryStore(
     try {
       serialized = storage.getItem(key);
     } catch {
+      // Unreadable is not empty: saving now would overwrite the user's data.
+      readOnly = true;
       records = [];
       return records;
     }
@@ -324,6 +330,9 @@ export function createPersonalLibraryStore(
     try {
       parsed = JSON.parse(serialized);
     } catch {
+      // Keep the damaged text beside the store before starting over, so a
+      // fresh save never destroys the only copy of the user's library.
+      readOnly = !preserveCorruptCopy(storage, key, serialized);
       records = [];
       return records;
     }
@@ -481,7 +490,8 @@ function personalLibraryStoreFor(accountId = getCurrentAccountId()): PersonalLib
   const scoped = getAccountStorage(accountId);
   const storage: PersonalLibraryStorage = {
     getItem(key) {
-      try { return readBackupConsistentValue(scoped, key); } catch { return null; }
+      // A damaged import journal must not read as an empty library.
+      try { return readBackupConsistentValue(scoped, key); } catch { return scoped.getItem(key); }
     },
     setItem(key, value) { scoped.setItem(key, value); },
   };

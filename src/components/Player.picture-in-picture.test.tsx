@@ -254,3 +254,21 @@ it("hides PiP when the browser API is unavailable", async () => {
   renderPlayer();
   await waitFor(() => expect(screen.queryByRole("button", { name: "Picture in picture" })).toBeNull());
 });
+
+it("offers cinema mode on desktop but not on a phone", async () => {
+  restorePictureInPicture = restorePictureInPictureEnvironment;
+  const desktop = renderPlayer();
+  expect(await screen.findByRole("button", { name: "Theater mode" })).toBeTruthy();
+  desktop.unmount();
+
+  Object.defineProperty(window, "Anime3rbAndroid", {
+    configurable: true,
+    value: {
+      setPlayerUiState: vi.fn(),
+      setPlayerPlaybackActive: vi.fn(),
+    },
+  });
+  renderPlayer();
+  await screen.findByRole("button", { name: "Settings" });
+  expect(screen.queryByRole("button", { name: "Theater mode" })).toBeNull();
+});

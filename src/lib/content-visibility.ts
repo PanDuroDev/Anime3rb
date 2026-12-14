@@ -42,6 +42,7 @@ export async function filterLabeledAdultItems<T>(
   items: readonly T[],
   getMetadata: (item: T) => Promise<MaturityMetadata | null>,
   concurrency = 4,
+  keyFor?: (item: T) => string | null,
 ): Promise<T[]> {
   if (items.length === 0) return [];
 
@@ -52,8 +53,16 @@ export async function filterLabeledAdultItems<T>(
   const worker = async () => {
     while (cursor < items.length) {
       const index = cursor++;
+      const key = keyFor?.(items[index]) ?? null;
+      const remembered = key === null ? undefined : cachedMaturityVerdict(key);
+      if (remembered !== undefined) {
+        results[index].adult = remembered;
+        continue;
+      }
       try {
-        results[index].adult = isLabeledAdultContent(await getMetadata(items[index]));
+        const metadata = await getMetadata(items[index]);
+        results[index].adult = isLabeledAdultContent(metadata);
+        if (key !== null && metadata) rememberMaturityVerdict(key, results[index].adult);
       } catch {
         // An outage is unknown metadata, not an adult label.
       }
@@ -62,4 +71,82 @@ export async function filterLabeledAdultItems<T>(
 
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
   return results.filter((entry) => !entry.adult).map((entry) => entry.item);
+}
+
+/**
+ * Verdicts are remembered on the device. They used to live only in memory, so
+ * every launch waited for a Kitsu lookup per card before Home showed anything.
+ * Only real answers are kept: a failed lookup is asked again next time.
+ */
+const MATURITY_CACHE_KEY = "a3:device:maturity-verdicts";
+const MATURITY_CACHE_LIMIT = 3000;
+const MATURITY_CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
+type VerdictCache = Map<string, { adult: boolean; at: number }>;
+let verdictCache: VerdictCache | null = null;
+
+function loadVerdicts(): VerdictCache {
+  if (verdictCache) return verdictCache;
+  verdictCache = new Map();
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(MATURITY_CACHE_KEY) ?? "[]");
+    if (Array.isArray(parsed)) {
+      const now = Date.now();
+      for (const row of parsed) {
+        if (!Array.isArray(row) || typeof row[0] !== "string" || typeof row[1] !== "boolean" || typeof row[2] !== "number") continue;
+        if (now - row[2] > MATURITY_CACHE_MAX_AGE) continue;
+        verdictCache.set(row[0], { adult: row[1], at: row[2] });
+      }
+    }
+  } catch {
+    // A damaged or unavailable cache only costs fresh lookups.
+  }
+  return verdictCache;
+}
+
+let saveScheduled = false;
+function saveVerdicts(): void {
+  if (saveScheduled) return;
+  saveScheduled = true;
+  queueMicrotask(() => {
+    saveScheduled = false;
+    const cache = loadVerdicts();
+    const rows = [...cache.entries()]
+      .sort((left, right) => right[1].at - left[1].at)
+      .slice(0, MATURITY_CACHE_LIMIT)
+      .map(([key, value]) => [key, value.adult, value.at]);
+    try {
+      localStorage.setItem(MATURITY_CACHE_KEY, JSON.stringify(rows));
+    } catch {
+      // The cache is an optimisation; a full device just skips it.
+    }
+  });
+}
+
+export function cachedMaturityVerdict(key: string): boolean | undefined {
+  return loadVerdicts().get(key)?.adult;
+}
+
+export function rememberMaturityVerdict(key: string, adult: boolean): void {
+  loadVerdicts().set(key, { adult, at: Date.now() });
+  saveVerdicts();
+}
+
+/** The filtered list when every item already has a remembered verdict, else null. */
+export function filterFromRememberedVerdicts<T>(items: readonly T[], keyFor: (item: T) => string | null): T[] | null {
+  const visible: T[] = [];
+  for (const item of items) {
+    const key = keyFor(item);
+    if (key === null) {
+      visible.push(item);
+      continue;
+    }
+    const adult = cachedMaturityVerdict(key);
+    if (adult === undefined) return null;
+    if (!adult) visible.push(item);
+  }
+  return visible;
+}
+
+export function resetMaturityVerdictsForTests(): void {
+  verdictCache = null;
 }

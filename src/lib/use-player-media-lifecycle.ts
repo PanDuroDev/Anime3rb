@@ -38,6 +38,9 @@ import {
   shouldRefreshSources,
 } from "./source-refresh-policy";
 
+/** Shown while falling back; cleared once the next source is ready. */
+const SOURCE_FALLBACK_MESSAGE = "This source failed. Trying another server or quality…";
+
 type ProgressMeta = {
   anime: string;
   image: string;
@@ -175,6 +178,9 @@ export function usePlayerMediaLifecycle({
   const resumeAfterSourceSwitchRef = useRef(false);
   const playbackIntentRef = useRef(false);
   const resumeAppliedForUrl = useRef("");
+  // Where an embedded server left off, so switching back to a direct server
+  // in the same episode continues there instead of restarting at 0:00.
+  const embedHandoffRef = useRef<{ url: string; position: number | null; playing: boolean } | null>(null);
   const progressCheckpoint = useRef(new ProgressCheckpoint());
   const lastExternalPosition = useRef<number | null>(null);
   const lastUiTimeSecond = useRef(-1);
@@ -209,6 +215,11 @@ export function usePlayerMediaLifecycle({
   const [hlsLevel, setHlsLevel] = useState(-1);
 
   activeEpisodeUrl.current = url;
+  // Read by the episode-change effect, which runs before it resets playing:
+  // by then video.current is already the new, paused element, so this is the
+  // only record that the outgoing episode was playing.
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   const current = data?.sources[source];
 
   const clearStalledTimer = useCallback(() => {
@@ -221,14 +232,20 @@ export function usePlayerMediaLifecycle({
   const save = useCallback((entry: Progress, targetUrl = url) => {
     const meta = progressMetaByUrl.current.get(targetUrl);
     if (!meta) return;
-    saveProgress({
-      ...entry,
-      url: targetUrl,
-      anime: meta.anime,
-      image: meta.image,
-      name: meta.name,
-      ...meta.identity,
-    }, accountIdRef.current);
+    try {
+      saveProgress({
+        ...entry,
+        url: targetUrl,
+        anime: meta.anime,
+        image: meta.image,
+        name: meta.name,
+        ...meta.identity,
+      }, accountIdRef.current);
+    } catch {
+      // A read-only or full store must never stop playback; saves run inside
+      // media listeners and effect cleanups.
+      return;
+    }
     onProgressSaved();
   }, [url, onProgressSaved]);
 
@@ -264,6 +281,7 @@ export function usePlayerMediaLifecycle({
 
     const previous = lastExternalPosition.current;
     lastExternalPosition.current = currentTime;
+    if (isLiveEmbed && embedHandoffRef.current?.url === episodeUrl) embedHandoffRef.current.position = currentTime;
     if (
       forceSave ||
       (previous !== null && currentTime < previous) ||
@@ -304,6 +322,7 @@ export function usePlayerMediaLifecycle({
   }, [duration, reportExternalProgress, video]);
 
   const reportExternalPlaybackState = useCallback((playing: boolean) => {
+    if (embedHandoffRef.current?.url === activeEpisodeUrl.current) embedHandoffRef.current.playing = playing;
     setPlaying(playing);
     if (playing) setPlaybackMessage("");
   }, []);
@@ -362,7 +381,8 @@ export function usePlayerMediaLifecycle({
     lastUiTimeSecond.current = -1;
     const videoNode = video.current;
     const autoplayNext = consumeEpisodeAutoplay(url);
-    autoplayEpisodeRef.current = autoplayNext || Boolean(videoNode && !videoNode.paused && !videoNode.ended);
+    autoplayEpisodeRef.current = autoplayNext || playingRef.current ||
+      Boolean(videoNode && !videoNode.paused && !videoNode.ended);
     playbackIntentRef.current = autoplayEpisodeRef.current;
     resumeAfterSourceSwitchRef.current = false;
     clearStalledTimer();
@@ -475,7 +495,7 @@ export function usePlayerMediaLifecycle({
 
     const nextIndex = sourceOrderRef.current.find((index) => !failed.has(index));
     if (nextIndex !== undefined) {
-      setPlaybackMessage("This source failed. Trying another server or quality…");
+      setPlaybackMessage(SOURCE_FALLBACK_MESSAGE);
       setBuffering(true);
       setSource(nextIndex);
       return;
@@ -668,6 +688,7 @@ export function usePlayerMediaLifecycle({
 
     const playbackTarget = resolvePlaybackTarget(current);
     if (current.target?.type === "embed") {
+      embedHandoffRef.current = { url, position: null, playing: false };
       activeSourceRef.current = source;
       activeSourceUrlRef.current = current.src;
       clearStalledTimer();
@@ -697,11 +718,17 @@ export function usePlayerMediaLifecycle({
     if (!node) return;
 
     const sourceData = current;
-    const episodeChanged = videoEpisodeUrl.current !== url;
-    const wasPlaying = episodeChanged
-      ? autoplayEpisodeRef.current
-      : resumeAfterSourceSwitchRef.current || playbackIntentRef.current || !node.paused;
-    const at = episodeChanged ? 0 : (pendingRefreshPositionRef.current ?? sourceSwitchTimeRef.current);
+    const handoff = embedHandoffRef.current?.url === url ? embedHandoffRef.current : null;
+    embedHandoffRef.current = null;
+    const episodeChanged = videoEpisodeUrl.current !== url && !handoff;
+    const wasPlaying = handoff
+      ? handoff.playing
+      : episodeChanged
+        ? autoplayEpisodeRef.current
+        : resumeAfterSourceSwitchRef.current || playbackIntentRef.current || !node.paused;
+    const at = handoff
+      ? handoff.position ?? progressFor(url, progressIdentityRef.current)
+      : episodeChanged ? 0 : (pendingRefreshPositionRef.current ?? sourceSwitchTimeRef.current);
     pendingRefreshPositionRef.current = null;
     sourceSwitchTimeRef.current = at;
     progressCheckpoint.current.reset(at);
@@ -722,16 +749,10 @@ export function usePlayerMediaLifecycle({
     }
 
     activeSourceUrlRef.current = "";
-    if (episodeChanged) {
-      node.pause();
-      node.removeAttribute("src");
-      node.load();
-      videoEpisodeUrl.current = url;
-    } else {
-      node.pause();
-      node.removeAttribute("src");
-      node.load();
-    }
+    node.pause();
+    node.removeAttribute("src");
+    node.load();
+    videoEpisodeUrl.current = url;
 
     setHlsLevels([]);
     setHlsLevel(-1);
@@ -879,9 +900,13 @@ export function usePlayerMediaLifecycle({
         pendingSourceResumeRef.current = null;
       }
       if (videoEpisodeUrl.current === url) {
-        sourceSwitchTimeRef.current = node.currentTime;
-        const total = node.duration || 0;
-        if (total > 0 && Number.isFinite(node.currentTime)) {
+        // A source that failed or was replaced before its metadata loaded sits
+        // at 0:00; keep the position it was asked to resume from instead, or a
+        // second failure in a row restarted the episode and saved 0 over it.
+        const loaded = node.readyState >= HTMLMediaElement.HAVE_METADATA;
+        if (loaded) sourceSwitchTimeRef.current = node.currentTime;
+        const total = Number.isFinite(node.duration) ? node.duration : 0;
+        if (loaded && total > 0 && Number.isFinite(node.currentTime)) {
           progressCheckpoint.current.markSaved(node.currentTime);
           save({ url, name: "", anime: "", image: "", time: node.currentTime, duration: total, at: Date.now() });
         }
@@ -1018,7 +1043,7 @@ export function usePlayerMediaLifecycle({
       if (!isCurrentSource(true)) return;
       setBuffering(false);
       clearStalledTimer();
-      setPlaybackMessage((message) => message === "This source failed. Trying another quality…" ? "" : message);
+      setPlaybackMessage((message) => message === SOURCE_FALLBACK_MESSAGE ? "" : message);
     };
     const onPlaying = () => {
       if (!isCurrentSource(true)) return;
@@ -1082,6 +1107,8 @@ export function usePlayerMediaLifecycle({
     const onVisibility = () => {
       if (!document.hidden) return;
       saveCurrentPosition();
+      // Picture in Picture exists to keep playing while the window is hidden.
+      if (document.pictureInPictureElement === node) return;
       playbackIntentRef.current = false;
       resumeAfterSourceSwitchRef.current = false;
       if (!node.paused) node.pause();
@@ -1239,7 +1266,8 @@ export function usePlayerMediaLifecycle({
     if (!node) return;
     node.volume = volume;
     node.muted = muted;
-  }, [source, sourceRetryKey, volume, muted, video]);
+    // Each episode mounts a new <video>, which starts at full volume.
+  }, [url, source, sourceRetryKey, volume, muted, video]);
 
   useEffect(() => () => {
     clearStalledTimer();

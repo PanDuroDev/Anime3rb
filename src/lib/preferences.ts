@@ -1,3 +1,4 @@
+import { reportStorageWriteFailure } from "./storage-warning.ts";
 import { readBackupConsistentValue } from "./backup-transaction.ts";
 import { getAccountStorage } from "./accounts.ts";
 
@@ -30,7 +31,9 @@ export const PREFERENCES_SCHEMA_VERSION = 2;
 type DevicePreferences = { theme: ThemePreference; locale: Locale };
 export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   cinematicLight: true,
-  desktopHalo: true,
+  // The desktop halo decodes a second copy of the video in its own window, so
+  // it is something to turn on, not a default.
+  desktopHalo: false,
   autoNext: false,
   theme: "dark",
   autoSkipOpening: false,
@@ -69,7 +72,7 @@ function decodePreferences(serialized: string): AppPreferences | null {
       ? value.sleepEpisodeLimit : DEFAULT_PREFERENCES.sleepEpisodeLimit;
     return {
       cinematicLight,
-      desktopHalo: typeof value.desktopHalo === "boolean" ? value.desktopHalo : cinematicLight,
+      desktopHalo: typeof value.desktopHalo === "boolean" ? value.desktopHalo : DEFAULT_PREFERENCES.desktopHalo,
       autoNext: typeof value.autoNext === "boolean" ? value.autoNext : DEFAULT_PREFERENCES.autoNext,
       theme: isTheme(value.theme) ? value.theme : DEFAULT_PREFERENCES.theme,
       autoSkipOpening: typeof value.autoSkipOpening === "boolean" ? value.autoSkipOpening : DEFAULT_PREFERENCES.autoSkipOpening,
@@ -116,8 +119,10 @@ function persistPreferences(preferences: AppPreferences): void {
       PREFERENCES_STORAGE_KEY,
       JSON.stringify(stored),
     );
-  } catch {
-    // A late profile write is rejected by the account adapter.
+  } catch (error) {
+    // A late profile write is rejected by the account adapter; a full device
+    // is reported so the setting does not silently revert after a restart.
+    reportStorageWriteFailure(error);
   }
 }
 
@@ -133,7 +138,6 @@ export function readPreferences(): AppPreferences {
       const legacyValue = storage.getItem(LEGACY_CINEMATIC_LIGHT_STORAGE_KEY);
       if (legacyValue !== null) {
         profilePreferences.cinematicLight = legacyValue !== "off";
-        profilePreferences.desktopHalo = legacyValue !== "off";
       }
     }
   } catch {

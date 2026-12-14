@@ -1,3 +1,4 @@
+import { reportStorageWriteFailure } from "./storage-warning.js";
 import {
   normalizePlaybackIdentity,
   playbackIdentityKey,
@@ -5,6 +6,13 @@ import {
 } from "./media-identity.js";
 
 export const PROGRESS_STORAGE_VERSION = 2;
+
+/**
+ * Watch history kept per profile. Every save rewrites the whole history, so
+ * without a limit it grew for months until device storage filled up and
+ * saving stopped. The oldest entries beyond this are dropped.
+ */
+export const MAX_PROGRESS_RECORDS = 2000;
 
 export type StoredProgress = ProgressIdentityFields & {
   url: string;
@@ -72,6 +80,17 @@ export function normalizeStoredProgress(value: unknown): StoredProgress | null {
   };
 }
 
+/** Copy unreadable stored text to a side key; false if it could not be kept. */
+export function preserveCorruptCopy(storage: ProgressStorage, key: string, serialized: string): boolean {
+  const copyKey = key + ":corrupt:" + Date.now();
+  try {
+    storage.setItem(copyKey, serialized);
+    return storage.getItem(copyKey) === serialized;
+  } catch {
+    return false;
+  }
+}
+
 function cloneProgress(entry: StoredProgress): StoredProgress {
   return { ...entry };
 }
@@ -101,12 +120,17 @@ export function createProgressStore(
   let records: StoredProgress[] = [];
 
   const persist = (next: StoredProgress[]) => {
-    if (readOnly) throw new Error("Progress data was written by a newer app version and is read-only.");
-    records = next.map(cloneProgress);
+    if (readOnly) throw new Error("Progress data could not be read safely (it was damaged or written by a newer app version) and is read-only.");
+    const kept = next.length > MAX_PROGRESS_RECORDS
+      ? [...next].sort((left, right) => right.at - left.at).slice(0, MAX_PROGRESS_RECORDS)
+      : next;
+    records = kept.map(cloneProgress);
     try {
       storage.setItem(key, JSON.stringify({ version: PROGRESS_STORAGE_VERSION, records }));
-    } catch {
-      // Keep this session's updates in memory when device storage is unavailable.
+    } catch (error) {
+      // Keep this session's updates in memory, and tell the user when the
+      // device is full instead of failing silently.
+      reportStorageWriteFailure(error);
     }
   };
 
@@ -117,6 +141,8 @@ export function createProgressStore(
     try {
       serialized = storage.getItem(key);
     } catch {
+      // Unreadable is not empty: saving now would overwrite the user's data.
+      readOnly = true;
       records = [];
       return records;
     }
@@ -129,6 +155,9 @@ export function createProgressStore(
     try {
       parsed = JSON.parse(serialized);
     } catch {
+      // Keep the damaged text beside the store before starting over, so a
+      // fresh save never destroys the only copy of the user's history.
+      readOnly = !preserveCorruptCopy(storage, key, serialized);
       records = [];
       return records;
     }
@@ -157,12 +186,15 @@ export function createProgressStore(
       .map(normalizeStoredProgress)
       .filter((entry): entry is StoredProgress => entry !== null);
     records = [];
+    // Index by identity: a findIndex per row made loading quadratic.
+    const indexByIdentity = new Map<string, number>();
     for (const entry of normalized) {
       const identity = playbackIdentityKey(entry, entry.url);
-      const index = records.findIndex((candidate) =>
-        playbackIdentityKey(candidate, candidate.url) === identity
-      );
-      if (index < 0) records.push(entry);
+      const index = indexByIdentity.get(identity) ?? -1;
+      if (index < 0) {
+        indexByIdentity.set(identity, records.length);
+        records.push(entry);
+      }
       else {
         const current = records[index];
         const latest = entry.at >= current.at ? entry : current;

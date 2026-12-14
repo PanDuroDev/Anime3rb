@@ -287,12 +287,27 @@ function validAccount(value: unknown): value is LocalAccount {
   return true;
 }
 
+/**
+ * An avatar that this release no longer supports (a removed bundled picture,
+ * say) falls back to initials instead of making the whole account index look
+ * corrupt, which used to send users to Repair.
+ */
+function withSupportedAvatar(value: unknown): unknown {
+  if (!isRecord(value) || validAvatar(value.avatar)) return value;
+  const displayName = typeof value.displayName === "string" ? value.displayName : "";
+  const email = typeof value.email === "string" ? value.email : "";
+  return { ...value, avatar: createInitialAvatar(displayName || email || "?", email) };
+}
+
 function decodeStore(raw: string): AccountsStore {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
     throw new AccountsCorruptError(raw);
+  }
+  if (isRecord(parsed) && Array.isArray(parsed.accounts)) {
+    parsed = { ...parsed, accounts: parsed.accounts.map(withSupportedAvatar) };
   }
   if (!isRecord(parsed) || parsed.version !== 1 || parsed.migrationComplete !== true ||
       parsed.guestAccountId !== GUEST_ACCOUNT_ID || !Array.isArray(parsed.accounts) ||
@@ -362,7 +377,43 @@ function persistStore(store: AccountsStore): void {
   } catch {
     throw new Error("Could not save account data. Check the device's available storage and try again.");
   }
+  rememberUnlockedAccount(store.activeAccountId);
   emitAccountsChanged();
+}
+
+/**
+ * Profiles have passwords, but the active profile used to stay signed in
+ * across restarts, so anyone opening the app got in without one. The profile
+ * unlocked in this app session is kept in sessionStorage, which survives a
+ * reload but not a restart.
+ */
+const UNLOCKED_ACCOUNT_KEY = "a3:unlocked-account";
+
+function rememberUnlockedAccount(accountId: string | null): void {
+  try {
+    if (accountId) sessionStorage.setItem(UNLOCKED_ACCOUNT_KEY, accountId);
+    else sessionStorage.removeItem(UNLOCKED_ACCOUNT_KEY);
+  } catch {
+    // Without sessionStorage every launch asks for the password, which is safe.
+  }
+}
+
+/** Call once at startup: a profile not unlocked in this session asks again. */
+export function lockProfileForNewSession(): void {
+  try {
+    const store = readStore();
+    if (!store.activeAccountId) return;
+    let unlocked: string | null = null;
+    try {
+      unlocked = sessionStorage.getItem(UNLOCKED_ACCOUNT_KEY);
+    } catch {
+      unlocked = null;
+    }
+    if (unlocked === store.activeAccountId) return;
+    persistStore({ ...store, activeAccountId: null });
+  } catch {
+    // Damaged account data is handled by the repair screen.
+  }
 }
 
 export function initializeAccounts(): AccountsStore {
@@ -723,12 +774,53 @@ export async function deleteCurrentAccount(password: string, confirmed: boolean)
   emitAccountsChanged();
 }
 
+const REPAIR_BACKUP_PREFIX = ACCOUNTS_STORAGE_KEY + ":repair-backup:";
+
+/** Account ids found in preserved repair backups, even when that JSON is broken. */
+function accountIdsInRepairBackups(storage: Storage): Set<string> {
+  const ids = new Set<string>();
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index);
+    if (!key?.startsWith(REPAIR_BACKUP_PREFIX)) continue;
+    const raw = storage.getItem(key) ?? "";
+    for (const match of raw.matchAll(/"id"\s*:\s*"([^"\\]{1,128})"/g)) {
+      if (isAccountId(match[1])) ids.add(match[1]);
+    }
+  }
+  return ids;
+}
+
+/** Every account in a damaged index that can still be used as is. */
+function salvageAccounts(raw: string): LocalAccount[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!isRecord(parsed) || !Array.isArray(parsed.accounts)) return [];
+  const ids = new Set<string>([GUEST_ACCOUNT_ID]);
+  const emails = new Set<string>();
+  const salvaged: LocalAccount[] = [];
+  for (const candidate of parsed.accounts.map(withSupportedAvatar)) {
+    if (!validAccount(candidate) || candidate.kind !== "account") continue;
+    if (ids.has(candidate.id) || emails.has(candidate.emailNormalized)) continue;
+    ids.add(candidate.id);
+    emails.add(candidate.emailNormalized);
+    salvaged.push(candidate);
+  }
+  return salvaged;
+}
+
 /** Remove profile keys that belong to an account no longer in the index. */
 export function sweepOrphanProfileKeys(store?: AccountsStore): void {
   try {
     const current = store ?? readStore();
     const storage = localStorageOrThrow();
     const known = new Set(current.accounts.map((account) => account.id));
+    // Accounts a Repair could not bring back still own their data: it stays
+    // until the user deletes it, never swept as an orphan.
+    for (const id of accountIdsInRepairBackups(storage)) known.add(id);
     const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
       .filter((key): key is string => Boolean(key?.startsWith(PROFILE_STORAGE_PREFIX)));
     for (const key of keys) {
@@ -790,13 +882,13 @@ export function repairCorruptAccounts(): AccountsStore {
   const storage = localStorageOrThrow();
   const raw = storage.getItem(ACCOUNTS_STORAGE_KEY);
   if (raw === null) return initializeAccounts();
-  const backupKey = ACCOUNTS_STORAGE_KEY + ":repair-backup:" + Date.now();
+  const backupKey = REPAIR_BACKUP_PREFIX + Date.now();
   const guest = makeGuest();
   const store: AccountsStore = {
     version: 1,
     activeAccountId: null,
     guestAccountId: GUEST_ACCOUNT_ID,
-    accounts: [guest],
+    accounts: [guest, ...salvageAccounts(raw)],
     migrationComplete: true,
   };
   try {
@@ -806,8 +898,12 @@ export function repairCorruptAccounts(): AccountsStore {
       const value = storage.getItem(key);
       if (value === null) continue;
       const target = PROFILE_STORAGE_PREFIX + GUEST_ACCOUNT_ID + ":" + key.slice(3);
-      if (storage.getItem(target) === null) storage.setItem(target, value);
-      if (storage.getItem(target) !== value) throw new Error("Legacy data could not be verified.");
+      // Copy legacy data only into an empty guest slot. Once the guest has
+      // its own data, that newer copy wins and must not fail the repair.
+      if (storage.getItem(target) === null) {
+        storage.setItem(target, value);
+        if (storage.getItem(target) !== value) throw new Error("Legacy data could not be verified.");
+      }
       if (key === "a3:preferences") {
         const deviceKey = "a3:device:preferences";
         const deviceValue = migrationDevicePreferences(value);

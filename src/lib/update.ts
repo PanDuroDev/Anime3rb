@@ -87,7 +87,8 @@ async function androidUpdate(): Promise<PendingUpdate | null> {
     getVersion(),
     fetch(RELEASE_API, { headers: { accept: "application/vnd.github+json" } }),
   ]);
-  if (!response.ok) return null;
+  // A failed check (rate limit, outage) must not read as "You're up to date".
+  if (!response.ok) throw new Error(`Could not reach GitHub releases (HTTP ${response.status}).`);
 
   const release = (await response.json()) as Release;
   const version = (release.tag_name || "").replace(/^v/, "");

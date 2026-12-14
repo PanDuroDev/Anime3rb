@@ -32,7 +32,7 @@ mod capture;
 mod network;
 
 use parsing::artwork::{
-    kitsu_match_score, nogitsu_match_score, normalize_artwork_title, normalize_kitsu_title,
+    kitsu_match_score, nogitsu_match_score, unique_best_kitsu_id, normalize_artwork_title, normalize_kitsu_title,
     parse_anizip_episode_images, parse_kitsu_episode_images, parse_nogitsu_unit_images,
 };
 use parsing::filler::{
@@ -302,13 +302,7 @@ async fn resolve_kitsu_anime_id(anime_url: &str, anime_name: &str) -> Result<Str
         .and_then(Value::as_array)
         .ok_or_else(|| "Kitsu returned no anime results".to_string())?;
 
-    let best = records
-        .iter()
-        .map(|record| (kitsu_match_score(record, &wanted_name, &wanted_slug), record))
-        .filter(|(score, _)| *score > 0)
-        .max_by_key(|(score, _)| *score)
-        .map(|(_, record)| s(record.get("id")))
-        .filter(|id| !id.is_empty());
+    let best = unique_best_kitsu_id(records, &wanted_name, &wanted_slug);
 
     match best {
         Some(id) => {
@@ -2336,11 +2330,34 @@ async fn anime3rb_filler_classifications(
     Ok(anime_filler_classifications(&anime_url, &anime_name).await)
 }
 
+/// True when the player page failed because the server is down or unreachable,
+/// not because it refused this client (a 4xx the browser capture can pass).
+fn player_page_outage(error: &str) -> bool {
+    match error.strip_prefix("HTTP ") {
+        Some(status) => {
+            let code = status.split_whitespace().next().unwrap_or("");
+            !(code.starts_with('4') && code != "408" && code != "429")
+        }
+        None => true,
+    }
+}
+
 async fn anime3rb_episode(app: AppHandle, url: String) -> Result<EpisodeData, String> {
     if !valid_anime3rb_episode_url(&url) { return Err("Unsupported episode page URL".to_string()); }
     let html = unescape(&get(&url).await?);
     let player_url = extract_episode_player_url(&html).ok_or_else(|| "This episode has no player".to_string())?;
-    let page = get(&player_url).await.unwrap_or_default();
+    // A refused page (Cloudflare challenge) still goes to the browser capture,
+    // which can pass it. An outage used to be swallowed the same way, so the
+    // user waited for a slow capture and got a vague error at the end.
+    let page = match get(&player_url).await {
+        Ok(page) => page,
+        Err(error) if player_page_outage(&error) => {
+            return Err(format!(
+                "The video server (vid3rb) is not responding right now ({error}). Try again in a few minutes, or pick another provider."
+            ));
+        }
+        Err(_) => String::new(),
+    };
     let parsed = match extract_video_sources_from_page(&page) {
         Some(sources) => sources,
         None => capture::browser_sources(&app, &player_url, valid_vid3rb_player_url, parse_video_sources).await?,
@@ -4155,5 +4172,20 @@ mod provider_adapter_fixture_tests {
     fn movie_work_kind_is_derived_from_the_provider_record() {
         let movie = r#"<script type="application/ld+json">{"@type":"Movie","name":"Example Movie"}</script>"#;
         assert_eq!(media_kind_from_page(movie), MediaKind::Movie);
+    }
+}
+
+#[cfg(test)]
+mod player_page_outage_tests {
+    use super::player_page_outage;
+
+    #[test]
+    fn outages_are_reported_and_refusals_go_to_the_browser_capture() {
+        assert!(player_page_outage("HTTP 503 Service Unavailable"));
+        assert!(player_page_outage("HTTP 429 Too Many Requests"));
+        assert!(player_page_outage("error sending request for url (https://vid3rb.com/player)"));
+        assert!(player_page_outage("Provider 'anime3rb' is temporarily unavailable (circuit open)"));
+        assert!(!player_page_outage("HTTP 403 Forbidden"));
+        assert!(!player_page_outage("HTTP 404 Not Found"));
     }
 }

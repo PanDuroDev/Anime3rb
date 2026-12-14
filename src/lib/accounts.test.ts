@@ -11,6 +11,8 @@ import {
   getCurrentAccountId,
   hashPassword,
   initializeAccounts,
+  isProfilePickerRequired,
+  lockProfileForNewSession,
   createInitialAvatar,
   isAllowedAvatarDataUrl,
   MAX_LOCAL_ACCOUNTS,
@@ -290,5 +292,75 @@ describe("profile picker support", () => {
     sweepOrphanProfileKeys();
     expect(localStorage.getItem("a3:account:ghost:progress")).toBeNull();
     expect(getAccountStorage(account.id).getItem("a3:progress")).toBe("kept");
+  });
+});
+
+describe("repairing a damaged account index keeps profiles and their data", () => {
+  async function seedProfile(email: string) {
+    const account = await createAccount({ email, password: "repair-pass", confirmPassword: "repair-pass" });
+    getAccountStorage(account.id).setItem("a3:progress", "progress of " + email);
+    return account;
+  }
+
+  it("reads an index whose avatar this release no longer supports instead of calling it corrupt", async () => {
+    const account = await seedProfile("avatar-gone@example.com");
+    const stored = JSON.parse(localStorage.getItem(ACCOUNTS_STORAGE_KEY) ?? "{}");
+    stored.accounts = stored.accounts.map((item: { id: string }) =>
+      item.id === account.id ? { ...item, avatar: { kind: "bundled", id: "removed-picture" } } : item);
+    localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(stored));
+    resetAccountsForTests();
+
+    const status = getAccountsStatus();
+    if (status.corrupt) throw new Error("The account index should have been readable.");
+    expect(status.accounts.find((item) => item.id === account.id)?.avatar).toMatchObject({ kind: "initials" });
+  });
+
+  it("brings valid accounts back and never sweeps the data of ones it could not", async () => {
+    const kept = await seedProfile("kept@example.com");
+    const broken = await seedProfile("broken@example.com");
+    await signOut();
+    const stored = JSON.parse(localStorage.getItem(ACCOUNTS_STORAGE_KEY) ?? "{}");
+    stored.accounts = stored.accounts.map((item: { id: string }) =>
+      item.id === broken.id ? { ...item, createdAt: "not a number" } : item);
+    localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(stored));
+    resetAccountsForTests();
+    expect(getAccountsStatus().corrupt).toBe(true);
+
+    const repaired = repairCorruptAccounts();
+    expect(repaired.accounts.map((item) => item.id)).toEqual(expect.arrayContaining(["guest", kept.id]));
+    expect(repaired.accounts.some((item) => item.id === broken.id)).toBe(false);
+
+    // The next launch sweeps orphans; neither profile's data may go.
+    sweepOrphanProfileKeys();
+    expect(getAccountStorage(kept.id).getItem("a3:progress")).toBe("progress of kept@example.com");
+    expect(localStorage.getItem(`a3:account:${broken.id}:progress`)).toBe("progress of broken@example.com");
+  });
+
+  it("does not fail when the guest already has newer data than the legacy copy", () => {
+    localStorage.setItem(ACCOUNTS_STORAGE_KEY, "{unreadable");
+    localStorage.setItem("a3:progress", "legacy");
+    localStorage.setItem("a3:account:guest:progress", "newer guest data");
+
+    expect(() => repairCorruptAccounts()).not.toThrow();
+    expect(getAccountStorage("guest").getItem("a3:progress")).toBe("newer guest data");
+  });
+});
+
+describe("password profiles after a restart", () => {
+  it("stays signed in across a reload but asks for the password after a restart", async () => {
+    const account = await createAccount({ email: "locked@example.com", password: "locked-pass", confirmPassword: "locked-pass" });
+    expect(getCurrentAccountId()).toBe(account.id);
+
+    // A reload keeps sessionStorage: still unlocked.
+    lockProfileForNewSession();
+    expect(getCurrentAccountId()).toBe(account.id);
+
+    // A restart clears sessionStorage: back to Who's watching?.
+    sessionStorage.clear();
+    resetAccountsForTests();
+    lockProfileForNewSession();
+    expect(getCurrentAccountId()).toBe("guest");
+    expect(isProfilePickerRequired()).toBe(true);
+    expect(getAccountStorage(account.id).getItem("a3:progress")).toBeNull();
   });
 });

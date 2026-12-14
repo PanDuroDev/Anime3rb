@@ -1,6 +1,5 @@
 import type React from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -155,6 +154,8 @@ export default function Player({
   const pointerType = useRef("");
   const latestLocked = useRef(false);
   const skipRequestFor = useRef("");
+  const skipAttempts = useRef({ url: "", count: 0 });
+  const [skipRetry, setSkipRetry] = useState(0);
   const cueLoadingFor = useRef<string | null>(null);
   const cueRetryAt = useRef(0);
   const cinemaFullscreenSnapshot = useRef<CinemaFullscreenSnapshot | null>(null);
@@ -191,6 +192,7 @@ export default function Player({
   const handledAutoSkipRangesRef = useRef(new Set<string>());
   const [ambient, setAmbient] = useState(readAmbientPreference);
   const [desktopHalo, setDesktopHalo] = useState(readDesktopHaloPreference);
+  const [windowMaximized, setWindowMaximized] = useState(false);
   const autoNextRef = useRef<boolean | null>(null);
   if (autoNextRef.current === null) {
     autoNextRef.current = readAutoNextPreference();
@@ -557,7 +559,9 @@ export default function Player({
   latestLocked.current = locked;
   latestMenu.current = menu;
   latestPlaying.current = playing;
-  const glowOn = IS_DESKTOP && shouldGlow(desktopHalo, Boolean(current), fullscreen, theater);
+  // A maximized window leaves the halo off-screen, so it would decode a
+  // second video for nothing.
+  const glowOn = IS_DESKTOP && !windowMaximized && shouldGlow(desktopHalo, Boolean(current), fullscreen, theater);
 
   const restoreCinemaFullscreen = useCallback(async () => {
     const snapshot = cinemaFullscreenSnapshot.current;
@@ -586,6 +590,11 @@ export default function Player({
       setFullscreenError("The app could not leave fullscreen after cinema mode.");
     }
   }, []);
+
+  // On a phone the player already fills the screen in full screen, so cinema
+  // mode (a smaller frame in the middle) only got in the way.
+  const cinemaAvailable = !window.Anime3rbAndroid &&
+    !(typeof window.matchMedia === "function" && window.matchMedia("(hover: none) and (pointer: coarse)").matches);
 
   const toggleTheaterMode = useCallback(async () => {
     if (theater) {
@@ -687,10 +696,17 @@ export default function Player({
 
     let frame = 0;
     let last = 0;
+    let paintedTime = -1;
+    let paintedSource = "";
     const paint = (now: number) => {
       frame = requestAnimationFrame(paint);
       if (node.readyState < 2 || now - last < 100) return;
+      // A paused frame does not change: repainting it re-blurred the whole
+      // screen ten times a second for nothing.
+      if (node.paused && node.currentTime === paintedTime && node.currentSrc === paintedSource) return;
       last = now;
+      paintedTime = node.currentTime;
+      paintedSource = node.currentSrc;
       try {
         context.drawImage(node, 0, 0, canvas.width, canvas.height);
       } catch {
@@ -713,13 +729,40 @@ export default function Player({
     if (desktopHalo && current) void prepareHalo();
   }, [desktopHalo, current?.src]);
 
+  // Track maximize only while the halo is enabled.
+  useEffect(() => {
+    if (!IS_DESKTOP || !desktopHalo) return;
+    let disposed = false;
+    let stop: (() => void) | null = null;
+    try {
+      const appWindow = getCurrentWindow();
+      const check = () => {
+        void appWindow.isMaximized().then((maximized) => {
+          if (!disposed) setWindowMaximized(maximized);
+        }).catch(() => {});
+      };
+      check();
+      void appWindow.onResized(check).then((off) => {
+        if (disposed) off();
+        else stop = off;
+      }).catch(() => {});
+    } catch {
+      // Outside Tauri there is no window to track.
+    }
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  }, [desktopHalo]);
+
   // Feed the halo the same source and position, and answer its ready signal.
   useEffect(() => {
     if (!glowOn || !current) return;
 
     const send = () => {
       const node = video.current;
-      if (!node) {
+      // A hidden halo still decoded its video; unload it while minimized.
+      if (!node || document.hidden) {
         syncHalo({ src: "", time: 0, playing: false });
         return;
       }
@@ -739,12 +782,18 @@ export default function Player({
   useEffect(() => {
     if (!glowOn) return;
     const onVisibility = () => {
-      if (document.hidden) void hideHalo();
-      else void showHalo();
+      if (document.hidden) {
+        syncHalo({ src: "", time: 0, playing: false });
+        void hideHalo();
+      } else {
+        void showHalo();
+        const node = video.current;
+        if (node && current) syncHalo({ src: current.src, time: node.currentTime, playing: !node.paused });
+      }
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [glowOn]);
+  }, [glowOn, current]);
 
   useEffect(() => () => disposeHalo(), []);
 
@@ -815,14 +864,29 @@ export default function Player({
 
     // Run once per episode even if metadata or artwork updates trigger more renders.
     skipRequestFor.current = url;
-    fetchSkips(animeName, episode.number, duration)
+    if (skipAttempts.current.url !== url) skipAttempts.current = { url, count: 0 };
+    skipAttempts.current.count += 1;
+    const attempt = skipAttempts.current.count;
+    // The episode's own provider: the globally selected one may differ (an
+    // Anime3rb episode opened from Continue Watching while TopCinema is
+    // selected), and then no skip times were found at all.
+    fetchSkips(animeName, episode.number, duration, playerTrackProviderId)
       .then((result) => {
         if (!isCurrentEpisode(url)) return;
         setRanges(result.ranges);
         setAutoRanges(Array.isArray(result.autoRanges) ? result.autoRanges : []);
       })
-      .catch(() => {});
-  }, [url, animeName, episode.number, duration, isLoadedEpisode, isCurrentEpisode, isMediaOnly]);
+      .catch(() => {
+        // One failed lookup used to hide Skip for the whole episode. Retry a
+        // couple of times, backing off.
+        if (attempt >= 3) return;
+        window.setTimeout(() => {
+          if (skipRequestFor.current !== url || !isCurrentEpisode(url)) return;
+          skipRequestFor.current = "";
+          setSkipRetry((value) => value + 1);
+        }, 4000 * attempt);
+      });
+  }, [url, animeName, episode.number, duration, isLoadedEpisode, isCurrentEpisode, isMediaOnly, playerTrackProviderId, skipRetry]);
 
   // Auto Skip consumes only the explicitly typed OP/ED ranges supplied by AniSkip.
   // Read preferences per event so a Settings change takes effect without reloading playback.
@@ -1164,12 +1228,21 @@ export default function Player({
     const onKey = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       const isSeekSlider = Boolean(target?.closest(".seek"));
+      // A clicked player button keeps focus, which used to swallow every
+      // shortcut (or let Space press that button again: exit fullscreen, seek
+      // back again). Buttons on the player bar take the shortcuts; menus and
+      // other controls keep their own keys.
+      const isPlayerButton = Boolean(
+        target?.closest("button") &&
+        wrap.current?.contains(target) &&
+        !target.closest(".settings, [role='menu'], [role='dialog']"),
+      );
       if (
         latestLocked.current ||
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
-        (target && !isSeekSlider &&
+        (target && !isSeekSlider && !isPlayerButton &&
           target.closest(
             "input, textarea, select, button, a[href], summary, " +
             "[contenteditable]:not([contenteditable='false']), " +
@@ -1519,11 +1592,9 @@ export default function Player({
   const glowCanvas = ambient && (
     <canvas ref={glow} className="ambient-glow" width={32} height={18} aria-hidden="true" />
   );
-  const glowPortalTarget = document.getElementById("root") ?? document.body;
 
   return (
     <>
-      {glowCanvas && createPortal(glowCanvas, glowPortalTarget)}
       {contextMenuAt && (
         <ContextMenu
           x={contextMenuAt.x}
@@ -1557,7 +1628,7 @@ export default function Player({
                 });
               },
             }] : []),
-            { label: theater ? "Exit Theater Mode" : "Theater Mode", icon: "cinema", onSelect: () => { void toggleTheaterMode(); } },
+            ...(cinemaAvailable || theater ? [{ label: theater ? "Exit Theater Mode" : "Theater Mode", icon: "cinema", onSelect: () => { void toggleTheaterMode(); } }] : []),
             {
               label: fullscreen ? "Exit Full Screen" : "Full Screen",
               icon: fullscreen ? "fullscreen-exit" : "fullscreen",
@@ -1591,6 +1662,8 @@ export default function Player({
         setContextMenuAt(contextMenuPoint(event));
       }}
     >
+      {/* Cinematic light glows around the player only, behind its frame. */}
+      {glowCanvas}
       {isEmbeddedSource && current?.target?.type === "embed" ? (
         <EmbeddedPlayer
           key={`${url}:${source}:${sourceRetryKey}`}
@@ -1854,15 +1927,17 @@ export default function Player({
             {formatTime(time)} / {formatTime(duration)}
           </span>
           <span className="grow" />
-          <button
-            className="btn theater-toggle"
-            type="button"
-            onClick={() => { void toggleTheaterMode(); }}
-            aria-label="Theater mode"
-            aria-pressed={theater}
-          >
-            <Icon name="cinema" />
-          </button>
+          {(cinemaAvailable || theater) && (
+            <button
+              className="btn theater-toggle"
+              type="button"
+              onClick={() => { void toggleTheaterMode(); }}
+              aria-label="Theater mode"
+              aria-pressed={theater}
+            >
+              <Icon name="cinema" />
+            </button>
+          )}
           {/* Controls that cannot work here are hidden rather than shown disabled. */}
           {pipSupported && (
           <button

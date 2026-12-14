@@ -114,6 +114,31 @@ fn normalize_install_dir(value: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+fn same_dir(left: &Path, right: &Path) -> bool {
+    let normalize = |path: &Path| {
+        path.to_string_lossy()
+            .trim_end_matches(['\\', '/'])
+            .replace('/', "\\")
+            .to_lowercase()
+    };
+    normalize(left) == normalize(right)
+}
+
+/// Uninstall only the registered install folder, and never a drive root or
+/// a folder too shallow to be an app folder.
+fn may_uninstall_from(registered: Option<&Path>, dir: &Path) -> bool {
+    let Some(registered) = registered else {
+        return false;
+    };
+    // Counted on the text so the check reads Windows paths the same on any host.
+    let depth = dir
+        .to_string_lossy()
+        .split(['\\', '/'])
+        .filter(|part| !part.is_empty())
+        .count();
+    same_dir(registered, dir) && depth >= 3
+}
+
 fn is_same_or_nested(parent: &Path, child: &Path) -> bool {
     let parent = parent.to_string_lossy().to_lowercase();
     let child = child.to_string_lossy().to_lowercase();
@@ -233,6 +258,9 @@ pub fn installer_close(app: AppHandle) {
 
 #[tauri::command]
 pub async fn installer_install(app: AppHandle, options: InstallOptions) -> Result<(), String> {
+    if launch_mode() != "setup" {
+        return Err("Setup is only available from the installer.".into());
+    }
     tauri::async_runtime::spawn_blocking(move || install(Some(&app), options))
         .await
         .map_err(|error| error.to_string())?
@@ -240,6 +268,9 @@ pub async fn installer_install(app: AppHandle, options: InstallOptions) -> Resul
 
 #[tauri::command]
 pub async fn installer_uninstall(app: AppHandle, remove_data: bool) -> Result<(), String> {
+    if launch_mode() != "uninstall" {
+        return Err("Uninstall is only available from the uninstaller.".into());
+    }
     tauri::async_runtime::spawn_blocking(move || uninstall(Some(&app), remove_data))
         .await
         .map_err(|error| error.to_string())?
@@ -356,8 +387,10 @@ fn uninstall(app: Option<&AppHandle>, remove_data: bool) -> Result<(), String> {
         .parent()
         .ok_or("Could not find the install folder.")?
         .to_path_buf();
-    let registered = installed_dir();
-    if registered.as_ref() != Some(&dir) && !dir.join(exe_name()).is_file() {
+    // The uninstaller deletes this whole folder, so it runs only from the
+    // folder our setup registered. (The old check also accepted any folder
+    // holding the running exe, which is every folder it can run from.)
+    if !may_uninstall_from(installed_dir().as_deref(), &dir) {
         return Err("Anime3rb is not installed in this folder.".into());
     }
 
@@ -657,6 +690,20 @@ mod tests {
         assert!(normalize_install_dir("Programs").is_err());
         assert!(normalize_install_dir(r"C:\").is_err());
         assert!(normalize_install_dir("").is_err());
+    }
+
+    #[test]
+    fn uninstall_runs_only_from_the_registered_folder() {
+        let registered = Path::new(r"C:\Users\test\AppData\Local\Programs\Anime3rb");
+        assert!(may_uninstall_from(
+            Some(registered),
+            Path::new(r"c:\users\test\appdata\local\programs\anime3rb\")
+        ));
+        // Any other folder holding a copy of the exe is refused.
+        assert!(!may_uninstall_from(Some(registered), Path::new(r"C:\Users\test\Downloads")));
+        assert!(!may_uninstall_from(None, Path::new(r"C:\Users\test\Downloads")));
+        // Even a registry value pointing at a drive root is refused.
+        assert!(!may_uninstall_from(Some(Path::new(r"C:\")), Path::new(r"C:\")));
     }
 
     #[test]

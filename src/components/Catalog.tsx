@@ -4,7 +4,7 @@ import { Icon } from "./Icon";
 import { Img } from "./Img";
 import { animeMetadata, type Card, type Progress } from "../lib/api";
 import { getPreference } from "../lib/preferences";
-import { filterLabeledAdultItems } from "../lib/content-visibility";
+import { filterFromRememberedVerdicts, filterLabeledAdultItems } from "../lib/content-visibility";
 import { canonicalAnimeUrlFromEpisode } from "../lib/continue-watching";
 import { animeSlugFromUrl } from "../lib/routes";
 import { usePersonalLibrary } from "../lib/use-personal-library";
@@ -88,6 +88,11 @@ function maturityLookupForCard(item: Card): { url: string; name: string; provide
   };
 }
 
+function maturityKeyForCard(item: Card): string | null {
+  const target = maturityLookupForCard(item);
+  return target ? target.provider + ":" + target.url : null;
+}
+
 /** Resolve visibility before rendering cards so adult titles never flash. */
 function useVisibleCatalogItems(items: Card[]): Card[] | null {
   const hideAdultContent = getPreference("hideAdultContent");
@@ -110,7 +115,7 @@ function useVisibleCatalogItems(items: Card[]): Card[] | null {
     void filterLabeledAdultItems(stableItems, async (item) => {
       const target = maturityLookupForCard(item);
       return target ? animeMetadata(target.url, target.name, target.provider) : null;
-    }).then((visible) => {
+    }, 4, maturityKeyForCard).then((visible) => {
       if (!cancelled) setResolved({ key, hideAdultContent, items: visible });
     }).catch(() => {
       // A failed metadata service is unclassified, so retain the catalogue.
@@ -121,7 +126,9 @@ function useVisibleCatalogItems(items: Card[]): Card[] | null {
   }, [hideAdultContent, stableItems, key]);
 
   if (!hideAdultContent || stableItems.length === 0) return stableItems;
-  return resolved?.key === key && resolved.hideAdultContent ? resolved.items : null;
+  if (resolved?.key === key && resolved.hideAdultContent) return resolved.items;
+  // Cards seen before show at once from remembered verdicts.
+  return filterFromRememberedVerdicts(stableItems, maturityKeyForCard);
 }
 
 /** Where a card's long-press (or right-click) menu was asked for. */

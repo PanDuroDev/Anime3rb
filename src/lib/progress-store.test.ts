@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createProgressStore,
+  MAX_PROGRESS_RECORDS,
   PROGRESS_STORAGE_VERSION,
   type ProgressStorage,
 } from "./progress-store";
@@ -197,5 +198,69 @@ describe("rows corrupted by the episode-switch bug", () => {
       time: 600,
       playbackItemId: "anime3rb:one-piece:episode:12",
     }));
+  });
+});
+
+describe("unreadable stored progress", () => {
+  it("keeps a copy of damaged text before a new save starts a fresh store", () => {
+    const { storage } = memoryStorage("{damaged");
+    const written = new Map<string, string>();
+    const keyed: ProgressStorage = {
+      getItem: (key) => (key === "a3:progress" ? "{damaged" : written.get(key) ?? null),
+      setItem: (key, value) => { written.set(key, value); },
+    };
+    void storage;
+    const store = createProgressStore(keyed);
+    expect(store.read()).toEqual([]);
+    store.save(progress);
+    const copies = [...written.entries()].filter(([key]) => key.startsWith("a3:progress:corrupt:"));
+    expect(copies).toEqual([[expect.any(String), "{damaged"]]);
+  });
+
+  it("refuses to save over data it could neither read nor back up", () => {
+    const keyed: ProgressStorage = {
+      getItem: (key) => (key === "a3:progress" ? "{damaged" : null),
+      setItem: () => { throw new Error("quota"); },
+    };
+    const store = createProgressStore(keyed);
+    expect(store.read()).toEqual([]);
+    expect(() => store.save(progress)).toThrow(/read-only/);
+  });
+
+  it("refuses to save when the stored value cannot be read at all", () => {
+    const setItem = vi.fn();
+    const store = createProgressStore({ getItem: () => { throw new Error("denied"); }, setItem });
+    expect(store.read()).toEqual([]);
+    expect(() => store.save(progress)).toThrow(/read-only/);
+    expect(setItem).not.toHaveBeenCalled();
+  });
+});
+
+describe("progress history size and full storage", () => {
+  it("keeps only the most recent entries once the history passes the limit", () => {
+    const full = Array.from({ length: MAX_PROGRESS_RECORDS }, (_, index) => ({
+      ...progress,
+      url: "https://anime3rb.com/episode/one-piece/" + (index + 1),
+      at: index + 1,
+    }));
+    const { storage, readRaw } = memoryStorage(JSON.stringify({ version: PROGRESS_STORAGE_VERSION, records: full }));
+    const store = createProgressStore(storage);
+    store.save({ ...progress, url: "https://anime3rb.com/episode/one-piece/99999", at: 1_000_000 });
+    const saved = JSON.parse(readRaw() ?? "{}").records as { at: number }[];
+    expect(saved).toHaveLength(MAX_PROGRESS_RECORDS);
+    expect(saved.some((entry) => entry.at === 1)).toBe(false);
+    expect(saved.some((entry) => entry.at === 1_000_000)).toBe(true);
+  });
+
+  it("raises the storage-full notice when the device rejects a save", () => {
+    const listener = vi.fn();
+    window.addEventListener("a3:storage-full", listener);
+    const store = createProgressStore({
+      getItem: () => null,
+      setItem: () => { throw new DOMException("full", "QuotaExceededError"); },
+    });
+    store.save(progress);
+    window.removeEventListener("a3:storage-full", listener);
+    expect(listener).toHaveBeenCalledOnce();
   });
 });

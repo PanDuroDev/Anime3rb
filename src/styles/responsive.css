@@ -235,3 +235,42 @@
     line-height: 1.3;
   }
 }
+
+/* Phone player (inline, portrait): 48px buttons, a 48px seek strip and loose
+   padding took up about half the video, so the progress bar sat mid-frame.
+   Compact buttons and a tighter stack keep the controls on the lower edge.
+   Landscape full screen is wider than 600px and keeps the larger targets. */
+@media (max-width: 600px) {
+  .player .controls {
+    gap: 0;
+    padding: 6px 6px 2px;
+  }
+  .player .controls .btn {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+  .player .controls .btn svg {
+    width: 19px;
+    height: 19px;
+  }
+  .player .center {
+    width: 52px;
+    height: 52px;
+  }
+  .player .center svg {
+    width: 24px;
+    height: 24px;
+  }
+  .player .controls .pills .pill {
+    min-height: 34px;
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 600px) and (hover: none),
+       (max-width: 600px) and (pointer: coarse) {
+  /* Still an easy strip to drag, without the empty band above the buttons. */
+  .player .seek { height: 26px !important; }
+  .player .seek-wrap .chapters { top: calc(50% + 4px); }
+}

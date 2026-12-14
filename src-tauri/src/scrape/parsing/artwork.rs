@@ -12,6 +12,25 @@ pub(crate) fn normalize_kitsu_title(value: &str) -> String {
         .collect()
 }
 
+/// The Kitsu id of the single best match. When two different records tie on
+/// the best score (two series with the same title, e.g. a 1999 show and its
+/// 2011 remake), there is no safe choice, so none is made: the old code took
+/// whichever came last and showed the other series' artwork.
+pub(crate) fn unique_best_kitsu_id(records: &[Value], wanted_name: &str, wanted_slug: &str) -> Option<String> {
+    let scored: Vec<(u8, String)> = records
+        .iter()
+        .map(|record| (kitsu_match_score(record, wanted_name, wanted_slug), s(record.get("id"))))
+        .filter(|(score, id)| *score > 0 && !id.is_empty())
+        .collect();
+    let best = scored.iter().map(|(score, _)| *score).max()?;
+    let mut ids = scored.iter().filter(|(score, _)| *score == best).map(|(_, id)| id);
+    let first = ids.next()?.clone();
+    if ids.any(|id| *id != first) {
+        return None;
+    }
+    Some(first)
+}
+
 pub(crate) fn kitsu_match_score(item: &Value, wanted_name: &str, wanted_slug: &str) -> u8 {
     let attributes = match item.get("attributes") {
         Some(attributes) => attributes,
@@ -134,6 +153,28 @@ pub(crate) fn parse_nogitsu_unit_images(payload: &Value) -> HashMap<u32, String>
         }
     }
     images
+}
+
+#[cfg(test)]
+mod unique_kitsu_tests {
+    use super::unique_best_kitsu_id;
+    use serde_json::json;
+
+    fn record(id: &str, slug: &str, title: &str) -> serde_json::Value {
+        json!({ "id": id, "attributes": { "slug": slug, "canonicalTitle": title } })
+    }
+
+    #[test]
+    fn a_tie_between_different_series_picks_none() {
+        let records = [record("1", "hxh-1999", "Hunter x Hunter"), record("2", "hxh-2011", "Hunter x Hunter")];
+        assert_eq!(unique_best_kitsu_id(&records, "hunterxhunter", "nomatch"), None);
+    }
+
+    #[test]
+    fn a_slug_match_beats_title_ties() {
+        let records = [record("1", "hunter-x-hunter", "Hunter x Hunter"), record("2", "hxh-2011", "Hunter x Hunter")];
+        assert_eq!(unique_best_kitsu_id(&records, "hunterxhunter", "hunterxhunter"), Some("1".into()));
+    }
 }
 
 #[cfg(test)]

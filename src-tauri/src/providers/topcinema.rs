@@ -372,57 +372,82 @@ async fn get_page(path: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn digits(value: &str) -> Option<u32> {
-    let normalized: String = value
-        .chars()
-        .map(|character| match character {
-            '٠'..='٩' => char::from_u32(character as u32 - 0x0660 + 0x30).unwrap_or(character),
-            '۰'..='۹' => char::from_u32(character as u32 - 0x06f0 + 0x30).unwrap_or(character),
-            other => other,
-        })
-        .filter(|character| character.is_ascii_digit())
-        .collect();
-    normalized.parse::<u32>().ok().filter(|number| *number > 0)
+fn ascii_digit(character: char) -> Option<char> {
+    match character {
+        '0'..='9' => Some(character),
+        '٠'..='٩' => char::from_u32(character as u32 - 0x0660 + 0x30),
+        '۰'..='۹' => char::from_u32(character as u32 - 0x06f0 + 0x30),
+        _ => None,
+    }
+}
+
+/// The number written right after a marker word ("الحلقة 12", "الحلقة-7-…").
+/// Only the first run of digits counts, and only when it follows the marker
+/// directly: "الحلقة 7 الموسم 2" is 7 and "-7-مترجمة-1080p" is 7 (all digits
+/// used to be joined into 72 and 71080). For "12.5" this reads 12.
+fn leading_number(value: &str) -> Option<u32> {
+    let rest = value.trim_start_matches(|character: char| {
+        character.is_whitespace() || matches!(character, '-' | '_' | ':' | '.')
+    });
+    let number: String = rest.chars().map_while(ascii_digit).collect();
+    number.parse::<u32>().ok().filter(|number| *number > 0)
 }
 
 fn episode_number(label: &str, url: &str) -> Option<u32> {
     let decoded = decode(url);
-    let number = label
+    label
         .split_once("الحلقة")
-        .and_then(|(_, rest)| digits(rest))
+        .and_then(|(_, rest)| leading_number(rest))
         .or_else(|| {
             decoded
-                .split_once("الحلقة-")
-                .and_then(|(_, rest)| digits(rest))
+                .split_once("الحلقة")
+                .and_then(|(_, rest)| leading_number(rest))
         })
-        .or_else(|| {
-            decoded
-                .split_once("الحلقة ")
-                .and_then(|(_, rest)| digits(rest))
-        });
-    number
 }
 
+fn ordinal_unit(word: &str) -> Option<u32> {
+    let word = word.replace(['أ', 'إ', 'آ'], "ا");
+    Some(match word.as_str() {
+        "الاول" | "الحادي" => 1,
+        "الثاني" => 2,
+        "الثالث" => 3,
+        "الرابع" => 4,
+        "الخامس" => 5,
+        "السادس" => 6,
+        "السابع" => 7,
+        "الثامن" => 8,
+        "التاسع" => 9,
+        _ => return None,
+    })
+}
+
+/// Reads "الموسم-2", "الموسم الثاني", "الموسم-الثاني-عشر" (12) and so on.
+/// Matching whole words matters: "الثاني عشر" used to read as season 2.
 fn season_number(url: &str) -> u32 {
     let decoded = decode(url);
-    const SEASONS: &[(&str, u32)] = &[
-        ("الموسم-الاول", 1),
-        ("الموسم-الأول", 1),
-        ("الموسم-الثاني", 2),
-        ("الموسم-الثالث", 3),
-        ("الموسم-الرابع", 4),
-        ("الموسم-الخامس", 5),
-        ("الموسم-السادس", 6),
-        ("الموسم-السابع", 7),
-        ("الموسم-الثامن", 8),
-        ("الموسم-التاسع", 9),
-        ("الموسم-العاشر", 10),
-    ];
-    SEASONS
-        .iter()
-        .find(|(word, _)| decoded.contains(word))
-        .map(|(_, number)| *number)
-        .unwrap_or(1)
+    let Some((_, rest)) = decoded.split_once("الموسم") else {
+        return 1;
+    };
+    let mut words = rest
+        .split(|character: char| character.is_whitespace() || matches!(character, '-' | '_' | '/'))
+        .filter(|word| !word.is_empty());
+    let Some(first) = words.next() else {
+        return 1;
+    };
+    if let Some(number) = leading_number(first) {
+        return number;
+    }
+    let normalized = first.replace(['أ', 'إ', 'آ'], "ا");
+    match normalized.as_str() {
+        "العاشر" => return 10,
+        "العشرون" | "العشرين" => return 20,
+        _ => {}
+    }
+    match (ordinal_unit(first), words.next()) {
+        (Some(unit), Some("عشر")) => 10 + unit,
+        (Some(unit), _) if normalized != "الحادي" => unit,
+        _ => 1,
+    }
 }
 
 fn parse_episodes(document: &Document, work: &MediaWork) -> Result<Vec<Episode>, String> {
@@ -1151,6 +1176,31 @@ mod tests {
     fn season_numbers_come_from_the_episode_slug_and_default_to_one() {
         assert_eq!(season_number("https://topcinema.guru/x-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%ab%d8%a7%d9%86%d9%8a-%d8%a7-4/"), 2);
         assert_eq!(season_number("https://topcinema.guru/x/"), 1);
+    }
+
+    #[test]
+    fn episode_numbers_use_only_the_number_right_after_the_marker() {
+        let page = "https://topcinema.guru/x/";
+        assert_eq!(episode_number("الحلقة 7 الموسم 2", page), Some(7));
+        assert_eq!(episode_number("الحلقة 12.5", page), Some(12));
+        assert_eq!(episode_number("الحلقة الاخيرة 1080p", page), None);
+        assert_eq!(
+            episode_number("", "https://topcinema.guru/انمي-x-الحلقة-7-مترجمة-1080p/"),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn season_numbers_read_whole_ordinals_and_digits() {
+        let season = |slug: &str| season_number(&format!("https://topcinema.guru/x-{slug}-الحلقة-1/"));
+        assert_eq!(season("الموسم-الثاني"), 2);
+        assert_eq!(season("الموسم-الثاني-عشر"), 12);
+        assert_eq!(season("الموسم-الحادي-عشر"), 11);
+        assert_eq!(season("الموسم-العاشر"), 10);
+        assert_eq!(season("الموسم-الأول"), 1);
+        assert_eq!(season("الموسم-3"), 3);
+        assert_eq!(season("الموسم-٤"), 4);
+        assert_eq!(season("الموسم-العشرون"), 20);
     }
 
     #[test]

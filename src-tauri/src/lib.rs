@@ -17,7 +17,16 @@ pub fn run() {
     #[cfg(desktop)]
     {
         if !installer_mode {
-            builder = builder.plugin(tauri_plugin_single_instance::init(|_app, _argv, _cwd| {}));
+            builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+                // A second launch (an anime3rb:// link, the Start menu) should
+                // bring the running window forward, not just navigate behind.
+                use tauri::Manager;
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }));
         }
     }
 

@@ -254,6 +254,7 @@ it("saves the final direct-media position when the player unmounts", async () =>
 
   const video = screen.getByTestId("player-video") as HTMLVideoElement;
   await waitFor(() => expect(video.src).toBe(sourceA));
+  setMediaValue(video, "readyState", HTMLMediaElement.HAVE_METADATA);
   setMediaValue(video, "duration", 100);
   setMediaValue(video, "currentTime", 42);
 
@@ -336,6 +337,7 @@ it("replaces the source while preserving the active position and detaching old l
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
 
   const oldVideo = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(oldVideo, "readyState", HTMLMediaElement.HAVE_METADATA);
   setMediaValue(oldVideo, "currentTime", 42);
   setMediaValue(oldVideo, "paused", false);
   const removeListener = vi.spyOn(oldVideo, "removeEventListener");
@@ -593,6 +595,7 @@ it("saves the outgoing episode's position under its own identity, not the next e
     expect(node.src).toBe(sourceA);
     return node;
   });
+  setMediaValue(video, "readyState", HTMLMediaElement.HAVE_METADATA);
   setMediaValue(video, "duration", 1400);
   setMediaValue(video, "currentTime", 600);
   vi.mocked(saveProgress).mockClear();
@@ -610,4 +613,76 @@ it("saves the outgoing episode's position under its own identity, not the next e
       playbackItemId: "anime3rb:example:episode:1",
     }));
   }
+});
+
+it("keeps the resume position when a fallback source fails before its metadata loads", async () => {
+  render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  const first = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(first, "readyState", HTMLMediaElement.HAVE_METADATA);
+  setMediaValue(first, "duration", 1400);
+  setMediaValue(first, "currentTime", 720);
+
+  // Switch to B, then back to A before B ever loads.
+  fireEvent.click(screen.getByRole("button", { name: "Switch source" }));
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceB));
+  fireEvent.click(screen.getByRole("button", { name: "Switch back" }));
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+
+  const last = screen.getByTestId("player-video") as HTMLVideoElement;
+  setMediaValue(last, "currentTime", 0);
+  fireEvent.loadedMetadata(last);
+  await waitFor(() => expect(last.currentTime).toBe(720));
+});
+
+function VolumeHarness({ url }: { url: string }) {
+  const video = useRef<HTMLVideoElement | null>(null);
+  usePlayerMediaLifecycle({
+    video,
+    url,
+    animeName: "Example",
+    animeImage: "",
+    episodeNumber: 1,
+    onProgressSaved: noopProgressSaved,
+  });
+  return <video key={url} ref={video} data-testid="volume-video" />;
+}
+
+it("applies the saved volume to the new video element of the next episode", async () => {
+  localStorage.setItem("a3:account:guest:volume", "0.3");
+  const view = render(<VolumeHarness url="https://anime3rb.com/episode/example/1" />);
+  await waitFor(() => expect((screen.getByTestId("volume-video") as HTMLVideoElement).volume).toBe(0.3));
+
+  view.rerender(<VolumeHarness url="https://anime3rb.com/episode/example/2" />);
+  await waitFor(() => expect((screen.getByTestId("volume-video") as HTMLVideoElement).volume).toBe(0.3));
+  localStorage.removeItem("a3:account:guest:volume");
+});
+
+it("continues from the embedded server's position when switching back to a direct server", async () => {
+  const embedUrl = "https://topcinema.media/embed/film/1";
+  vi.mocked(episode).mockResolvedValueOnce({
+    sources: [
+      { label: "TopCinema", res: null, premium: false, src: embedUrl, target: { type: "embed", provider: "topcinema", url: embedUrl } },
+      { label: "720p", res: 720, premium: false, src: sourceA },
+    ],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  });
+
+  render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).not.toBe(""));
+  fireEvent.click(screen.getByRole("button", { name: "Switch back" }));
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(embedUrl));
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "Report embedded progress" }));
+  await waitFor(() => expect(screen.getByTestId("current-time").textContent).toBe("15"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Switch source" }));
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  await waitFor(() => expect(video.src).toBe(sourceA));
+  setMediaValue(video, "currentTime", 0);
+  fireEvent.loadedMetadata(video);
+  await waitFor(() => expect(video.currentTime).toBe(15));
 });

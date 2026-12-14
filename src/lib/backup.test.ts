@@ -231,6 +231,12 @@ describe("mergeBackups", () => {
     expect(merged.preferences).toEqual(data.preferences);
   });
 
+  it("keeps this profile's settings when merging an older backup", () => {
+    const current: BackupData = { ...data, preferences: { ...data.preferences, hideAdultContent: true } };
+    const older = { ...data, preferences: { ...data.preferences, hideAdultContent: false } };
+    expect(mergeBackups(current, older).preferences.hideAdultContent).toBe(true);
+  });
+
   it("does not merge different providers by a matching display title", () => {
     const external = {
       ...data.library[0],

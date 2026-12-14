@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Player from "../components/Player";
 import EpisodeCard, { episodeTitle } from "../components/EpisodeCard";
 import { Icon } from "../components/Icon";
@@ -51,7 +51,14 @@ export default function WatchScreen({
   const [episodeQuery, setEpisodeQuery] = useState("");
   const [sidebarPage, setSidebarPage] = useState(1);
   const [progressRevision, setProgressRevision] = useState(0);
+  // The player saves every few seconds; re-reading all progress and
+  // re-rendering the whole page each time was wasted work. Sidebar progress
+  // bars refresh at most every 30 s.
+  const lastProgressRefresh = useRef(0);
   const onProgressSaved = useCallback(() => {
+    const now = Date.now();
+    if (now - lastProgressRefresh.current < 30_000) return;
+    lastProgressRefresh.current = now;
     setProgressRevision((revision) => revision + 1);
   }, []);
 

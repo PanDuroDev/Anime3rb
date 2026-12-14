@@ -109,9 +109,13 @@ pub(super) async fn get(url: &str) -> Result<String, String> {
     .await
 }
 
+/// Poster failures are tracked apart from page scraping: a flaky image CDN
+/// used to trip the Anime3rb breaker and block search and episodes for 30 s.
+const ANIME3RB_IMAGES_ID: &str = "anime3rb-images";
+
 pub(super) async fn image_response(url: &str) -> Result<reqwest::Response, String> {
     let client = scraper_client().map_err(|error| error.to_string())?;
-    send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
+    send_with_policy(ANIME3RB_IMAGES_ID, 3, || {
         client
             .get(url)
             .timeout(Duration::from_secs(15))
@@ -197,6 +201,10 @@ fn kitsu_client() -> Result<&'static reqwest::Client, ProviderError> {
     cached_client(&KITSU_CLIENT, "Kitsu", || {
         reqwest::Client::builder()
             .user_agent("Anime3rb/0.1.5")
+            // No default timeout in reqwest: a stalled connection hung artwork and
+            // metadata loads forever.
+            .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(20))
             .build()
     })
 }
@@ -286,6 +294,10 @@ pub(super) async fn anizip_json(anilist_id: &str) -> Result<Option<Value>, Strin
     let response = cached_client(&ANIZIP_CLIENT, "AniZip", || {
         reqwest::Client::builder()
             .user_agent("Anime3rb/0.1.5")
+            // No default timeout in reqwest: a stalled connection hung artwork and
+            // metadata loads forever.
+            .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(20))
             .build()
     })
         .map_err(|error| error.to_string())?
@@ -333,6 +345,10 @@ pub(super) async fn nogitsu_json(url: &str) -> Result<Value, String> {
     let client = cached_client(&NOGITSU_CLIENT, "Nogitsu", || {
         reqwest::Client::builder()
             .user_agent("Anime3rb/0.1.5 (episode artwork)")
+            // No default timeout in reqwest: a stalled connection hung artwork and
+            // metadata loads forever.
+            .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(20))
             .build()
     }).map_err(|error| error.to_string())?;
 
