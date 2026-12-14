@@ -169,7 +169,7 @@
   color: var(--status-error-fg);
 }
 
-/* A shared neutral shimmer for placeholders; player loading visuals are excluded. */
+/* The one shimmer every loading placeholder uses; the player spinner is separate. */
 .image-placeholder,
 .skeleton-poster,
 .skeleton-line,
@@ -179,10 +179,13 @@
 .skeleton-copy,
 .skeleton-action,
 .episode-skeleton i,
-.episode-skeleton span {
+.episode-skeleton span,
+.episode-grid-skeleton,
+.watch-player-skeleton,
+.schedule-loading-lines span {
   background: linear-gradient(105deg, var(--soft) 8%, var(--skeleton-highlight) 18%, var(--soft) 33%);
   background-size: 220% 100%;
-  animation: shared-skeleton-shimmer 1.45s linear infinite;
+  animation: shared-skeleton-shimmer 1.4s ease-in-out infinite;
 }
 
 .skeleton-poster,
@@ -212,7 +215,10 @@
   .skeleton-copy,
   .skeleton-action,
   .episode-skeleton i,
-  .episode-skeleton span {
+  .episode-skeleton span,
+  .episode-grid-skeleton,
+  .watch-player-skeleton,
+  .schedule-loading-lines span {
     animation: none;
     background-position: 0 0;
   }

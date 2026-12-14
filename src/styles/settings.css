@@ -95,6 +95,7 @@
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--line-strong);
+  /* Kept literal: the player switch must match this rule exactly. */
   transition: background-color .2s ease;
 }
 .toggle-switch.is-on {
@@ -209,7 +210,7 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), transform 120ms ease;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), transform var(--motion-fast) ease;
 }
 .settings-action:hover:enabled { border-color: var(--line-strong); background: var(--soft); }
 .settings-action:active:enabled { transform: translateY(1px); }

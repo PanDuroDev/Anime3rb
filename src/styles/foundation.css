@@ -105,7 +105,11 @@
   --app-gutter: 24px;
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, .32);
   --shadow-dialog: 0 12px 32px rgba(0, 0, 0, .40);
-  --transition-fast: 180ms ease;
+  /* Motion: two durations and one easing, so every movement feels alike. */
+  --motion-fast: 160ms;
+  --motion-medium: 240ms;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --transition-fast: var(--motion-fast) ease;
 }
 
 :root[data-theme="light"] {

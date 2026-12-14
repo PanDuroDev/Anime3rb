@@ -150,13 +150,10 @@
 .schedule-loading-lines span {
   display: block;
   height: 6px;
-  background: linear-gradient(100deg, var(--soft) 20%, var(--skeleton-highlight) 48%, var(--soft) 76%);
-  background-size: 220% 100%;
-  animation: schedule-shimmer 1.4s linear infinite;
+  /* Shimmer comes from the shared skeleton rule in shared-status.css. */
 }
 .schedule-loading-lines span:nth-child(2) { width: 76%; }
 .schedule-loading-lines span:nth-child(3) { width: 52%; }
-@keyframes schedule-shimmer { to { background-position: -220% 0; } }
 .schedule-retry {
   flex: 0 0 auto;
   min-height: 36px;

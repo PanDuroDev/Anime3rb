@@ -84,10 +84,10 @@
   background: var(--surface);
   color: var(--text);
   transition:
-    color var(--transition-fast, 180ms ease),
-    border-color var(--transition-fast, 180ms ease),
-    background-color var(--transition-fast, 180ms ease),
-    opacity var(--transition-fast, 180ms ease);
+    color var(--transition-fast, var(--motion-fast) ease),
+    border-color var(--transition-fast, var(--motion-fast) ease),
+    background-color var(--transition-fast, var(--motion-fast) ease),
+    opacity var(--transition-fast, var(--motion-fast) ease);
 }
 
 .home-page .rail-arrow:hover:not(:disabled),
@@ -120,8 +120,8 @@
   border-radius: var(--radius-media);
   background: var(--surface);
   transition:
-    border-color var(--transition-fast, 180ms ease),
-    background-color var(--transition-fast, 180ms ease);
+    border-color var(--transition-fast, var(--motion-fast) ease),
+    background-color var(--transition-fast, var(--motion-fast) ease);
 }
 
 .home-page .rail-card:hover .poster,
@@ -130,12 +130,6 @@
   outline: none;
   border-color: var(--line-strong);
   background: var(--soft);
-}
-
-.home-page .rail-card:hover,
-.catalog-page .card:hover,
-.related-anime .card:hover {
-  transform: none;
 }
 
 .home-page .rail-card:focus-visible .poster,
@@ -362,7 +356,7 @@
 
 :is(.browse-page, .settings-page, .anime-page) .browse-select-control { position: relative; min-width: 180px; }
 .browse-page .browse-sort-select .browse-select-control { min-width: 150px; }
-:is(.browse-page, .settings-page, .anime-page) .browse-select-trigger > svg { flex: 0 0 auto; color: var(--muted); transition: transform .15s ease; }
+:is(.browse-page, .settings-page, .anime-page) .browse-select-trigger > svg { flex: 0 0 auto; color: var(--muted); transition: transform var(--motion-fast) ease; }
 :is(.browse-page, .settings-page, .anime-page) .browse-select-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
 :is(.browse-page, .settings-page, .anime-page) .browse-select-trigger:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface-raised); }
 :is(.browse-page, .settings-page, .anime-page) .browse-select-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

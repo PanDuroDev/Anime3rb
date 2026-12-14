@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -146,6 +146,12 @@ function showsPhoneNav(kind: View["kind"]): boolean {
   return kind === "home" || kind === "browse" || kind === "schedule" || isLibraryDestination(kind)
     || kind === "search" || kind === "anime";
 }
+
+/** How long the navigation drawer stays mounted for its closing slide. */
+const NAVIGATION_MENU_LEAVE_MS = 200;
+/** A short cross-fade when the page changes; episode changes keep the player steady. */
+const PAGE_FADE_MS = 160;
+const isWatchKind = (kind: string) => kind === "watch" || kind === "watch-media";
 
 const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
 
@@ -382,6 +388,10 @@ export default function App() {
   const currentAccount = accountStatus.corrupt ? null : accountStatus.current;
   const [navigationMenuOpen, setNavigationMenuOpen] = useState(false);
   const navigationMenuOpenRef = useRef(false);
+  // Keeps the drawer on screen for its closing slide; it is hidden from
+  // assistive technology and inert while it leaves.
+  const [navigationMenuLeaving, setNavigationMenuLeaving] = useState(false);
+  const navigationMenuLeaveTimerRef = useRef<number | undefined>(undefined);
   const navigationMenuToggleRef = useRef<HTMLButtonElement>(null);
   const navigationMenuDialogRef = useRef<HTMLElement>(null);
   const restoreNavigationMenuFocusRef = useRef(true);
@@ -392,6 +402,18 @@ export default function App() {
   const shellMode = shellModeFor(viewportSize.width, viewportSize.height);
   const phoneNavVisible = shellMode === "phone" && showsPhoneNav(view.kind);
   const mainRef = useRef<HTMLElement>(null);
+  const pageKey = `${view.kind}:${(routePath(view) ?? "").split("?")[0]}`;
+  const lastPageRef = useRef({ key: pageKey, kind: view.kind as string });
+  useLayoutEffect(() => {
+    const last = lastPageRef.current;
+    lastPageRef.current = { key: pageKey, kind: view.kind };
+    if (last.key === pageKey || (isWatchKind(last.kind) && isWatchKind(view.kind))) return;
+    const main = mainRef.current;
+    if (typeof main?.animate !== "function" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    // Opacity only: a transform on <main> would move fixed popovers inside it.
+    main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: PAGE_FADE_MS, easing: "ease-out" });
+  }, [pageKey, view.kind]);
+  useEffect(() => () => window.clearTimeout(navigationMenuLeaveTimerRef.current), []);
   const activeViewKey = view.kind === "watchlist"
     ? "watchlist"
     : view.kind === "schedule"
@@ -541,12 +563,19 @@ export default function App() {
 
   const closeNavigationMenu = useCallback((restoreFocus = true) => {
     restoreNavigationMenuFocusRef.current = restoreFocus;
+    if (navigationMenuOpenRef.current) {
+      setNavigationMenuLeaving(true);
+      window.clearTimeout(navigationMenuLeaveTimerRef.current);
+      navigationMenuLeaveTimerRef.current = window.setTimeout(() => setNavigationMenuLeaving(false), NAVIGATION_MENU_LEAVE_MS);
+    }
     navigationMenuOpenRef.current = false;
     setNavigationMenuOpen(false);
   }, []);
 
   const openNavigationMenu = useCallback(() => {
     restoreNavigationMenuFocusRef.current = true;
+    window.clearTimeout(navigationMenuLeaveTimerRef.current);
+    setNavigationMenuLeaving(false);
     navigationMenuOpenRef.current = true;
     setNavigationMenuOpen(true);
   }, []);
@@ -1078,8 +1107,12 @@ export default function App() {
               </div>
             </header>
 
-            {navigationMenuOpen && (
-              <div className="navigation-menu-layer">
+            {(navigationMenuOpen || navigationMenuLeaving) && (
+              <div
+                className={`navigation-menu-layer${navigationMenuOpen ? "" : " is-closing"}`}
+                aria-hidden={navigationMenuOpen ? undefined : true}
+                inert={!navigationMenuOpen}
+              >
                 <button
                   className="navigation-menu-backdrop"
                   type="button"

@@ -58,7 +58,7 @@ html body .app .ep-status-toggle.ep-status-toggle:not(.is-watched) {
 }
 html body .app .ep-status-toggle.ep-status-toggle:not(.is-watched) svg {
   opacity: 0;
-  transition: opacity .15s ease;
+  transition: opacity var(--motion-fast) ease;
 }
 html body .app .ep-status-toggle.ep-status-toggle:not(.is-watched):is(:hover, :focus-visible) svg { opacity: .9; }
 html body .app .ep-status-toggle.ep-status-toggle.is-watched,
@@ -74,13 +74,7 @@ html body .app .ep-card.is-sidebar .ep-status-toggle.ep-status-toggle:not(.is-wa
   color: var(--text);
 }
 
-/* ---------- Episode hover: a play glyph instead of a blur ---------- */
-html body .ep-card.is-grid:hover .ep-thumb::after,
-html body .ep-card.is-sidebar:hover .ep-thumb::after,
-html body .ep-card.is-sidebar:focus-within .ep-thumb::after {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
+/* ---------- Episode hover: a play glyph ---------- */
 .ep-play-glyph {
   position: absolute;
   z-index: 2;
@@ -96,7 +90,7 @@ html body .ep-card.is-sidebar:focus-within .ep-thumb::after {
   color: #fff;
   opacity: 0;
   transform: translate(-50%, -50%) scale(.9);
-  transition: opacity .15s ease, transform .15s ease;
+  transition: opacity var(--motion-fast) ease, transform var(--motion-fast) ease;
   pointer-events: none;
 }
 .ep-play-glyph svg { margin-inline-start: 2px; }
