@@ -19,7 +19,7 @@ const identityOutput = ts
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   })
   .outputText.replaceAll('"./providers"', `"${providersModuleUrl}"`)
-  .replaceAll('"./provider-definitions"', `"${definitionsModuleUrl}"`);
+  .replaceAll('"./provider-definitions.ts"', `"${definitionsModuleUrl}"`);
 const identityModuleUrl = `data:text/javascript;base64,${Buffer.from(identityOutput).toString("base64")}`;
 const { outputText: rawOutputText, diagnostics = [] } = ts.transpileModule(source, {
   compilerOptions: {

@@ -1,5 +1,5 @@
 import type { MediaKind } from "./providers";
-import { PROVIDER_DEFINITIONS, providerIdentityFromUrl } from "./provider-definitions";
+import { PROVIDER_DEFINITIONS, providerIdentityFromUrl } from "./provider-definitions.ts";
 
 const REAL_PROVIDER_IDS = new Set(PROVIDER_DEFINITIONS.map((definition) => definition.id));
 

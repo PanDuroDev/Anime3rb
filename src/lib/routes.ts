@@ -1,5 +1,5 @@
 import type { MediaKind } from "./providers";
-import { CATALOG_TYPES, PROVIDER_DEFINITIONS, providerDefinition } from "./provider-definitions";
+import { CATALOG_TYPES, PROVIDER_DEFINITIONS, providerDefinition } from "./provider-definitions.ts";
 
 const SITE_HOSTS = new Set(["anime3rb.com", "www.anime3rb.com"]);
 const LOCAL_APP_HOSTS = new Set(["localhost", "127.0.0.1", "tauri.localhost"]);
