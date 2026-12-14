@@ -544,6 +544,15 @@ it("pauses native playback when the document becomes hidden", async () => {
 it("autoplays the next episode when navigation requests it", async () => {
   const firstEpisode = "https://anime3rb.com/episode/example/1";
   const nextEpisode = "https://anime3rb.com/episode/example/2";
+  // The next episode needs its own file: with the same URL the wait below
+  // could pass on the previous episode's state before the next one loads.
+  const nextSource = "https://cdn.example.test/episode-2-720.mp4";
+  vi.mocked(episode).mockImplementation((requestedUrl) => Promise.resolve({
+    sources: [{ label: "720p", res: 720, premium: false, src: requestedUrl === nextEpisode ? nextSource : sourceA }],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  }));
   const view = render(<Harness url={firstEpisode} />);
   await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
   vi.mocked(HTMLMediaElement.prototype.play).mockClear();
@@ -551,8 +560,9 @@ it("autoplays the next episode when navigation requests it", async () => {
   armEpisodeAutoplay(nextEpisode);
   view.rerender(<Harness url={nextEpisode} />);
 
-  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(sourceA));
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(nextSource));
   const video = screen.getByTestId("player-video") as HTMLVideoElement;
+  await waitFor(() => expect(video.src).toBe(nextSource));
   fireEvent.loadedMetadata(video);
   await waitFor(() => expect(video.paused).toBe(false));
   view.unmount();
