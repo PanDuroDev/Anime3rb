@@ -533,7 +533,19 @@ fn card_image(anchor: &Selection<'_>) -> String {
         .unwrap_or_default()
 }
 
+/// Song pages ("اغنية … mp3", quality badge `Mp3`, category أغاني): the site
+/// lists them in searches next to films, but they have no video to play.
+fn is_audio_only(anchor: &Selection<'_>) -> bool {
+    anchor
+        .select(".__quality")
+        .iter()
+        .any(|node| node.text().trim().eq_ignore_ascii_case("mp3"))
+}
+
 fn parse_card(anchor: &Selection<'_>) -> Option<Card> {
+    if is_audio_only(anchor) {
+        return None;
+    }
     let url = work_url(&anchor.attr("href")?)?;
     let name = anchor
         .select("h3")
@@ -586,7 +598,11 @@ fn parse_cards(html: &str, flow: &'static str) -> Result<Vec<Card>, String> {
     // An empty list, or one whose only entry is the "لا يوجد نتائج" notice,
     // is how the theme renders "no results" (an empty search, a page past
     // the end). Linked entries that yield no card mean the markup changed.
-    if cards.is_empty() && list.select("ul > li a[href]").exists() {
+    let only_songs = {
+        let anchors = list.select(CARD_ANCHORS);
+        anchors.exists() && anchors.iter().all(|anchor| is_audio_only(&anchor))
+    };
+    if cards.is_empty() && !only_songs && list.select("ul > li a[href]").exists() {
         return Err(layout_changed(flow, "at least one a.movie__block or .series__box card"));
     }
     Ok(cards)
@@ -1917,6 +1933,24 @@ mod tests {
         assert!(series[0].image.starts_with("https://myseed.sbs/wp-content/uploads/"));
 
         assert!(parse_cards(SEARCH_EMPTY, "search").expect("empty search parses").is_empty());
+    }
+
+    #[test]
+    fn search_skips_song_pages_that_have_no_video() {
+        let song = |slug: &str, title: &str| format!(
+            r#"<li><a href="https://myseed.sbs/{slug}/" title="{title}" class="movie__block"><div class="post__category hide__md">أغاني عربية</div><div class="__quality hide__md">Mp3</div><div class="post__info"><h3>{title}</h3></div></a></li>"#
+        );
+        let film = r#"<li><a href="https://myseed.sbs/%d9%81%d9%8a%d9%84%d9%85-x/" title="فيلم الهيبة" class="movie__block"><div class="__quality hide__md">WEB-DL</div><div class="post__info"><h3>فيلم الهيبة</h3></div></a></li>"#;
+        let page = format!(
+            r#"<div id="ajax__area"><ul>{}{film}</ul></div>"#,
+            song("song-1", "اغنية الهيبة mp3")
+        );
+        let cards = parse_cards(&page, "search").expect("search parses");
+        assert_eq!(cards.iter().map(|card| card.name.as_str()).collect::<Vec<_>>(), ["فيلم الهيبة"]);
+
+        // A page of songs only is an empty search, not a changed layout.
+        let songs = format!(r#"<div id="ajax__area"><ul>{}{}</ul></div>"#, song("a", "اغنية 1 mp3"), song("b", "اغنية 2 mp3"));
+        assert!(parse_cards(&songs, "search").expect("songs-only search parses").is_empty());
     }
 
     #[test]

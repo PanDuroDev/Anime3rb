@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SearchBox, { SUGGESTION_DELAY_MS } from "./SearchBox";
 
 const api = vi.hoisted(() => ({ search: vi.fn() }));
@@ -8,6 +8,9 @@ vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
   return { ...actual, search: api.search };
 });
+// Stands in for "Hide adult content": `pending` keeps the titles unchecked.
+const visibility = vi.hoisted(() => ({ pending: false }));
+vi.mock("./Catalog", () => ({ useVisibleCatalogItems: (items: unknown[]) => (visibility.pending && items.length ? null : items) }));
 vi.mock("./Img", () => ({ Img: ({ src }: { src?: string }) => <img data-testid="poster" alt="" src={src} /> }));
 
 const results = [
@@ -24,6 +27,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   api.search.mockReset();
   api.search.mockResolvedValue(results);
+  visibility.pending = false;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -99,4 +103,55 @@ it("waits for a pause in typing and skips one-letter lookups", async () => {
   await typeAndWait("n");
   expect(api.search).not.toHaveBeenCalled();
   expect(screen.getAllByRole("option")).toHaveLength(1);
+});
+
+it("shows titles still being checked for adult content as loading, not as no match", async () => {
+  visibility.pending = true;
+  const { container } = render(<Harness onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
+  await typeAndWait("naruto");
+  expect(screen.queryByText(/No titles match yet/)).toBeNull();
+  expect(container.querySelector(".search-suggestion-skeletons")).not.toBeNull();
+  expect(screen.getByRole("listbox").getAttribute("aria-busy")).toBe("true");
+});
+
+it("says so when nothing matches", async () => {
+  api.search.mockResolvedValue([]);
+  render(<Harness onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
+  await typeAndWait("zzzz");
+  expect(screen.getByText(/No titles match yet/)).not.toBeNull();
+});
+
+// Search has no platform branch; these pin that the phone (Android/iOS,
+// touch) and desktop (Windows/macOS/Linux, mouse) builds behave the same.
+describe.each([
+  ["Android phone", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", true],
+  ["iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", true],
+  ["Windows desktop", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36 Edg/131.0", false],
+  ["macOS desktop", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15", false],
+])("on %s", (_label, userAgent, coarse) => {
+  beforeEach(() => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(userAgent);
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: coarse && /coarse|hover: none/.test(query),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["هجوم العمالقة", "  ون   بيس ", "الهيـــبة", "attack on titan", "naruto "])("looks up %j cleaned and lists its titles", async (typed) => {
+    const onOpenTitle = vi.fn();
+    render(<Harness onSearch={vi.fn()} onOpenTitle={onOpenTitle} />);
+    await typeAndWait(typed);
+    expect(api.search).toHaveBeenCalledTimes(1);
+    expect(api.search.mock.calls[0][0]).toBe(typed.replace(/\u0640/g, "").replace(/\s+/g, " ").trim());
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1 + results.length);
+    fireEvent.click(options[1]);
+    expect(onOpenTitle).toHaveBeenCalledWith(results[0].url);
+  });
 });

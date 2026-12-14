@@ -106,9 +106,11 @@ export default function SearchBox({
 
   const fresh = suggestions?.query === query ? suggestions : null;
   const found = fresh?.status === "success" ? fresh.items : [];
-  const visible = useVisibleCatalogItems(found) ?? [];
-  const titles = visible.slice(0, SUGGESTION_LIMIT);
-  const loading = wantsTitles && (!fresh || fresh.status === "loading");
+  // `null` while "Hide adult content" is still checking the found titles:
+  // that is loading, not "no titles match".
+  const visible = useVisibleCatalogItems(found);
+  const titles = (visible ?? []).slice(0, SUGGESTION_LIMIT);
+  const loading = wantsTitles && (!fresh || fresh.status === "loading" || visible === null);
   const showPanel = active && query.length > 0;
   // Row 0 searches for the text; rows 1… open titles.
   const rowCount = showPanel ? 1 + titles.length : 0;
@@ -258,7 +260,7 @@ export default function SearchBox({
                 ))}
               </div>
             )}
-            {wantsTitles && fresh?.status === "success" && titles.length === 0 && (
+            {wantsTitles && fresh?.status === "success" && !loading && titles.length === 0 && (
               <p className="search-suggestion-note">No titles match yet. Press Enter to search.</p>
             )}
             {wantsTitles && fresh?.status === "error" && (
