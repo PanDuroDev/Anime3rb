@@ -15,25 +15,39 @@
 //! here follows the pointer and lets the window take the mouse only while the
 //! pointer is over the pill. Elsewhere, without transparency, the window is
 //! the pill and takes its size.
+//!
+//! Phones have no island (the system's own player shows the song): there
+//! the commands do nothing, and the window code isn't built.
 
 use serde_json::Value;
 use std::sync::Mutex;
+#[cfg(desktop)]
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::AppHandle;
+#[cfg(desktop)]
+use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const LABEL: &str = "music-island";
+#[cfg(desktop)]
 const COMMAND_EVENT: &str = "music-island-command";
 /// The pill at rest and open, in logical pixels (island.css matches these).
+#[cfg(desktop)]
 const COMPACT: (f64, f64) = (230.0, 32.0);
+#[cfg(desktop)]
 const EXPANDED: (f64, f64) = (360.0, 150.0);
 /// The transparent window holding the pill, with room for its spring and for
 /// its shadow to fade out entirely (the window's edge would cut it).
+#[cfg(desktop)]
 const FRAME: (f64, f64) = (460.0, 200.0);
+#[cfg(desktop)]
 const TOP: f64 = 8.0;
+#[cfg(desktop)]
 const TRANSPARENT: bool = cfg!(target_os = "windows");
+#[cfg(desktop)]
 const FOLLOW_EVERY: Duration = Duration::from_millis(33);
 
 #[derive(Default)]
+#[cfg_attr(mobile, allow(dead_code))]
 struct Island {
     /// What the island shows; `None` while nothing plays.
     state: Option<Value>,
@@ -51,6 +65,7 @@ fn lock() -> std::sync::MutexGuard<'static, Island> {
 }
 
 /// The window's size for a pill that is open or not.
+#[cfg(desktop)]
 fn window_size(expanded: bool) -> (f64, f64) {
     if TRANSPARENT {
         FRAME
@@ -61,6 +76,7 @@ fn window_size(expanded: bool) -> (f64, f64) {
     }
 }
 
+#[cfg(desktop)]
 fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
     if let Some(window) = app.get_webview_window(LABEL) {
         return Ok(window);
@@ -93,6 +109,7 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
 }
 
 /// Top centre of the screen the app is on.
+#[cfg(desktop)]
 fn place(app: &AppHandle, window: &WebviewWindow, expanded: bool) {
     let (width, height) = window_size(expanded);
     let _ = window.set_size(LogicalSize::new(width, height));
@@ -111,6 +128,7 @@ fn place(app: &AppHandle, window: &WebviewWindow, expanded: bool) {
 /// Whether a point (physical, on screen) is over the pill: centred at the top
 /// of the window, at rest or open. A little slack keeps an open pill from
 /// closing at its very edge.
+#[cfg(desktop)]
 pub(crate) fn over_pill(window: (f64, f64), scale: f64, expanded: bool, point: (f64, f64)) -> bool {
     let (width, height) = if expanded { EXPANDED } else { COMPACT };
     let slack = if expanded { 6.0 } else { 2.0 };
@@ -121,6 +139,7 @@ pub(crate) fn over_pill(window: (f64, f64), scale: f64, expanded: bool, point: (
 }
 
 /// While the island is shown, lets the window take the mouse only over the pill.
+#[cfg(desktop)]
 fn follow_pointer(app: AppHandle) {
     {
         let mut island = lock();
@@ -158,6 +177,7 @@ fn follow_pointer(app: AppHandle) {
 }
 
 /// From the main window: what to show, and whether the island is wanted.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn music_island_set(app: AppHandle, state: Option<Value>, show: bool) -> Result<(), String> {
     let was_shown = {
@@ -184,6 +204,12 @@ pub async fn music_island_set(app: AppHandle, state: Option<Value>, show: bool) 
     Ok(())
 }
 
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn music_island_set(_app: AppHandle, _state: Option<Value>, _show: bool) -> Result<(), String> {
+    Ok(())
+}
+
 /// From the island window: what to show now.
 #[tauri::command]
 pub fn music_island_state() -> Option<Value> {
@@ -192,6 +218,7 @@ pub fn music_island_state() -> Option<Value> {
 
 /// From the island window: a button was used. Opening and closing the pill
 /// is handled here; the rest goes to the main window, which plays the music.
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn music_island_command(app: AppHandle, command: Value) -> Result<(), String> {
     if let Some(name) = command.as_str() {
@@ -226,7 +253,13 @@ pub async fn music_island_command(app: AppHandle, command: Value) -> Result<(), 
     app.emit_to("main", COMMAND_EVENT, command).map_err(|error| error.to_string())
 }
 
-#[cfg(test)]
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn music_island_command(_app: AppHandle, _command: Value) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(all(test, desktop))]
 mod tests {
     use super::*;
 
