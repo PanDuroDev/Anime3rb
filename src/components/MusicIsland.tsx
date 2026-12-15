@@ -1,15 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
   traceIsland,
   type IslandCommand,
   type IslandState,
 } from "../lib/island-protocol";
-import { sungLine } from "../lib/lyrics-timing";
+import { lyricRows, lyricsOffset, sungLine, type LyricRow } from "../lib/lyrics-timing";
 import { formatTime, musicLyrics, type MusicLyrics } from "../lib/music-api";
 import { IS_WINDOWS } from "../lib/platform";
 import { Icon } from "./Icon";
 import { isLetterboxed, useMusicArt } from "./MusicArt";
+import { SungWords } from "./SungWords";
 
 /** Buttons go through Rust, which owns this window, to the main window. */
 const send = (command: IslandCommand) => void invoke("music_island_command", { command }).catch(() => {});
@@ -25,7 +26,10 @@ function useClock(state: IslandState | null, every: number): number {
     const timer = window.setInterval(() => setTick((tick) => tick + 1), every);
     return () => window.clearInterval(timer);
   }, [state?.status, every]);
-  if (!state) return 0;
+  return state ? songTime(state) : 0;
+}
+
+function songTime(state: IslandState): number {
   const running = state.status === "playing" ? (Date.now() - state.at) / 1000 : 0;
   return state.duration ? Math.min(state.position + running, state.duration) : state.position + running;
 }
@@ -60,11 +64,14 @@ export default function MusicIsland() {
   const [dragAt, setDragAt] = useState<number | null>(null);
   const closeTimer = useRef<number | undefined>(undefined);
   const art = useMusicArt(state?.artwork ?? null);
-  const lyrics = useIslandLyrics(state?.track);
+  const found = useIslandLyrics(state?.track);
+  // With the song's rests in between, so a line doesn't stay through a solo.
+  const lyrics = useMemo(() => (found?.synced ? { ...found, synced: lyricRows(found.synced) } : found), [found]);
   // Lyrics need a finer clock than the progress bar.
   const time = useClock(state, lyrics?.synced?.length ? 200 : 500);
   const lineIndex = state?.track ? sungLine(lyrics, state.track.id, time, state.duration) : -1;
-  const line = lineIndex >= 0 ? lyrics?.synced?.[lineIndex]?.text.trim() || "♪" : null;
+  const row: LyricRow | undefined = lyrics?.synced?.[lineIndex];
+  const line = row && !row.rest ? row : null;
 
   useEffect(() => {
     // The song comes from Rust, asked for in a loop: window events between
@@ -119,6 +126,17 @@ export default function MusicIsland() {
   const stage = `island-stage${IS_WINDOWS ? "" : " is-fill"}`;
   if (!state) return <div className={stage} aria-hidden="true" />;
   const playing = state.status === "playing" || state.status === "loading";
+  const shift = state.track ? lyricsOffset(state.track.id) ?? 0 : 0;
+  const lyricText = (row: LyricRow) => row.words?.length
+    ? (
+      <SungWords
+        words={row.words}
+        clock={() => songTime(state) * 1000 - shift}
+        running={state.status === "playing"}
+        follow
+      />
+    )
+    : row.text;
   const shownTime = dragAt ?? time;
   const shownProgress = state.duration ? Math.min(100, (shownTime / state.duration) * 100) : 0;
   /** Seconds at the pointer on the progress bar. */
@@ -152,7 +170,9 @@ export default function MusicIsland() {
         <div className="island-compact" aria-hidden={open}>
           <span className={artClass}>{artwork}</span>
           {/* The line being sung takes the title's place, as each line comes. */}
-          <span key={line ?? "title"} className={`island-compact-title${line ? " is-lyric" : ""}`} dir="auto">{line ?? state.title}</span>
+          <span key={line?.timeMs ?? "title"} className={`island-compact-title${line ? " is-lyric" : ""}${line?.words?.length ? " is-sung" : ""}`} dir="auto">
+            {line ? lyricText(line) : state.title}
+          </span>
           {meter}
         </div>
 
@@ -168,8 +188,8 @@ export default function MusicIsland() {
             </button>
             {meter}
           </div>
-          <p key={line ?? ""} className={`island-lyric${line ? "" : " is-empty"}`} dir="auto" aria-live="off">
-            {line ?? (lyrics?.synced?.length ? "♪" : "")}
+          <p key={row?.timeMs ?? ""} className={`island-lyric${row ? "" : " is-empty"}${row?.words?.length ? " is-sung" : ""}`} dir="auto" aria-live="off">
+            {row ? lyricText(row) : lyrics?.synced?.length ? "♪" : ""}
           </p>
           {state.live ? (
             <div className="island-live"><span />LIVE</div>

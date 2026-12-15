@@ -1,4 +1,4 @@
-import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type DragEvent, type HTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type HTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import ContextMenu, { contextMenuPoint, type ContextMenuPoint } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
 import MusicArt from "../components/MusicArt";
@@ -11,6 +11,8 @@ import {
   itemTitle,
   musicHome,
   musicSearch,
+  refreshMusicHome,
+  SOURCE_LABELS,
   type MusicHome,
   type MusicSearchResult,
   type MusicSearchSource,
@@ -298,11 +300,12 @@ function PlayAll({ items, title }: { items: PlayableItem[]; title: string }) {
   );
 }
 
-function Unavailable({ sources }: { sources: string[] }) {
+function Unavailable({ sources, onRetry }: { sources: string[]; onRetry?: () => void }) {
   if (!sources.length) return null;
   return (
     <p className="music-unavailable" role="status">
-      <Icon name="warning-fill" size={14} /> Not answering right now: {sources.join(", ")}.
+      <Icon name="warning-fill" size={14} /> Not answering right now: {sources.map((source) => (SOURCE_LABELS as Record<string, string>)[source] ?? source).join(", ")}.
+      {onRetry && <button type="button" onClick={onRetry}>Try again</button>}
     </p>
   );
 }
@@ -311,6 +314,15 @@ function SkeletonShelf() {
   return (
     <div className="music-shelf is-skeleton" aria-hidden="true">
       {Array.from({ length: 6 }, (_, index) => <span key={index} className="music-tile-skeleton" />)}
+    </div>
+  );
+}
+
+/** Holds the place of the Top songs columns. */
+function SkeletonRows() {
+  return (
+    <div className="music-rows is-columns is-skeleton" aria-hidden="true">
+      {Array.from({ length: 12 }, (_, index) => <span key={index} className="music-row-skeleton"><span /><span /></span>)}
     </div>
   );
 }
@@ -330,14 +342,15 @@ function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void 
 function ListenNow() {
   const [state, setState] = useState<{ status: "loading" } | { status: "error"; message: string } | { status: "done"; home: MusicHome }>({ status: "loading" });
   const recent = useRecentItems();
-  const load = useCallback(() => {
+  const load = useCallback((again = false) => {
     setState({ status: "loading" });
-    musicHome().then(
+    (again ? refreshMusicHome() : musicHome()).then(
       (home) => setState({ status: "done", home }),
       (error) => setState({ status: "error", message: error instanceof Error ? error.message : String(error) }),
     );
   }, []);
-  useEffect(load, [load]);
+  useEffect(() => load(), [load]);
+  const retry = () => load(true);
 
   const recentShelf = recent.length > 0 && (
     <Section title="Recently played" action={<PlayAll title="Recently played" items={recent.map((entry) => entry.item)} />}>
@@ -349,14 +362,14 @@ function ListenNow() {
       {state.status !== "done" && recentShelf}
       {state.status === "loading" && (
         <>
-          <Section title="Top songs"><SkeletonShelf /></Section>
+          <Section title="Top songs"><SkeletonRows /></Section>
           <Section title="Anime themes"><SkeletonShelf /></Section>
         </>
       )}
-      {state.status === "error" && <ErrorNote message={`Music couldn't be loaded. ${state.message}`} onRetry={load} />}
+      {state.status === "error" && <ErrorNote message={`Music couldn't be loaded. ${state.message}`} onRetry={retry} />}
       {state.status === "done" && (
         <>
-          <Unavailable sources={state.home.unavailable} />
+          <Unavailable sources={state.home.unavailable} onRetry={retry} />
           {state.home.sections.map((section, index) => (
             <Fragment key={section.id}>
               <Section
@@ -375,7 +388,7 @@ function ListenNow() {
           ))}
           {state.home.sections.length === 0 && recentShelf}
           {state.home.sections.length === 0 && (
-            <ErrorNote message="No music source is answering right now." onRetry={load} />
+            <ErrorNote message="No music source is answering right now." onRetry={retry} />
           )}
         </>
       )}
@@ -628,6 +641,27 @@ function Library() {
 
 /* ── The page ──────────────────────────────────────────────────────────── */
 
+/** Where the selected tab is, for the highlight that slides between them. */
+function useTabHighlight(selected: string) {
+  const ref = useRef<HTMLElement>(null);
+  const [box, setBox] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const nav = ref.current;
+    if (!nav) return;
+    const measure = () => {
+      const tab = nav.querySelector<HTMLElement>('[aria-current="page"]');
+      const next = tab ? { left: tab.offsetLeft, width: tab.offsetWidth } : null;
+      setBox((current) => (current?.left === next?.left && current?.width === next?.width ? current : next));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [selected]);
+  return { ref, box };
+}
+
 export default function MusicScreen({
   tab,
   query,
@@ -645,13 +679,16 @@ export default function MusicScreen({
     { value: "library", label: "Library", icon: "heart-fill" },
   ];
 
+  const highlight = useTabHighlight(tab);
+
   return (
     <div className="music-page">
       <header className="music-hero">
         <div className="music-hero-title">
           <h1>Music</h1>
         </div>
-        <nav className="music-tabs" aria-label="Music">
+        <nav ref={highlight.ref} className="music-tabs" aria-label="Music">
+          {highlight.box && <span className="music-tabs-highlight" aria-hidden="true" style={{ width: highlight.box.width, transform: `translateX(${highlight.box.left}px)` }} />}
           {tabs.map((item) => (
             <button
               key={item.value}
@@ -672,7 +709,7 @@ export default function MusicScreen({
         </div>
       )}
 
-      <div className="music-content">
+      <div key={tab} className="music-content">
         {tab === "listen" && <ListenNow />}
         {tab === "search" && <SearchResults query={query} source={source} />}
         {tab === "library" && <Library />}

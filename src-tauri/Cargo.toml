@@ -26,6 +26,8 @@ tauri-plugin-fs = "2"
 tauri-plugin-deep-link = "2.6.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# LRCLIB's word-timed lyrics are YAML.
+serde_yaml_ng = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "brotli", "json", "stream"] }
 regex = "1"
 dom_query = "0.30.0"

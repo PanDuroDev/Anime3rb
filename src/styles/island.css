@@ -186,6 +186,9 @@ body.island-body {
   animation: island-line .45s var(--spring);
 }
 .island-lyric.is-empty { animation: none; }
+/* A long line scrolls along with the singing instead of ending in "…". */
+.island-lyric.is-sung,
+.island-compact-title.is-sung { text-overflow: clip; }
 .island-compact-title.is-lyric { color: #fff; animation: island-line .45s var(--spring); }
 @keyframes island-line { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
 

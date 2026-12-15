@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   formatTime,
@@ -12,7 +12,7 @@ import {
   type PlayableItem,
 } from "../lib/music-api";
 import { toggleLiked, useIsLiked } from "../lib/music-library";
-import { activeLyricIndex, lyricsMismatch, lyricsOffset, saveLyricsOffset } from "../lib/lyrics-timing";
+import { activeLyricIndex, lyricRows, lyricsMismatch, lyricsOffset, saveLyricsOffset, type LyricRow } from "../lib/lyrics-timing";
 import {
   currentItem,
   currentTime,
@@ -36,6 +36,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { IS_MACOS } from "../lib/platform";
 import { Icon } from "./Icon";
 import MusicArt, { useArtworkPalette, useMusicArt } from "./MusicArt";
+import { SungWords } from "./SungWords";
 
 /* ── Shared pieces ─────────────────────────────────────────────────────── */
 
@@ -131,6 +132,48 @@ export function Scrubber({ player, live = false, compact = false }: { player: Mu
   );
 }
 
+/** An icon that pops in when it changes, as SF Symbols do. */
+function SwapIcon({ name, size }: { name: string; size: number }) {
+  return <span key={name} className="music-icon-swap"><Icon name={name} size={size} /></span>;
+}
+
+/** Keeps something on screen for its closing animation. */
+function useExit(open: boolean, ms: number): { shown: boolean; closing: boolean } {
+  const [kept, setKept] = useState(open);
+  useEffect(() => {
+    if (open) {
+      setKept(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setKept(false), ms);
+    return () => window.clearTimeout(timer);
+  }, [open, ms]);
+  return { shown: open || kept, closing: !open && kept };
+}
+
+/** Slides an element to its new place when `layout` changes, instead of jumping. */
+function useGlide<T extends HTMLElement>(layout: unknown) {
+  const ref = useRef<T>(null);
+  const last = useRef<{ layout: unknown; x: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) {
+      last.current = null;
+      return;
+    }
+    const before = last.current;
+    const box = element.getBoundingClientRect();
+    last.current = { layout, x: box.left, y: box.top };
+    if (!before || before.layout === layout || !element.animate) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    element.animate(
+      [{ transform: `translate(${before.x - box.left}px, ${before.y - box.top}px)` }, { transform: "none" }],
+      { duration: 520, easing: "cubic-bezier(.32, .72, 0, 1)" },
+    );
+  });
+  return ref;
+}
+
 function PlayButton({ player, size = 22 }: { player: MusicPlayerState; size?: number }) {
   const playing = player.status === "playing" || player.status === "loading";
   return (
@@ -140,7 +183,7 @@ function PlayButton({ player, size = 22 }: { player: MusicPlayerState; size?: nu
       aria-label={playing ? "Pause" : "Play"}
       onClick={togglePlay}
     >
-      <Icon name={playing ? "pause" : "play"} size={size} />
+      <SwapIcon name={playing ? "pause" : "play"} size={size} />
     </button>
   );
 }
@@ -180,7 +223,7 @@ function LikeButton({ item, size = 18 }: { item: PlayableItem; size?: number }) 
         toggleLiked(item);
       }}
     >
-      <Icon name={liked ? "heart-fill" : "heart-outline"} size={size} />
+      <SwapIcon name={liked ? "heart-fill" : "heart-outline"} size={size} />
     </button>
   );
 }
@@ -208,7 +251,7 @@ export function MiniPlayer() {
       <Scrubber player={player} compact />
       <button type="button" className="music-mini-now" onClick={() => open()} aria-label={`Open Now Playing: ${itemTitle(item)}`}>
         <MusicArt src={itemArtwork(item)} icon={item.kind === "station" ? "radio" : "music"} className="music-mini-art" />
-        <span className="music-mini-copy">
+        <span key={itemId(item)} className="music-mini-copy">
           <span className="music-mini-title" dir="auto">{itemTitle(item)}</span>
           <span className="music-mini-subtitle" dir="auto">
             {player.status === "error" ? player.error : itemSubtitle(item)}
@@ -255,6 +298,24 @@ type LyricsState = { id: string; status: "loading" } | { id: string; status: "do
 
 const formatOffset = (ms: number) => `${ms > 0 ? "+" : ms < 0 ? "−" : ""}${(Math.abs(ms) / 1000).toFixed(1)}s`;
 
+/** The row being sung. Follows the song each frame, but renders only when the row changes. */
+function useSungRow(rows: LyricRow[] | null, shift: number, playing: boolean): number {
+  // Lines change a little early, as Apple Music does, so they feel on time.
+  const find = () => (rows ? activeLyricIndex(rows, currentTime() * 1000 + 250 - shift) : -1);
+  const [row, setRow] = useState(find);
+  // Paused, the time only moves when the listener seeks, which renders this.
+  useEffect(() => setRow(find()));
+  useEffect(() => {
+    if (!rows || !playing) return;
+    let frame = requestAnimationFrame(function tick() {
+      setRow(find());
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rows, shift, playing]);
+  return row;
+}
+
 function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: boolean; duration: number }) {
   const [state, setState] = useState<LyricsState | null>(null);
   const id = itemId(item);
@@ -285,9 +346,12 @@ function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: bool
   const mismatch = !!done && lyricsMismatch(done, duration);
   const following = !!lines && (!mismatch || offset !== undefined);
   const shift = offset ?? 0;
-  const position = useLivePosition(playing && following, currentTime());
-  // Lines change a little early, as Apple Music does, so they feel on time.
-  const active = lines && following ? activeLyricIndex(lines, position * 1000 + 250 - shift) : -1;
+  const rows = useMemo(() => {
+    const all = lines ? lyricRows(lines) : [];
+    // Only sung lines can be tapped to sync.
+    return following ? all : all.filter((row) => !row.rest);
+  }, [lines, following]);
+  const active = useSungRow(following ? rows : null, shift, playing);
   const list = useRef<HTMLOListElement>(null);
   const userScrolledAt = useRef(0);
 
@@ -325,7 +389,7 @@ function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: bool
         ) : (
           <span className="music-lyrics-sync-note">
             <Icon name="lyrics" size={14} />
-            This version's length differs from the lyrics. Tap the line being sung to sync them.
+            These lyrics were timed to another version of the song. Tap the line being sung to sync them.
           </span>
         )}
       </div>
@@ -336,12 +400,13 @@ function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: bool
       onWheel={() => { userScrolledAt.current = Date.now(); }}
       onTouchMove={() => { userScrolledAt.current = Date.now(); }}
     >
-      {lines.map((line, index) => {
+      {rows.map((line, index) => {
         const distance = Math.abs(index - active);
+        const state = index === active ? "is-active" : index < active ? "is-past" : "";
         return (
           <li
             key={`${line.timeMs}-${index}`}
-            className={index === active ? "is-active" : index < active ? "is-past" : undefined}
+            className={`${state}${line.rest ? " is-rest" : ""}`.trim() || undefined}
             style={{ "--distance": Math.min(distance, 6) } as CSSProperties}
             dir="auto"
             onClick={() => {
@@ -352,7 +417,9 @@ function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: bool
               else changeOffset(currentTime() * 1000 - line.timeMs + 250);
             }}
           >
-            {line.text || "♪"}
+            {index === active && line.words?.length
+              ? <SungWords words={line.words} clock={() => currentTime() * 1000 - shift} running={playing} />
+              : line.text}
           </li>
         );
       })}
@@ -408,6 +475,8 @@ export function NowPlaying() {
   const palette = useArtworkPalette(art);
   const panel = item?.kind === "station" && player.panel === "lyrics" ? "queue" : player.panel;
   const sheet = useRef<HTMLDivElement>(null);
+  const { shown, closing } = useExit(player.expanded, 300);
+  const main = useGlide<HTMLDivElement>(Boolean(panel));
 
   useEffect(() => {
     if (!player.expanded) return;
@@ -429,22 +498,23 @@ export function NowPlaying() {
     "--np-c": palette[2],
   } : {}) as CSSProperties, [palette]);
 
-  if (!item || !player.expanded) return null;
+  if (!item || !shown) return null;
   const playing = player.status === "playing" || player.status === "loading";
 
   return createPortal(
     <div
       ref={sheet}
-      className={`now-playing${playing ? " is-playing" : ""}${panel ? " has-panel" : ""}`}
+      className={`now-playing${playing ? " is-playing" : ""}${panel ? " has-panel" : ""}${closing ? " is-closing" : ""}`}
       role="dialog"
-      aria-modal="true"
+      aria-modal={!closing}
+      aria-hidden={closing || undefined}
       aria-label="Now Playing"
       tabIndex={-1}
       style={style}
       data-platform={IS_MACOS && isTauri() ? "macos" : undefined}
     >
       <div className="now-playing-backdrop" aria-hidden="true">
-        {art && <img src={art} alt="" />}
+        {art && <img key={art} src={art} alt="" />}
         <span className="now-playing-blob is-a" />
         <span className="now-playing-blob is-b" />
         <span className="now-playing-blob is-c" />
@@ -464,12 +534,12 @@ export function NowPlaying() {
       </header>
 
       <div className="now-playing-body">
-        <div className="now-playing-main">
+        <div ref={main} className="now-playing-main">
           <div className="now-playing-art">
             <MusicArt src={itemArtwork(item)} icon={item.kind === "station" ? "radio" : "music"} />
           </div>
           <div className="now-playing-info">
-            <div className="now-playing-titles">
+            <div key={itemId(item)} className="now-playing-titles">
               <h2 dir="auto">{itemTitle(item)}</h2>
               <p dir="auto">{player.status === "error" ? player.error : itemSubtitle(item)}</p>
               <SourceNote item={item} />
@@ -495,7 +565,7 @@ export function NowPlaying() {
           <VolumeControl player={player} />
         </div>
         {panel && (
-          <aside className={`now-playing-panel is-${panel}`} aria-label={panel === "lyrics" ? "Lyrics" : "Up next"}>
+          <aside key={panel} className={`now-playing-panel is-${panel}`} aria-label={panel === "lyrics" ? "Lyrics" : "Up next"}>
             {panel === "lyrics" ? <Lyrics item={item} playing={playing} duration={player.duration} /> : <Queue player={player} />}
           </aside>
         )}

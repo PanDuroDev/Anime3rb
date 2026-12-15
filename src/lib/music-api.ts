@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { cachedRequest } from "./request-cache";
+import { cachedRequest, expireRequest } from "./request-cache";
 import { cleanSearchText } from "./search-text";
 
 /** Where a song comes from. Only official public APIs and the user's own files. */
@@ -39,13 +39,18 @@ export type MusicSection = { id: string; title: string; tracks: MusicTrack[]; st
 export type MusicHome = { sections: MusicSection[]; unavailable: string[] };
 export type MusicSearchResult = { tracks: MusicTrack[]; stations: MusicStation[]; unavailable: string[] };
 export type MusicStream = { url: string; fullLength: boolean; mime?: string | null };
-export type LyricLine = { timeMs: number; text: string };
+/** A word or syllable of a line, with its own times. */
+export type LyricWord = { startMs: number; endMs: number; text: string };
+/** `words`, when the song is timed word by word, join to exactly `text`. */
+export type LyricLine = { timeMs: number; text: string; endMs?: number | null; words?: LyricWord[] };
 export type MusicLyrics = {
   synced?: LyricLine[] | null;
   plain?: string | null;
   instrumental: boolean;
   /** The length of the recording the lyrics were timed to. */
   durationSeconds?: number | null;
+  /** From another version of the song, such as the original of a remix. */
+  otherVersion?: boolean;
 };
 
 export type MusicSearchSource = Exclude<MusicSource, "local"> | "radio";
@@ -113,10 +118,49 @@ function withPlayable<T extends { unavailable: string[] }>(result: T, tracks: Mu
   return hidden && !result.unavailable.includes(UNSUPPORTED_THEMES) ? [...result.unavailable, UNSUPPORTED_THEMES] : result.unavailable;
 }
 
+/* YouTube's charts from the last time it answered. Its daily quota is shared
+   by everyone using the app; when it runs out, the songs still play, only the
+   lists can't be fetched. */
+const CHARTS_KEY = "music-youtube-charts";
+const CHARTS_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+const isChart = (section: MusicSection) =>
+  section.tracks.length > 0 && section.tracks.every((track) => track.source === "youtube");
+
+export function withSavedCharts(home: MusicHome, country: string, now = Date.now()): MusicHome {
+  try {
+    if (!home.unavailable.includes("youtube")) {
+      const sections = home.sections.filter(isChart);
+      if (sections.length) localStorage.setItem(CHARTS_KEY, JSON.stringify({ at: now, country, sections }));
+      return home;
+    }
+    const saved = JSON.parse(localStorage.getItem(CHARTS_KEY) ?? "null") as { at: number; country: string; sections: MusicSection[] } | null;
+    if (!saved || saved.country !== country || !(now - saved.at < CHARTS_KEPT_MS) || !Array.isArray(saved.sections)) return home;
+    const charts = saved.sections.filter((section) => Array.isArray(section.tracks) && Array.isArray(section.stations) && isChart(section));
+    const missing = charts.filter((chart) => !home.sections.some((section) => section.id === chart.id));
+    if (!missing.length) return home;
+    return {
+      sections: [...missing, ...home.sections],
+      unavailable: home.unavailable.filter((source) => source !== "youtube"),
+    };
+  } catch {
+    return home;
+  }
+}
+
+/** An answer with a source missing is asked for again soon. */
+const freshFor = (full: number) => (answer: { unavailable: string[] }) => (answer.unavailable.length ? 60 * 1000 : full);
+
+/** Asks every source again, for "Try again". */
+export function refreshMusicHome(countryCode = localeCountryCode()) {
+  expireRequest(`music:home:${countryCode ?? ""}`);
+  return musicHome(countryCode);
+}
+
 export const musicHome = (countryCode = localeCountryCode()) =>
-  cachedRequest(`music:home:${countryCode ?? ""}`, 10 * 60 * 1000, () =>
+  cachedRequest(`music:home:${countryCode ?? ""}`, freshFor(10 * 60 * 1000), () =>
     invoke<MusicHome>("music_home", { countryCode: countryCode ?? null }),
-  ).then((home): MusicHome => {
+  ).then((answer): MusicHome => {
+    const home = withSavedCharts(answer, countryCode ?? "");
     const sections = home.sections
       .map((section) => ({ ...section, tracks: playableTracks(section.tracks), stations: playableStations(section.stations) }))
       .filter((section) => section.tracks.length + section.stations.length > 0);
@@ -125,8 +169,8 @@ export const musicHome = (countryCode = localeCountryCode()) =>
 
 export const musicSearch = (query: string, source?: MusicSearchSource) => {
   const text = cleanSearchText(query);
-  return cachedRequest(`music:search:${source ?? "all"}:${text.toLowerCase()}`, 5 * 60 * 1000, () =>
-    invoke<MusicSearchResult>("music_search", { query: text, source: source ?? null }),
+  return cachedRequest(`music:search:${source ?? "all"}:${text.toLowerCase()}`, freshFor(30 * 60 * 1000), () =>
+    invoke<MusicSearchResult>("music_search", { query: text, source: source ?? null, countryCode: localeCountryCode() ?? null }),
   ).then((result): MusicSearchResult => ({
     tracks: playableTracks(result.tracks),
     stations: playableStations(result.stations),

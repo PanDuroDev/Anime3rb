@@ -21,11 +21,51 @@ export function activeLyricIndex(lines: LyricLine[], ms: number): number {
   return found;
 }
 
+/** A line as shown: one that is sung, or a rest where only music plays. */
+export type LyricRow = LyricLine & { rest?: boolean };
+
+/** Music alone for this long gets a row of its own. */
+export const REST_MS = 5000;
+
+/**
+ * The lines with the song's rests between them, so the lyrics wait through an
+ * intro or a solo instead of staying on a line that is over. A rest counts
+ * down with three dots. Blank lines, which mark the end of singing in files
+ * timed by line, become rests too, or go when they are short.
+ */
+export function lyricRows(lines: LyricLine[]): LyricRow[] {
+  const rows: LyricRow[] = [];
+  const rest = (from: number, to: number) => {
+    if (to - from < REST_MS) return;
+    const third = (to - from) / 3;
+    const words = ["● ", "● ", "●"].map((text, index) => ({
+      text,
+      startMs: from + third * index,
+      endMs: from + third * (index + 1),
+    }));
+    rows.push({ timeMs: from, endMs: to, text: "● ● ●", words, rest: true });
+  };
+  // Where the singing last stopped, when that is known.
+  let silentFrom: number | null = 0;
+  for (const line of lines) {
+    if (!line.text.trim()) {
+      silentFrom ??= line.timeMs;
+      continue;
+    }
+    if (silentFrom !== null) rest(silentFrom, line.timeMs);
+    rows.push(line);
+    silentFrom = line.endMs ?? null;
+  }
+  return rows;
+}
+
 /* How far a song's lyrics are moved from their own timing, per song. */
-const OFFSETS_KEY = "music-lyrics-offsets";
+// "-2": word timing changed which lyrics a song gets, so timing set for the
+// earlier ones would move these wrongly.
+const OFFSETS_KEY = "music-lyrics-offsets-2";
 const OFFSETS_LIMIT = 300;
 /** A video this much longer or shorter than the lyrics' recording is another cut. */
-export const LYRICS_LENGTH_TOLERANCE_S = 3;
+export const LYRICS_LENGTH_TOLERANCE_S = 2.5;
 
 function readOffsets(): Record<string, number> {
   try {
@@ -53,8 +93,9 @@ export function saveLyricsOffset(id: string, offset: number | undefined) {
   }
 }
 
-/** Whether the lyrics were timed to a recording of another length than this one. */
+/** Whether the lyrics were timed to another recording than this one: another version, or another length. */
 export function lyricsMismatch(lyrics: MusicLyrics, duration: number): boolean {
+  if (lyrics.otherVersion) return true;
   const timed = lyrics.durationSeconds ?? 0;
   return duration > 0 && timed > 0 && Math.abs(duration - timed) > LYRICS_LENGTH_TOLERANCE_S;
 }

@@ -245,7 +245,13 @@ pub(super) async fn seasonal(limit: usize) -> Result<Vec<MusicTrack>, String> {
                 ("page[size]", "25"),
             ],
         )?;
-        let found = map_anime_list(&get_json(url).await?, limit);
+        let answer = match get_json(url).await {
+            Ok(answer) => answer,
+            // This season's few themes are better than none.
+            Err(_) if !tracks.is_empty() => return Ok(tracks),
+            Err(error) => return Err(error),
+        };
+        let found = map_anime_list(&answer, limit);
         if found.len() * 2 >= limit {
             return Ok(found);
         }

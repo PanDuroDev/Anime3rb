@@ -101,6 +101,21 @@ pub struct MusicStream {
 pub struct LyricLine {
     pub time_ms: u64,
     pub text: String,
+    /// When the line stops being sung, when the source says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_ms: Option<u64>,
+    /// The line's words (or syllables) with their own times; joined, they are
+    /// exactly `text`. Empty when only the line is timed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<LyricWord>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricWord {
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -112,6 +127,9 @@ pub struct MusicLyrics {
     /// The length of the recording the lyrics were timed to, when known. A
     /// video of another length (an intro, a remix) won't match its timing.
     pub duration_seconds: Option<f64>,
+    /// The lyrics are from another version of the song (the original of a
+    /// remix, say), so their times don't apply even if the lengths agree.
+    pub other_version: bool,
 }
 
 // ---------------------------------------------------------------- commands
@@ -121,19 +139,21 @@ pub async fn music_home(country_code: Option<String>) -> Result<MusicHome, Strin
     let country = country_code.as_deref().and_then(normalize_country_code);
     // YouTube first: full songs. Its regional chart falls back to the US one.
     let region = country.clone().unwrap_or_else(|| "US".to_owned());
+    let viewer = country.as_deref();
     let (top, japan, themes, local, popular) = tokio::join!(
-        youtube::popular(&region, 30),
+        within(youtube::popular(&region, viewer, 30)),
         async {
-            if region == "JP" { Ok(Vec::new()) } else { youtube::popular("JP", 20).await }
+            if region == "JP" { Ok(Vec::new()) } else { within(youtube::popular("JP", viewer, 20)).await }
         },
-        animethemes::seasonal(20),
+        within(animethemes::seasonal(20)),
         async {
             match &country {
-                Some(code) => Some(radio::by_country(code, 12).await),
+                // A few more than shown: HLS ones are left out where they don't play.
+                Some(code) => Some(within(radio::by_country(code, 18)).await),
                 None => None,
             }
         },
-        radio::top_voted(12),
+        within(radio::top_voted(18)),
     );
 
     let mut home = MusicHome::default();
@@ -153,7 +173,12 @@ pub async fn music_home(country_code: Option<String>) -> Result<MusicHome, Strin
 }
 
 #[tauri::command]
-pub async fn music_search(query: String, source: Option<String>) -> Result<MusicSearchResult, String> {
+pub async fn music_search(
+    query: String,
+    source: Option<String>,
+    country_code: Option<String>,
+) -> Result<MusicSearchResult, String> {
+    let country = country_code.as_deref().and_then(normalize_country_code);
     let query = query.trim().to_owned();
     if query.chars().count() > 200 {
         return Err("The search text is too long".to_owned());
@@ -173,11 +198,16 @@ pub async fn music_search(query: String, source: Option<String>) -> Result<Music
     let only = |name: &str| wanted.as_deref() == Some(name);
 
     let (yt, au, at, ra) = tokio::join!(
-        optional(want(SOURCE_YOUTUBE), youtube::search(&query, 25)),
-        optional(only(SOURCE_AUDIUS), audius::search(&query, 20)),
-        optional(want(SOURCE_ANIMETHEMES), animethemes::search(&query, 12)),
-        optional(want(SOURCE_RADIO), radio::search(&query, 10)),
+        optional(want(SOURCE_YOUTUBE), within(youtube::search(&query, country.as_deref(), 25))),
+        optional(only(SOURCE_AUDIUS), within(audius::search(&query, 20))),
+        optional(want(SOURCE_ANIMETHEMES), within(animethemes::search(&query, 12))),
+        optional(want(SOURCE_RADIO), within(radio::search(&query, 10))),
     );
+    // Without YouTube (its daily quota runs out, say), Audius has full songs.
+    let au = match &yt {
+        Some(Err(_)) if wanted.is_none() => Some(within(audius::search(&query, 20)).await),
+        _ => au,
+    };
     for (name, outcome) in [(SOURCE_YOUTUBE, yt), (SOURCE_ANIMETHEMES, at), (SOURCE_AUDIUS, au)] {
         match outcome {
             Some(Ok(tracks)) => result.tracks.extend(tracks),
@@ -237,6 +267,15 @@ pub async fn music_image(url: String) -> Result<tauri::ipc::Response, String> {
 }
 
 // ---------------------------------------------------------------- home/search helpers
+
+/// One slow source must not hold back the rest of the page.
+const SOURCE_DEADLINE: Duration = Duration::from_secs(12);
+
+async fn within<T>(future: impl Future<Output = Result<T, String>>) -> Result<T, String> {
+    tokio::time::timeout(SOURCE_DEADLINE, future)
+        .await
+        .unwrap_or_else(|_| Err("took too long to answer".to_owned()))
+}
 
 async fn optional<T>(enabled: bool, future: impl Future<Output = T>) -> Option<T> {
     if enabled { Some(future.await) } else { None }
@@ -720,8 +759,15 @@ mod tests {
         let json = serde_json::to_value(track("audius:1", "t", "a")).unwrap();
         assert!(json.get("durationSeconds").is_some());
         assert!(json.get("fullLength").is_some());
-        let lyric = serde_json::to_value(LyricLine { time_ms: 5, text: "x".into() }).unwrap();
+        let lyric = serde_json::to_value(LyricLine {
+            time_ms: 5,
+            text: "x".into(),
+            end_ms: Some(9),
+            words: vec![LyricWord { start_ms: 5, end_ms: 9, text: "x".into() }],
+        })
+        .unwrap();
         assert_eq!(lyric["timeMs"], 5);
+        assert_eq!(lyric["words"][0]["startMs"], 5);
     }
 
     #[tokio::test]
@@ -733,7 +779,7 @@ mod tests {
         }
         println!("home unavailable: {:?}", home.unavailable);
         for query in ["naruto", "عمرو دياب"] {
-            let result = music_search(query.into(), None).await.unwrap();
+            let result = music_search(query.into(), None, Some("SA".into())).await.unwrap();
             let count = |source: &str| result.tracks.iter().filter(|track| track.source == source).count();
             println!(
                 "search {query}: youtube {}, audius {}, animethemes {}, radio {}, unavailable {:?}",

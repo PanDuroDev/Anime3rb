@@ -93,7 +93,7 @@ function ensureLayer(): HTMLDivElement {
   return layer;
 }
 
-function embedUrl(id: string, volume: number, muted: boolean): string {
+function embedUrl(id: string, muted: boolean, start: number): string {
   const params = new URLSearchParams({
     enablejsapi: "1",
     autoplay: "1",
@@ -104,7 +104,7 @@ function embedUrl(id: string, volume: number, muted: boolean): string {
     widget_referrer: window.location.origin,
   });
   if (muted) params.set("mute", "1");
-  void volume;
+  if (start >= 1) params.set("start", String(Math.floor(start)));
   return `${YOUTUBE_EMBED_ORIGIN}/embed/${id}?${params}`;
 }
 
@@ -135,7 +135,7 @@ export function loadYouTube(id: string, handlers: YouTubeEvents, options: { volu
   frame.title = "YouTube video player";
   frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
   frame.referrerPolicy = "strict-origin-when-cross-origin";
-  frame.src = embedUrl(id, options.volume, options.muted);
+  frame.src = embedUrl(id, options.muted, options.start ?? 0);
   frame.addEventListener("load", () => {
     // Keep saying "listening" until the player answers, as the IFrame API does.
     window.clearInterval(listenTimer);
@@ -159,6 +159,8 @@ export const setYouTubeVolume = (volume: number) => command("setVolume", [Math.r
 export const setYouTubeMuted = (muted: boolean) => command(muted ? "mute" : "unMute");
 export const youTubeTime = () => lastTime;
 export const youTubeVideo = () => videoId;
+/** Whether the player has loaded and answers. */
+export const youTubeReady = () => ready;
 
 /** Removes the player, e.g. when a song from another source starts. */
 export function closeYouTube() {
