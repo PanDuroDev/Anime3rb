@@ -244,15 +244,6 @@ input[type="file"]::file-selector-button:hover { background: var(--line-strong);
   color: var(--accent-text, var(--accent));
 }
 
-/* ---------- Destructive action: red capsule once it can be used ---------- */
-.account-delete-button:not(:disabled) {
-  border-color: transparent;
-  background: #d70015;
-  color: #fff;
-}
-.account-delete-button:not(:disabled):hover { filter: brightness(1.08); }
-.account-delete-button { border-radius: var(--radius-pill); }
-
 /* ---------- Setup and uninstall windows ---------- */
 .installer-titlebar {
   background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
@@ -330,13 +321,13 @@ html body .app.app[data-shell] #main-content > .profile-picker {
   padding-block: clamp(24px, 6vh, 64px) calc(clamp(24px, 6vh, 64px) + env(safe-area-inset-bottom));
   border-radius: 0;
 }
-/* Windows rail and phone layouts keep the gutter on the column around the
+/* The Windows rail and every phone layout keep the gutter on the column around the
    scrolling region, so pulling the picker out to the edges made that region
    wider than itself and showed a horizontal scrollbar. Widen the region instead. */
-html body .app.app[data-tauri-windows="true"]:is([data-shell="rail"], [data-shell="phone"]) .app-main > #main-content:has(> .profile-picker) {
+html body .app.app:is([data-tauri-windows="true"][data-shell="rail"], [data-shell="phone"]) .app-main > #main-content:has(> .profile-picker) {
   margin-inline: calc(var(--app-gutter) * -1);
 }
-html body .app.app[data-tauri-windows="true"]:is([data-shell="rail"], [data-shell="phone"]) #main-content > .profile-picker {
+html body .app.app:is([data-tauri-windows="true"][data-shell="rail"], [data-shell="phone"]) #main-content > .profile-picker {
   margin-inline: 0;
 }
 
@@ -1445,8 +1436,8 @@ html body .watchlist-page .watchlist-remove:active:not(:disabled) { transform: s
   justify-content: center;
   min-height: 30px;
   padding: 0 14px;
-  border-radius: 999px;
-  background: var(--panel);
+  border-radius: var(--radius-control);
+  background: var(--soft);
   color: var(--text);
   font-size: 13px;
   font-weight: 500;
@@ -1454,7 +1445,7 @@ html body .watchlist-page .watchlist-remove:active:not(:disabled) { transform: s
   cursor: pointer;
   transition: background-color var(--motion-fast) ease;
 }
-.file-pick-button:hover { background: var(--soft); }
+.file-pick-button:hover { background: var(--line-strong); }
 .file-pick-button:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
 /* The real input covers nothing and takes no space, but stays focusable. */
 .file-pick-input {

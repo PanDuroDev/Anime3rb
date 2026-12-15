@@ -2,7 +2,7 @@ import { webcrypto } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import AccountScreen from "./AccountScreen";
 import { createAccount, resetAccountsForTests, signOut } from "../lib/accounts";
-import { render, screen, userEvent } from "../test/test-utils";
+import { render, screen, userEvent, within } from "../test/test-utils";
 
 beforeEach(() => {
   localStorage.clear();
@@ -46,4 +46,35 @@ it("prefills the sign-in step for a picked profile", async () => {
   expect(screen.getByRole("heading", { name: "Sign in as Picker User" })).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByLabelText("Password"));
   expect(screen.queryByLabelText("Email")).toBeNull();
+});
+
+it("opens an empty sign-up form while another profile is signed in", async () => {
+  await createAccount({
+    displayName: "Already Here",
+    email: "here@example.com",
+    password: "picker-pass",
+    confirmPassword: "picker-pass",
+  });
+  const { rerender } = render(<AccountScreen page="account" onNavigate={vi.fn()} />);
+  expect(screen.getByLabelText<HTMLInputElement>("Display name").value).toBe("Already Here");
+
+  rerender(<AccountScreen page="signup" onNavigate={vi.fn()} />);
+  expect(screen.getByLabelText<HTMLInputElement>("Display name").value).toBe("");
+  expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("");
+});
+
+it("shows a message inside the settings group it belongs to", async () => {
+  await createAccount({
+    displayName: "Old Name",
+    email: "name@example.com",
+    password: "picker-pass",
+    confirmPassword: "picker-pass",
+  });
+  render(<AccountScreen page="account" onNavigate={vi.fn()} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(within(screen.getByRole("region", { name: "Profile" })).getByRole("status").textContent).toBe("Profile updated.");
+  await userEvent.click(screen.getByRole("button", { name: "Use initials" }));
+  expect(within(screen.getByRole("region", { name: "Profile picture" })).getByRole("status")).toBeTruthy();
+  expect(screen.getAllByRole("status")).toHaveLength(1);
 });

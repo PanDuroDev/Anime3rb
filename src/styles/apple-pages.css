@@ -1,5 +1,5 @@
 /* ---------- macOS / iOS page styling ----------
-   Profile picker, Watch history, Settings, account and library pages, styled
+   Watch history, Settings and library pages, styled
    like macOS System Settings and iOS grouped lists: rounded inset groups,
    pill controls, sentence-case labels and iOS switches. Loaded after
    platform-polish.css. */
@@ -28,125 +28,6 @@
   border-radius: var(--radius-pill);
 }
 
-/* ---------- Who's watching? ---------- */
-.profile-picker {
-  min-height: calc(100dvh - var(--topbar-height) - 40px);
-  margin-block: 0;
-  border-radius: var(--radius-surface);
-  overflow: hidden;
-  background-color: #0b0b0f;
-  background-image:
-    radial-gradient(120% 80% at 50% 0%, rgba(10, 132, 255, .22), transparent 60%),
-    radial-gradient(80% 60% at 50% 100%, rgba(94, 92, 230, .16), transparent 70%);
-}
-.profile-picker.has-background { background-color: #000; }
-.profile-picker::before {
-  background: linear-gradient(180deg, rgba(0, 0, 0, .18), rgba(0, 0, 0, .55));
-}
-.profile-picker.has-background::before {
-  background: linear-gradient(180deg, rgba(0, 0, 0, .35), rgba(0, 0, 0, .75));
-  backdrop-filter: blur(24px) saturate(140%);
-  -webkit-backdrop-filter: blur(24px) saturate(140%);
-}
-.profile-picker h1 {
-  font-size: clamp(30px, 4.4vw, 44px);
-  font-weight: 700;
-  letter-spacing: -.025em;
-}
-.profile-picker-subtitle {
-  margin-top: 8px;
-  color: rgba(255, 255, 255, .62);
-  font-size: 15px;
-}
-.profile-picker-grid { gap: clamp(16px, 3vw, 32px); margin-bottom: 36px; }
-.profile-tile {
-  width: 148px;
-  gap: 12px;
-  padding: 12px 10px;
-  border-radius: var(--radius-surface);
-}
-.profile-tile:hover { background: transparent; }
-.profile-tile .account-avatar-large {
-  width: 112px;
-  height: 112px;
-  flex-basis: 112px;
-  border: 0;
-  font-size: 34px;
-  font-weight: 600;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .12);
-  transition: box-shadow var(--motion-fast) ease, transform var(--motion-fast) var(--ease-out);
-}
-.profile-tile:hover .account-avatar-large,
-.profile-tile:focus-visible .account-avatar-large {
-  transform: scale(1.06);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, .5), 0 0 0 3px var(--accent);
-}
-.profile-tile:focus-visible { outline: 0; }
-.profile-tile:active .account-avatar-large { transform: scale(.98); }
-.profile-tile-name { font-size: 15px; font-weight: 600; color: rgba(255, 255, 255, .86); }
-.profile-tile:hover .profile-tile-name { color: #fff; }
-.profile-tile-add .account-avatar {
-  border: 0;
-  background: rgba(255, 255, 255, .1);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-.profile-tile-lock {
-  inset-block-start: 14px;
-  inset-inline-end: 22px;
-  width: 26px;
-  height: 26px;
-  background: rgba(28, 28, 30, .86);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .4);
-}
-.profile-picker-footer { gap: 10px; }
-.profile-picker .account-text-button {
-  min-height: 32px;
-  padding: 6px 16px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, .1);
-  color: rgba(255, 255, 255, .88);
-  font-size: 13px;
-  font-weight: 500;
-  text-decoration: none;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition: background-color var(--transition-fast);
-}
-.profile-picker .account-text-button:hover { background: rgba(255, 255, 255, .18); color: #fff; }
-@media (max-width: 600px) {
-  .profile-picker { min-height: calc(100dvh - var(--topbar-height) - 120px); border-radius: 0; }
-  .profile-tile { width: 112px; padding: 8px 4px; }
-  .profile-tile .account-avatar-large { width: 84px; height: 84px; flex-basis: 84px; font-size: 26px; }
-  .profile-tile-lock { inset-inline-end: 10px; }
-}
-
-/* ---------- Account pages (sign in, sign up, manage) ---------- */
-.account-card {
-  border: 0;
-  border-radius: var(--radius-surface);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.account-field input {
-  min-height: 40px;
-  border-color: transparent;
-  background: var(--soft);
-  transition: box-shadow var(--transition-fast), background-color var(--transition-fast);
-}
-.account-field input:focus-visible {
-  outline: 0;
-  background: var(--panel);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 0 0 1px var(--accent);
-}
-.account-page .primary { border-radius: var(--radius-control); }
-.account-text-button {
-  color: var(--accent-text);
-  text-decoration: none;
-}
-.account-text-button:hover { color: var(--accent-hover); text-decoration: underline; }
-.account-profile-choice { border-radius: var(--radius-card); }
-.account-current { border-bottom-color: var(--line); }
 .avatar-choice { border-radius: var(--radius-avatar); }
 
 /* ---------- Watch history: an inset grouped list ---------- */
@@ -319,7 +200,6 @@
 .empty-state { border-radius: var(--radius-surface); }
 
 @media (prefers-reduced-motion: reduce) {
-  .profile-tile .account-avatar-large,
   .toggle-switch,
   .toggle-switch-thumb { transition: none; }
 }

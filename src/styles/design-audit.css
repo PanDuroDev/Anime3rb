@@ -34,19 +34,6 @@ html body #main-content:focus-visible { outline: none; }
 /* ---------- Primary buttons centre their label ---------- */
 html body button.primary { justify-content: center; }
 
-/* ---------- Sign in: saved accounts ----------
-   The card had no padding, so its heading sat on the border and the account
-   row read as a second card inside it. */
-html body .account-card.account-profile-list {
-  gap: 8px;
-  padding: 14px 16px 16px;
-}
-html body .account-card.account-profile-list > h2 {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-
 /* ---------- Episode "watched" button ----------
    Watched and unwatched looked the same (a grey disc with a tick), so on
    phones every episode read as watched. Unwatched is an empty ring now, with
@@ -125,8 +112,7 @@ html body .catalog-page-heading h1,
 html body .library-section-head h1,
 html body .schedule-heading h1,
 html body .settings-intro h1,
-html body .search-page > .section-head h1,
-html body .account-page > h1 {
+html body .search-page > .section-head h1 {
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -138,7 +124,6 @@ html body .account-page > h1 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-html body .account-page > h1 { white-space: normal; margin-top: 24px; }
 html body .schedule-heading .schedule-heading-row {
   display: flex;
   flex: 1;
@@ -164,12 +149,10 @@ html body .search-page > .section-head .count {
 
 /* Pages line up with Home's left edge instead of floating in the middle. */
 html body .settings-page,
-html body .schedule-page,
-html body .account-page[data-page="account"] {
+html body .schedule-page {
   margin-inline: 0;
   padding-top: 0;
 }
-html body .account-page:not([data-page="account"]) { padding-top: 0; }
 html body .schedule-intro { margin-top: -8px; }
 
 /* ---------- Empty and error states: icon, title, text, blue button ---------- */
@@ -212,9 +195,6 @@ html body #main-content > .empty-state { margin-top: 24px; }
     min-height: 44px;
   }
 }
-
-/* Account page footer: buttons, not bare blue links. */
-html body .account-footer-links { gap: 8px; }
 
 /* ---------- Watch page ---------- */
 /* One scrolling episode list: off-screen rows are not laid out. */
