@@ -21,6 +21,44 @@ export function activeLyricIndex(lines: LyricLine[], ms: number): number {
   return found;
 }
 
+/** A line as shown: one that is sung, or a rest where only music plays. */
+export type LyricRow = LyricLine & { rest?: boolean };
+
+/** Music alone for this long gets a row of its own. */
+export const REST_MS = 5000;
+
+/**
+ * The lines with the song's rests between them, so the lyrics wait through an
+ * intro or a solo instead of staying on a line that is over. A rest counts
+ * down with three dots. Blank lines, which mark the end of singing in files
+ * timed by line, become rests too, or go when they are short.
+ */
+export function lyricRows(lines: LyricLine[]): LyricRow[] {
+  const rows: LyricRow[] = [];
+  const rest = (from: number, to: number) => {
+    if (to - from < REST_MS) return;
+    const third = (to - from) / 3;
+    const words = ["● ", "● ", "●"].map((text, index) => ({
+      text,
+      startMs: from + third * index,
+      endMs: from + third * (index + 1),
+    }));
+    rows.push({ timeMs: from, endMs: to, text: "● ● ●", words, rest: true });
+  };
+  // Where the singing last stopped, when that is known.
+  let silentFrom: number | null = 0;
+  for (const line of lines) {
+    if (!line.text.trim()) {
+      silentFrom ??= line.timeMs;
+      continue;
+    }
+    if (silentFrom !== null) rest(silentFrom, line.timeMs);
+    rows.push(line);
+    silentFrom = line.endMs ?? null;
+  }
+  return rows;
+}
+
 /* How far a song's lyrics are moved from their own timing, per song. */
 const OFFSETS_KEY = "music-lyrics-offsets";
 const OFFSETS_LIMIT = 300;

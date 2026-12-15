@@ -796,6 +796,8 @@
 .music-lyrics li:hover { opacity: .6; filter: none; }
 .music-lyrics li.is-past { opacity: .22; }
 .music-lyrics li.is-active { opacity: 1; filter: none; transform: none; }
+/* Dots that count down an intro or a solo. */
+.music-lyrics li.is-rest { font-size: clamp(12px, 1.3vw, 18px); letter-spacing: .1em; }
 .music-lyrics-plain {
   height: 100%;
   overflow-y: auto;

@@ -12,7 +12,7 @@ import {
   type PlayableItem,
 } from "../lib/music-api";
 import { toggleLiked, useIsLiked } from "../lib/music-library";
-import { activeLyricIndex, lyricsMismatch, lyricsOffset, saveLyricsOffset } from "../lib/lyrics-timing";
+import { activeLyricIndex, lyricRows, lyricsMismatch, lyricsOffset, saveLyricsOffset, type LyricRow } from "../lib/lyrics-timing";
 import {
   currentItem,
   currentTime,
@@ -36,6 +36,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { IS_MACOS } from "../lib/platform";
 import { Icon } from "./Icon";
 import MusicArt, { useArtworkPalette, useMusicArt } from "./MusicArt";
+import { SungWords } from "./SungWords";
 
 /* ── Shared pieces ─────────────────────────────────────────────────────── */
 
@@ -255,6 +256,24 @@ type LyricsState = { id: string; status: "loading" } | { id: string; status: "do
 
 const formatOffset = (ms: number) => `${ms > 0 ? "+" : ms < 0 ? "−" : ""}${(Math.abs(ms) / 1000).toFixed(1)}s`;
 
+/** The row being sung. Follows the song each frame, but renders only when the row changes. */
+function useSungRow(rows: LyricRow[] | null, shift: number, playing: boolean): number {
+  // Lines change a little early, as Apple Music does, so they feel on time.
+  const find = () => (rows ? activeLyricIndex(rows, currentTime() * 1000 + 250 - shift) : -1);
+  const [row, setRow] = useState(find);
+  // Paused, the time only moves when the listener seeks, which renders this.
+  useEffect(() => setRow(find()));
+  useEffect(() => {
+    if (!rows || !playing) return;
+    let frame = requestAnimationFrame(function tick() {
+      setRow(find());
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rows, shift, playing]);
+  return row;
+}
+
 function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: boolean; duration: number }) {
   const [state, setState] = useState<LyricsState | null>(null);
   const id = itemId(item);
@@ -285,9 +304,12 @@ function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: bool
   const mismatch = !!done && lyricsMismatch(done, duration);
   const following = !!lines && (!mismatch || offset !== undefined);
   const shift = offset ?? 0;
-  const position = useLivePosition(playing && following, currentTime());
-  // Lines change a little early, as Apple Music does, so they feel on time.
-  const active = lines && following ? activeLyricIndex(lines, position * 1000 + 250 - shift) : -1;
+  const rows = useMemo(() => {
+    const all = lines ? lyricRows(lines) : [];
+    // Only sung lines can be tapped to sync.
+    return following ? all : all.filter((row) => !row.rest);
+  }, [lines, following]);
+  const active = useSungRow(following ? rows : null, shift, playing);
   const list = useRef<HTMLOListElement>(null);
   const userScrolledAt = useRef(0);
 
@@ -336,12 +358,13 @@ function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: bool
       onWheel={() => { userScrolledAt.current = Date.now(); }}
       onTouchMove={() => { userScrolledAt.current = Date.now(); }}
     >
-      {lines.map((line, index) => {
+      {rows.map((line, index) => {
         const distance = Math.abs(index - active);
+        const state = index === active ? "is-active" : index < active ? "is-past" : "";
         return (
           <li
             key={`${line.timeMs}-${index}`}
-            className={index === active ? "is-active" : index < active ? "is-past" : undefined}
+            className={`${state}${line.rest ? " is-rest" : ""}`.trim() || undefined}
             style={{ "--distance": Math.min(distance, 6) } as CSSProperties}
             dir="auto"
             onClick={() => {
@@ -352,7 +375,9 @@ function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: bool
               else changeOffset(currentTime() * 1000 - line.timeMs + 250);
             }}
           >
-            {line.text || "♪"}
+            {index === active && line.words?.length
+              ? <SungWords words={line.words} clock={() => currentTime() * 1000 - shift} running={playing} />
+              : line.text}
           </li>
         );
       })}

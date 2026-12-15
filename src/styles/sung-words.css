@@ -1,0 +1,33 @@
+/* Lyrics that fill in as they are sung (SungWords). Shared by Now Playing and
+   the island, which is a page of its own. */
+@property --unsung { syntax: "<number>"; inherits: true; initial-value: .35; }
+.sung { --unsung: .35; animation: sung-in .6s ease-out; }
+/* The line was all one colour until its turn; its unsung words dim in step
+   with the line lighting up. */
+@keyframes sung-in { from { --unsung: 1; } }
+.sung-word { display: inline-block; transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
+.sung-word.is-sung { transform: translateY(-.045em); }
+.sung.is-rtl .sung-word { display: inline; }
+.sung-part {
+  --sung: -6%;
+  --from: to right;
+  /* Room for tall and deep letters, which the background must cover. */
+  padding-block: .2em;
+  color: transparent;
+  background-image: linear-gradient(
+    var(--from),
+    #fff calc(var(--sung) - var(--edge)),
+    rgb(255 255 255 / var(--unsung)) calc(var(--sung) + var(--edge))
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.sung-part.is-rtl { --from: to left; }
+@media (prefers-reduced-motion: reduce) {
+  .sung { animation: none; }
+  .sung-word { transition: none; }
+  .sung-word.is-sung { transform: none; }
+}
+@media (forced-colors: active) {
+  .sung-part { color: CanvasText; background-image: none; }
+}

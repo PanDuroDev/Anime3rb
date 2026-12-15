@@ -1,6 +1,8 @@
-//! LRCLIB synced and plain lyrics.
+//! LRCLIB lyrics: timed word by word where someone has timed them so, else
+//! line by line, else plain.
 
 use super::*;
+use serde::Deserialize;
 
 const API: &str = "https://lrclib.net/api";
 
@@ -54,7 +56,7 @@ pub(super) fn parse_lrc(lrc: &str) -> Vec<LyricLine> {
         }
         let text = rest.trim();
         for time in times {
-            lines.push(LyricLine { time_ms: time, text: text.to_owned() });
+            lines.push(LyricLine { time_ms: time, text: text.to_owned(), end_ms: None, words: Vec::new() });
         }
     }
     // LRC offsets are positive when lyrics should appear sooner.
@@ -65,10 +67,109 @@ pub(super) fn parse_lrc(lrc: &str) -> Vec<LyricLine> {
     lines
 }
 
+/// LRCLIB's "lyricsfile": YAML with the lines, their ends and, in songs timed
+/// word by word, each word's start.
+#[derive(Deserialize)]
+struct LyricsFile {
+    #[serde(default)]
+    lines: Vec<FileLine>,
+}
+
+#[derive(Deserialize)]
+struct FileLine {
+    #[serde(default)]
+    text: String,
+    start_ms: u64,
+    #[serde(default)]
+    end_ms: Option<u64>,
+    #[serde(default)]
+    words: Vec<FileWord>,
+}
+
+#[derive(Deserialize)]
+struct FileWord {
+    #[serde(default)]
+    text: String,
+    start_ms: u64,
+    #[serde(default)]
+    end_ms: Option<u64>,
+}
+
+const LYRICS_FILE_LIMIT: usize = 512 * 1024;
+/// Words come without an end: one is sung until the next starts, but no
+/// longer than this, so a rest inside a line isn't taken for a held note.
+const LONGEST_WORD_MS: u64 = 3000;
+
+/// A line's words with their ends, cut from the line's own text so that
+/// together they are exactly that text. Empty when they don't belong to it or
+/// their times run backwards.
+fn line_words(text: &str, end_ms: Option<u64>, words: &[FileWord]) -> Vec<LyricWord> {
+    let letters = |text: &str| text.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let words: Vec<&FileWord> = words.iter().filter(|word| !word.text.trim().is_empty()).collect();
+    let spoken: String = words.iter().map(|word| letters(&word.text)).collect();
+    if words.is_empty() || spoken != letters(text) || words.windows(2).any(|pair| pair[0].start_ms > pair[1].start_ms) {
+        return Vec::new();
+    }
+    let mut rest = text;
+    let mut timed = Vec::with_capacity(words.len());
+    for (index, word) in words.iter().enumerate() {
+        // This word's letters, and the space up to the next word.
+        let mut left = letters(&word.text).chars().count();
+        let cut = rest
+            .char_indices()
+            .find(|(_, c)| {
+                if c.is_whitespace() {
+                    return false;
+                }
+                if left == 0 {
+                    return true;
+                }
+                left -= 1;
+                false
+            })
+            .map_or(rest.len(), |(at, _)| at);
+        let (own, after) = rest.split_at(cut);
+        rest = after;
+        let next = words.get(index + 1).map(|next| next.start_ms).or(end_ms);
+        let end = word.end_ms.or(next).unwrap_or(word.start_ms + 600);
+        let end = end.min(word.start_ms + LONGEST_WORD_MS).max(word.start_ms);
+        timed.push(LyricWord { start_ms: word.start_ms, end_ms: end, text: own.to_owned() });
+    }
+    timed
+}
+
+/// Lines from a lyricsfile that is timed word by word; `None` for any other,
+/// whose LRC says the same.
+pub(super) fn parse_lyrics_file(file: &str) -> Option<Vec<LyricLine>> {
+    if file.len() > LYRICS_FILE_LIMIT {
+        return None;
+    }
+    let file: LyricsFile = serde_yaml_ng::from_str(file).ok()?;
+    let mut lines: Vec<LyricLine> = file
+        .lines
+        .into_iter()
+        .map(|line| {
+            let text = line.text.trim().to_owned();
+            let end_ms = line.end_ms.filter(|end| *end >= line.start_ms);
+            let words = line_words(&text, end_ms, &line.words);
+            LyricLine { time_ms: line.start_ms, text, end_ms, words }
+        })
+        .collect();
+    lines.sort_by_key(|line| line.time_ms);
+    lines.iter().any(|line| !line.words.is_empty()).then_some(lines)
+}
+
+fn has_words(lyrics: &MusicLyrics) -> bool {
+    lyrics.synced.as_ref().is_some_and(|lines| lines.iter().any(|line| !line.words.is_empty()))
+}
+
 /// Lyrics from one LRCLIB record, or `None` when it holds nothing usable.
 pub(super) fn map_record(value: &Value) -> Option<MusicLyrics> {
     let instrumental = flag(value, "instrumental").unwrap_or(false);
-    let synced = text(value, "syncedLyrics").map(|lrc| parse_lrc(&lrc)).filter(|lines| !lines.is_empty());
+    let synced = text(value, "lyricsfile")
+        .and_then(|file| parse_lyrics_file(&file))
+        .or_else(|| text(value, "syncedLyrics").map(|lrc| parse_lrc(&lrc)))
+        .filter(|lines| !lines.is_empty());
     let plain = text(value, "plainLyrics");
     (instrumental || synced.is_some() || plain.is_some()).then_some(MusicLyrics {
         synced,
@@ -78,7 +179,7 @@ pub(super) fn map_record(value: &Value) -> Option<MusicLyrics> {
     })
 }
 
-/// Best search hit: synced lyrics first, then plain, then instrumental,
+/// Best search hit: timed by word first, then by line, plain, instrumental,
 /// preferring records within 3 seconds of the known duration.
 pub(super) fn best_search_record(records: &[Value], duration: Option<f64>) -> Option<MusicLyrics> {
     let close = |record: &Value| match (duration, number(record, "duration")) {
@@ -86,7 +187,7 @@ pub(super) fn best_search_record(records: &[Value], duration: Option<f64>) -> Op
         _ => true,
     };
     let rank = |lyrics: &MusicLyrics| {
-        if lyrics.synced.is_some() { 0 } else if lyrics.plain.is_some() { 1 } else { 2 }
+        if has_words(lyrics) { 0 } else if lyrics.synced.is_some() { 1 } else if lyrics.plain.is_some() { 2 } else { 3 }
     };
     let candidates: Vec<(bool, MusicLyrics)> = records
         .iter()
@@ -145,6 +246,40 @@ pub(super) fn matching_records(records: &[Value], title: &str, artist: &str) -> 
     ordered
 }
 
+fn latin_only(lines: &[LyricLine]) -> bool {
+    lines.iter().all(|line| line.text.chars().all(|c| !c.is_alphabetic() || (c as u32) < 0x250))
+}
+
+/// The same recording's lyrics timed by word, for lyrics that only have their
+/// lines timed. A record qualifies when it has the same title and artist, is
+/// as long, and most of its lines start when the known ones do: word times of
+/// another cut would be worse than none. Lyrics in the same script win over a
+/// romanised copy.
+pub(super) fn word_timed_record(records: &[Value], title: &str, artist: &str, known: &MusicLyrics) -> Option<MusicLyrics> {
+    let length = known.duration_seconds?;
+    let lines = known.synced.as_ref()?;
+    let aligned = |other: &[LyricLine]| {
+        let sung: Vec<&LyricLine> = other.iter().filter(|line| !line.text.is_empty()).collect();
+        let together = sung
+            .iter()
+            .filter(|line| lines.iter().any(|own| own.time_ms.abs_diff(line.time_ms) <= 1000))
+            .count();
+        !sung.is_empty() && together * 10 >= sung.len() * 7
+    };
+    let artist = fold(artist);
+    records
+        .iter()
+        .filter(|record| text(record, "trackName").is_some_and(|name| fold(&plain_title(&name)) == fold(&plain_title(title))))
+        .filter(|record| {
+            let found = fold(&text(record, "artistName").unwrap_or_default());
+            !found.is_empty() && (artist.contains(&found) || found.contains(&artist))
+        })
+        .filter(|record| number(record, "duration").is_some_and(|found| (found - length).abs() <= 2.0))
+        .filter_map(map_record)
+        .filter(|lyrics| has_words(lyrics) && lyrics.synced.as_ref().is_some_and(|other| aligned(other)))
+        .min_by_key(|lyrics| lyrics.synced.as_ref().is_some_and(|other| latin_only(other) != latin_only(lines)))
+}
+
 pub(super) async fn find(
     title: &str,
     artist: &str,
@@ -170,7 +305,14 @@ pub(super) async fn find(
         if let Some(record) = get_json_or_404(build_url(API, "/get", &params)?).await?
             && let Some(lyrics) = map_record(&record)
         {
-            return Ok(Some(lyrics));
+            if lyrics.synced.is_none() || has_words(&lyrics) {
+                return Ok(Some(lyrics));
+            }
+            // Timed by line: someone may have timed the same recording by word.
+            let params = [("track_name", title), ("artist_name", artist)];
+            let records = get_json_or_404(build_url(API, "/search", &params)?).await.ok().flatten().unwrap_or(Value::Null);
+            let records = records.as_array().map(Vec::as_slice).unwrap_or(&[]);
+            return Ok(Some(word_timed_record(records, title, artist, &lyrics).unwrap_or(lyrics)));
         }
     }
 
@@ -186,7 +328,8 @@ pub(super) async fn find(
     // Titles from YouTube carry "(Slowed)", "[Remix]" and the like, and the
     // artist may be a channel's name: search the plain title on its own and
     // keep only hits with that title, the same artist's first. Slowed and
-    // remixed versions run longer, so the duration isn't held to.
+    // remixed versions run longer, so a hit of another length will do when
+    // none is as long.
     let plain = plain_title(title);
     if plain.chars().count() < 2 {
         return Ok(None);
@@ -195,7 +338,7 @@ pub(super) async fn find(
         .await?
         .unwrap_or(Value::Null);
     let matching = matching_records(records.as_array().map(Vec::as_slice).unwrap_or(&[]), &plain, artist);
-    Ok(best_search_record(&matching[..matching.len().min(10)], None))
+    Ok(best_search_record(&matching[..matching.len().min(20)], duration))
 }
 
 #[cfg(test)]
@@ -204,7 +347,54 @@ mod tests {
     use serde_json::json;
 
     fn line(time_ms: u64, text: &str) -> LyricLine {
-        LyricLine { time_ms, text: text.to_owned() }
+        LyricLine { time_ms, text: text.to_owned(), end_ms: None, words: Vec::new() }
+    }
+
+    const FILE: &str = "version: '1.0'\nlines:\n- text: one two\n  start_ms: 1000\n  end_ms: 9000\n  words:\n  - text: 'one '\n    start_ms: 1000\n  - text: two\n    start_ms: 1500\n- text: 99\n  start_ms: 10000\n  end_ms: 11000\nplain: |-\n  one two\n  99\n";
+
+    #[test]
+    fn reads_word_times_from_a_lyricsfile() {
+        let lines = parse_lyrics_file(FILE).unwrap();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].end_ms, Some(9000));
+        let words: Vec<_> = lines[0].words.iter().map(|word| (word.text.as_str(), word.start_ms, word.end_ms)).collect();
+        // The last word ends on its own, not after the 7.5 s the line stays.
+        assert_eq!(words, [("one ", 1000, 1500), ("two", 1500, 4500)]);
+        assert_eq!((lines[1].text.as_str(), lines[1].words.len()), ("99", 0));
+        assert!(parse_lyrics_file("lines:\n- text: a\n  start_ms: 1\n").is_none(), "lines only: the LRC is used");
+        assert!(parse_lyrics_file("lines: [").is_none());
+        assert!(parse_lyrics_file("").is_none());
+    }
+
+    #[test]
+    fn words_always_add_up_to_their_line() {
+        let word = |text: &str, start_ms| FileWord { text: text.to_owned(), start_ms, end_ms: None };
+        let joined = |words: &[LyricWord]| words.iter().map(|word| word.text.as_str()).collect::<String>();
+        // Spaces come from the line when the words leave them out; syllables stay joined.
+        let words = line_words("نور العين, baby", Some(3000), &[word("نور", 0), word("العين,", 500), word("ba", 900), word("by", 1200)]);
+        assert_eq!(joined(&words), "نور العين, baby");
+        assert_eq!(words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>(), ["نور ", "العين, ", "ba", "by"]);
+        assert!(line_words("other text", None, &[word("words", 0)]).is_empty());
+        assert!(line_words("a b", None, &[word("a ", 500), word("b", 100)]).is_empty(), "times run backwards");
+    }
+
+    #[test]
+    fn takes_word_times_only_from_the_same_recording() {
+        let file = |shift: u64, text: &str| {
+            format!("lines:\n- text: {text}\n  start_ms: {}\n  words:\n  - text: {text}\n    start_ms: {}\n", 5000 + shift, 5000 + shift)
+        };
+        let record = |artist: &str, duration: f64, file: String| {
+            json!({ "trackName": "Gurenge", "artistName": artist, "duration": duration, "lyricsfile": file })
+        };
+        let known = map_record(&json!({ "duration": 235.0, "syncedLyrics": "[00:05.20]強く" })).unwrap();
+        let pick = |records: &[Value]| {
+            word_timed_record(records, "Gurenge", "LiSA", &known).map(|lyrics| lyrics.synced.unwrap()[0].text.clone())
+        };
+        assert_eq!(pick(&[record("LiSA", 235.0, file(0, "tsuyoku")), record("LiSA", 236.0, file(0, "強く"))]).as_deref(), Some("強く"));
+        assert_eq!(pick(&[record("LiSA", 235.0, file(0, "tsuyoku"))]).as_deref(), Some("tsuyoku"));
+        assert!(pick(&[record("LiSA", 89.0, file(0, "強く"))]).is_none(), "another length");
+        assert!(pick(&[record("LiSA", 235.0, file(4000, "強く"))]).is_none(), "another timing");
+        assert!(pick(&[record("Someone", 235.0, file(0, "強く"))]).is_none(), "another artist");
     }
 
     /// Real LRCLIB lookups for YouTube-style titles; run with --ignored.
@@ -215,9 +405,14 @@ mod tests {
             ("The City Holds My Heart ( Remix )", "Ghostly Kisses"),
             ("Gurenge", "LiSA Official YouTube"),
             ("MONTAGEM VANDELA (Slowed)", "DJ"),
+            ("紅蓮華", "LiSA"),
+            ("アイドル", "YOASOBI"),
+            ("Blinding Lights", "The Weeknd"),
+            ("Believer", "Imagine Dragons"),
         ] {
-            let found = find(title, artist, None, Some(200.0)).await.expect("LRCLIB answers");
+            let found = find(title, artist, None, Some(if artist == "The Weeknd" { 200.0 } else { 235.0 })).await.expect("LRCLIB answers");
             println!("{title} / {artist}: {}", match &found {
+                Some(lyrics) if has_words(lyrics) => "by word",
                 Some(lyrics) if lyrics.synced.is_some() => "synced",
                 Some(lyrics) if lyrics.plain.is_some() => "plain",
                 Some(_) => "instrumental",

@@ -39,7 +39,10 @@ export type MusicSection = { id: string; title: string; tracks: MusicTrack[]; st
 export type MusicHome = { sections: MusicSection[]; unavailable: string[] };
 export type MusicSearchResult = { tracks: MusicTrack[]; stations: MusicStation[]; unavailable: string[] };
 export type MusicStream = { url: string; fullLength: boolean; mime?: string | null };
-export type LyricLine = { timeMs: number; text: string };
+/** A word or syllable of a line, with its own times. */
+export type LyricWord = { startMs: number; endMs: number; text: string };
+/** `words`, when the song is timed word by word, join to exactly `text`. */
+export type LyricLine = { timeMs: number; text: string; endMs?: number | null; words?: LyricWord[] };
 export type MusicLyrics = {
   synced?: LyricLine[] | null;
   plain?: string | null;

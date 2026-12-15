@@ -101,6 +101,21 @@ pub struct MusicStream {
 pub struct LyricLine {
     pub time_ms: u64,
     pub text: String,
+    /// When the line stops being sung, when the source says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_ms: Option<u64>,
+    /// The line's words (or syllables) with their own times; joined, they are
+    /// exactly `text`. Empty when only the line is timed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<LyricWord>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricWord {
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -720,8 +735,15 @@ mod tests {
         let json = serde_json::to_value(track("audius:1", "t", "a")).unwrap();
         assert!(json.get("durationSeconds").is_some());
         assert!(json.get("fullLength").is_some());
-        let lyric = serde_json::to_value(LyricLine { time_ms: 5, text: "x".into() }).unwrap();
+        let lyric = serde_json::to_value(LyricLine {
+            time_ms: 5,
+            text: "x".into(),
+            end_ms: Some(9),
+            words: vec![LyricWord { start_ms: 5, end_ms: 9, text: "x".into() }],
+        })
+        .unwrap();
         assert_eq!(lyric["timeMs"], 5);
+        assert_eq!(lyric["words"][0]["startMs"], 5);
     }
 
     #[tokio::test]
