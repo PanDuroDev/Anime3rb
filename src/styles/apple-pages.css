@@ -30,59 +30,6 @@
 
 .avatar-choice { border-radius: var(--radius-avatar); }
 
-/* ---------- Watch history: an inset grouped list ---------- */
-.history-list {
-  border: 0;
-  border-radius: var(--radius-surface);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.history-item + .history-item { border-top: 0; }
-.history-item + .history-item .history-item-open::before {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: calc(16px + 116px + 16px) 0;
-  height: 1px;
-  background: var(--line);
-  content: "";
-}
-.history-item-open {
-  position: relative;
-  min-height: 96px;
-  padding: 12px 16px;
-  border-radius: 0;
-}
-.history-item:first-child .history-item-open { border-start-start-radius: var(--radius-surface); border-start-end-radius: var(--radius-surface); }
-.history-item:last-child .history-item-open { border-end-start-radius: var(--radius-surface); border-end-end-radius: var(--radius-surface); }
-.history-item-open:focus-visible { outline-offset: -2px; border-radius: var(--radius-surface); }
-.history-art { box-shadow: 0 0 0 1px var(--line); }
-.history-anime { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-.history-episode { font-size: 13px; }
-.history-meta,
-.history-progress-caption { font-size: 12px; }
-.history-progress {
-  height: 4px;
-  border-radius: var(--radius-pill);
-}
-.history-progress i { border-radius: inherit; }
-.history-open-label {
-  min-height: 28px;
-  padding: 4px 14px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--soft);
-  color: var(--accent-text);
-  font-size: 12px;
-  font-weight: 600;
-}
-.history-item-open:hover:not(:disabled) .history-open-label {
-  background: var(--accent);
-  color: var(--accent-contrast);
-}
-@media (max-width: 680px) {
-  .history-item + .history-item .history-item-open::before { inset-inline-start: calc(10px + 88px + 10px); }
-  .history-item-open { padding: 10px; }
-}
-
 /* ---------- Settings: macOS System Settings groups ---------- */
 .settings-intro { margin-bottom: 28px; }
 .settings-section { margin-top: 26px; }
@@ -187,21 +134,6 @@ html body .provider-health-state {
 .settings-working-mark { border-radius: var(--radius-avatar); }
 
 /* ---------- Library pages ---------- */
-.schedule-list {
-  border: 0;
-  border-radius: var(--radius-surface);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.schedule-entry-toggle { border-radius: 0; }
-.schedule-entry:first-child .schedule-entry-toggle { border-start-start-radius: var(--radius-surface); border-start-end-radius: var(--radius-surface); }
-.schedule-entry:last-child .schedule-entry-toggle:not([aria-expanded="true"]) { border-end-start-radius: var(--radius-surface); border-end-end-radius: var(--radius-surface); }
-.schedule-entry-mark {
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: var(--accent-tint);
-  color: var(--accent-text);
-}
-.schedule-retry { border-radius: var(--radius-control); }
 .empty-state { border-radius: var(--radius-surface); }
 
 @media (prefers-reduced-motion: reduce) {

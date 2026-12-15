@@ -107,3 +107,18 @@ it("shows a retryable schedule error and recovers", async () => {
   expect(await screen.findByText("Recovered episode")).toBeTruthy();
   expect(mockAnimeSchedule).toHaveBeenCalledTimes(2);
 });
+
+it("names the next release under the title once the dates are loaded", async () => {
+  const now = new Date();
+  const airDate = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((part) => String(part).padStart(2, "0")).join("-");
+  mockAnimeSchedule.mockResolvedValue({
+    matched: true,
+    providerUrl: null,
+    episodes: [{ id: "today", number: 7, title: null, airDate }],
+  });
+
+  render(<ScheduleScreen onBrowse={vi.fn()} />);
+  await userEvent.click(screen.getByRole("button", { name: "Show release dates for Schedule Fixture" }));
+  expect(await screen.findByText("Next: Today")).toBeTruthy();
+});

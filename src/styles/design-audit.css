@@ -258,32 +258,6 @@ html body .anime-extra-meta-source a:hover { color: var(--text); }
   html body .anime-page .ep-card.is-grid .ep-status-toggle svg { width: 13px; height: 13px; }
 }
 
-/* ---------- History on phones: play button stays on the row ---------- */
-@media (max-width: 680px) {
-  html body .history-item-open {
-    grid-template-columns: 88px minmax(0, 1fr) 32px;
-    align-items: center;
-  }
-  html body .history-open-label {
-    display: inline-grid;
-    place-items: center;
-    width: 32px;
-    min-height: 32px;
-    height: 32px;
-    padding: 0;
-    border-radius: 50%;
-    grid-column: 3;
-    grid-row: 1;
-  }
-  html body .history-anime {
-    display: -webkit-box;
-    overflow: hidden;
-    white-space: normal;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-}
-
 /* ---------- Home spotlight on phones: both buttons on one row ---------- */
 @media (max-width: 760px) {
   html body .home-spotlight-actions {

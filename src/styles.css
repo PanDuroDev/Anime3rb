@@ -9,9 +9,7 @@
 @import "./styles/responsive.css";
 @import "./styles/update-banner.css";
 @import "./styles/installer.css";
-@import "./styles/history.css";
 @import "./styles/watchlist.css";
-@import "./styles/schedule.css";
 @import "./styles/settings.css";
 @import "./styles/favorites.css";
 @import "./styles/catalog.css";
@@ -24,3 +22,4 @@
 @import "./styles/music.css";
 @import "./styles/sung-words.css";
 @import "./styles/account.css";
+@import "./styles/library.css";

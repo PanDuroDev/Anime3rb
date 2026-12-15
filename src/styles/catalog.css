@@ -374,8 +374,6 @@
   border-radius: var(--radius-popover);
   background: var(--panel);
   box-shadow: var(--shadow-popover);
-  scrollbar-width: thin;
-  scrollbar-color: var(--muted) transparent;
 }
 :is(.browse-page, .settings-page, .anime-page) .browse-select-option {
   display: flex;

@@ -158,7 +158,6 @@
   overflow-x: auto;
   padding-block-end: 8px;
   scroll-snap-type: x proximity;
-  scrollbar-width: thin;
 }
 .music-tile { scroll-snap-align: start; min-width: 0; }
 .music-tile-button {
@@ -830,7 +829,22 @@
 .music-lyrics-loading span:nth-child(2) { width: 52%; animation-delay: -.3s; }
 .music-lyrics-loading span:nth-child(3) { width: 62%; animation-delay: -.6s; }
 
-.music-queue { height: 100%; overflow-y: auto; padding: 10px 4px 24px; }
+/* The page behind the open player keeps its place but not its scroll bar. */
+html:has(.now-playing),
+html:has(.now-playing) #main-content { scrollbar-width: none; }
+/* No scroll bar over the artwork colours: the list fades out at its edges instead. */
+.music-queue,
+.music-lyrics-plain { scrollbar-width: none; }
+.music-queue::-webkit-scrollbar,
+.music-lyrics-plain::-webkit-scrollbar { display: none; }
+.music-queue {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 4px 48px;
+  -webkit-mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 48px), transparent);
+}
 .music-queue h3 { margin: 0 0 10px; font-size: 15px; font-weight: 750; }
 .music-queue ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .music-queue li { display: flex; align-items: center; gap: 6px; border-radius: 10px; transition: background .15s; }
