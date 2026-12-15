@@ -14,6 +14,7 @@ use std::time::Duration;
 
 mod animethemes;
 mod audius;
+pub mod download;
 pub mod island;
 mod lyrics;
 mod radio;
@@ -48,6 +49,8 @@ pub struct MusicTrack {
     pub explicit: bool,
     pub extra: Option<String>,
     pub anime: Option<String>,
+    /// The source itself offers the song as a download.
+    pub downloadable: bool,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -638,6 +641,7 @@ mod tests {
             explicit: false,
             extra: None,
             anime: None,
+            downloadable: false,
         }
     }
 

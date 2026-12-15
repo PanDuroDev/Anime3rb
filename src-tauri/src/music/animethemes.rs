@@ -196,6 +196,7 @@ pub(super) fn map_theme(theme: &Value, anime_name: Option<&str>, artwork: Option
         explicit: nsfw,
         extra,
         anime: anime_name.map(str::to_owned),
+        downloadable: true,
     })
 }
 

@@ -229,6 +229,7 @@ pub(super) fn map_video(value: &Value) -> Option<MusicTrack> {
         explicit: false,
         extra: None,
         anime: None,
+        downloadable: false,
     })
 }
 

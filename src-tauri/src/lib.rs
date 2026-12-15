@@ -101,6 +101,7 @@ pub fn run() {
             music::island::music_island_command,
             music::music_search,
             music::music_stream,
+            music::download::music_download,
             music::music_lyrics,
             music::music_anime_themes,
             music::music_image,

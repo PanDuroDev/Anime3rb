@@ -130,6 +130,8 @@ describe("music player", () => {
     player.playQueue(songs, 0);
     expect(player.getMusicPlayerState().status).toBe("loading");
     player.pauseMusic();
+    // The device is checked for a downloaded copy before the stream is asked for.
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
     release();
     await flush();
     expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();

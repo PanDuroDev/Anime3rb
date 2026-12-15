@@ -33,6 +33,7 @@ import {
   useLikedItems,
   useRecentItems,
 } from "../lib/music-library";
+import { canDownload, downloadOf, downloadSong, removeDownload, useDownload, useDownloads } from "../lib/music-downloads";
 import { addToQueue, currentItem, playNext, playQueue, playShuffled, togglePlay, useMusicPlayer } from "../lib/music-player";
 import { listenSections } from "../lib/music-sections";
 import { cleanSearchText } from "../lib/search-text";
@@ -66,6 +67,9 @@ function ItemMenu({ item, at, onClose, onRemove }: {
 }) {
   const liked = isLiked(itemId(item));
   const local = item.kind === "track" && item.track.source === "local";
+  const { state: download } = useDownload(itemId(item));
+  const track = item.kind === "track" ? item.track : null;
+  const busy = download === "waiting" || download === "downloading";
   return (
     <ContextMenu
       x={at.x}
@@ -78,6 +82,12 @@ function ItemMenu({ item, at, onClose, onRemove }: {
         { label: "Play next", icon: "skip-next", onSelect: () => playNext(item) },
         { label: "Add to queue", icon: "queue", onSelect: () => addToQueue(item) },
         ...(local ? [] : [{ label: liked ? "Remove from Liked" : "Add to Liked", icon: liked ? "heart" as const : "heart-outline" as const, onSelect: () => { toggleLiked(item); } }]),
+        ...(track && canDownload(track) && download !== "saved" && !busy
+          ? [{ label: download === "failed" ? "Try the download again" : "Download", icon: "download" as const, onSelect: () => { void downloadSong(track); } }]
+          : []),
+        ...(track && download === "saved" && !onRemove
+          ? [{ label: "Remove download", icon: "delete" as const, onSelect: () => { void removeDownload(track.id); } }]
+          : []),
         ...(onRemove ? [{ label: "Remove from this device", icon: "delete" as const, onSelect: onRemove }] : []),
       ]}
     />
@@ -160,7 +170,7 @@ function ShelfArrows({ title, edges, page }: { title: string; edges: { start: bo
 /** How many rows a long list shows before "Show all". */
 const ROWS_SHOWN = 8;
 
-function TrackRows({ items, numbered = false, columns = false, folded = false, onRemove }: {
+export function TrackRows({ items, numbered = false, columns = false, folded = false, onRemove }: {
   items: PlayableItem[];
   numbered?: boolean;
   /** Top Songs style: rows flow into columns that scroll sideways. */
@@ -172,6 +182,7 @@ function TrackRows({ items, numbered = false, columns = false, folded = false, o
   const { id: playingId, playing } = usePlayingId();
   const menu = useItemMenu();
   const scroller = useContext(ScrollerContext);
+  const downloads = useDownloads();
   const [open, setOpen] = useState(false);
   // One or two rows more are simply shown.
   const folds = folded && items.length > ROWS_SHOWN + 2;
@@ -212,7 +223,12 @@ function TrackRows({ items, numbered = false, columns = false, folded = false, o
                     {itemTitle(item)}
                     {track?.explicit && <span className="music-explicit" title="Explicit">E</span>}
                   </span>
-                  <span className="music-row-subtitle" dir="auto">{itemSubtitle(item)}</span>
+                  <span className="music-row-subtitle" dir="auto">
+                    {track && downloadOf(downloads, track.id).state === "saved" && (
+                      <span className="music-row-saved" role="img" aria-label="Downloaded" title="Downloaded"><Icon name="download" size={11} /></span>
+                    )}
+                    {itemSubtitle(item)}
+                  </span>
                 </span>
                 {!columns && <span className="music-row-album" dir="auto">{track?.extra ?? track?.album ?? ""}</span>}
                 {!columns && <span className="music-row-time">{track ? formatTime(track.durationSeconds) : "Live"}</span>}
@@ -270,7 +286,7 @@ export function Shelf({ items, round = false }: { items: PlayableItem[]; round?:
   );
 }
 
-function Section({ title, note, children, action, className = "", extra }: {
+export function Section({ title, note, children, action, className = "", extra }: {
   title: string;
   note?: string;
   children: ReactNode;
@@ -300,7 +316,7 @@ function Section({ title, note, children, action, className = "", extra }: {
 }
 
 /** Play and Shuffle for a section of songs. */
-function PlayAll({ items, title }: { items: PlayableItem[]; title: string }) {
+export function PlayAll({ items, title }: { items: PlayableItem[]; title: string }) {
   if (!items.length) return null;
   return (
     <>

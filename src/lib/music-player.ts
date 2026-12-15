@@ -7,6 +7,7 @@ import {
   musicStream,
   type PlayableItem,
 } from "./music-api";
+import { downloadedFile } from "./music-downloads";
 import { localTrackFile, musicArtUrl, rememberPlayed } from "./music-library";
 import {
   closeYouTube,
@@ -186,8 +187,8 @@ function releaseObjectUrl() {
 
 async function sourceFor(item: PlayableItem): Promise<string> {
   if (item.kind === "station") return item.station.url;
-  if (item.track.source === "local") {
-    const file = await localTrackFile(item.track.id);
+  const file = item.track.source === "local" ? await localTrackFile(item.track.id) : await downloadedFile(item.track.id);
+  if (file) {
     releaseObjectUrl();
     objectUrl = URL.createObjectURL(file);
     return objectUrl;

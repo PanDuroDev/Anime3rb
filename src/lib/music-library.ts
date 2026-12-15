@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
 import { readAudioTags } from "./audio-tags";
+import { downloadedCover } from "./music-downloads";
 import { itemId, MUSIC_SOURCES, musicImage, type MusicTrack, type PlayableItem } from "./music-api";
 
 /* Liked songs and stations, and recently played, per profile. */
@@ -238,10 +239,13 @@ export async function addLocalFiles(files: Iterable<File>): Promise<{ added: num
 
 /**
  * An object URL for a song's cover: a local file's own cover from this
- * device, anything else through Rust (the hosts vary and the CSP is strict).
+ * device, a downloaded song's from its download, anything else through Rust (the hosts vary and the CSP is strict).
  */
 export async function musicArtUrl(src: string): Promise<string> {
-  if (!src.startsWith(LOCAL_ART)) return musicImage(src);
+  if (!src.startsWith(LOCAL_ART)) {
+    const kept = await downloadedCover(src);
+    return kept ? URL.createObjectURL(kept) : musicImage(src);
+  }
   const record = await transaction<LocalRecord | undefined>("readonly", (store) =>
     store.get(src.slice(LOCAL_ART.length)) as IDBRequest<LocalRecord | undefined>,
   );

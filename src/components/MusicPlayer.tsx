@@ -6,11 +6,11 @@ import {
   itemId,
   itemSubtitle,
   itemTitle,
-  musicLyrics,
   SOURCE_LABELS,
   type MusicLyrics,
   type PlayableItem,
 } from "../lib/music-api";
+import { canDownload, downloadSong, songLyrics, useDownload } from "../lib/music-downloads";
 import { toggleLiked, useIsLiked } from "../lib/music-library";
 import { activeLyricIndex, lyricRows, lyricsMismatch, lyricsOffset, saveLyricsOffset, type LyricRow } from "../lib/lyrics-timing";
 import {
@@ -230,6 +230,27 @@ function LikeButton({ item, size = 18 }: { item: PlayableItem; size?: number }) 
   );
 }
 
+/** Keeps the song for offline; a ring fills while it arrives. Removing is on the Downloads page. */
+function DownloadButton({ item, size = 22 }: { item: PlayableItem; size?: number }) {
+  const { state, progress } = useDownload(itemId(item));
+  if (item.kind !== "track" || (!canDownload(item.track) && state !== "saved")) return null;
+  const busy = state === "waiting" || state === "downloading";
+  const label = state === "saved" ? "Downloaded" : busy ? "Downloading" : state === "failed" ? "Download failed. Try again" : "Download";
+  return (
+    <button
+      type="button"
+      className={`music-control is-small music-download${state === "saved" ? " is-on" : ""}${busy ? " is-busy" : ""}`}
+      aria-label={label}
+      title={label}
+      disabled={busy || state === "saved"}
+      style={{ "--progress": `${progress * 100}%` } as CSSProperties}
+      onClick={() => void downloadSong(item.track)}
+    >
+      <SwapIcon name={state === "saved" ? "check" : state === "failed" ? "refresh" : "download"} size={busy ? size - 6 : size} />
+    </button>
+  );
+}
+
 function SourceNote({ item }: { item: PlayableItem }) {
   if (item.kind === "station") return <span className="music-source-note">{SOURCE_LABELS.radio}</span>;
   const { track } = item;
@@ -330,7 +351,7 @@ function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: bool
     if (item.kind !== "track") return;
     let current = true;
     setState({ id, status: "loading" });
-    musicLyrics(item.track).then(
+    songLyrics(item.track).then(
       (lyrics) => { if (current) setState({ id, status: "done", lyrics }); },
       () => { if (current) setState({ id, status: "error" }); },
     );
@@ -567,6 +588,7 @@ export function NowPlaying() {
               <p dir="auto">{player.status === "error" ? player.error : itemSubtitle(item)}</p>
               <SourceNote item={item} />
             </div>
+            <DownloadButton item={item} />
             <LikeButton item={item} size={22} />
           </div>
           <Scrubber player={player} live />

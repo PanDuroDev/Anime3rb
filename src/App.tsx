@@ -45,6 +45,7 @@ const WatchlistScreen = lazy(() => import("./screens/WatchlistScreen"));
 const ScheduleScreen = lazy(() => import("./screens/ScheduleScreen"));
 const SettingsScreen = lazy(() => import("./screens/SettingsScreen"));
 const FavoritesScreen = lazy(() => import("./screens/FavoritesScreen"));
+const DownloadsScreen = lazy(() => import("./screens/DownloadsScreen"));
 const MusicScreen = lazy(() => import("./screens/MusicScreen"));
 import { useThemePreference } from "./lib/use-theme-preference";
 import { reconcileProviderSelection } from "./lib/api";
@@ -74,6 +75,7 @@ type View =
   | { kind: "history" }
   | { kind: "music"; tab: "listen" | "search" | "library"; query?: string; source?: MusicRouteSource }
   | { kind: "watchlist" }
+  | { kind: "downloads" }
   | { kind: "schedule" }
   | { kind: "favorites" }
   | { kind: "settings" }
@@ -93,6 +95,7 @@ type NavigationDestination =
   | "history"
   | "favorites"
   | "watchlist"
+  | "downloads"
   | "settings";
 
 type NavigationItem = {
@@ -117,6 +120,7 @@ const NAVIGATION_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<Nav
       { destination: "history", label: "History", icon: "history" },
       { destination: "favorites", label: "Favorites", icon: "heart" },
       { destination: "watchlist", label: "Watchlist", icon: "bookmark" },
+      { destination: "downloads", label: "Downloads", icon: "download" },
     ],
   },
   {
@@ -129,6 +133,7 @@ const LIBRARY_DESTINATIONS: ReadonlyArray<NavigationItem> = [
   { destination: "history", label: "History", icon: "history" },
   { destination: "favorites", label: "Favorites", icon: "heart" },
   { destination: "watchlist", label: "Watchlist", icon: "bookmark" },
+  { destination: "downloads", label: "Downloads", icon: "download" },
 ];
 
 const PHONE_NAV_ITEMS: ReadonlyArray<NavigationItem> = [
@@ -156,7 +161,7 @@ function isNavigationDestination(kind: View["kind"]): boolean {
 }
 
 function isLibraryDestination(kind: View["kind"]): boolean {
-  return kind === "history" || kind === "favorites" || kind === "watchlist";
+  return kind === "history" || kind === "favorites" || kind === "watchlist" || kind === "downloads";
 }
 
 /**
@@ -198,6 +203,8 @@ function viewFromRoute(route: AppRoute): View {
       return { kind: "history" };
     case "watchlist":
       return { kind: "watchlist" };
+    case "downloads":
+      return { kind: "downloads" };
     case "schedule":
       return { kind: "schedule" };
     case "favorites":
@@ -320,6 +327,8 @@ function routeFromView(view: View): AppRoute {
       return { kind: "history" };
     case "watchlist":
       return { kind: "watchlist" };
+    case "downloads":
+      return { kind: "downloads" };
     case "schedule":
       return { kind: "schedule" };
     case "favorites":
@@ -475,6 +484,8 @@ export default function App() {
   useEffect(() => () => window.clearTimeout(navigationMenuLeaveTimerRef.current), []);
   const activeViewKey = view.kind === "watchlist"
     ? "watchlist"
+    : view.kind === "downloads"
+    ? "downloads"
     : view.kind === "schedule"
       ? "schedule"
       : view.kind === "favorites"
@@ -771,6 +782,9 @@ export default function App() {
         break;
       case "watchlist":
         go({ kind: "watchlist" });
+        break;
+      case "downloads":
+        go({ kind: "downloads" }, current.kind === "downloads" ? "replace" : "push");
         break;
       case "schedule":
         go({ kind: "schedule" }, current.kind === "schedule" ? "replace" : "push");
@@ -1349,6 +1363,7 @@ export default function App() {
             onBrowse={() => go({ kind: "browse", page: 1, genre: null, catalogType: null })}
           />
         )}
+        {view.kind === "downloads" && <DownloadsScreen onOpenMusic={() => openMusic("listen")} />}
         {view.kind === "music" && (
           <MusicScreen
             tab={view.tab}

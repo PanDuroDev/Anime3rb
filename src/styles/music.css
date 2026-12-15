@@ -722,7 +722,7 @@ html body .app[data-shell="phone"][data-phone-nav="true"][data-music="on"] .upda
 .now-playing.is-playing .now-playing-art { transform: none; box-shadow: 0 40px 80px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(255, 255, 255, .1); }
 .now-playing-art .music-art { border-radius: inherit; }
 .now-playing-info { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.now-playing-titles { display: grid; gap: 2px; min-width: 0; }
+.now-playing-titles { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
 .now-playing-titles h2 {
   margin: 0;
   overflow: hidden;
@@ -1212,3 +1212,35 @@ html:has(.app[data-shell="phone"]) .now-playing-panel { touch-action: pan-y; }
 /* Now Playing goes back down to the bar it came from. */
 .now-playing.is-closing { pointer-events: none; animation: now-playing-out .3s cubic-bezier(.4, 0, 1, 1) forwards; }
 @keyframes now-playing-out { to { opacity: 0; transform: translateY(10%) scale(.96); } }
+
+/* ---------- Downloads ---------- */
+.downloads-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; padding-bottom: 48px; }
+.downloads-page > .library-section-head { margin-bottom: 0; }
+.downloads-page .library-group-title { padding-inline: 0; }
+/* Everything here is downloaded; the mark is for other lists. */
+.downloads-page .music-row-saved { display: none; }
+.downloads-jobs { --row-art: 44px; }
+.downloads-job {
+  display: grid;
+  grid-template-columns: var(--row-art) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--row-gap);
+  padding: 10px var(--row-pad);
+}
+.downloads-job-art { width: var(--row-art); height: var(--row-art); overflow: hidden; border-radius: 8px; }
+.downloads-job .library-row-detail.is-error { color: var(--danger, #ff453a); }
+.downloads-job .history-progress > i { transition: width .25s linear; }
+.downloads-job-actions { display: flex; gap: 4px; }
+.music-row-saved { display: inline-grid; margin-inline-end: 5px; color: var(--accent); vertical-align: -1px; }
+.music-download:disabled { cursor: default; }
+.music-download.is-on { color: var(--accent); opacity: 1; }
+.music-download.is-busy { position: relative; opacity: 1; }
+.music-download.is-busy::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) var(--progress, 0%), color-mix(in srgb, currentColor 22%, transparent) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  content: "";
+}

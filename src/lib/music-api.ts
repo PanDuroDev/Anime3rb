@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { cachedRequest, expireRequest } from "./request-cache";
 import { cleanSearchText } from "./search-text";
 
@@ -21,6 +21,8 @@ export type MusicTrack = {
   /** A short label such as "OP1 · Naruto". */
   extra?: string | null;
   anime?: string | null;
+  /** The source itself offers the song as a download. */
+  downloadable?: boolean;
 };
 
 export type MusicStation = {
@@ -197,13 +199,26 @@ export const musicAnimeThemes = (title: string) =>
     invoke<MusicTrack[]>("music_anime_themes", { title }),
   ).then(playableTracks);
 
-/** Cover art arrives framed like posters: one length byte, the MIME type, the image. */
-export async function musicImage(url: string): Promise<string> {
-  const framed = new Uint8Array(await invoke<ArrayBuffer>("music_image", { url }));
+/** Bytes from Rust arrive framed: one length byte, the MIME type, the content. */
+function unframe(answer: ArrayBuffer, kind: "image" | "audio"): Blob {
+  const framed = new Uint8Array(answer);
   const mimeLength = framed[0] ?? 0;
   const mime = new TextDecoder().decode(framed.subarray(1, 1 + mimeLength));
-  if (!mime.startsWith("image/") || framed.length <= 1 + mimeLength) throw new Error("Invalid image");
-  return URL.createObjectURL(new Blob([framed.subarray(1 + mimeLength)], { type: mime }));
+  if (!mime.startsWith(kind + "/") || framed.length <= 1 + mimeLength) throw new Error("Invalid " + kind);
+  return new Blob([framed.subarray(1 + mimeLength)], { type: mime });
+}
+
+export const musicImageBlob = async (url: string) => unframe(await invoke<ArrayBuffer>("music_image", { url }), "image");
+export const musicImage = async (url: string) => URL.createObjectURL(await musicImageBlob(url));
+
+export type DownloadProgress = { received: number; total: number | null };
+
+/** The song's file, from a source that offers it as a download. */
+export async function musicDownload(track: MusicTrack, onProgress: (progress: DownloadProgress) => void): Promise<{ file: Blob }> {
+  const channel = new Channel<DownloadProgress>();
+  channel.onmessage = onProgress;
+  const answer = await invoke<ArrayBuffer>("music_download", { id: track.id, title: track.title, anime: track.anime ?? null, onProgress: channel });
+  return { file: unframe(answer, "audio") };
 }
 
 export function formatTime(seconds: number | null | undefined): string {
