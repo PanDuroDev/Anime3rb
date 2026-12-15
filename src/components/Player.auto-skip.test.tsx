@@ -204,7 +204,7 @@ it("keeps play shortcuts working while the seek slider is focused", () => {
   expect(media.seekBy).toHaveBeenCalledWith(5);
 });
 
-it("reveals hidden controls on a touch tap without toggling playback", () => {
+it("shows and hides the controls on a touch tap without toggling playback", () => {
   vi.useFakeTimers();
   try {
     media.playing = true;
@@ -217,11 +217,9 @@ it("reveals hidden controls on a touch tap without toggling playback", () => {
 
     tap();
     act(() => vi.advanceTimersByTime(300));
-    expect(media.toggle).toHaveBeenCalledTimes(1);
-    act(() => vi.advanceTimersByTime(2500));
     expect(surface.classList.contains("hide")).toBe(true);
+    expect(media.toggle).not.toHaveBeenCalled();
 
-    media.toggle.mockClear();
     tap();
     act(() => vi.advanceTimersByTime(400));
     expect(surface.classList.contains("hide")).toBe(false);

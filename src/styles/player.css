@@ -303,6 +303,7 @@ html[data-anime3rb-cinema="true"] .watch-details {
 .player.is-embedded .controls .pills,
 .player.is-embedded .controls .seek-wrap,
 .player.is-embedded .controls .row > .btn,
+.player.is-embedded .controls .player-tools > .btn,
 .player.is-embedded .controls .row > .volume-wrap,
 .player.is-embedded .controls .row > .time,
 .player.is-embedded .controls .row > .grow {
@@ -739,6 +740,10 @@ html[data-anime3rb-cinema="true"] .watch-details {
 }
 .grow { flex: 1; }
 
+/* With a mouse its buttons simply sit in the row. */
+.player-tools { display: contents; }
+.player-heading { display: none; }
+
 .settings { position: relative; display: flex; flex: 0 0 auto; }
 
 .player .panel {
@@ -838,7 +843,7 @@ html[data-anime3rb-cinema="true"] .watch-details {
   fill: currentColor;
 }
 .option.is-selected svg { opacity: 1; }
-.settings-navigation svg { opacity: 1; }
+.player .settings-navigation svg { opacity: .6; }
 
 .player .transcript-cues {
   display: flex;

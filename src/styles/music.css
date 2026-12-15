@@ -1157,6 +1157,36 @@ html:has(.now-playing) #main-content { scrollbar-width: none; }
 .music-lyrics,
 .music-lyrics-plain { animation: music-fade-in .5s ease; }
 
+/* On phones a finger pulls Now Playing up from the bar and back down
+   (lib/music-sheet.ts moves it). Pulled open, it doesn't play the tap's
+   opening animation as well. */
+.now-playing { transition: border-radius .25s; }
+.now-playing.is-pulled:not(.is-closing) { animation: none; }
+.now-playing.is-held {
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, .45);
+  will-change: transform, opacity;
+}
+/* Moving a blurred, drifting backdrop as well costs phones frames. */
+.now-playing.is-held .now-playing-blob,
+.now-playing.is-held .now-playing-backdrop img { animation-play-state: paused; }
+.now-playing > .now-playing-grabber { display: none; }
+html:has(.app[data-shell="phone"]) .now-playing > .now-playing-grabber {
+  position: absolute;
+  z-index: 2;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  left: 50%;
+  display: block;
+  width: 36px;
+  height: 5px;
+  margin-left: -18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .38);
+  pointer-events: none;
+}
+html:has(.app[data-shell="phone"]) .now-playing { grid-template-rows: auto minmax(0, 1fr); touch-action: none; user-select: none; -webkit-user-select: none; }
+html:has(.app[data-shell="phone"]) .now-playing-panel { touch-action: pan-y; }
+
 /* Now Playing goes back down to the bar it came from. */
 .now-playing.is-closing { pointer-events: none; animation: now-playing-out .3s cubic-bezier(.4, 0, 1, 1) forwards; }
 @keyframes now-playing-out { to { opacity: 0; transform: translateY(10%) scale(.96); } }

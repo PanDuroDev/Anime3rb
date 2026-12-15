@@ -1573,12 +1573,14 @@ export default function Player({
       lastTouch.current = { at: now, side: tap.side };
       // A tap that only revealed hidden controls must not pause or play.
       if (tap.revealOnly) return;
-      // Wait out the double-tap window so the second tap can seek instead of toggling.
+      // Like other phone players, a tap puts the controls away again and the
+      // centre button pauses. Wait out the double-tap window first, so the
+      // second tap can seek.
       if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
       tapTimer.current = window.setTimeout(() => {
         tapTimer.current = null;
         lastTouch.current = null;
-        if (!latestLocked.current) toggle();
+        if (!latestLocked.current && latestPlaying.current && !latestMenu.current) setHidden(true);
       }, DOUBLE_TAP_MS);
     }
   };
@@ -1730,6 +1732,13 @@ export default function Player({
       {!isEmbeddedSource && (
         <div className="player-mobile-time" aria-hidden="true">
           {formatTime(time)} / {formatTime(duration)}
+        </div>
+      )}
+      {/* Full screen on touch screens hides the page's own title. */}
+      {fullscreen && (
+        <div className="player-heading" dir="auto" aria-hidden="true">
+          <span>{animeName}</span>
+          {!isMediaOnly && <span>Episode {episode.number}</span>}
         </div>
       )}
       {playbackMessage && <div className="player-error player-message" role="status">{playbackMessage}</div>}
@@ -1890,17 +1899,17 @@ export default function Player({
 
         <div className="row" dir="ltr">
           <button
-            className="btn"
+            className="btn play-toggle"
             type="button"
             onClick={toggle}
             aria-label={ended ? "Replay" : playing ? "Pause" : "Play"}
           >
             <Icon name={playing ? "pause" : ended ? "refresh" : "play"} />
           </button>
-          <button className="btn" type="button" onClick={() => seekBy(-10)} aria-label="Back 10 seconds">
+          <button className="btn seek-back" type="button" onClick={() => seekBy(-10)} aria-label="Back 10 seconds">
             <Icon name="rewind-back-10" />
           </button>
-          <button className="btn" type="button" onClick={() => seekBy(10)} aria-label="Forward 10 seconds">
+          <button className="btn seek-forward" type="button" onClick={() => seekBy(10)} aria-label="Forward 10 seconds">
             <Icon name="rewind-forward-10" />
           </button>
           <div className="volume-wrap">
@@ -1942,6 +1951,8 @@ export default function Player({
             {formatTime(time)} / {formatTime(duration)}
           </span>
           <span className="grow" />
+          {/* In the row with a mouse; on touch screens, the top corner. */}
+          <div className="player-tools">
           {(cinemaAvailable || theater) && (
             <button
               className="btn theater-toggle"
@@ -2377,8 +2388,9 @@ export default function Player({
           <button className="btn lock-toggle" type="button" onClick={lockControls} aria-label="Lock controls" aria-pressed={locked} title="Lock controls">
             <Icon name="lock" />
           </button>
+          </div>
           <button
-            className="btn"
+            className="btn fullscreen-toggle"
             type="button"
             onClick={() => { void toggleFullscreen(); }}
             aria-label="Fullscreen"

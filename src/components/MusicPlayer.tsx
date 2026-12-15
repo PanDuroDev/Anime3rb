@@ -32,6 +32,7 @@ import {
   useMusicPlayer,
   type MusicPlayerState,
 } from "../lib/music-player";
+import { attachSheet, grabSheet, moveSheet, resetSheet, settleSheet, useMusicSheet, useSheetGestures } from "../lib/music-sheet";
 import { useBarGestures } from "../lib/use-bar-gestures";
 import { isTauri } from "@tauri-apps/api/core";
 import { IS_MACOS } from "../lib/platform";
@@ -237,12 +238,16 @@ function SourceNote({ item }: { item: PlayableItem }) {
 
 /* ── Mini player ───────────────────────────────────────────────────────── */
 
+const PULLED_SHEET = { grab: (y: number) => grabSheet(y, true), move: moveSheet, settle: settleSheet };
+
 /** The bar along the bottom of the window while music is loaded, like Music on macOS. */
 export function MiniPlayer() {
   const player = useMusicPlayer();
   const item = currentItem(player);
-  const gestures = useBarGestures({ onDismiss: stopMusic, onOpen: () => setExpanded(true) });
-  if (!item || player.expanded) return null;
+  const gestures = useBarGestures({ onDismiss: stopMusic, sheet: PULLED_SHEET });
+  const { held } = useMusicSheet();
+  // Under the sheet while a finger moves it, so it is there when it goes down.
+  if (!item || (player.expanded && !held)) return null;
   const open = (panel?: "lyrics" | "queue") => {
     if (panel) setPanel(panel);
     setExpanded(true);
@@ -477,8 +482,22 @@ export function NowPlaying() {
   const palette = useArtworkPalette(art);
   const panel = item?.kind === "station" && player.panel === "lyrics" ? "queue" : player.panel;
   const sheet = useRef<HTMLDivElement>(null);
-  const { shown, closing } = useExit(player.expanded, 300);
+  const exit = useExit(player.expanded, 300);
+  const held = useMusicSheet();
+  const pull = useSheetGestures();
+  const shown = player.expanded || held.held || (exit.shown && !held.gone);
+  const closing = exit.closing && !held.held && !held.gone;
   const main = useGlide<HTMLDivElement>(Boolean(panel));
+  const visible = Boolean(item) && shown;
+
+  useLayoutEffect(() => {
+    if (!visible) return;
+    attachSheet(sheet.current);
+    return () => attachSheet(null);
+  }, [visible]);
+  useEffect(() => {
+    if (!exit.shown && !held.held) resetSheet();
+  }, [exit.shown, held.held]);
 
   useEffect(() => {
     if (!player.expanded) return;
@@ -506,7 +525,7 @@ export function NowPlaying() {
   return createPortal(
     <div
       ref={sheet}
-      className={`now-playing${playing ? " is-playing" : ""}${panel ? " has-panel" : ""}${closing ? " is-closing" : ""}`}
+      className={`now-playing${playing ? " is-playing" : ""}${panel ? " has-panel" : ""}${closing ? " is-closing" : ""}${held.pulled ? " is-pulled" : ""}${held.held ? " is-held" : ""}`}
       role="dialog"
       aria-modal={!closing}
       aria-hidden={closing || undefined}
@@ -514,7 +533,9 @@ export function NowPlaying() {
       tabIndex={-1}
       style={style}
       data-platform={IS_MACOS && isTauri() ? "macos" : undefined}
+      {...pull}
     >
+      <span className="now-playing-grabber" aria-hidden="true" />
       <div className="now-playing-backdrop" aria-hidden="true">
         {art && <img key={art} src={art} alt="" />}
         <span className="now-playing-blob is-a" />
