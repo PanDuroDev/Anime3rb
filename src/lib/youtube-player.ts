@@ -82,6 +82,9 @@ function onMessage(event: MessageEvent) {
 
 function ensureLayer(): HTMLDivElement {
   if (layer) return layer;
+  // A player left behind by an earlier copy of this module (a reload while
+  // developing) would keep playing with nothing able to stop it.
+  for (const stale of document.querySelectorAll(".youtube-layer")) stale.remove();
   layer = document.createElement("div");
   layer.className = "youtube-layer";
   layer.hidden = true;
@@ -171,4 +174,14 @@ export function closeYouTube() {
 
 export function setYouTubeHidden(hidden: boolean) {
   if (layer && frame) layer.hidden = hidden;
+}
+
+// While developing, a hot reload replaces this module: silence the old player.
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    closeYouTube();
+    layer?.remove();
+    layer = null;
+    window.removeEventListener("message", onMessage);
+  });
 }

@@ -1,4 +1,4 @@
-import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type DragEvent, type HTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import ContextMenu, { contextMenuPoint, type ContextMenuPoint } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
 import MusicArt from "../components/MusicArt";
@@ -19,6 +19,7 @@ import {
 } from "../lib/music-api";
 import {
   addLocalFiles,
+  isAudioFile,
   isLiked,
   listLocalTracks,
   removeLocalTrack,
@@ -27,7 +28,7 @@ import {
   useLikedItems,
   useRecentItems,
 } from "../lib/music-library";
-import { addToQueue, currentItem, playNext, playQueue, togglePlay, useMusicPlayer } from "../lib/music-player";
+import { addToQueue, currentItem, playNext, playQueue, playShuffled, togglePlay, useMusicPlayer } from "../lib/music-player";
 import { cleanSearchText } from "../lib/search-text";
 import { useDragScroll } from "../lib/use-drag-scroll";
 
@@ -258,10 +259,18 @@ export function Shelf({ items, round = false }: { items: PlayableItem[]; round?:
   );
 }
 
-function Section({ title, note, children, action }: { title: string; note?: string; children: ReactNode; action?: ReactNode }) {
+function Section({ title, note, children, action, className = "", extra }: {
+  title: string;
+  note?: string;
+  children: ReactNode;
+  action?: ReactNode;
+  className?: string;
+  /** More attributes for the section, e.g. drop handlers. */
+  extra?: HTMLAttributes<HTMLElement>;
+}) {
   const { scroller, edges, page, active } = useShelfScroller();
   return (
-    <section className="music-section">
+    <section className={`music-section ${className}`.trim()} {...extra}>
       <header className="music-section-head">
         <div>
           <h2>{title}</h2>
@@ -276,6 +285,23 @@ function Section({ title, note, children, action }: { title: string; note?: stri
       </header>
       <ScrollerContext.Provider value={scroller}>{children}</ScrollerContext.Provider>
     </section>
+  );
+}
+
+/** Play and Shuffle for a section of songs. */
+function PlayAll({ items, title }: { items: PlayableItem[]; title: string }) {
+  if (!items.length) return null;
+  return (
+    <>
+      {items.length > 1 && (
+        <button type="button" className="music-pill is-icon" aria-label={`Shuffle ${title}`} title="Shuffle" onClick={() => playShuffled(items)}>
+          <Icon name="shuffle" size={14} />
+        </button>
+      )}
+      <button type="button" className="music-pill is-accent" aria-label={`Play ${title}`} onClick={() => playQueue(items)}>
+        <Icon name="play" size={14} /> Play
+      </button>
+    </>
   );
 }
 
@@ -330,7 +356,7 @@ function ListenNow() {
   useEffect(load, [load]);
 
   const recentShelf = recent.length > 0 && (
-    <Section title="Recently played">
+    <Section title="Recently played" action={<PlayAll title="Recently played" items={recent.map((entry) => entry.item)} />}>
       <Shelf items={recent.map((entry) => entry.item)} />
     </Section>
   );
@@ -349,7 +375,11 @@ function ListenNow() {
           <Unavailable sources={state.home.unavailable} />
           {state.home.sections.map((section, index) => (
             <Fragment key={section.id}>
-              <Section title={section.title} note={SECTION_NOTES[section.id]}>
+              <Section
+                title={section.title}
+                note={SECTION_NOTES[section.id]}
+                action={section.tracks.length > 0 ? <PlayAll title={section.title} items={trackItems(section.tracks)} /> : undefined}
+              >
                 {section.stations.length > 0
                   ? <Shelf items={stationItems(section.stations)} round />
                   : section.id === "top-tracks"
@@ -435,59 +465,142 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
 
 /* ── Library ───────────────────────────────────────────────────────────── */
 
+/** "12 songs · 48 min" */
+function collectionSummary(tracks: MusicTrack[]): string {
+  const seconds = tracks.reduce((total, track) => total + (track.durationSeconds ?? 0), 0);
+  const songs = `${tracks.length} ${tracks.length === 1 ? "song" : "songs"}`;
+  if (seconds < 1) return songs;
+  const minutes = Math.round(seconds / 60);
+  const length = minutes >= 60
+    ? `${Math.floor(minutes / 60)} hr ${minutes % 60} min`
+    : minutes > 0 ? `${minutes} min` : `${Math.round(seconds)} sec`;
+  return `${songs} · ${length}`;
+}
+
+const hasFiles = (event: DragEvent) => [...event.dataTransfer.types].includes("Files");
+
 function LocalFiles() {
   const [tracks, setTracks] = useState<MusicTrack[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const depth = useRef(0);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const refresh = () => listLocalTracks().then(setTracks, (reason) => {
       setTracks([]);
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setMessage({ text: reason instanceof Error ? reason.message : String(reason), error: true });
     });
     refresh();
     return subscribeLocalTracks(refresh);
   }, []);
 
+  const add = (files: File[]) => {
+    if (!files.length || busy) return;
+    const songs = files.filter(isAudioFile);
+    if (!songs.length) {
+      setMessage({ text: "Those files aren't songs this app can play.", error: true });
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    addLocalFiles(songs)
+      .then(({ added, duplicates }) => {
+        const skipped = files.length - songs.length;
+        const notes = [
+          added ? `Added ${added} ${added === 1 ? "song" : "songs"}.` : "",
+          duplicates ? `${duplicates} ${duplicates === 1 ? "was" : "were"} already here.` : "",
+          skipped ? `${skipped} ${skipped === 1 ? "file isn't a song" : "files aren't songs"}.` : "",
+        ].filter(Boolean);
+        setMessage(notes.length ? { text: notes.join(" "), error: !added } : null);
+      })
+      .catch((reason) => setMessage({ text: reason instanceof Error ? reason.message : String(reason), error: true }))
+      .finally(() => setBusy(false));
+  };
+
+  const items = tracks ? trackItems(tracks) : [];
+  const drop: HTMLAttributes<HTMLElement> = {
+    onDragEnter: (event) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      depth.current += 1;
+      setDropping(true);
+    },
+    onDragOver: (event) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    },
+    onDragLeave: (event) => {
+      if (!hasFiles(event)) return;
+      depth.current = Math.max(0, depth.current - 1);
+      if (!depth.current) setDropping(false);
+    },
+    onDrop: (event) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      depth.current = 0;
+      setDropping(false);
+      add([...event.dataTransfer.files]);
+    },
+  };
+
   return (
     <Section
       title="On this device"
-      note="Your own music files, kept in the app on this device"
+      note={tracks?.length ? collectionSummary(tracks) : "Your own music files, kept in the app on this device"}
+      className={`music-local${dropping ? " is-dropping" : ""}`}
+      extra={drop}
       action={(
         <>
           <input
             ref={input}
             type="file"
-            accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus"
+            accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus"
             multiple
             hidden
             onChange={(event) => {
               const files = [...(event.target.files ?? [])];
               event.target.value = "";
-              if (!files.length) return;
-              setBusy(true);
-              setError(null);
-              addLocalFiles(files)
-                .then((count) => { if (!count) setError("Those files aren't songs this app can play."); })
-                .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
-                .finally(() => setBusy(false));
+              add(files);
             }}
           />
+          {items.length > 1 && (
+            <button type="button" className="music-pill" onClick={() => playShuffled(items)}>
+              <Icon name="shuffle" size={14} /> Shuffle
+            </button>
+          )}
+          {items.length > 0 && (
+            <button type="button" className="music-pill is-accent" onClick={() => playQueue(items)}>
+              <Icon name="play" size={14} /> Play
+            </button>
+          )}
           <button type="button" className="music-pill" disabled={busy} onClick={() => input.current?.click()}>
             <Icon name="plus" size={14} /> {busy ? "Adding…" : "Add files"}
           </button>
         </>
       )}
     >
-      {error && <p className="music-unavailable" role="alert">{error}</p>}
-      {tracks && tracks.length > 0 ? (
-        <TrackRows items={trackItems(tracks)} onRemove={(item) => void removeLocalTrack(itemId(item))} />
+      {message && (
+        <p className={`music-local-note${message.error ? " is-error" : ""}`} role={message.error ? "alert" : "status"}>
+          <Icon name={message.error ? "warning" : "check"} size={14} /> {message.text}
+        </p>
+      )}
+      {items.length > 0 ? (
+        <TrackRows items={items} numbered onRemove={(item) => void removeLocalTrack(itemId(item))} />
       ) : tracks ? (
-        <div className="music-empty is-inline">
-          <Icon name="folder-music" size={22} />
-          <p>Add MP3, M4A, FLAC or WAV files to play them here.</p>
-        </div>
+        <button type="button" className="music-dropzone" disabled={busy} onClick={() => input.current?.click()}>
+          <Icon name="folder-music" size={28} />
+          <strong>{busy ? "Adding your songs…" : "Drop songs here or choose files"}</strong>
+          <span>MP3, M4A, FLAC, WAV and OGG. Titles, artists and covers are read from the files.</span>
+        </button>
       ) : null}
+      {dropping && (
+        <div className="music-drop-overlay" aria-hidden="true">
+          <Icon name="plus" size={26} />
+          <strong>Drop to add to this device</strong>
+        </div>
+      )}
     </Section>
   );
 }
@@ -500,10 +613,18 @@ function Library() {
     <>
       <Section
         title="Liked"
+        note={likedItems.length ? `${likedItems.length} ${likedItems.length === 1 ? "item" : "items"}` : undefined}
         action={likedItems.length > 0 ? (
-          <button type="button" className="music-pill is-accent" onClick={() => playQueue(likedItems)}>
-            <Icon name="play" size={14} /> Play
-          </button>
+          <>
+            {likedItems.length > 1 && (
+              <button type="button" className="music-pill" onClick={() => playShuffled(likedItems)}>
+                <Icon name="shuffle" size={14} /> Shuffle
+              </button>
+            )}
+            <button type="button" className="music-pill is-accent" onClick={() => playQueue(likedItems)}>
+              <Icon name="play" size={14} /> Play
+            </button>
+          </>
         ) : undefined}
       >
         {likedItems.length ? <TrackRows items={likedItems} numbered /> : (

@@ -4,11 +4,10 @@ import {
   itemId,
   itemSubtitle,
   itemTitle,
-  musicImage,
   musicStream,
   type PlayableItem,
 } from "./music-api";
-import { localTrackFile, rememberPlayed } from "./music-library";
+import { localTrackFile, musicArtUrl, rememberPlayed } from "./music-library";
 import {
   closeYouTube,
   loadYouTube,
@@ -85,6 +84,12 @@ let objectUrl: string | null = null;
 let loadToken = 0;
 let retriedId: string | null = null;
 let skipTimer: number | undefined;
+/**
+ * Whether the listener wants sound. A pause that lands while a song is still
+ * loading must hold: YouTube's player and a late stream would otherwise start
+ * playing anyway, e.g. behind an episode.
+ */
+let wanted = false;
 
 function emit(changes: Partial<MusicPlayerState>) {
   state = { ...state, ...changes };
@@ -200,6 +205,11 @@ function loadFromYouTube(item: PlayableItem, token: number) {
     onState: (code) => {
       if (token !== loadToken) return;
       if (code === 1) {
+        if (!wanted) {
+          pauseYouTube();
+          if (state.status !== "paused") emit({ status: "paused" });
+          return;
+        }
         if (state.status !== "playing") emit({ status: "playing", error: null });
         youTubeClock = { time: youTubeClock.time, at: performance.now() };
         if (!remembered) {
@@ -239,6 +249,7 @@ async function load(index: number, autoplay = true) {
   const item = state.queue[index];
   if (!item) return;
   const token = ++loadToken;
+  wanted = autoplay;
   const media = element();
   media.pause();
   emit({ index, status: "loading", error: null, position: 0, duration: item.kind === "track" ? item.track.durationSeconds ?? 0 : 0 });
@@ -253,7 +264,7 @@ async function load(index: number, autoplay = true) {
     if (token !== loadToken) return;
     media.src = src;
     media.currentTime = 0;
-    if (autoplay) {
+    if (wanted) {
       await media.play();
       rememberPlayed(item);
     } else {
@@ -288,7 +299,7 @@ async function onError() {
     try {
       audio.src = await sourceFor(item);
       audio.currentTime = at;
-      await audio.play();
+      if (wanted) await audio.play();
       return;
     } catch {
       // Falls through to the error below.
@@ -339,6 +350,13 @@ export function playQueue(items: PlayableItem[], start = 0) {
   }
 }
 
+/** Turns shuffle on and plays the songs from a random one. */
+export function playShuffled(items: PlayableItem[]) {
+  if (!items.length) return;
+  if (!state.shuffle) emit({ shuffle: true });
+  playQueue(items, Math.floor(Math.random() * items.length));
+}
+
 export function playItem(item: PlayableItem) {
   playQueue([item]);
 }
@@ -351,24 +369,40 @@ export function togglePlay() {
     return;
   }
   if (isYouTube(currentItem())) {
-    if (state.status === "playing" || state.status === "loading") pauseYouTube();
-    else playYouTube();
+    wanted = !(state.status === "playing" || state.status === "loading");
+    if (wanted) playYouTube();
+    else {
+      pauseYouTube();
+      if (state.status === "loading") emit({ status: "paused" });
+    }
+    return;
+  }
+  if (state.status === "loading") {
+    // Still fetching the stream: this press cancels the start.
+    wanted = !wanted;
+    if (!wanted) emit({ status: "paused" });
+    else if (media.src) void media.play().catch(() => emit({ status: "paused" }));
     return;
   }
   if (media.paused) {
+    wanted = true;
     if (!media.src) void load(state.index);
     else void media.play().catch(() => emit({ status: "paused" }));
   } else {
+    wanted = false;
     media.pause();
   }
 }
 
 export function pauseMusic() {
+  wanted = false;
   if (isYouTube(currentItem())) {
     if (state.status === "playing" || state.status === "loading") pauseYouTube();
+    if (state.status === "loading") emit({ status: "paused" });
     return;
   }
   if (audio && !audio.paused) audio.pause();
+  if (state.status === "loading") emit({ status: "paused" });
 }
 
 /** Whether something is playing or about to. */
@@ -474,6 +508,7 @@ export function removeFromQueue(index: number) {
 /** Stops playback and clears the queue; the mini player disappears. */
 export function stopMusic() {
   loadToken += 1;
+  wanted = false;
   window.clearTimeout(skipTimer);
   if (audio) {
     audio.pause();
@@ -507,7 +542,7 @@ async function updateMediaSession(item: PlayableItem) {
   const art = itemArtwork(item);
   if (!art) return;
   try {
-    const url = await musicImage(art);
+    const url = await musicArtUrl(art);
     if (currentItem() !== item) {
       URL.revokeObjectURL(url);
       return;
@@ -558,4 +593,18 @@ if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
       // The action isn't supported here.
     }
   }
+}
+
+// While developing, a hot reload replaces this module: silence the old audio.
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    loadToken += 1;
+    window.clearTimeout(skipTimer);
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+    closeYouTube();
+  });
 }

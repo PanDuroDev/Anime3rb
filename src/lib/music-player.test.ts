@@ -121,4 +121,41 @@ describe("music player", () => {
     player.stopMusic();
     expect(player.getMusicPlayerState()).toMatchObject({ queue: [], index: -1, status: "idle" });
   });
+
+  it("keeps a pause made while the stream is still loading", async () => {
+    let release!: () => void;
+    api.musicStream.mockImplementationOnce((id: string) => new Promise((resolve) => {
+      release = () => resolve({ url: `https://cdn.example/${id}.mp3`, fullLength: true });
+    }));
+    player.playQueue(songs, 0);
+    expect(player.getMusicPlayerState().status).toBe("loading");
+    player.pauseMusic();
+    release();
+    await flush();
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    expect(player.getMusicPlayerState().status).toBe("paused");
+  });
+
+  it("pauses YouTube again when it starts after a pause made while loading", async () => {
+    const posted: string[] = [];
+    const youtube = await import("./youtube-player");
+    player.playItem({
+      kind: "track",
+      track: { id: "youtube:x1FV6IrjZCY", source: "youtube", title: "Gurenge", artist: "LiSA", fullLength: true, explicit: false },
+    });
+    const frame = document.querySelector<HTMLIFrameElement>(".youtube-frame")!;
+    vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((message) => { posted.push(String(message)); });
+    player.pauseMusic();
+    expect(player.getMusicPlayerState().status).toBe("paused");
+    const say = (data: unknown) => window.dispatchEvent(new MessageEvent("message", {
+      origin: youtube.YOUTUBE_EMBED_ORIGIN, source: frame.contentWindow, data: JSON.stringify(data),
+    }));
+    say({ event: "onReady" });
+    // The embed's autoplay starts it anyway: the player answers with a pause.
+    posted.length = 0;
+    say({ event: "onStateChange", info: 1 });
+    expect(posted.some((message) => message.includes("pauseVideo"))).toBe(true);
+    expect(player.getMusicPlayerState().status).toBe("paused");
+    player.stopMusic();
+  });
 });

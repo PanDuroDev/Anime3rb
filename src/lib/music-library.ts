@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
-import { itemId, type MusicTrack, type PlayableItem } from "./music-api";
+import { readAudioTags } from "./audio-tags";
+import { itemId, musicImage, type MusicTrack, type PlayableItem } from "./music-api";
 
 /* Liked songs and stations, and recently played, per profile. */
 
@@ -117,7 +118,18 @@ const DB_NAME = "anime3rb-music";
 const STORE = "files";
 const LOCAL_EVENT = "anime3rb:music-local-change";
 
-type LocalRecord = { id: string; accountId: string; track: MusicTrack; file: Blob; addedAt: number };
+type LocalRecord = {
+  id: string;
+  accountId: string;
+  track: MusicTrack;
+  file: Blob;
+  /** The cover art the file carries, if any. */
+  cover?: Blob;
+  addedAt: number;
+};
+
+/** A song file's cover is named by this prefix and the song's id. */
+const LOCAL_ART = "local-art:";
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -172,29 +184,67 @@ function audioDuration(file: Blob): Promise<number | null> {
   });
 }
 
-export async function addLocalFiles(files: Iterable<File>): Promise<number> {
+export const isAudioFile = (file: File) =>
+  file.type.startsWith("audio/") || /\.(mp3|m4a|aac|flac|wav|ogg|opus|webm)$/i.test(file.name);
+
+const fileKey = (file: Blob) => `${file instanceof File ? file.name : ""}:${file.size}`;
+
+/**
+ * Keeps song files on this device, with the title, artist, album and cover
+ * they carry (the file name stands in when they carry none). A file that is
+ * already here is skipped.
+ */
+export async function addLocalFiles(files: Iterable<File>): Promise<{ added: number; duplicates: number }> {
   const accountId = getCurrentAccountId();
+  const existing = await transaction<LocalRecord[]>("readonly", (store) =>
+    store.index("accountId").getAll(accountId) as IDBRequest<LocalRecord[]>,
+  );
+  const known = new Set(existing.map((record) => fileKey(record.file)));
   let added = 0;
+  let duplicates = 0;
+  let order = Date.now();
   for (const file of files) {
-    if (!file.type.startsWith("audio/") && !/\.(mp3|m4a|aac|flac|wav|ogg|opus|webm)$/i.test(file.name)) continue;
+    if (!isAudioFile(file)) continue;
+    if (known.has(fileKey(file))) {
+      duplicates += 1;
+      continue;
+    }
+    known.add(fileKey(file));
+    const tags = readAudioTags(await file.arrayBuffer());
     const names = trackNamesFromFile(file.name);
     const id = "local:" + (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    const cover = tags.picture ? new Blob([tags.picture.data], { type: tags.picture.mime }) : undefined;
     const track: MusicTrack = {
       id,
       source: "local",
-      title: names.title,
-      artist: names.artist,
-      album: null,
-      artwork: null,
+      title: tags.title ?? names.title,
+      artist: tags.artist ?? (tags.title ? "Unknown artist" : names.artist),
+      album: tags.album ?? null,
+      artwork: cover ? LOCAL_ART + id : null,
       durationSeconds: await audioDuration(file),
       fullLength: true,
       explicit: false,
     };
-    await transaction("readwrite", (store) => store.put({ id, accountId, track, file, addedAt: Date.now() } satisfies LocalRecord));
+    // Files added together keep the order they were picked in.
+    const record: LocalRecord = { id, accountId, track, file, cover, addedAt: order-- };
+    await transaction("readwrite", (store) => store.put(record));
     added += 1;
   }
   if (added) window.dispatchEvent(new Event(LOCAL_EVENT));
-  return added;
+  return { added, duplicates };
+}
+
+/**
+ * An object URL for a song's cover: a local file's own cover from this
+ * device, anything else through Rust (the hosts vary and the CSP is strict).
+ */
+export async function musicArtUrl(src: string): Promise<string> {
+  if (!src.startsWith(LOCAL_ART)) return musicImage(src);
+  const record = await transaction<LocalRecord | undefined>("readonly", (store) =>
+    store.get(src.slice(LOCAL_ART.length)) as IDBRequest<LocalRecord | undefined>,
+  );
+  if (!record?.cover) throw new Error("This song has no cover.");
+  return URL.createObjectURL(record.cover);
 }
 
 export async function listLocalTracks(): Promise<MusicTrack[]> {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { musicImage } from "../lib/music-api";
+import { musicArtUrl } from "../lib/music-library";
 import { Icon } from "./Icon";
 
 /* Cover art goes through Rust (the hosts vary and the CSP stays strict). */
@@ -28,7 +28,7 @@ export function loadMusicArt(src: string): Promise<string> {
   }
   let request = pending.get(src);
   if (!request) {
-    request = musicImage(src)
+    request = musicArtUrl(src)
       .then((url) => {
         remember(src, url);
         return url;
