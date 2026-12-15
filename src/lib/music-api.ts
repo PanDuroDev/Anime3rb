@@ -179,7 +179,8 @@ export const musicSearch = (query: string, source?: MusicSearchSource) => {
 };
 
 /** Stream URLs are signed and expire, so they are never cached. */
-export const musicStream = (id: string) => invoke<MusicStream>("music_stream", { id });
+export const musicStream = (track: Pick<MusicTrack, "id" | "title" | "anime">) =>
+  invoke<MusicStream>("music_stream", { id: track.id, title: track.title, anime: track.anime ?? null });
 
 export const musicLyrics = (track: MusicTrack) =>
   cachedRequest(`music:lyrics:${track.id}`, 60 * 60 * 1000, () =>

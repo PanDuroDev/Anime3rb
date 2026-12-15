@@ -224,10 +224,10 @@ pub async fn music_search(
 }
 
 #[tauri::command]
-pub async fn music_stream(id: String) -> Result<MusicStream, String> {
+pub async fn music_stream(id: String, title: Option<String>, anime: Option<String>) -> Result<MusicStream, String> {
     let stream = match parse_track_id(&id)? {
         TrackRef::Audius(id) => audius::stream(&id).await?,
-        TrackRef::AnimeThemes(id) => animethemes::stream(id).await?,
+        TrackRef::AnimeThemes(id) => animethemes::stream(id, title.as_deref(), anime.as_deref()).await?,
     };
     // Belt and braces: the webview only plays https media.
     if https_url(&stream.url).is_none() {
@@ -539,6 +539,10 @@ async fn get_json_or_404(url: Url) -> Result<Option<Value>, String> {
         .send()
         .await
         .map_err(|error| format!("{host}: {error}"))?;
+    read_json(&host, response).await
+}
+
+async fn read_json(host: &str, response: reqwest::Response) -> Result<Option<Value>, String> {
     if is_challenge(&response) {
         return Err(format!("{host} answered with a browser challenge"));
     }
@@ -792,7 +796,7 @@ mod tests {
             for source in ["audius", "animethemes"] {
                 if let Some(track) = result.tracks.iter().find(|track| track.source == source) {
                     println!("  sample {source}: {track:?}");
-                    match music_stream(track.id.clone()).await {
+                    match music_stream(track.id.clone(), Some(track.title.clone()), track.anime.clone()).await {
                         Ok(stream) => println!("  stream {source}: {} {:?}", &stream.url[..stream.url.len().min(90)], stream.mime),
                         Err(error) => println!("  stream {source} failed: {error}"),
                     }

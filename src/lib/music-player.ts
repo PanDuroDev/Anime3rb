@@ -192,7 +192,7 @@ async function sourceFor(item: PlayableItem): Promise<string> {
     objectUrl = URL.createObjectURL(file);
     return objectUrl;
   }
-  const stream = await musicStream(item.track.id);
+  const stream = await musicStream(item.track);
   if (!stream.url.startsWith("https://")) throw new Error("This song has no secure stream.");
   return stream.url;
 }
