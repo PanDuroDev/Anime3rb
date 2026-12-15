@@ -16,6 +16,7 @@ import {
   seekYouTube,
   setYouTubeMuted,
   setYouTubeVolume,
+  youTubeReady,
 } from "./youtube-player";
 
 /*
@@ -196,14 +197,39 @@ async function sourceFor(item: PlayableItem): Promise<string> {
   return stream.url;
 }
 
-function loadFromYouTube(item: PlayableItem, token: number) {
+/** How long YouTube's player may take to start before something is wrong. */
+const YOUTUBE_START_MS = 12_000;
+let startTimer: number | undefined;
+
+function loadFromYouTube(item: PlayableItem, token: number, start = 0, retried = false) {
   let remembered = false;
   let lastTick = 0;
-  youTubeClock = { time: 0, at: performance.now() };
+  let started = false;
+  /** Replaces the player and tries the song once more from where it was. */
+  const retry = () => {
+    if (retried) return false;
+    const at = youTubeClock.time;
+    closeYouTube();
+    emit({ status: "loading", error: null });
+    loadFromYouTube(item, token, at, true);
+    return true;
+  };
+  window.clearTimeout(startTimer);
+  startTimer = window.setTimeout(() => {
+    if (token !== loadToken || started || !wanted) return;
+    // Loaded but not started: the system wants a press first.
+    if (youTubeReady()) emit({ status: "paused" });
+    else if (!retry()) {
+      closeYouTube();
+      fail("YouTube isn't answering. Check your connection.");
+    }
+  }, YOUTUBE_START_MS);
+  youTubeClock = { time: start, at: performance.now() };
   loadYouTube(youTubeId(item), {
     onReady: () => undefined,
     onState: (code) => {
       if (token !== loadToken) return;
+      if (code === 1 || code === 3) started = true;
       if (code === 1) {
         if (!wanted) {
           pauseYouTube();
@@ -236,16 +262,20 @@ function loadFromYouTube(item: PlayableItem, token: number) {
     },
     onError: (code) => {
       if (token !== loadToken) return;
+      started = true;
+      // 5: the player itself tripped, which a new one usually gets past.
+      if (code === 5 && retry()) return;
       // 101 and 150: the owner doesn't allow playback in other apps.
       fail(code === 101 || code === 150
         ? "The owner of this video doesn't allow it to play outside YouTube."
         : code === 100 ? "This video was removed from YouTube." : "YouTube couldn't play this song.");
     },
-  }, { volume: state.volume, muted: state.muted });
+  }, { volume: state.volume, muted: state.muted, start });
 }
 
 async function load(index: number, autoplay = true) {
   window.clearTimeout(skipTimer);
+  window.clearTimeout(startTimer);
   const item = state.queue[index];
   if (!item) return;
   const token = ++loadToken;
@@ -282,6 +312,13 @@ async function load(index: number, autoplay = true) {
 }
 
 function fail(message: string) {
+  // Offline, every song would fail in turn: stay on this one.
+  const item = currentItem();
+  const local = item?.kind === "track" && item.track.source === "local";
+  if (navigator.onLine === false && !local) {
+    emit({ status: "error", error: "You're offline. Press play when you're back." });
+    return;
+  }
   emit({ status: "error", error: message });
   // Like Apple Music, a song that can't play is skipped.
   if (state.index < state.queue.length - 1 || state.repeat === "all") {
@@ -370,7 +407,9 @@ export function togglePlay() {
   }
   if (isYouTube(currentItem())) {
     wanted = !(state.status === "playing" || state.status === "loading");
-    if (wanted) playYouTube();
+    // Stopped before the player had loaded: start over, with its time limit.
+    if (wanted && !youTubeReady()) void load(state.index);
+    else if (wanted) playYouTube();
     else {
       pauseYouTube();
       if (state.status === "loading") emit({ status: "paused" });

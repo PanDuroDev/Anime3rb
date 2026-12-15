@@ -15,7 +15,14 @@ const MAX_CACHE_ENTRIES = 120;
  * serve a bounded stale value when a refresh fails. The short retry delay
  * prevents a broken provider from being hammered on every render.
  */
-export function cachedRequest<T>(key: string, ttl: number, load: () => Promise<T>): Promise<T> {
+/** Has the next request for `key` ask again, keeping its answer in case that fails. */
+export function expireRequest(key: string) {
+  const cached = requestCache.get(key);
+  if (cached) cached.expiresAt = 0;
+}
+
+/** `ttl` can depend on the answer, e.g. shorter for an incomplete one. */
+export function cachedRequest<T>(key: string, ttl: number | ((value: T) => number), load: () => Promise<T>): Promise<T> {
   const now = Date.now();
   const cached = requestCache.get(key);
 
@@ -40,12 +47,13 @@ export function cachedRequest<T>(key: string, ttl: number, load: () => Promise<T
       }
 
       const storedAt = Date.now();
+      const kept = typeof ttl === "function" ? ttl(value) : ttl;
       // Re-inserted, so the oldest entry is the least recently stored one.
       requestCache.delete(key);
       requestCache.set(key, {
         value,
-        expiresAt: storedAt + ttl,
-        staleUntil: storedAt + ttl + STALE_IF_ERROR_TTL,
+        expiresAt: storedAt + kept,
+        staleUntil: storedAt + kept + STALE_IF_ERROR_TTL,
       });
       return value;
     })

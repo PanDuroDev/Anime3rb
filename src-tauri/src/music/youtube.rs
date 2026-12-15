@@ -114,12 +114,31 @@ fn iso_duration(value: &str) -> Option<f64> {
     (number.is_empty() && total > 0).then_some(total as f64)
 }
 
+/// Whether YouTube plays this video in a country. Unknown countries pass.
+fn plays_in(value: &Value, region: Option<&str>) -> bool {
+    let (Some(region), Some(limits)) = (region, value.pointer("/contentDetails/regionRestriction")) else {
+        return true;
+    };
+    let lists = |key: &str| {
+        limits
+            .get(key)
+            .and_then(Value::as_array)
+            .map(|codes| codes.iter().filter_map(Value::as_str).any(|code| code.eq_ignore_ascii_case(region)))
+    };
+    lists("blocked") != Some(true) && lists("allowed") != Some(false)
+}
+
+/// YouTube has no chart for some countries (Syria, Palestine, Sudan, China…).
+fn unknown_region(error: &str) -> bool {
+    error.contains("invalidRegionCode") || error.contains("videoChartNotFound")
+}
+
 /// Video-only words that don't belong in a song title.
 fn clean_title(title: &str) -> String {
     static NOISE: OnceLock<regex::Regex> = OnceLock::new();
     let noise = NOISE.get_or_init(|| {
         regex::Regex::new(
-            r"(?i)\s*[\(\[【「]\s*(?:official\s*)?(?:music\s*video|video|audio|lyric(?:s)?(?:\s*video)?|visuali[sz]er|mv|m/v|hd|4k|hq|live\s*video|performance\s*video|creditless[^\)\]]*|clean[^\)\]]*)\s*[\)\]】」]|\s*[-–|]\s*official\s*(?:music\s*)?(?:video|audio|mv)\s*$|\s+official\s+(?:music\s+)?(?:video|audio|mv)\s*$|\s+(?:official\s+)?mv\s*$",
+            r"(?i)\s*[\(\[【「]\s*(?:official\s*)?(?:(?:hd\s*|4k\s*)?(?:music\s*)?video(?:\s*clip)?|official|v[ií]deo\s*oficial|clip\s*officiel|audio|lyric(?:s)?(?:\s*video)?|visuali[sz]er|mv|m/v|hd|4k|hq|live\s*video|performance\s*video|creditless[^\)\]]*|clean[^\)\]]*)\s*[\)\]】」]|\s*[-–|]\s*official\s*(?:music\s*)?(?:video|audio|mv)\s*$|\s+official\s+(?:music\s+)?(?:video|audio|mv)\s*$|\s+(?:official\s+)?mv\s*$|\s*-\s*(?:official\s*)?music\s*video\s*-\s*$",
         )
         .expect("valid title pattern")
     });
@@ -142,6 +161,21 @@ fn artist_and_title(video_title: &str, channel: &str) -> (String, String) {
         .trim()
         .to_owned();
     let title = clean_title(&unescape(video_title));
+    // "Song / Artist" and "Artist / Song" are both common in Japan: the side
+    // the channel is named after is the artist.
+    if let Some((left, right)) = title.split_once(" / ") {
+        let (left, right) = (clean_title(left), clean_title(right));
+        let names_channel = |side: &str| {
+            let (side, channel) = (match_key(side), match_key(&channel));
+            !side.is_empty() && !channel.is_empty() && (channel.contains(&side) || side.contains(&channel))
+        };
+        if names_channel(&left) && !right.is_empty() && !left.contains(" - ") {
+            return (left, right);
+        }
+        if names_channel(&right) && !left.is_empty() && !left.contains(" - ") {
+            return (right, left);
+        }
+    }
     for separator in [" - ", " – ", " — ", " | "] {
         if let Some((artist, song)) = title.split_once(separator) {
             let (artist, song) = (artist.trim(), clean_title(song));
@@ -198,44 +232,65 @@ pub(super) fn map_video(value: &Value) -> Option<MusicTrack> {
     })
 }
 
-fn map_videos(body: &Value, limit: usize) -> Vec<MusicTrack> {
-    array(body, "items").iter().filter_map(map_video).take(limit).collect()
+fn map_videos(body: &Value, viewer: Option<&str>) -> Vec<MusicTrack> {
+    array(body, "items").iter().filter(|video| plays_in(video, viewer)).filter_map(map_video).collect()
 }
 
-/// The most watched music videos in a country (1 quota unit).
-pub async fn popular(region: &str, limit: usize) -> Result<Vec<MusicTrack>, String> {
-    let max = limit.clamp(1, 50).to_string();
-    let body = get(
+/// Charts list Shorts too; a full song runs longer than this.
+const SHORTEST_SONG_S: f64 = 70.0;
+
+/// The most watched music videos in a country (1 quota unit), for someone
+/// watching from `viewer`. A country without a chart gets the US one.
+pub async fn popular(region: &str, viewer: Option<&str>, limit: usize) -> Result<Vec<MusicTrack>, String> {
+    let body = match chart(region).await {
+        Err(error) if region != "US" && unknown_region(&error) => chart("US").await?,
+        answer => answer?,
+    };
+    let mut tracks = dedupe_tracks(map_videos(&body, viewer));
+    tracks.retain(|track| track.duration_seconds.is_none_or(|seconds| seconds >= SHORTEST_SONG_S));
+    tracks.truncate(limit);
+    Ok(tracks)
+}
+
+async fn chart(region: &str) -> Result<Value, String> {
+    get(
         "/videos",
         &[
             ("part", "snippet,contentDetails,status"),
             ("chart", "mostPopular"),
             ("videoCategoryId", MUSIC_CATEGORY),
             ("regionCode", region),
-            ("maxResults", &max),
+            // One unit whatever the size; some are dropped here.
+            ("maxResults", "50"),
         ],
     )
-    .await?;
-    Ok(map_videos(&body, limit))
+    .await
 }
 
 /// Music videos matching the text (101 quota units: the search, then the
-/// details for durations and embedding).
-pub async fn search(query: &str, limit: usize) -> Result<Vec<MusicTrack>, String> {
+/// details for durations and embedding). Only songs that play in the
+/// viewer's country.
+pub async fn search(query: &str, viewer: Option<&str>, limit: usize) -> Result<Vec<MusicTrack>, String> {
     let max = limit.clamp(1, 50).to_string();
-    let found = get(
-        "/search",
-        &[
-            ("part", "id"),
-            ("type", "video"),
-            ("videoCategoryId", MUSIC_CATEGORY),
-            ("videoEmbeddable", "true"),
-            ("videoSyndicated", "true"),
-            ("maxResults", &max),
-            ("q", query),
-        ],
-    )
-    .await?;
+    let mut params = vec![
+        ("part", "id"),
+        ("type", "video"),
+        ("videoCategoryId", MUSIC_CATEGORY),
+        ("videoEmbeddable", "true"),
+        ("videoSyndicated", "true"),
+        ("maxResults", max.as_str()),
+        ("q", query),
+    ];
+    if let Some(viewer) = viewer {
+        params.push(("regionCode", viewer));
+    }
+    let found = match get("/search", &params).await {
+        Err(error) if viewer.is_some() && unknown_region(&error) => {
+            params.pop();
+            get("/search", &params).await?
+        }
+        answer => answer?,
+    };
     let ids: Vec<&str> = array(&found, "items")
         .iter()
         .filter_map(|item| item.pointer("/id/videoId").and_then(Value::as_str))
@@ -247,8 +302,9 @@ pub async fn search(query: &str, limit: usize) -> Result<Vec<MusicTrack>, String
     let joined = ids.join(",");
     let details = get("/videos", &[("part", "snippet,contentDetails,status"), ("id", &joined)]).await?;
     // Keep the search's order.
-    let mut tracks = map_videos(&details, limit);
+    let mut tracks = map_videos(&details, viewer);
     tracks.sort_by_key(|track| ids.iter().position(|id| track.id.ends_with(id)).unwrap_or(usize::MAX));
+    tracks.truncate(limit);
     Ok(tracks)
 }
 
@@ -256,6 +312,30 @@ pub async fn search(query: &str, limit: usize) -> Result<Vec<MusicTrack>, String
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn leaves_out_videos_blocked_where_the_viewer_is() {
+        let video = |limits: Value| json!({ "contentDetails": { "regionRestriction": limits } });
+        assert!(!plays_in(&video(json!({ "blocked": ["SA", "AE"] })), Some("SA")));
+        assert!(plays_in(&video(json!({ "blocked": ["SA"] })), Some("KW")));
+        assert!(!plays_in(&video(json!({ "allowed": ["JP"] })), Some("SA")));
+        assert!(!plays_in(&video(json!({ "allowed": [] })), Some("SA")), "allowed nowhere");
+        assert!(plays_in(&video(json!({ "allowed": ["JP"] })), None));
+        assert!(plays_in(&json!({}), Some("SA")));
+        assert!(unknown_region("YouTube refused the request (invalidRegionCode)"));
+        assert!(!unknown_region("YouTube's daily quota is used up"));
+    }
+
+    #[test]
+    fn finds_the_artist_on_either_side_of_a_slash() {
+        let pair = |title: &str, channel: &str| artist_and_title(title, channel);
+        let is = |artist: &str, title: &str| (artist.to_owned(), title.to_owned());
+        assert_eq!(pair("BE:FIRST / Dance on Christmas -Music Video-", "BE:FIRST Official"), is("BE:FIRST", "Dance on Christmas"));
+        assert_eq!(pair("だって僕は / 星街すいせい(official)", "星街すいせい"), is("星街すいせい", "だって僕は"));
+        assert_eq!(pair("星街すいせい - ビビデバ / THE FIRST TAKE", "THE FIRST TAKE"), is("星街すいせい", "ビビデバ / THE FIRST TAKE"));
+        assert_eq!(pair("back number - ヒロイン / from Taipei", "back number"), is("back number", "ヒロイン / from Taipei"));
+        assert_eq!(pair("Ozuna x De La Rose - Malas Ideas  (Video Oficial)", "Ozuna"), is("Ozuna x De La Rose", "Malas Ideas"));
+    }
 
     #[test]
     fn reads_iso_durations() {
@@ -331,9 +411,15 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs YOUTUBE_API_KEY and the network"]
     async fn live_youtube() {
-        let popular = popular("SA", 10).await.expect("popular");
-        assert!(!popular.is_empty());
-        let found = search("LiSA Gurenge", 5).await.expect("search");
+        // Syria has no chart of its own.
+        for region in ["SA", "JP", "SY"] {
+            let popular = popular(region, Some("SA"), 12).await.expect("popular");
+            assert!(!popular.is_empty());
+            for track in popular {
+                println!("{region} {} — {}", track.artist, track.title);
+            }
+        }
+        let found = search("LiSA Gurenge", Some("SY"), 3).await.expect("search");
         println!("{found:#?}");
         assert!(!found.is_empty());
     }

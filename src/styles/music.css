@@ -26,7 +26,7 @@
   object-fit: cover;
   animation: music-fade-in .35s ease-out;
 }
-@keyframes music-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes music-fade-in { from { opacity: 0; } }
 
 /* ── The page ───────────────────────────────────────────────────────────── */
 
@@ -51,6 +51,7 @@
   letter-spacing: -.02em;
 }
 .music-tabs {
+  position: relative;
   display: inline-flex;
   gap: 2px;
   padding: 3px;
@@ -74,10 +75,17 @@
   transition: background .2s, color .2s, box-shadow .2s;
 }
 .music-tabs button:hover { color: var(--text); }
-.music-tabs button[aria-current="page"] {
+.music-tabs button { position: relative; }
+.music-tabs button[aria-current="page"] { color: var(--text); }
+.music-tabs-highlight {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--panel) 92%, var(--text) 8%);
-  color: var(--text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, .25), inset 0 0 0 .5px color-mix(in srgb, var(--text) 10%, transparent);
+  transition: transform .38s var(--music-ease), width .38s var(--music-ease);
 }
 
 .music-search { display: grid; gap: 10px; }
@@ -351,7 +359,7 @@
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
 }
-.music-play.is-loading > svg { animation: music-pulse 1s ease-in-out infinite alternate; }
+.music-play.is-loading svg { animation: music-pulse 1s ease-in-out infinite alternate; }
 @keyframes music-pulse { from { opacity: 1; } to { opacity: .45; } }
 
 .music-scrubber { display: grid; gap: 4px; width: 100%; }
@@ -1025,7 +1033,6 @@
   pointer-events: none;
   animation: music-fade-in .15s ease;
 }
-@keyframes music-fade-in { from { opacity: 0; } }
 .music-pill.is-icon { width: 32px; padding: 0; justify-content: center; }
 
 /* ── The top bar's music search ─────────────────────────────────────────── */
@@ -1059,3 +1066,71 @@
   font-size: .8rem;
   font-weight: 600;
 }
+
+/* ── Motion ─────────────────────────────────────────────────────────────────
+   Everything arrives and leaves instead of popping. The reduced-motion rule
+   in foundation.css turns this off. "backwards" only: a kept transform would
+   trap the fixed menus inside. */
+
+/* The page: sections rise one after the other, then their first tiles. */
+.music-content > * { animation: music-rise .5s var(--music-ease) backwards; }
+.music-content > :nth-child(2) { animation-delay: .06s; }
+.music-content > :nth-child(3) { animation-delay: .12s; }
+.music-content > :nth-child(n + 4) { animation-delay: .18s; }
+@keyframes music-rise { from { opacity: 0; transform: translateY(14px); } }
+.music-shelf > .music-tile { animation: music-tile-in .45s var(--music-ease) backwards; }
+.music-shelf > .music-tile:nth-child(2) { animation-delay: .03s; }
+.music-shelf > .music-tile:nth-child(3) { animation-delay: .06s; }
+.music-shelf > .music-tile:nth-child(4) { animation-delay: .09s; }
+.music-shelf > .music-tile:nth-child(5) { animation-delay: .12s; }
+.music-shelf > .music-tile:nth-child(6) { animation-delay: .15s; }
+.music-shelf > .music-tile:nth-child(n + 7) { animation-delay: .18s; }
+@keyframes music-tile-in { from { opacity: 0; transform: scale(.94); } }
+
+/* Pressing gives a little; hovering brings the cover closer. */
+.music-tile-button:active .music-tile-art { transform: scale(.965); transition-duration: .12s; }
+.music-row { transition: background .15s, transform .25s var(--music-ease); }
+.music-row:active { transform: scale(.992); }
+
+/* While loading, a light passes over the placeholders. */
+.music-tile-skeleton,
+.music-row-skeleton > span {
+  background:
+    linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--text) 9%, transparent) 50%, transparent 70%) 150% 0 / 220% 100% no-repeat,
+    color-mix(in srgb, var(--text) 7%, transparent);
+  animation: music-shimmer 1.5s ease-in-out infinite;
+}
+@keyframes music-shimmer { to { background-position: -70% 0, 0 0; } }
+.music-rows.is-skeleton { overflow: hidden; }
+.music-row-skeleton { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 8px; }
+.music-row-skeleton > :first-child { flex: 0 0 44px; height: 44px; border-radius: 6px; }
+.music-row-skeleton > :last-child { flex: 0 1 60%; height: 12px; border-radius: 6px; }
+
+.music-unavailable button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Play turns into pause, the heart fills. */
+.music-icon-swap { display: grid; place-items: center; animation: music-icon-in .28s var(--music-spring); }
+@keyframes music-icon-in { from { opacity: 0; transform: scale(.55); } }
+
+/* A new song: its name slides in and its colours fade over the last one's. */
+.music-mini-copy,
+.now-playing-titles { animation: music-title-in .42s var(--music-ease); }
+@keyframes music-title-in { from { opacity: 0; transform: translateY(8px); } }
+.now-playing-art .music-art img { animation: now-playing-cover-in .6s var(--music-ease); }
+@keyframes now-playing-cover-in { from { opacity: 0; transform: scale(1.06); } }
+.now-playing-art .music-art.is-letterboxed img { animation-name: music-fade-in; }
+.now-playing-backdrop img { animation: now-playing-turn 60s linear infinite, music-fade-in 1.2s ease; }
+.music-lyrics,
+.music-lyrics-plain { animation: music-fade-in .5s ease; }
+
+/* Now Playing goes back down to the bar it came from. */
+.now-playing.is-closing { pointer-events: none; animation: now-playing-out .3s cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes now-playing-out { to { opacity: 0; transform: translateY(10%) scale(.96); } }

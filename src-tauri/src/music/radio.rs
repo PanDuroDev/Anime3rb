@@ -37,7 +37,13 @@ pub(super) fn map_station(value: &Value) -> Option<MusicStation> {
         country_code: text(value, "countrycode").and_then(|code| normalize_country_code(&code)),
         tags,
         artwork: https_field(value, "favicon"),
-        codec: text(value, "codec").filter(|codec| !codec.eq_ignore_ascii_case("unknown")),
+        // Says HLS, whatever the audio inside: only some webviews play it, and
+        // the address alone doesn't always tell.
+        codec: if flag(value, "hls") == Some(true) {
+            Some("HLS".to_owned())
+        } else {
+            text(value, "codec").filter(|codec| !codec.eq_ignore_ascii_case("unknown"))
+        },
         bitrate: number(value, "bitrate").filter(|rate| *rate > 0.0 && *rate < 100_000.0).map(|rate| rate as u32),
         url,
     })
