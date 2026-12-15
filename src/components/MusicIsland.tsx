@@ -5,7 +5,8 @@ import {
   type IslandCommand,
   type IslandState,
 } from "../lib/island-protocol";
-import { formatTime } from "../lib/music-api";
+import { sungLine } from "../lib/lyrics-timing";
+import { formatTime, musicLyrics, type MusicLyrics } from "../lib/music-api";
 import { IS_WINDOWS } from "../lib/platform";
 import { Icon } from "./Icon";
 import { isLetterboxed, useMusicArt } from "./MusicArt";
@@ -17,16 +18,35 @@ const send = (command: IslandCommand) => void invoke("music_island_command", { c
 const POLL_MS = 500;
 
 /** The song's time, run forward between updates while it plays. */
-function useClock(state: IslandState | null): number {
+function useClock(state: IslandState | null, every: number): number {
   const [, setTick] = useState(0);
   useEffect(() => {
     if (state?.status !== "playing") return;
-    const timer = window.setInterval(() => setTick((tick) => tick + 1), 500);
+    const timer = window.setInterval(() => setTick((tick) => tick + 1), every);
     return () => window.clearInterval(timer);
-  }, [state?.status]);
+  }, [state?.status, every]);
   if (!state) return 0;
   const running = state.status === "playing" ? (Date.now() - state.at) / 1000 : 0;
   return state.duration ? Math.min(state.position + running, state.duration) : state.position + running;
+}
+
+/** The song's lyrics, when it has any; fetched once per song. */
+function useIslandLyrics(track: IslandState["track"]): MusicLyrics | null {
+  const [lyrics, setLyrics] = useState<{ id: string; lyrics: MusicLyrics | null } | null>(null);
+  const id = track?.id;
+  useEffect(() => {
+    if (!track) return;
+    let current = true;
+    musicLyrics(track).then(
+      (found) => { if (current) setLyrics({ id: track.id, lyrics: found }); },
+      () => { if (current) setLyrics({ id: track.id, lyrics: null }); },
+    );
+    return () => {
+      current = false;
+    };
+    // A new song is a new id; the rest of the track doesn't change with it.
+  }, [id]);
+  return lyrics && lyrics.id === id ? lyrics.lyrics : null;
 }
 
 /**
@@ -40,7 +60,11 @@ export default function MusicIsland() {
   const [dragAt, setDragAt] = useState<number | null>(null);
   const closeTimer = useRef<number | undefined>(undefined);
   const art = useMusicArt(state?.artwork ?? null);
-  const time = useClock(state);
+  const lyrics = useIslandLyrics(state?.track);
+  // Lyrics need a finer clock than the progress bar.
+  const time = useClock(state, lyrics?.synced?.length ? 200 : 500);
+  const lineIndex = state?.track ? sungLine(lyrics, state.track.id, time, state.duration) : -1;
+  const line = lineIndex >= 0 ? lyrics?.synced?.[lineIndex]?.text.trim() || "♪" : null;
 
   useEffect(() => {
     // The song comes from Rust, asked for in a loop: window events between
@@ -127,7 +151,8 @@ export default function MusicIsland() {
         {/* At rest: the cover and the level bars, like a Live Activity. */}
         <div className="island-compact" aria-hidden={open}>
           <span className={artClass}>{artwork}</span>
-          <span className="island-compact-title" dir="auto">{state.title}</span>
+          {/* The line being sung takes the title's place, as each line comes. */}
+          <span key={line ?? "title"} className={`island-compact-title${line ? " is-lyric" : ""}`} dir="auto">{line ?? state.title}</span>
           {meter}
         </div>
 
@@ -143,6 +168,9 @@ export default function MusicIsland() {
             </button>
             {meter}
           </div>
+          <p key={line ?? ""} className={`island-lyric${line ? "" : " is-empty"}`} dir="auto" aria-live="off">
+            {line ?? (lyrics?.synced?.length ? "♪" : "")}
+          </p>
           {state.live ? (
             <div className="island-live"><span />LIVE</div>
           ) : (

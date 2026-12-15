@@ -51,6 +51,7 @@ function snapshot(state: MusicPlayerState): IslandState | null {
     position: state.position,
     duration: state.duration,
     live: item.kind === "station",
+    track: item.kind === "track" ? item.track : null,
     at: Date.now(),
   };
 }

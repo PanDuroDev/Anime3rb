@@ -6,6 +6,8 @@
 /** The island's buttons, sent from Rust to the main window. */
 export const ISLAND_COMMAND_EVENT = "music-island-command";
 
+import type { MusicTrack } from "./music-api";
+
 export type IslandState = {
   title: string;
   subtitle: string;
@@ -15,6 +17,8 @@ export type IslandState = {
   position: number;
   duration: number;
   live: boolean;
+  /** The song, so the island can fetch and follow its lyrics; none for radio. */
+  track?: MusicTrack | null;
   /** When `position` was read (ms since the epoch), so the island can run the clock. */
   at: number;
 };

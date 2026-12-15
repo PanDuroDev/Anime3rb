@@ -25,7 +25,7 @@ pub const LABEL: &str = "music-island";
 const COMMAND_EVENT: &str = "music-island-command";
 /// The pill at rest and open, in logical pixels (island.css matches these).
 const COMPACT: (f64, f64) = (230.0, 32.0);
-const EXPANDED: (f64, f64) = (360.0, 128.0);
+const EXPANDED: (f64, f64) = (360.0, 150.0);
 /// The transparent window holding the pill, with room for its spring and for
 /// its shadow to fade out entirely (the window's edge would cut it).
 const FRAME: (f64, f64) = (460.0, 200.0);
@@ -239,7 +239,7 @@ mod tests {
         assert!(!over_pill(origin, 1.0, false, (centre, 60.0)), "below the resting pill");
         assert!(!over_pill(origin, 1.0, false, (centre + 150.0, 20.0)), "beside the resting pill");
         assert!(over_pill(origin, 1.0, true, (centre + 150.0, 100.0)), "inside the open pill");
-        assert!(!over_pill(origin, 1.0, true, (centre, 150.0)), "below the open pill");
+        assert!(!over_pill(origin, 1.0, true, (centre, 175.0)), "below the open pill");
         let origin = (200.0, 16.0);
         let centre = 200.0 + FRAME.0;
         assert!(over_pill(origin, 2.0, false, (centre, 16.0 + 60.0)));
