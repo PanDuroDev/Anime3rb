@@ -8,6 +8,7 @@ import {
   getMusicPlayerState,
   next,
   previous,
+  seek,
   setExpanded,
   subscribeMusicPlayer,
   togglePlay,
@@ -153,6 +154,10 @@ async function bringBack() {
 }
 
 function run(command: IslandCommand) {
+  if (typeof command === "object") {
+    if (command && typeof command.seek === "number" && Number.isFinite(command.seek)) seek(Math.max(0, command.seek));
+    return;
+  }
   switch (command) {
     case "toggle": togglePlay(); break;
     case "next": next(); break;

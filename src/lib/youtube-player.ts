@@ -1,13 +1,14 @@
 /*
- * YouTube songs play in YouTube's own embedded player, as YouTube's terms
- * ask: the video stays visible (at least 200×200) and nothing is pulled out
- * of it. The player is driven through the embed's documented postMessage
- * channel (the one YouTube's IFrame API script uses), so no outside script
- * runs in the app.
+ * YouTube songs play through YouTube's own embedded player, driven through
+ * the embed's postMessage channel (the one YouTube's IFrame API script uses),
+ * so no outside script runs in the app and nothing is pulled out of it.
  *
- * One iframe for the whole app, kept in a fixed layer on <body>: moving an
- * iframe in the DOM reloads it, so it is placed over a "slot" instead (the
- * artwork in Now Playing), or floats in a corner card when there is none.
+ * The app shows the song's artwork, not the video: the player sits in an
+ * invisible layer behind the page. Note that YouTube's API terms ask for the
+ * player to stay visible; this was the project owner's choice.
+ *
+ * One iframe for the whole app, kept on <body>, so it keeps playing while
+ * pages change.
  */
 
 export const YOUTUBE_EMBED_ORIGIN = "https://www.youtube-nocookie.com";
@@ -28,9 +29,6 @@ let listenTimer: number | undefined;
 let events: YouTubeEvents | null = null;
 let lastTime = 0;
 let lastDuration = 0;
-let slot: HTMLElement | null = null;
-let follow = 0;
-let placed = "";
 const queued: [string, unknown[]][] = [];
 
 const validId = (id: string) => /^[A-Za-z0-9_-]{11}$/.test(id);
@@ -86,11 +84,9 @@ function ensureLayer(): HTMLDivElement {
   if (layer) return layer;
   layer = document.createElement("div");
   layer.className = "youtube-layer";
-  layer.dataset.mode = "floating";
   layer.hidden = true;
   document.body.append(layer);
   window.addEventListener("message", onMessage);
-  window.addEventListener("resize", place);
   return layer;
 }
 
@@ -120,7 +116,6 @@ export function loadYouTube(id: string, handlers: YouTubeEvents, options: { volu
   lastDuration = 0;
   const host = ensureLayer();
   host.hidden = false;
-  place();
   if (frame && ready) {
     videoId = id;
     command("loadVideoById", [{ videoId: id, startSeconds: options.start ?? 0 }]);
@@ -172,45 +167,6 @@ export function closeYouTube() {
   events = null;
   queued.length = 0;
   if (layer) layer.hidden = true;
-}
-
-/* Placement: over a slot when one is shown, otherwise a floating card. */
-
-function place() {
-  if (!layer) return;
-  if (slot && slot.isConnected) {
-    const box = slot.getBoundingClientRect();
-    const key = `${box.left},${box.top},${box.width},${box.height}`;
-    if (key === placed && layer.dataset.mode === "slot") return;
-    placed = key;
-    layer.dataset.mode = "slot";
-    layer.style.left = `${box.left}px`;
-    layer.style.top = `${box.top}px`;
-    layer.style.width = `${box.width}px`;
-    layer.style.height = `${box.height}px`;
-  } else {
-    placed = "";
-    layer.dataset.mode = "floating";
-    layer.style.removeProperty("left");
-    layer.style.removeProperty("top");
-    layer.style.removeProperty("width");
-    layer.style.removeProperty("height");
-  }
-}
-
-/** Puts the player over `element` until it is released (null). */
-export function setYouTubeSlot(element: HTMLElement | null) {
-  slot = element;
-  cancelAnimationFrame(follow);
-  place();
-  // The slot moves with Now Playing's animations and layout changes, which
-  // no observer reports: follow it every frame while it is shown.
-  if (!element) return;
-  const track = () => {
-    place();
-    if (slot === element) follow = requestAnimationFrame(track);
-  };
-  follow = requestAnimationFrame(track);
 }
 
 export function setYouTubeHidden(hidden: boolean) {

@@ -29,7 +29,7 @@ body.island-body {
   box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .14);
   animation: island-in .5s cubic-bezier(.32, 1.32, .5, 1);
 }
-.island.is-open { padding: 14px 16px 12px; border-radius: 30px; animation: island-open .45s cubic-bezier(.32, 1.32, .5, 1); }
+.island.is-open { justify-content: space-between; padding: 14px 18px 12px; border-radius: 32px; animation: island-open .45s cubic-bezier(.32, 1.32, .5, 1); }
 @keyframes island-in { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes island-open { from { transform: scale(.94); } to { transform: none; } }
 
@@ -68,6 +68,7 @@ body.island-body {
 @keyframes island-spin { to { transform: rotate(360deg); } }
 .island.is-open .island-art { width: 52px; height: 52px; border-radius: 12px; }
 .island-art img { width: 100%; height: 100%; object-fit: cover; }
+.island-art.is-letterboxed img { transform: scale(1.34); }
 .island-titles { display: grid; flex: 1; min-width: 0; }
 .island-title,
 .island-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
@@ -88,7 +89,7 @@ body.island-body {
 .island-meter span:nth-child(4) { animation-delay: -.65s !important; }
 @keyframes island-meter { from { height: 4px; } to { height: 16px; } }
 
-.island-panel { position: relative; display: grid; gap: 6px; margin-top: 10px; }
+.island-panel { position: relative; display: grid; gap: 4px; margin-top: 8px; }
 .island-progress {
   display: grid;
   grid-template-columns: 38px 1fr 42px;
@@ -99,11 +100,40 @@ body.island-body {
   font-variant-numeric: tabular-nums;
 }
 .island-progress span:last-child { text-align: end; }
-.island-bar { height: 4px; overflow: hidden; border-radius: 4px; background: rgba(255, 255, 255, .2); }
-.island-bar span { display: block; height: 100%; border-radius: inherit; background: #fff; transition: width .5s linear; }
+/* A tall hit area around a thin bar, which thickens while hovered or dragged. */
+.island-bar { position: relative; height: 16px; cursor: pointer; touch-action: none; outline: none; }
+.island-bar::before,
+.island-bar-fill {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 4px;
+  border-radius: 4px;
+  transform: translateY(-50%);
+  transition: height .15s;
+}
+.island-bar::before { right: 0; background: rgba(255, 255, 255, .2); }
+.island-bar-fill { background: #fff; }
+.island-bar:hover::before, .island-bar:hover .island-bar-fill,
+.island-bar.is-dragging::before, .island-bar.is-dragging .island-bar-fill { height: 6px; }
+.island-bar-knob {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translateY(-50%) scale(0);
+  transition: transform .15s;
+}
+.island-bar:hover .island-bar-knob,
+.island-bar:focus-visible .island-bar-knob,
+.island-bar.is-dragging .island-bar-knob { transform: translateY(-50%) scale(1); }
 .island-live { display: flex; align-items: center; justify-content: center; gap: 6px; color: #ff375f; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
 .island-live span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.island-controls { display: flex; align-items: center; justify-content: center; gap: 26px; }
+.island-controls { display: flex; align-items: center; justify-content: center; gap: 26px; min-height: 42px; }
 .island-controls button { width: 34px; height: 34px; border-radius: 50%; transition: background .15s, transform .2s cubic-bezier(.32, 1.32, .5, 1); }
 .island-controls button:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
 .island-controls button:active:not(:disabled) { transform: scale(.86); }
@@ -111,8 +141,8 @@ body.island-body {
 .island-controls .is-main { width: 40px; height: 40px; }
 .island-close {
   position: absolute;
-  inset-inline-end: -4px;
-  bottom: 4px;
+  inset-inline-end: -6px;
+  bottom: 9px;
   width: 24px;
   height: 24px;
   border-radius: 50%;
@@ -124,3 +154,7 @@ body.island-body {
 @media (prefers-reduced-motion: reduce) {
   .island, .island.is-open, .island-art, .island-meter span { animation: none !important; }
 }
+
+/* Open, the level bars sit at the top right, beside the song. */
+.island.is-open .island-meter { align-self: flex-start; margin-top: 4px; height: 18px; gap: 3px; }
+.island.is-open .island-meter span { width: 3px; }

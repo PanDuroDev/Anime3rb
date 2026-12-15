@@ -59,6 +59,10 @@ export function useMusicArt(src: string | null | undefined): string | null {
   return url;
 }
 
+/** YouTube's 4:3 thumbnails hold a 16:9 picture between black bars. */
+export const isLetterboxed = (src?: string | null) =>
+  !!src && /^https:\/\/i\d?\.ytimg\.com\/vi(?:_webp)?\/[^/]+\/(?:hq|sd)default\.(?:jpg|webp)$/.test(src);
+
 export default function MusicArt({
   src,
   icon = "music",
@@ -72,7 +76,7 @@ export default function MusicArt({
 }) {
   const url = useMusicArt(src);
   return (
-    <span className={`music-art${round ? " is-round" : ""}${url ? " is-loaded" : ""} ${className}`.trim()} aria-hidden="true">
+    <span className={`music-art${round ? " is-round" : ""}${url ? " is-loaded" : ""}${isLetterboxed(src) ? " is-letterboxed" : ""} ${className}`.trim()} aria-hidden="true">
       {url ? <img src={url} alt="" draggable={false} /> : <Icon name={icon} size={22} />}
     </span>
   );

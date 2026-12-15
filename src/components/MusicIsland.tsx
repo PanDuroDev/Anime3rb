@@ -1,5 +1,5 @@
 import { emitTo, listen } from "@tauri-apps/api/event";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
   ISLAND_COMMAND_EVENT,
   ISLAND_READY_EVENT,
@@ -9,7 +9,7 @@ import {
 } from "../lib/island-protocol";
 import { formatTime } from "../lib/music-api";
 import { Icon } from "./Icon";
-import { useMusicArt } from "./MusicArt";
+import { isLetterboxed, useMusicArt } from "./MusicArt";
 
 const send = (command: IslandCommand) => void emitTo("main", ISLAND_COMMAND_EVENT, command).catch(() => {});
 
@@ -34,6 +34,7 @@ function useClock(state: IslandState | null): number {
 export default function MusicIsland() {
   const [state, setState] = useState<IslandState | null>(null);
   const [open, setOpen] = useState(false);
+  const [dragAt, setDragAt] = useState<number | null>(null);
   const closeTimer = useRef<number | undefined>(undefined);
   const art = useMusicArt(state?.artwork ?? null);
   const time = useClock(state);
@@ -62,7 +63,19 @@ export default function MusicIsland() {
 
   if (!state) return <div className="island" aria-hidden="true" />;
   const playing = state.status === "playing" || state.status === "loading";
-  const progress = state.duration ? Math.min(100, (time / state.duration) * 100) : 0;
+  const shownTime = dragAt ?? time;
+  const shownProgress = state.duration ? Math.min(100, (shownTime / state.duration) * 100) : 0;
+  /** Seconds at the pointer on the progress bar. */
+  const at = (event: PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+    return ratio * state.duration;
+  };
+  const seekTo = (seconds: number) => {
+    send({ seek: seconds });
+    // Show the new time at once; the app's update follows.
+    setState({ ...state, position: seconds, at: Date.now() });
+  };
 
   return (
     <div
@@ -71,18 +84,16 @@ export default function MusicIsland() {
       onPointerLeave={collapse}
     >
       <button type="button" className="island-song" onClick={() => send("open")} title="Open in Anime3rb">
-        <span className="island-art">
+        <span className={`island-art${isLetterboxed(state.artwork) ? " is-letterboxed" : ""}`}>
           {art ? <img src={art} alt="" /> : <Icon name={state.live ? "radio" : "music"} size={open ? 22 : 14} />}
         </span>
         <span className="island-titles">
           <span className="island-title" dir="auto">{state.title}</span>
           {open && <span className="island-subtitle" dir="auto">{state.subtitle}</span>}
         </span>
-        {!open && (
-          <span className="island-meter" aria-hidden="true">
-            <span /><span /><span /><span />
-          </span>
-        )}
+        <span className="island-meter" aria-hidden="true">
+          <span /><span /><span /><span />
+        </span>
       </button>
       {open && (
         <div className="island-panel">
@@ -90,9 +101,39 @@ export default function MusicIsland() {
             <div className="island-live"><span />LIVE</div>
           ) : (
             <div className="island-progress">
-              <span>{formatTime(time)}</span>
-              <div className="island-bar"><span style={{ width: `${progress}%` }} /></div>
-              <span>{state.duration ? `-${formatTime(Math.max(0, state.duration - time))}` : "–:––"}</span>
+              <span>{formatTime(shownTime)}</span>
+              <div
+                className={`island-bar${dragAt != null ? " is-dragging" : ""}`}
+                role="slider"
+                tabIndex={0}
+                aria-label="Song position"
+                aria-valuemin={0}
+                aria-valuemax={Math.round(state.duration)}
+                aria-valuenow={Math.round(shownTime)}
+                aria-valuetext={formatTime(shownTime)}
+                onPointerDown={(event) => {
+                  if (!state.duration) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  setDragAt(at(event));
+                }}
+                onPointerMove={(event) => { if (dragAt != null) setDragAt(at(event)); }}
+                onPointerUp={(event) => {
+                  if (dragAt == null) return;
+                  seekTo(at(event));
+                  setDragAt(null);
+                }}
+                onPointerCancel={() => setDragAt(null)}
+                onKeyDown={(event) => {
+                  const step = event.key === "ArrowRight" ? 5 : event.key === "ArrowLeft" ? -5 : 0;
+                  if (!step || !state.duration) return;
+                  event.preventDefault();
+                  seekTo(Math.min(state.duration, Math.max(0, time + step)));
+                }}
+              >
+                <span className="island-bar-fill" style={{ width: `${shownProgress}%` }} />
+                <span className="island-bar-knob" style={{ left: `${shownProgress}%` }} />
+              </div>
+              <span>{state.duration ? `-${formatTime(Math.max(0, state.duration - shownTime))}` : "–:––"}</span>
             </div>
           )}
           <div className="island-controls">

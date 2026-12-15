@@ -18,10 +18,13 @@ export type IslandState = {
   at: number;
 };
 
-export type IslandCommand = "toggle" | "next" | "previous" | "open" | "dismiss" | "expand" | "collapse";
+export type IslandCommand =
+  | "toggle" | "next" | "previous" | "open" | "dismiss" | "expand" | "collapse"
+  /** Jump to this many seconds into the song. */
+  | { seek: number };
 
 /** The island's two sizes, in logical pixels. */
 export const ISLAND_COMPACT = { width: 340, height: 46 };
-export const ISLAND_EXPANDED = { width: 420, height: 132 };
+export const ISLAND_EXPANDED = { width: 420, height: 156 };
 /** Gap from the top of the screen. */
 export const ISLAND_TOP = 10;
