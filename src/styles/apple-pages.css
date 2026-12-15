@@ -158,6 +158,11 @@ html body .provider-health-state {
   box-shadow: inset 0 0 0 1px var(--line);
   color: #fff;
 }
+/* Keeps the banner's place while today's title loads. */
+.home-spotlight.is-loading {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  animation: search-suggestion-pulse 1.1s ease-in-out infinite alternate;
+}
 .home-spotlight-art {
   position: absolute;
   inset: 0;

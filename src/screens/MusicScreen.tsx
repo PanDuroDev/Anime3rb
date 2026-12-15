@@ -25,6 +25,7 @@ import {
   isAudioFile,
   isLiked,
   listLocalTracks,
+  readRecentItems,
   removeLocalTrack,
   subscribeLocalTracks,
   toggleLiked,
@@ -32,6 +33,7 @@ import {
   useRecentItems,
 } from "../lib/music-library";
 import { addToQueue, currentItem, playNext, playQueue, playShuffled, togglePlay, useMusicPlayer } from "../lib/music-player";
+import { listenSections } from "../lib/music-sections";
 import { cleanSearchText } from "../lib/search-text";
 import { glideBy, useDragScroll } from "../lib/use-drag-scroll";
 
@@ -154,16 +156,25 @@ function ShelfArrows({ title, edges, page }: { title: string; edges: { start: bo
   );
 }
 
-function TrackRows({ items, numbered = false, columns = false, onRemove }: {
+/** How many rows a long list shows before "Show all". */
+const ROWS_SHOWN = 8;
+
+function TrackRows({ items, numbered = false, columns = false, folded = false, onRemove }: {
   items: PlayableItem[];
   numbered?: boolean;
   /** Top Songs style: rows flow into columns that scroll sideways. */
   columns?: boolean;
+  /** Shows the first rows with "Show all", so the next section stays in reach. */
+  folded?: boolean;
   onRemove?: (item: PlayableItem) => void;
 }) {
   const { id: playingId, playing } = usePlayingId();
   const menu = useItemMenu();
   const scroller = useContext(ScrollerContext);
+  const [open, setOpen] = useState(false);
+  // One or two rows more are simply shown.
+  const folds = folded && items.length > ROWS_SHOWN + 2;
+  const shown = folds && !open ? items.slice(0, ROWS_SHOWN) : items;
   return (
     <>
       <ol
@@ -171,7 +182,7 @@ function TrackRows({ items, numbered = false, columns = false, onRemove }: {
         ref={columns ? scroller?.ref : undefined}
         onScroll={columns ? scroller?.onScroll : undefined}
       >
-        {items.map((item, index) => {
+        {shown.map((item, index) => {
           const current = itemId(item) === playingId;
           const track = item.kind === "track" ? item.track : null;
           return (
@@ -212,6 +223,11 @@ function TrackRows({ items, numbered = false, columns = false, onRemove }: {
           );
         })}
       </ol>
+      {folds && (
+        <button type="button" className="music-pill music-rows-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Show less" : `Show all ${items.length}`}
+        </button>
+      )}
       {menu.element}
     </>
   );
@@ -336,11 +352,16 @@ function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void 
   );
 }
 
+/** The Library tab has the rest. */
+const LIKED_SHOWN = 20;
+
 /* ── Listen Now ────────────────────────────────────────────────────────── */
 
-function ListenNow() {
+function ListenNow({ onOpenLibrary }: { onOpenLibrary: () => void }) {
   const [state, setState] = useState<{ status: "loading" } | { status: "error"; message: string } | { status: "done"; home: MusicHome }>({ status: "loading" });
-  const recent = useRecentItems();
+  // As they were when the page opened: starting a song must not move the shelves.
+  const [recent] = useState(() => readRecentItems().map((entry) => entry.item));
+  const liked = useLikedItems().map((entry) => entry.item);
   const load = useCallback((again = false) => {
     setState({ status: "loading" });
     (again ? refreshMusicHome() : musicHome()).then(
@@ -351,28 +372,42 @@ function ListenNow() {
   useEffect(() => load(), [load]);
   const retry = () => load(true);
 
-  const recentShelf = recent.length > 0 && (
-    <Section title="Recently played" action={<PlayAll title="Recently played" items={recent.map((entry) => entry.item)} />}>
-      <Shelf items={recent.map((entry) => entry.item)} />
+  const sections = state.status === "done" ? listenSections(state.home) : [];
+  const likedShelf = liked.length > 0 && (
+    <Section
+      title="Liked"
+      action={(
+        <>
+          <button type="button" className="music-pill" aria-label="See all liked" onClick={onOpenLibrary}>See all</button>
+          <PlayAll title="Liked" items={liked} />
+        </>
+      )}
+    >
+      <Shelf items={liked.slice(0, LIKED_SHOWN)} />
     </Section>
   );
   return (
     <>
-      {state.status !== "done" && recentShelf}
+      {recent.length > 0 && (
+        <Section title="Recently played" action={<PlayAll title="Recently played" items={recent} />}>
+          <Shelf items={recent} />
+        </Section>
+      )}
       {state.status === "loading" && (
         <>
           <Section title="Top songs"><SkeletonRows /></Section>
           <Section title="Anime themes"><SkeletonShelf /></Section>
         </>
       )}
+      {state.status === "error" && likedShelf}
       {state.status === "error" && <ErrorNote message={`Music couldn't be loaded. ${state.message}`} onRetry={retry} />}
       {state.status === "done" && (
         <>
-          <Unavailable sources={state.home.unavailable} onRetry={retry} />
-          {state.home.sections.map((section, index) => (
+          {sections.map((section, index) => (
             <Fragment key={section.id}>
               <Section
                 title={section.title}
+                note={section.note}
                 action={section.tracks.length > 0 ? <PlayAll title={section.title} items={trackItems(section.tracks)} /> : undefined}
               >
                 {section.stations.length > 0
@@ -381,14 +416,14 @@ function ListenNow() {
                     ? <TrackRows items={trackItems(section.tracks)} numbered columns />
                     : <Shelf items={trackItems(section.tracks)} />}
               </Section>
-              {/* Below the first shelf, so the page doesn't jump when a song starts. */}
-              {index === 0 && recentShelf}
+              {/* The person's own songs, between what charts and what to explore. */}
+              {index === Math.min(1, sections.length - 1) && likedShelf}
             </Fragment>
           ))}
-          {state.home.sections.length === 0 && recentShelf}
-          {state.home.sections.length === 0 && (
-            <ErrorNote message="No music source is answering right now." onRetry={retry} />
-          )}
+          {sections.length === 0 && likedShelf}
+          {sections.length === 0
+            ? <ErrorNote message="No music source is answering right now." onRetry={retry} />
+            : <Unavailable sources={state.home.unavailable} onRetry={retry} />}
         </>
       )}
     </>
@@ -439,7 +474,7 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
       <Unavailable sources={unavailable} />
       {groups.map((group) => (
         <Section key={group.title} title={group.title}>
-          <TrackRows items={trackItems(group.tracks)} />
+          <TrackRows items={trackItems(group.tracks)} folded={groups.length + (stations.length ? 1 : 0) > 1} />
         </Section>
       ))}
       {stations.length > 0 && (
@@ -581,7 +616,7 @@ function LocalFiles() {
         </p>
       )}
       {items.length > 0 ? (
-        <TrackRows items={items} numbered onRemove={(item) => void removeLocalTrack(itemId(item))} />
+        <TrackRows items={items} numbered folded onRemove={(item) => void removeLocalTrack(itemId(item))} />
       ) : tracks ? (
         <button type="button" className="music-dropzone" disabled={busy} onClick={() => input.current?.click()}>
           <Icon name="folder-music" size={28} />
@@ -621,19 +656,19 @@ function Library() {
           </>
         ) : undefined}
       >
-        {likedItems.length ? <TrackRows items={likedItems} numbered /> : (
+        {likedItems.length ? <TrackRows items={likedItems} numbered folded /> : (
           <div className="music-empty is-inline">
             <Icon name="heart-outline" size={22} />
             <p>Songs and stations you like appear here.</p>
           </div>
         )}
       </Section>
+      <LocalFiles />
       {recent.length > 0 && (
         <Section title="Recently played">
           <Shelf items={recent.map((entry) => entry.item)} />
         </Section>
       )}
-      <LocalFiles />
     </>
   );
 }
@@ -709,7 +744,7 @@ export default function MusicScreen({
       )}
 
       <div key={tab} className="music-content">
-        {tab === "listen" && <ListenNow />}
+        {tab === "listen" && <ListenNow onOpenLibrary={() => onNavigate("library")} />}
         {tab === "search" && <SearchResults query={query} source={source} />}
         {tab === "library" && <Library />}
       </div>

@@ -235,7 +235,11 @@
   animation: search-suggestion-pulse 1.1s ease-in-out infinite alternate;
 }
 
+/* A finger moves the shelves on phones; without the arrows the titles fit on one line. */
+.app[data-shell="phone"] .music-section-actions .rail-controls { display: none; }
+
 /* Song rows. */
+.music-rows-more { justify-self: start; margin-block-start: 2px; }
 .music-rows { display: grid; margin: 0; padding: 0; list-style: none; }
 .music-rows.is-columns {
   grid-auto-flow: column;
