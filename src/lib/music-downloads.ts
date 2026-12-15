@@ -1,12 +1,12 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { ACCOUNT_CHANGE_EVENT, getCurrentAccountId } from "./accounts";
+import { deviceStore } from "./device-store";
 import { musicDownload, musicImageBlob, musicLyrics, type MusicLyrics, type MusicTrack } from "./music-api";
 
 /* Songs kept on this device to play offline, with their cover and lyrics.
    Only songs their source offers as a download can be kept. Per profile. */
 
-const DB_NAME = "anime3rb-downloads";
-const STORE = "songs";
+const transaction = deviceStore("anime3rb-downloads", "songs");
 
 type Saved = {
   key: string;
@@ -38,43 +38,6 @@ const listeners = new Set<() => void>();
 function emit(patch: Partial<Downloads>) {
   state = { ...state, ...patch };
   for (const listener of [...listeners]) listener();
-}
-
-function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === "undefined") {
-      reject(new Error("This device can't keep downloads."));
-      return;
-    }
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(STORE, { keyPath: "key" }).createIndex("accountId", "accountId");
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Downloads are unavailable."));
-  });
-}
-
-/** Resolves once the change is really on disk, not only asked for. */
-async function transaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await openDatabase();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const change = db.transaction(STORE, mode);
-      const request = run(change.objectStore(STORE));
-      const failed = () => {
-        const error = change.error ?? request.error;
-        reject(error?.name === "QuotaExceededError"
-          ? new Error("There isn't enough space on this device.")
-          : error ?? new Error("Downloads are unavailable."));
-      };
-      change.oncomplete = () => resolve(request.result);
-      change.onerror = failed;
-      change.onabort = failed;
-    });
-  } finally {
-    db.close();
-  }
 }
 
 const keyOf = (id: string, accountId = getCurrentAccountId()) => `${accountId}|${id}`;

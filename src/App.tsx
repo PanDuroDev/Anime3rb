@@ -1363,7 +1363,27 @@ export default function App() {
             onBrowse={() => go({ kind: "browse", page: 1, genre: null, catalogType: null })}
           />
         )}
-        {view.kind === "downloads" && <DownloadsScreen onOpenMusic={() => openMusic("listen")} />}
+        {view.kind === "downloads" && (
+          <DownloadsScreen
+            onOpenMusic={() => openMusic("listen")}
+            onBrowse={() => go({ kind: "browse", page: 1, genre: null, catalogType: null })}
+            onOpenEpisode={({ anime, episode }) => {
+              const { providerId, mediaId } = mediaIdentityFromUrl(anime.url);
+              if (anime.kind === "movie" && anime.id) {
+                go({ kind: "watch-media", url: anime.url, mediaId: anime.id, providerId });
+                return;
+              }
+              go({
+                kind: "watch",
+                url: anime.url,
+                number: episode.number,
+                providerId,
+                mediaId,
+                ...(episode.seasonNumber != null ? { seasonNumber: episode.seasonNumber } : {}),
+              });
+            }}
+          />
+        )}
         {view.kind === "music" && (
           <MusicScreen
             tab={view.tab}

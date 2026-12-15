@@ -65,6 +65,9 @@ declare global {
     Anime3rbAndroid?: {
       setPlayerUiState: (fullscreen: boolean) => void;
       setPlayerPlaybackActive: (active: boolean) => void;
+      startEpisodeDownload?: (link: string, id: string, title: string) => boolean;
+      episodeDownloadStatus?: (id: string) => string;
+      cancelEpisodeDownload?: (id: string) => void;
     };
   }
 }

@@ -200,7 +200,7 @@ export const musicAnimeThemes = (title: string) =>
   ).then(playableTracks);
 
 /** Bytes from Rust arrive framed: one length byte, the MIME type, the content. */
-function unframe(answer: ArrayBuffer, kind: "image" | "audio"): Blob {
+export function unframe(answer: ArrayBuffer, kind: "image" | "audio"): Blob {
   const framed = new Uint8Array(answer);
   const mimeLength = framed[0] ?? 0;
   const mime = new TextDecoder().decode(framed.subarray(1, 1 + mimeLength));

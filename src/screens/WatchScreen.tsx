@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Player from "../components/Player";
 import EpisodeCard, { episodeTitle } from "../components/EpisodeCard";
+import EpisodeDownloadButton from "../components/EpisodeDownloadButton";
 import { Icon } from "../components/Icon";
 import { canMove } from "../lib/motion";
 import { readProgress, setEpisodeManualWatched, type Anime, type Episode } from "../lib/api";
@@ -151,6 +152,7 @@ export default function WatchScreen({
             <h1>{data.name}</h1>
             <span>Movie</span>
           </div>
+          <EpisodeDownloadButton anime={data} episode={playbackEpisode} />
         </div>
         <div className="watch-layout">
           <div className="watch-main">
@@ -200,6 +202,7 @@ export default function WatchScreen({
           <h1>Episode {current.number}</h1>
           <span>{episodeTitle(current.name, current.number)}</span>
         </div>
+        <EpisodeDownloadButton anime={data} episode={current} />
         <nav className="watch-nav" aria-label="Episode navigation">
           <button className="ghost" type="button" disabled={!previous || !onSelectEpisode} onClick={() => {
             if (!previous) return;

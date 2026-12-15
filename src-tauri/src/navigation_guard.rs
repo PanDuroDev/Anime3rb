@@ -19,8 +19,11 @@ pub(crate) fn app_page(url: &Url) -> bool {
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("navigation-guard")
-        .on_navigation(|_webview, url| {
-            let allowed = app_page(url);
+        .on_navigation(|webview, url| {
+            // A download window has to pass the site's browser check, which
+            // reloads the page. It holds no app page and has no app commands.
+            let allowed = app_page(url)
+                || (url.scheme() == "https" && webview.label().starts_with(crate::episodes::WINDOW_PREFIX));
             if !allowed {
                 eprintln!("Blocked a window navigation away from the app: {}", url.origin().ascii_serialization());
             }
