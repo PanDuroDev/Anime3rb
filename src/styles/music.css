@@ -1216,7 +1216,36 @@ html:has(.app[data-shell="phone"]) .now-playing-panel { touch-action: pan-y; }
 /* ---------- Downloads ---------- */
 .downloads-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; padding-bottom: 48px; }
 .downloads-page > .library-section-head { margin-bottom: 0; }
-.downloads-page .library-group-title { padding-inline: 0; }
+/* A grouped list like Watch history: small headings, every list in a card,
+   and all pictures and titles on the same two lines down the page. */
+.downloads-page .music-section { gap: 8px; }
+.downloads-page .music-section-head { min-height: 32px; padding: 0 4px; }
+.downloads-page .music-section-head > div:first-child { display: flex; align-items: baseline; gap: 8px; }
+.downloads-page .music-section-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.downloads-page .music-section-head p { flex: 0 0 auto; margin: 0; }
+.downloads-page .music-rows {
+  overflow: hidden;
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.downloads-page .music-rows > li { position: relative; }
+.downloads-page .music-rows > li + li::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 70px 0;
+  height: 1px;
+  background: var(--line);
+  content: "";
+}
+.downloads-page .music-rows > li + li .music-row { box-shadow: none; }
+.downloads-page .music-row { gap: 14px; padding: 10px 12px; border-radius: 0; }
+.downloads-page .music-row:hover,
+.downloads-page .music-row:focus-visible { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.downloads-page .music-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-surface); }
+.downloads-page .music-row-art-wrap :is(.music-row-art, .music-row-art-play) { border-radius: 8px; }
+.downloads-page .music-row-copy { gap: 3px; }
+.downloads-page .music-row-title { font-size: 14px; letter-spacing: -.01em; }
 /* Everything here is downloaded; the mark is for other lists. */
 .downloads-page .music-row-saved { display: none; }
 .downloads-jobs { --row-art: 44px; }
@@ -1232,12 +1261,15 @@ html:has(.app[data-shell="phone"]) .now-playing-panel { touch-action: pan-y; }
 .downloads-job .history-progress > i { transition: width .25s linear; }
 .downloads-job-actions { display: flex; gap: 4px; }
 .downloads-job-art :is(img, .image-fallback, .image-placeholder) { display: block; width: 100%; height: 100%; object-fit: cover; }
-.downloads-page .library-group + .library-group { margin-top: 0; }
-.downloads-group-note { margin: -4px 0 10px; color: var(--muted); font-size: 12.5px; }
 .downloads-episodes { --row-art: 44px; }
+.downloads-episodes .library-row-button { padding-block: 10px; border-radius: 0; }
 .downloads-episodes .library-row-art { aspect-ratio: 1; }
 .downloads-episode { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-inline-end: var(--row-pad); }
-.downloads-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+/* Phones have no hover: the row's play mark is gone there, and rows sit closer. */
+@media (max-width: 680px) {
+  .downloads-page .music-row { gap: 12px; padding-inline: 10px; }
+  .downloads-page .music-rows > li + li::before { inset-inline-start: 66px; }
+}
 /* On the watch page, beside Previous and Next. */
 .episode-download { flex: 0 0 auto; margin-inline-start: auto; }
 .episode-download ~ .watch-nav { margin-inline-start: 0; }

@@ -8,8 +8,16 @@ import {
   type EpisodeDownloadOption,
 } from "../lib/episode-downloads";
 import { formatBytes } from "../lib/update";
-import ContextMenu, { type ContextMenuPoint } from "./ContextMenu";
+import ContextMenu, { type ContextMenuItem, type ContextMenuPoint } from "./ContextMenu";
 import { Icon } from "./Icon";
+
+/** A menu line for each quality the episode can be kept in. */
+export const qualityItems = (options: EpisodeDownloadOption[], choose: (res: number) => void): ContextMenuItem[] =>
+  options.map((option) => ({
+    label: option.size ? `${option.res}p · ${formatBytes(option.size)}` : `${option.res}p`,
+    icon: "download",
+    onSelect: () => choose(option.res),
+  }));
 
 /**
  * Keeps the episode for offline: asks for a quality, then a ring fills while
@@ -74,11 +82,7 @@ export default function EpisodeDownloadButton({ anime, episode }: { anime: Anime
           y={menu.y}
           label="Download quality"
           title="Download for offline"
-          items={menu.options.map((option) => ({
-            label: option.size ? `${option.res}p · ${formatBytes(option.size)}` : `${option.res}p`,
-            icon: "download",
-            onSelect: () => void downloadEpisode(anime, episode, option.res),
-          }))}
+          items={qualityItems(menu.options, (res) => void downloadEpisode(anime, episode, res))}
           onClose={() => setMenu(null)}
         />
       )}

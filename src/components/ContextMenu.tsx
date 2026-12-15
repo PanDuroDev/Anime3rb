@@ -7,6 +7,8 @@ export type ContextMenuItem = {
   label: string;
   icon: IconName;
   onSelect: () => void;
+  /** Leaves the menu up, for an item that changes what the menu shows. */
+  keepOpen?: boolean;
 };
 
 export type ContextMenuPoint = { x: number; y: number };
@@ -31,6 +33,7 @@ export default function ContextMenu({
   y,
   label,
   title,
+  note,
   items,
   onClose,
 }: {
@@ -40,6 +43,8 @@ export default function ContextMenu({
   label: string;
   /** Optional heading shown above the items. */
   title?: string;
+  /** A line of text above the items, such as what is loading or what failed. */
+  note?: string;
   items: ContextMenuItem[];
   onClose: () => void;
 }) {
@@ -59,7 +64,7 @@ export default function ContextMenu({
       top: clamp(openUp ? y - height : y, window.innerHeight - height),
       origin: `${openUp ? "bottom" : "top"} ${openLeft ? "right" : "left"}`,
     });
-  }, [x, y]);
+  }, [x, y, note, items.length]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -97,8 +102,9 @@ export default function ContextMenu({
           : { left: x, top: y, visibility: "hidden" }}
       >
         {title && <p className="card-context-title" dir="auto" aria-hidden="true">{title}</p>}
+        {note && <p className="card-context-note" role="status">{note}</p>}
         {items.map((item) => (
-          <button key={item.label} type="button" role="menuitem" onClick={() => { onClose(); item.onSelect(); }}>
+          <button key={item.label} type="button" role="menuitem" onClick={() => { if (!item.keepOpen) onClose(); item.onSelect(); }}>
             <span>{item.label}</span>
             <Icon name={item.icon} size={16} />
           </button>

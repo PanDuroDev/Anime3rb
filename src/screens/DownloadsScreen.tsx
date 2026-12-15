@@ -68,8 +68,7 @@ function jobDetail(job: Job): string {
 function Jobs({ jobs }: { jobs: Job[] }) {
   if (!jobs.length) return null;
   return (
-    <section className="library-group" aria-label="Downloading">
-      <h2 className="library-group-title">Downloading</h2>
+    <Section title="Downloading" note={countOf(jobs.length, "item")}>
       <ul className="library-list downloads-jobs">
         {jobs.map((job) => {
           // An episode's size is the site's estimate, so it can pass 100.
@@ -104,7 +103,7 @@ function Jobs({ jobs }: { jobs: Job[] }) {
           );
         })}
       </ul>
-    </section>
+    </Section>
   );
 }
 
@@ -121,9 +120,7 @@ function Episodes({ saved, onOpen, onRemove }: {
     const isMovie = anime.kind === "movie";
     const size = entries.reduce((total, entry) => total + entry.size, 0);
     return (
-      <section key={url} className="library-group" aria-label={anime.name}>
-        <h2 className="library-group-title" dir="auto">{anime.name}</h2>
-        <p className="downloads-group-note">{isMovie ? "Movie" : countOf(entries.length, "episode")} · {formatBytes(size)}</p>
+      <Section key={url} title={anime.name} note={`${isMovie ? "Movie" : countOf(entries.length, "episode")} · ${formatBytes(size)}`}>
         <ul className="library-list downloads-episodes">
           {[...entries].sort((a, b) => inWatchingOrder(a.episode, b.episode)).map((entry) => {
             const name = isMovie ? "Movie" : `Episode ${entry.episode.number}`;
@@ -145,7 +142,7 @@ function Episodes({ saved, onOpen, onRemove }: {
             );
           })}
         </ul>
-      </section>
+      </Section>
     );
   });
 }
@@ -173,9 +170,11 @@ export default function DownloadsScreen({ onOpenMusic, onBrowse, onOpenEpisode }
   const size = [...saved, ...episodes.saved].reduce((total, entry) => total + entry.size, 0);
   const songs = saved.length + (local?.length ?? 0);
   const count = songs + episodes.saved.length;
+  // With both, one number: the lists below say how many of each.
   const counts = [
-    ...(episodes.saved.length ? [countOf(episodes.saved.length, "episode")] : []),
-    ...(songs ? [songCount(songs)] : []),
+    ...(episodes.saved.length && songs ? [countOf(count, "download")]
+      : episodes.saved.length ? [countOf(count, "episode")]
+      : songs ? [songCount(songs)] : []),
     ...(size ? [formatBytes(size)] : []),
   ].join(" · ");
   const problem = error ?? episodes.error ?? removeError;
@@ -214,13 +213,13 @@ export default function DownloadsScreen({ onOpenMusic, onBrowse, onOpenEpisode }
             note={`${songCount(songs.length)} · ${formatBytes(songs.reduce((total, song) => total + song.size, 0))}`}
             action={<PlayAll items={items} title={title} />}
           >
-            <TrackRows items={items} numbered folded onRemove={(item) => remove(item, removeDownload)} />
+            <TrackRows items={items} folded onRemove={(item) => remove(item, removeDownload)} />
           </Section>
         );
       })}
       {local && local.length > 0 && (
         <Section title="Added by you" note={songCount(local.length)} action={<PlayAll items={toItems(local)} title="songs added by you" />}>
-          <TrackRows items={toItems(local)} numbered folded onRemove={(item) => remove(item, removeLocalTrack)} />
+          <TrackRows items={toItems(local)} folded onRemove={(item) => remove(item, removeLocalTrack)} />
         </Section>
       )}
       {ready && episodes.ready && local && count === 0 && jobs.length === 0 && episodes.jobs.length === 0 && (
@@ -228,9 +227,9 @@ export default function DownloadsScreen({ onOpenMusic, onBrowse, onOpenEpisode }
           <span className="empty-state-mark" aria-hidden="true"><Icon name="download" size={22} /></span>
           <h2>No downloads yet</h2>
           <p>Episodes and songs you download play here without a connection.</p>
-          <div className="downloads-empty-actions">
+          <div className="empty-state-actions">
             <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>
-            <button className="ghost" type="button" onClick={onOpenMusic}>Open Music</button>
+            <button className="primary" type="button" onClick={onOpenMusic}>Open Music</button>
           </div>
         </div>
       )}

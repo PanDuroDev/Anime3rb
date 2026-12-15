@@ -1158,6 +1158,7 @@ html body .card-context-menu {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.card-context-note { margin: 0; padding: 6px 10px; color: var(--muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 html body .card-context-menu > button {
   display: flex;
   align-items: center;
