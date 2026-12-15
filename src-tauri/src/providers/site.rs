@@ -130,6 +130,30 @@ impl Site {
         result
     }
 
+    /// GETs a page that only answers when it is opened from another page of
+    /// the site (Ahwak's player page hides its servers otherwise).
+    pub async fn get_with_referer(
+        &self,
+        url: &reqwest::Url,
+        referer: &reqwest::Url,
+    ) -> Result<String, String> {
+        let result = async {
+            self.checked(url)?;
+            self.checked(referer)?;
+            let response = client()?
+                .get(url.clone())
+                .header("accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+                .header("referer", referer.as_str())
+                .send()
+                .await
+                .map_err(|error| format!("{} request failed: {error}", self.name))?;
+            self.read_body(response).await
+        }
+        .await;
+        self.record(&result);
+        result
+    }
+
     /// POSTs a form the way the site's own XHR does (same-site Referer and
     /// `X-Requested-With`).
     pub async fn post_form(

@@ -8,6 +8,7 @@ const SAMPLE_TITLE_URLS: Record<string, string> = {
   topcinema: "https://topcineema.com/series/fringe/",
   akwam: "https://akwam.ss/movie/11331/batman-knightfall-part-1-knightfall",
   arabseed: "https://myseed.tv/selary/%D9%85%D8%B3%D9%84%D8%B3%D9%84-fringe/",
+  wyn: "https://wyn.ahwaktv.net/view-serie.php?name=khamsin-khamsin-series",
 };
 
 describe("provider definitions", () => {
@@ -50,6 +51,23 @@ describe("provider definitions", () => {
     expect(providerIdentityFromUrl(new URL("https://myseed.sbs/%D9%81%D9%8A%D9%84%D9%85-x/"))?.mediaId).toBe("arabseed:%d9%81%d9%8a%d9%84%d9%85-x");
     expect(providerIdentityFromUrl(new URL("https://myseed.tv/category/foreign-movies/"))).toBeNull();
     expect(providerIdentityFromUrl(new URL("https://myseed.tv/movies/"))).toBeNull();
+  });
+
+  it("match the Rust ids for Ahwak TV", () => {
+    expect(
+      providerIdentityFromUrl(new URL("https://wyn.ahwaktv.net/watch.php?vid=3E1d157ef"))?.mediaId,
+    ).toBe("wyn:video:3E1d157ef");
+    expect(
+      providerIdentityFromUrl(new URL("https://wyn.ahwaktv.net/view-serie.php?name=khamsin-khamsin-series"))?.mediaId,
+    ).toBe("wyn:series:khamsin-khamsin-series");
+    expect(
+      providerIdentityFromUrl(new URL("https://wyn.ahwaktv.net/view-serie.php?id=4889"))?.mediaId,
+    ).toBe("wyn:series:id-4889");
+    expect(providerIdentityFromUrl(new URL("https://wyn.ahwaktv.net/watch.php?vid=3E1d157ef&page=2"))).toBeNull();
+    expect(providerIdentityFromUrl(new URL("https://wyn.ahwaktv.net/view-serie.php?name=../../etc"))).toBeNull();
+    expect(providerDefinition("wyn")!.urlFromMediaId("wyn:series:id-4889")).toBe(
+      "https://wyn.ahwaktv.net/view-serie.php?id=4889",
+    );
   });
 
   it("refuse work ids from another provider", () => {

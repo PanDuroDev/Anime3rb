@@ -14,6 +14,7 @@ pub(crate) mod arabseed;
 pub(crate) mod embeds;
 pub(crate) mod site;
 pub(crate) mod topcinema;
+pub(crate) mod wyn;
 
 pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
@@ -97,6 +98,19 @@ impl Capabilities {
     /// TopCinema covers movies and series and exposes iframe embeds only; it
     /// never serves a direct HLS/MP4 URL or provider subtitle tracks.
     pub const fn topcinema() -> Self {
+        Self {
+            movies: true,
+            series: true,
+            anime: false,
+            subtitles: false,
+            servers: true,
+            embeds: true,
+        }
+    }
+
+    /// Ahwak TV covers its movie and series catalogue and exposes iframe
+    /// embeds only; no direct HLS/MP4 URL and no provider subtitle tracks.
+    pub const fn wyn() -> Self {
         Self {
             movies: true,
             series: true,
@@ -433,6 +447,7 @@ const OPTIONAL_PROVIDERS: &[OptionalProvider] = &[
     OptionalProvider { flag: topcinema::ENABLE_FLAG, adapter: || Box::new(topcinema::TopCinemaAdapter) },
     OptionalProvider { flag: akwam::ENABLE_FLAG, adapter: || Box::new(akwam::AkwamAdapter) },
     OptionalProvider { flag: arabseed::ENABLE_FLAG, adapter: || Box::new(arabseed::ArabSeedAdapter) },
+    OptionalProvider { flag: wyn::ENABLE_FLAG, adapter: || Box::new(wyn::WynAdapter) },
 ];
 
 fn build_registry(enabled: impl Fn(&str) -> bool) -> ProviderRegistry {
@@ -750,6 +765,22 @@ mod contract_tests {
     }
 
     #[test]
+    fn wyn_capabilities_match_its_catalog() {
+        let capabilities = Capabilities::wyn();
+        assert!(capabilities.movies);
+        assert!(capabilities.series);
+        assert!(!capabilities.anime);
+        assert!(!capabilities.subtitles);
+        assert!(capabilities.servers);
+        assert!(capabilities.embeds);
+    }
+
+    #[tokio::test]
+    async fn wyn_adapter_passes_the_shared_contract_suite() {
+        assert_provider_contract(&wyn::WynAdapter).await;
+    }
+
+    #[test]
     fn every_optional_provider_registers_once_and_flags_hide_them() {
         let all = build_registry(|_| true);
         let ids: Vec<String> = all.entries().into_iter().map(|entry| entry.id).collect();
@@ -765,7 +796,7 @@ mod contract_tests {
     #[test]
     fn the_registry_keeps_registration_order() {
         let ids: Vec<String> = build_registry(|_| true).entries().into_iter().map(|entry| entry.id).collect();
-        assert_eq!(ids, ["anime3rb", "cno", "topcinema", "akwam", "arabseed"]);
+        assert_eq!(ids, ["anime3rb", "cno", "topcinema", "akwam", "arabseed", "wyn"]);
 
         let mut registry = ProviderRegistry::new();
         for id in ["zeta", "alpha", "mid"] {
@@ -868,6 +899,10 @@ mod contract_tests {
         let all = build_registry(|_| true);
         assert_eq!(all.image_provider("image.tmdb.org"), Some(cno::CNO_PROVIDER_ID));
         assert_eq!(all.image_provider("topcineema.com"), Some(topcinema::TOPCINEMA_PROVIDER_ID));
+        assert_eq!(
+            all.image_provider("wyn.ahwaktv.net"),
+            Some(wyn::WYN_PROVIDER_ID)
+        );
         assert_eq!(all.image_provider("example.com"), None);
         assert_eq!(build_registry(|_| false).image_provider("image.tmdb.org"), None);
     }

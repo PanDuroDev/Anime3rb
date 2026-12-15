@@ -31,6 +31,10 @@ The current allowlist contains only these HTTPS hosts:
 
 The last group is the set of third-party hosts TopCinema uses for its
 `li[data-watch]` servers. They are mapped to the `topcinema` provider.
+ArabSeed and Ahwak TV (`see.php`) add their own server hosts, such as
+`vidmoly.org`, `playmogo.com`, `1vid.xyz` and `send.now`; the authoritative
+lists are `embedded_player_provider` in Rust and `EMBEDDED_PLAYER_HOSTS` in
+the webview.
 
 Matching is exact. A subdomain, lookalike suffix, non-HTTPS URL, credentialed
 URL, non-default port or URL fragment is rejected. The Rust parser marks an

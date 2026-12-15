@@ -66,6 +66,11 @@ const embeddedPlayerOrigins = [
   "https://vidmoly.org",
   "https://bysezejataos.com",
   "https://playmogo.com",
+  // Ahwak TV servers (December 2026).
+  "https://1vid.xyz",
+  "https://bysesukior.com",
+  "https://send.now",
+  "https://uqload.vc",
   "https://vidfast.vc",
   "https://cinesrc.st"
 ];
