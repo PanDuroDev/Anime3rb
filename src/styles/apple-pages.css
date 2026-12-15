@@ -1,5 +1,5 @@
 /* ---------- macOS / iOS page styling ----------
-   Profile picker, Watch history, Settings, account and library pages, styled
+   Watch history, Settings and library pages, styled
    like macOS System Settings and iOS grouped lists: rounded inset groups,
    pill controls, sentence-case labels and iOS switches. Loaded after
    platform-polish.css. */
@@ -28,179 +28,7 @@
   border-radius: var(--radius-pill);
 }
 
-/* ---------- Who's watching? ---------- */
-.profile-picker {
-  min-height: calc(100dvh - var(--topbar-height) - 40px);
-  margin-block: 0;
-  border-radius: var(--radius-surface);
-  overflow: hidden;
-  background-color: #0b0b0f;
-  background-image:
-    radial-gradient(120% 80% at 50% 0%, rgba(10, 132, 255, .22), transparent 60%),
-    radial-gradient(80% 60% at 50% 100%, rgba(94, 92, 230, .16), transparent 70%);
-}
-.profile-picker.has-background { background-color: #000; }
-.profile-picker::before {
-  background: linear-gradient(180deg, rgba(0, 0, 0, .18), rgba(0, 0, 0, .55));
-}
-.profile-picker.has-background::before {
-  background: linear-gradient(180deg, rgba(0, 0, 0, .35), rgba(0, 0, 0, .75));
-  backdrop-filter: blur(24px) saturate(140%);
-  -webkit-backdrop-filter: blur(24px) saturate(140%);
-}
-.profile-picker h1 {
-  font-size: clamp(30px, 4.4vw, 44px);
-  font-weight: 700;
-  letter-spacing: -.025em;
-}
-.profile-picker-subtitle {
-  margin-top: 8px;
-  color: rgba(255, 255, 255, .62);
-  font-size: 15px;
-}
-.profile-picker-grid { gap: clamp(16px, 3vw, 32px); margin-bottom: 36px; }
-.profile-tile {
-  width: 148px;
-  gap: 12px;
-  padding: 12px 10px;
-  border-radius: var(--radius-surface);
-}
-.profile-tile:hover { background: transparent; }
-.profile-tile .account-avatar-large {
-  width: 112px;
-  height: 112px;
-  flex-basis: 112px;
-  border: 0;
-  font-size: 34px;
-  font-weight: 600;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .12);
-  transition: box-shadow var(--motion-fast) ease, transform var(--motion-fast) var(--ease-out);
-}
-.profile-tile:hover .account-avatar-large,
-.profile-tile:focus-visible .account-avatar-large {
-  transform: scale(1.06);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, .5), 0 0 0 3px var(--accent);
-}
-.profile-tile:focus-visible { outline: 0; }
-.profile-tile:active .account-avatar-large { transform: scale(.98); }
-.profile-tile-name { font-size: 15px; font-weight: 600; color: rgba(255, 255, 255, .86); }
-.profile-tile:hover .profile-tile-name { color: #fff; }
-.profile-tile-add .account-avatar {
-  border: 0;
-  background: rgba(255, 255, 255, .1);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-.profile-tile-lock {
-  inset-block-start: 14px;
-  inset-inline-end: 22px;
-  width: 26px;
-  height: 26px;
-  background: rgba(28, 28, 30, .86);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .4);
-}
-.profile-picker-footer { gap: 10px; }
-.profile-picker .account-text-button {
-  min-height: 32px;
-  padding: 6px 16px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, .1);
-  color: rgba(255, 255, 255, .88);
-  font-size: 13px;
-  font-weight: 500;
-  text-decoration: none;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition: background-color var(--transition-fast);
-}
-.profile-picker .account-text-button:hover { background: rgba(255, 255, 255, .18); color: #fff; }
-@media (max-width: 600px) {
-  .profile-picker { min-height: calc(100dvh - var(--topbar-height) - 120px); border-radius: 0; }
-  .profile-tile { width: 112px; padding: 8px 4px; }
-  .profile-tile .account-avatar-large { width: 84px; height: 84px; flex-basis: 84px; font-size: 26px; }
-  .profile-tile-lock { inset-inline-end: 10px; }
-}
-
-/* ---------- Account pages (sign in, sign up, manage) ---------- */
-.account-card {
-  border: 0;
-  border-radius: var(--radius-surface);
-  background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.account-field input {
-  min-height: 40px;
-  border-color: transparent;
-  background: var(--soft);
-  transition: box-shadow var(--transition-fast), background-color var(--transition-fast);
-}
-.account-field input:focus-visible {
-  outline: 0;
-  background: var(--panel);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 0 0 1px var(--accent);
-}
-.account-page .primary { border-radius: var(--radius-control); }
-.account-text-button {
-  color: var(--accent-text);
-  text-decoration: none;
-}
-.account-text-button:hover { color: var(--accent-hover); text-decoration: underline; }
-.account-profile-choice { border-radius: var(--radius-card); }
-.account-current { border-bottom-color: var(--line); }
 .avatar-choice { border-radius: var(--radius-avatar); }
-
-/* ---------- Watch history: an inset grouped list ---------- */
-.history-list {
-  border: 0;
-  border-radius: var(--radius-surface);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.history-item + .history-item { border-top: 0; }
-.history-item + .history-item .history-item-open::before {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: calc(16px + 116px + 16px) 0;
-  height: 1px;
-  background: var(--line);
-  content: "";
-}
-.history-item-open {
-  position: relative;
-  min-height: 96px;
-  padding: 12px 16px;
-  border-radius: 0;
-}
-.history-item:first-child .history-item-open { border-start-start-radius: var(--radius-surface); border-start-end-radius: var(--radius-surface); }
-.history-item:last-child .history-item-open { border-end-start-radius: var(--radius-surface); border-end-end-radius: var(--radius-surface); }
-.history-item-open:focus-visible { outline-offset: -2px; border-radius: var(--radius-surface); }
-.history-art { box-shadow: 0 0 0 1px var(--line); }
-.history-anime { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-.history-episode { font-size: 13px; }
-.history-meta,
-.history-progress-caption { font-size: 12px; }
-.history-progress {
-  height: 4px;
-  border-radius: var(--radius-pill);
-}
-.history-progress i { border-radius: inherit; }
-.history-open-label {
-  min-height: 28px;
-  padding: 4px 14px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--soft);
-  color: var(--accent-text);
-  font-size: 12px;
-  font-weight: 600;
-}
-.history-item-open:hover:not(:disabled) .history-open-label {
-  background: var(--accent);
-  color: var(--accent-contrast);
-}
-@media (max-width: 680px) {
-  .history-item + .history-item .history-item-open::before { inset-inline-start: calc(10px + 88px + 10px); }
-  .history-item-open { padding: 10px; }
-}
 
 /* ---------- Settings: macOS System Settings groups ---------- */
 .settings-intro { margin-bottom: 28px; }
@@ -215,45 +43,37 @@
 }
 .settings-row { padding: 12px 16px; min-height: 52px; }
 .settings-row + .settings-row,
-.settings-appearance-card > .settings-row,
 .settings-provider-health,
-.settings-import,
 .settings-working,
 .settings-note { border-top-color: var(--line); }
 .settings-row-copy h3 { font-size: 13px; font-weight: 600; }
+.settings-row-copy p { margin-top: 2px; line-height: 1.5; }
+.settings-row > .settings-actions { flex: 0 0 auto; align-items: center; justify-content: flex-end; }
+.settings-section-heading > .settings-actions { flex: 0 0 auto; }
+html body .settings-primary {
+  min-height: 30px;
+  padding: 5px 14px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  font-weight: 600;
+}
+/* The open menu hangs below this short card instead of being cut by it. */
+.settings-card.has-select { overflow: visible; }
+/* A message inside a card is a tinted row, not a framed box. */
+.settings-card .settings-note:is(.state-error, .state-warning, .state-success) { border-inline: 0; border-block-end: 0; }
 
 /* The switch itself lives in settings.css (shared with the player). */
-.settings-switch { min-width: 52px; min-height: 44px; border-radius: var(--radius-control); }
+.settings-switch {
+  min-width: 52px;
+  min-height: 44px;
+  /* The hit area is larger than the switch: let it spill over the padding so
+     switches line up with the buttons and rows keep one height. */
+  margin-block: -8px;
+  margin-inline-end: -5px;
+  border-radius: var(--radius-control);
+}
 .settings-switch:hover { background: transparent; }
 .settings-switch:hover .toggle-switch:not(.is-on) { filter: brightness(1.15); }
-
-/* Appearance picker: three rounded tiles, like macOS Appearance. */
-.theme-options {
-  gap: 10px;
-  padding: 12px;
-  border-bottom: 1px solid var(--line);
-}
-.theme-option,
-.theme-option:last-child {
-  min-height: 84px;
-  padding: 12px;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.theme-option:hover { background: var(--soft); }
-.theme-option[aria-pressed="true"] {
-  background: var(--accent-tint);
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
-.theme-option:active { transform: scale(.985); }
-.theme-option-preview {
-  border-radius: var(--radius-xs);
-  border-color: var(--line);
-  overflow: hidden;
-}
-.theme-option-preview i { border-radius: 2px; }
 
 /* Buttons: borderless filled-gray macOS push buttons. */
 .settings-action {
@@ -282,44 +102,41 @@
   min-height: 30px;
   border-radius: var(--radius-control);
 }
-.provider-health-state {
-  padding: 1px 8px;
+/* Provider status: a coloured dot and a word. */
+html body .provider-health-state {
+  gap: 6px;
+  min-height: 0;
+  margin-inline-end: 0;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--soft);
-  font-size: 11px;
-  font-weight: 600;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
   text-transform: none;
 }
+.provider-health-state::before {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  content: "";
+}
+.provider-health-state.is-healthy::before { background: #30d158; }
+.provider-health-state.is-degraded::before { background: #ff9f0a; }
+.provider-health-state.is-unavailable::before { background: #ff453a; }
 .settings-note-mark {
   border: 0;
   border-radius: var(--radius-avatar);
   background: var(--soft);
 }
 .settings-working-mark { border-radius: var(--radius-avatar); }
-.settings-import-trigger { padding-inline: 16px; font-size: 13px; }
-.settings-import-trigger::after { color: var(--accent-text); }
 
 /* ---------- Library pages ---------- */
-.schedule-list {
-  border: 0;
-  border-radius: var(--radius-surface);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.schedule-entry-toggle { border-radius: 0; }
-.schedule-entry:first-child .schedule-entry-toggle { border-start-start-radius: var(--radius-surface); border-start-end-radius: var(--radius-surface); }
-.schedule-entry:last-child .schedule-entry-toggle:not([aria-expanded="true"]) { border-end-start-radius: var(--radius-surface); border-end-end-radius: var(--radius-surface); }
-.schedule-entry-mark {
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: var(--accent-tint);
-  color: var(--accent-text);
-}
-.schedule-retry { border-radius: var(--radius-control); }
 .empty-state { border-radius: var(--radius-surface); }
 
 @media (prefers-reduced-motion: reduce) {
-  .profile-tile .account-avatar-large,
   .toggle-switch,
   .toggle-switch-thumb { transition: none; }
 }

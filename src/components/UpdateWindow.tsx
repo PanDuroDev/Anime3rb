@@ -176,7 +176,7 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
             <>
               <p className="update-window-status is-error state-error" role="alert">
                 <span className="update-window-mark" aria-hidden="true">
-                  !
+                  <Icon name="warning" size={16} />
                 </span>
                 <span>{checkError || "The update check failed."}</span>
               </p>
@@ -220,7 +220,7 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
               {installError && (
                 <p className="update-window-status is-error state-error" role="alert">
                   <span className="update-window-mark" aria-hidden="true">
-                    !
+                    <Icon name="warning" size={16} />
                   </span>
                   <span>{installError}</span>
                 </p>

@@ -163,21 +163,33 @@
 * { box-sizing: border-box; }
 
 /* Keep native scroll areas visually consistent across the app. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) transparent;
+/* With a mouse: a slim floating bar that thickens under the pointer, as on macOS.
+   scrollbar-width and scrollbar-color must stay unset there, because either one
+   makes Chromium ignore these rules and draw the Windows bar with its arrows. */
+@media (hover: hover) and (pointer: fine) {
+  *::-webkit-scrollbar { width: 12px; height: 12px; }
+  *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  *::-webkit-scrollbar-track { margin-block: 4px; background: transparent; }
+  *::-webkit-scrollbar-thumb {
+    min-height: 44px;
+    border: 4px solid transparent;
+    border-radius: 999px;
+    background: var(--scrollbar-thumb);
+    background-clip: padding-box;
+  }
+  *::-webkit-scrollbar-thumb:is(:hover, :active) {
+    border-width: 3px;
+    background: var(--scrollbar-thumb-hover);
+    background-clip: padding-box;
+  }
+  *::-webkit-scrollbar-corner { background: transparent; }
 }
-
-*::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-track { background: transparent; }
-*::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: var(--radius-pill);
-  background: var(--scrollbar-thumb);
-  background-clip: padding-box;
+@media not all and (hover: hover) and (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
 }
-*::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); background-clip: padding-box; }
-*::-webkit-scrollbar-corner { background: transparent; }
 
 /* Native fullscreen expands the Tauri window, not the DOM fullscreen element.
    Lock both document scroll roots so the page scrollbar never overlays the video. */

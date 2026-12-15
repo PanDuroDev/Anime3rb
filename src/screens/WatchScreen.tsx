@@ -296,7 +296,7 @@ export default function WatchScreen({
                 disabled={activeSidebarPage <= 1}
                 onClick={() => setSidebarPage(Math.max(1, activeSidebarPage - 1))}
               >
-                <Icon name="arrowRight" size={18} />
+                <Icon name="arrow-right" size={18} />
               </button>
               <span className="episode-pagination-info" aria-live="polite">
                 <span
@@ -316,7 +316,7 @@ export default function WatchScreen({
                 disabled={activeSidebarPage >= sidebarPageCount}
                 onClick={() => setSidebarPage(Math.min(sidebarPageCount, activeSidebarPage + 1))}
               >
-                <Icon name="arrowRight" size={18} />
+                <Icon name="arrow-right" size={18} />
               </button>
             </nav>
           )}

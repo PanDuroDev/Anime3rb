@@ -5,7 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import UpdateBanner from "./components/UpdateBanner";
 import { WindowControls } from "./components/WindowControls";
-import { Icon } from "./components/Icon";
+import { Icon, type IconName } from "./components/Icon";
 import MusicSearchBox from "./components/MusicSearchBox";
 import SearchBox from "./components/SearchBox";
 import { cleanSearchText } from "./lib/search-text";
@@ -94,7 +94,7 @@ type NavigationDestination =
 type NavigationItem = {
   destination: NavigationDestination;
   label: string;
-  icon: string;
+  icon: IconName;
 };
 
 const NAVIGATION_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<NavigationItem> }> = [
