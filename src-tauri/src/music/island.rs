@@ -26,8 +26,9 @@ const COMMAND_EVENT: &str = "music-island-command";
 /// The pill at rest and open, in logical pixels (island.css matches these).
 const COMPACT: (f64, f64) = (230.0, 32.0);
 const EXPANDED: (f64, f64) = (360.0, 128.0);
-/// The transparent window holding the pill, with room for its spring and shadow.
-const FRAME: (f64, f64) = (400.0, 160.0);
+/// The transparent window holding the pill, with room for its spring and for
+/// its shadow to fade out entirely (the window's edge would cut it).
+const FRAME: (f64, f64) = (460.0, 200.0);
 const TOP: f64 = 8.0;
 const TRANSPARENT: bool = cfg!(target_os = "windows");
 const FOLLOW_EVERY: Duration = Duration::from_millis(33);
@@ -231,16 +232,17 @@ mod tests {
 
     #[test]
     fn the_pill_takes_the_mouse_only_over_itself() {
-        // A 400-wide window at x=100, y=8, at 1× and 2×.
+        // The window at x=100, y=8, at 1× and 2×.
         let origin = (100.0, 8.0);
-        let centre = 100.0 + 200.0;
+        let centre = 100.0 + FRAME.0 / 2.0;
         assert!(over_pill(origin, 1.0, false, (centre, 20.0)));
         assert!(!over_pill(origin, 1.0, false, (centre, 60.0)), "below the resting pill");
         assert!(!over_pill(origin, 1.0, false, (centre + 150.0, 20.0)), "beside the resting pill");
         assert!(over_pill(origin, 1.0, true, (centre + 150.0, 100.0)), "inside the open pill");
         assert!(!over_pill(origin, 1.0, true, (centre, 150.0)), "below the open pill");
         let origin = (200.0, 16.0);
-        assert!(over_pill(origin, 2.0, false, (200.0 + 400.0, 16.0 + 60.0)));
-        assert!(!over_pill(origin, 2.0, false, (200.0 + 400.0, 16.0 + 80.0)));
+        let centre = 200.0 + FRAME.0;
+        assert!(over_pill(origin, 2.0, false, (centre, 16.0 + 60.0)));
+        assert!(!over_pill(origin, 2.0, false, (centre, 16.0 + 80.0)));
     }
 }

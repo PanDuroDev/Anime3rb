@@ -39,7 +39,9 @@ body.island-body {
   overflow: hidden;
   border-radius: calc(var(--compact-h) / 2);
   background: #000;
-  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 6px 18px rgba(0, 0, 0, .28);
+  /* Shadows stay well inside the window (FRAME in music/island.rs), which
+     would otherwise cut them off. */
+  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 4px 12px rgba(0, 0, 0, .25);
   animation: island-in .55s var(--spring);
   /* Closing settles without overshoot; opening springs (below). */
   transition:
@@ -52,7 +54,7 @@ body.island-body {
   width: var(--open-w);
   height: var(--open-h);
   border-radius: 30px;
-  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 14px 34px rgba(0, 0, 0, .45);
+  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 8px 22px rgba(0, 0, 0, .38);
   transition:
     width .55s var(--spring),
     height .55s var(--spring),
