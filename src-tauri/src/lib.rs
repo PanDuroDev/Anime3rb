@@ -1,4 +1,6 @@
 mod backup;
+// Downloaded episodes: the files, their window and their playback.
+mod episodes;
 mod navigation_guard;
 pub mod installer;
 // Music tab: YouTube, Audius, AnimeThemes, Radio Browser and LRCLIB.
@@ -42,8 +44,14 @@ pub fn run() {
 
     builder
         // Referer-locked video files (ArabSeed's own server) for <video>.
-        .register_asynchronous_uri_scheme_protocol("stream", |_ctx, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("stream", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn(async move {
+                // Episodes kept on the device play through the same protocol.
+                if let Some(id) = episodes::requested_episode(request.uri().path()) {
+                    responder.respond(episodes::episode_response(app, id, request).await);
+                    return;
+                }
                 responder.respond(providers::embeds::stream_protocol_response(request).await);
             });
         })
@@ -84,6 +92,12 @@ pub fn run() {
             scrape::filler_classifications,
             scrape::episode,
             scrape::episode_catalog_thumbnail,
+            scrape::downloads::episode_download_options,
+            episodes::episode_download,
+            episodes::episode_download_cancel,
+            episodes::episode_file_check,
+            episodes::episode_file_remove,
+            episodes::episode_files_sweep,
             scrape::thumbnail_info,
             scrape::thumbnail_vtt,
             scrape::subtitle_track,
@@ -101,6 +115,7 @@ pub fn run() {
             music::island::music_island_command,
             music::music_search,
             music::music_stream,
+            music::download::music_download,
             music::music_lyrics,
             music::music_anime_themes,
             music::music_image,

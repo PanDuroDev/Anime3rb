@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { downloadedPoster } from "../lib/episode-downloads";
 
 // Anime3rb's image CDN requires its own referer, so image bytes are proxied through Rust.
 // Defer that proxy request until the poster approaches the viewport.
@@ -50,6 +51,9 @@ async function loadImage(src: string) {
       }
     }
   }
+  // Offline, a downloaded title still has its cover.
+  const kept = await downloadedPoster(src).catch(() => null);
+  if (kept) return URL.createObjectURL(kept);
   throw lastError;
 }
 

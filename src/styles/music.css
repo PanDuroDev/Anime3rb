@@ -129,14 +129,43 @@
 }
 .music-section-head h2 { margin: 10px 0 0; font-size: 21px; font-weight: 750; letter-spacing: -.01em; }
 .music-section-head p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+/* Headings keep to one line; a long one ends in "…" and the buttons keep their size. */
+/* Columns as wide as the page, not as their longest heading. */
+.music-page,
+.music-content,
+.music-section { grid-template-columns: minmax(0, 1fr); }
+.music-section-head > :first-child { flex: 1 1 auto; min-width: 0; }
+.music-section-head > .music-section-actions { flex: 0 0 auto; }
+.music-section-head :is(h2, p),
+.music-results-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music-results-head h2 { min-width: 0; }
 .music-unavailable {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12.5px;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 12%, transparent);
 }
+.music-unavailable-mark {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, #ff9f0a 18%, transparent);
+  color: #ff9f0a;
+}
+.music-unavailable-copy { display: grid; flex: 1 1 auto; gap: 1px; min-width: 0; font-size: 12.5px; line-height: 1.4; }
+.music-unavailable-copy strong { font-size: 13.5px; font-weight: 600; }
+.music-unavailable-copy span { color: var(--muted); }
+.music-unavailable .music-pill { flex: 0 0 auto; }
+/* The icon alone on phones leaves the text its one line. */
+.app[data-shell="phone"] .music-unavailable .music-pill { justify-content: center; width: 40px; min-height: 40px; padding: 0; }
+.app[data-shell="phone"] .music-unavailable .music-pill > span { display: none; }
+.music-pill.is-busy svg { animation: settings-spin .8s linear infinite; }
 .music-empty {
   display: grid;
   justify-items: center;
@@ -147,7 +176,6 @@
 }
 .music-empty p { max-width: 420px; margin: 0; }
 .music-empty.is-inline { justify-items: start; padding: 10px 0; text-align: start; grid-auto-flow: column; align-items: center; justify-content: start; }
-.music-credits { margin: 18px 0 0; color: var(--muted); font-size: 11px; opacity: .8; }
 
 /* Shelves: square tiles that scroll sideways. */
 .music-shelf {
@@ -235,7 +263,11 @@
   animation: search-suggestion-pulse 1.1s ease-in-out infinite alternate;
 }
 
+/* A finger moves the shelves on phones; without the arrows the titles fit on one line. */
+.app[data-shell="phone"] .music-section-actions .rail-controls { display: none; }
+
 /* Song rows. */
+.music-rows-more { justify-self: start; margin-block-start: 2px; }
 .music-rows { display: grid; margin: 0; padding: 0; list-style: none; }
 .music-rows.is-columns {
   grid-auto-flow: column;
@@ -690,7 +722,7 @@ html body .app[data-shell="phone"][data-phone-nav="true"][data-music="on"] .upda
 .now-playing.is-playing .now-playing-art { transform: none; box-shadow: 0 40px 80px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(255, 255, 255, .1); }
 .now-playing-art .music-art { border-radius: inherit; }
 .now-playing-info { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.now-playing-titles { display: grid; gap: 2px; min-width: 0; }
+.now-playing-titles { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
 .now-playing-titles h2 {
   margin: 0;
   overflow: hidden;
@@ -1132,16 +1164,6 @@ html:has(.now-playing) #main-content { scrollbar-width: none; }
 .music-row-skeleton > :first-child { flex: 0 0 44px; height: 44px; border-radius: 6px; }
 .music-row-skeleton > :last-child { flex: 0 1 60%; height: 12px; border-radius: 6px; }
 
-.music-unavailable button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 /* Play turns into pause, the heart fills. */
 .music-icon-swap { display: grid; place-items: center; animation: music-icon-in .28s var(--music-spring); }
 @keyframes music-icon-in { from { opacity: 0; transform: scale(.55); } }
@@ -1157,6 +1179,116 @@ html:has(.now-playing) #main-content { scrollbar-width: none; }
 .music-lyrics,
 .music-lyrics-plain { animation: music-fade-in .5s ease; }
 
+/* On phones a finger pulls Now Playing up from the bar and back down
+   (lib/music-sheet.ts moves it). Pulled open, it doesn't play the tap's
+   opening animation as well. */
+.now-playing { transition: border-radius .25s; }
+.now-playing.is-pulled:not(.is-closing) { animation: none; }
+.now-playing.is-held {
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, .45);
+  will-change: transform, opacity;
+}
+/* Moving a blurred, drifting backdrop as well costs phones frames. */
+.now-playing.is-held .now-playing-blob,
+.now-playing.is-held .now-playing-backdrop img { animation-play-state: paused; }
+.now-playing > .now-playing-grabber { display: none; }
+html:has(.app[data-shell="phone"]) .now-playing > .now-playing-grabber {
+  position: absolute;
+  z-index: 2;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  left: 50%;
+  display: block;
+  width: 36px;
+  height: 5px;
+  margin-left: -18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .38);
+  pointer-events: none;
+}
+html:has(.app[data-shell="phone"]) .now-playing { grid-template-rows: auto minmax(0, 1fr); touch-action: none; user-select: none; -webkit-user-select: none; }
+html:has(.app[data-shell="phone"]) .now-playing-panel { touch-action: pan-y; }
+
 /* Now Playing goes back down to the bar it came from. */
 .now-playing.is-closing { pointer-events: none; animation: now-playing-out .3s cubic-bezier(.4, 0, 1, 1) forwards; }
 @keyframes now-playing-out { to { opacity: 0; transform: translateY(10%) scale(.96); } }
+
+/* ---------- Downloads ---------- */
+.downloads-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; padding-bottom: 48px; }
+.downloads-page > .library-section-head { margin-bottom: 0; }
+/* A grouped list like Watch history: small headings, every list in a card,
+   and all pictures and titles on the same two lines down the page. */
+.downloads-page .music-section { gap: 8px; }
+.downloads-page .music-section-head { min-height: 32px; padding: 0 4px; }
+.downloads-page .music-section-head > div:first-child { display: flex; align-items: baseline; gap: 8px; }
+.downloads-page .music-section-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.downloads-page .music-section-head p { flex: 0 0 auto; margin: 0; }
+.downloads-page .music-rows {
+  overflow: hidden;
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.downloads-page .music-rows > li { position: relative; }
+.downloads-page .music-rows > li + li::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 70px 0;
+  height: 1px;
+  background: var(--line);
+  content: "";
+}
+.downloads-page .music-rows > li + li .music-row { box-shadow: none; }
+.downloads-page .music-row { gap: 14px; padding: 10px 12px; border-radius: 0; }
+.downloads-page .music-row:hover,
+.downloads-page .music-row:focus-visible { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.downloads-page .music-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-surface); }
+.downloads-page .music-row-art-wrap :is(.music-row-art, .music-row-art-play) { border-radius: 8px; }
+.downloads-page .music-row-copy { gap: 3px; }
+.downloads-page .music-row-title { font-size: 14px; letter-spacing: -.01em; }
+/* Everything here is downloaded; the mark is for other lists. */
+.downloads-page .music-row-saved { display: none; }
+.downloads-jobs { --row-art: 44px; }
+.downloads-job {
+  display: grid;
+  grid-template-columns: var(--row-art) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--row-gap);
+  padding: 10px var(--row-pad);
+}
+.downloads-job-art { width: var(--row-art); height: var(--row-art); overflow: hidden; border-radius: 8px; }
+.downloads-job .library-row-detail.is-error { color: var(--danger, #ff453a); }
+.downloads-job .history-progress > i { transition: width .25s linear; }
+.downloads-job-actions { display: flex; gap: 4px; }
+.downloads-job-art :is(img, .image-fallback, .image-placeholder) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.downloads-episodes { --row-art: 44px; }
+.downloads-episodes .library-row-button { padding-block: 10px; border-radius: 0; }
+.downloads-episodes .library-row-art { aspect-ratio: 1; }
+.downloads-episode { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-inline-end: var(--row-pad); }
+/* Phones have no hover: the row's play mark is gone there, and rows sit closer. */
+@media (max-width: 680px) {
+  .downloads-page .music-row { gap: 12px; padding-inline: 10px; }
+  .downloads-page .music-rows > li + li::before { inset-inline-start: 66px; }
+}
+/* On the watch page, beside Previous and Next. */
+.episode-download { flex: 0 0 auto; margin-inline-start: auto; }
+.episode-download ~ .watch-nav { margin-inline-start: 0; }
+.episode-download-error { max-width: 220px; overflow: hidden; color: var(--danger, #ff453a); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) {
+  /* The title and Previous/Next are reordered here: stay between them. */
+  .episode-download, .episode-download-error { order: 2; }
+  .episode-download-error { max-width: 96px; }
+}
+.music-row-saved { display: inline-grid; margin-inline-end: 5px; color: var(--accent); vertical-align: -1px; }
+.music-download:disabled { cursor: default; }
+.music-download.is-on { color: var(--accent); opacity: 1; }
+.music-download.is-busy { position: relative; opacity: 1; }
+.music-download.is-busy::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) var(--progress, 0%), color-mix(in srgb, currentColor 22%, transparent) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  content: "";
+}

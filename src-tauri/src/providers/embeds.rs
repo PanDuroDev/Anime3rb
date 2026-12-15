@@ -493,7 +493,7 @@ fn stream_error(status: u16, message: &str) -> tauri::http::Response<Vec<u8>> {
 }
 
 /// `bytes=N-` or `bytes=N-M` capped to one chunk; anything else starts at 0.
-fn chunk_range(header: Option<&str>) -> (u64, u64) {
+pub(crate) fn chunk_range(header: Option<&str>) -> (u64, u64) {
     let start_end = header
         .and_then(|value| value.trim().strip_prefix("bytes="))
         .and_then(|value| value.split_once('-'))

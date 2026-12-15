@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DownloadProgress, findUpdate, formatBytes, PendingUpdate } from "../lib/update";
 import { Icon } from "./Icon";
+import { exits } from "../lib/motion";
 
 type Phase = "checking" | "current" | "available" | "error";
 
@@ -115,6 +116,7 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
 
   return (
     <div
+      ref={exits.dialog}
       className="update-window-backdrop"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose();

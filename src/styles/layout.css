@@ -841,17 +841,6 @@
     color var(--transition-fast), transform var(--transition-fast), outline-color var(--transition-fast);
 }
 
-.primary:not(:disabled):active,
-.ghost:not(:disabled):active,
-.sidebar-link:active,
-.navigation-menu-toggle:active,
-.navigation-menu-close:active,
-.navigation-menu-link:active,
-.bottom-nav-item:active,
-.searchbox button:active {
-  transform: translateY(1px);
-}
-
 /* ---------- Browse catalog sorting ---------- */
 
 .browse-head { flex-wrap: wrap; align-items: center; }

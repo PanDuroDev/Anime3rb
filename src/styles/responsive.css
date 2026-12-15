@@ -173,7 +173,8 @@
   .player .volume-wrap .volume { display: none; }
   .player .row > .btn,
   .player .row > .volume-wrap,
-  .player .row > .settings { justify-self: center; }
+  .player .player-tools > .btn,
+  .player .player-tools > .settings { justify-self: center; }
 }
 
 /* Respect reduced-motion preferences. */

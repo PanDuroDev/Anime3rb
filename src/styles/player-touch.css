@@ -1,0 +1,160 @@
+/* ---------- Player on touch screens ----------
+   The order phone players share (YouTube, Netflix): settings in the top
+   corner, play and the 10-second jumps in the middle, time and full screen
+   along the bottom with the progress line under them. Volume is left to the
+   phone's own keys and the swipe on the right half of the video.
+
+   The controls cover the whole video here, so each group can sit at its own
+   edge; only the groups themselves take touches. */
+@media (hover: none), (pointer: coarse) {
+  .player .controls {
+    --edge: 6px;
+    inset: 0;
+    align-content: end;
+    gap: 0;
+    padding: 0 var(--edge) 4px;
+    border-radius: 8px;
+    background:
+      linear-gradient(to bottom, rgba(0, 0, 0, .55), transparent 34%),
+      linear-gradient(to top, rgba(0, 0, 0, .62), transparent 42%),
+      rgba(0, 0, 0, .22);
+    pointer-events: none;
+  }
+  .player:fullscreen .controls,
+  .player:-webkit-full-screen .controls,
+  .player.is-native-fullscreen .controls,
+  .player.theater .controls {
+    --edge: 20px;
+    padding: 0 max(var(--edge), env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(var(--edge), env(safe-area-inset-left, 0px));
+    border-radius: 0;
+  }
+  .player:not(.is-locked) .controls :is(.pills .pill, .seek-wrap, .btn, .settings) { pointer-events: auto; }
+
+  /* Bottom: time on the left, full screen on the right, the line below. */
+  .player .controls .pills { order: 1; }
+  .player .controls .row {
+    order: 2;
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0;
+    min-height: 40px;
+  }
+  .player .controls .seek-wrap { order: 3; }
+  .player.hide .controls .row { display: none; }
+  .player .controls :is(.play-toggle, .volume-wrap, .grow),
+  .player .player-mobile-time { display: none; }
+  .player .controls .time {
+    display: block;
+    min-width: 0;
+    margin: 0 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    opacity: 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+  }
+  .player .controls .btn {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+  }
+  .player .controls .btn svg {
+    width: 23px;
+    height: 23px;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5));
+  }
+  /* A 24px strip to drag, with the line near its lower edge. */
+  .player .seek { height: 24px !important; }
+  .player .seek-wrap .chapters { top: calc(50% + 4px); }
+
+  /* Top corner. */
+  .player .controls .player-tools {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 7;
+    display: flex;
+    gap: 2px;
+  }
+  .player .controls .player-tools > .settings { order: 2; }
+  .player .controls .player-tools > .lock-toggle { order: 1; }
+  .player:fullscreen .controls .player-tools,
+  .player:-webkit-full-screen .controls .player-tools,
+  .player.is-native-fullscreen .controls .player-tools,
+  .player.theater .controls .player-tools {
+    top: max(10px, env(safe-area-inset-top, 0px));
+    right: max(14px, env(safe-area-inset-right, 0px));
+  }
+  /* The menu now opens downwards from its button. */
+  .player .controls .panel {
+    top: calc(100% + 4px);
+    bottom: auto;
+    right: 4px;
+    left: auto;
+    max-height: min(70dvh, 440px);
+  }
+  .player:fullscreen .controls .panel,
+  .player:-webkit-full-screen .controls .panel,
+  .player.is-native-fullscreen .controls .panel,
+  .player.theater .controls .panel { max-height: calc(100dvh - 76px); }
+
+  /* Middle. */
+  .player .center {
+    width: 56px;
+    height: 56px;
+    background: rgba(0, 0, 0, .42);
+    box-shadow: none;
+    color: #fff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    /* Above the controls, which cover the video here. */
+    z-index: 4;
+  }
+  .player .center svg { width: 30px; height: 30px; margin: 0; }
+  .player.is-playing:not(.hide):not(.is-buffering):not(.is-locked) .center {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  .player.has-open-menu .center { z-index: 2; }
+  .player .controls :is(.seek-back, .seek-forward) {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
+  }
+  .player .controls :is(.seek-back, .seek-forward) svg { width: 27px; height: 27px; }
+  .player .controls .seek-back { transform: translateX(-76px); }
+  .player .controls .seek-forward { transform: translateX(76px); }
+  .player:fullscreen .center,
+  .player:-webkit-full-screen .center,
+  .player.is-native-fullscreen .center,
+  .player.theater .center { width: 68px; height: 68px; }
+  .player:is(.is-native-fullscreen, .theater) .controls .seek-back { transform: translateX(-120px); }
+  .player:is(.is-native-fullscreen, .theater) .controls .seek-forward { transform: translateX(120px); }
+  .player:fullscreen .controls .seek-back { transform: translateX(-120px); }
+  .player:fullscreen .controls .seek-forward { transform: translateX(120px); }
+
+  /* Full screen: what is playing, opposite the settings. */
+  .player:not(.hide):not(.is-locked) .player-heading {
+    position: absolute;
+    top: max(16px, env(safe-area-inset-top, 0px));
+    left: max(22px, env(safe-area-inset-left, 0px));
+    z-index: 4;
+    display: grid;
+    max-width: 58%;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.35;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+    pointer-events: none;
+  }
+  .player-heading > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .player-heading > span + span { font-size: 12.5px; font-weight: 500; opacity: .8; }
+
+  /* Another site's player has its own controls: only settings is ours. */
+  .player.is-embedded .controls { background: none; }
+}

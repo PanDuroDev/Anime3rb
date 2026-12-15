@@ -30,6 +30,7 @@ async fn anime3rb_anime_schedule(
     metadata::anime_schedule(anime_url, anime_name, today).await
 }
 mod capture;
+pub(crate) mod downloads;
 mod network;
 
 use parsing::artwork::{

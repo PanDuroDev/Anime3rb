@@ -483,10 +483,13 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # The macOS and iOS builds are off for now. To turn them back on, set the
+  # repository variable BUILD_APPLE to "true" (Settings, Secrets and variables,
+  # Actions, Variables).
   macos:
     name: macOS app
     needs: [prepare, preflight]
-    if: "!cancelled() && needs.prepare.result != 'failure'"
+    if: "vars.BUILD_APPLE == 'true' && !cancelled() && needs.prepare.result != 'failure'"
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -615,7 +618,8 @@ jobs:
   ios:
     name: iOS app (unsigned IPA)
     needs: [prepare, preflight]
-    if: "!cancelled() && needs.prepare.result != 'failure'"
+    # Off for now; see the macos job.
+    if: "vars.BUILD_APPLE == 'true' && !cancelled() && needs.prepare.result != 'failure'"
     # An Intel Mac: hosted Apple-silicon Macs are often busy for so long
     # that GitHub drops the job. Xcode there still builds the arm64 app.
     runs-on: macos-15-intel
@@ -717,9 +721,9 @@ jobs:
   release:
     name: Publish release
     # iOS is published when it builds, but an unsigned iOS build never holds
-    # back the other platforms.
+    # back the other platforms. macOS may be turned off, but must not fail.
     needs: [prepare, windows, android, macos, linux, ios]
-    if: "!cancelled() && needs.prepare.result != 'failure' && needs.windows.result == 'success' && needs.android.result == 'success' && needs.macos.result == 'success' && needs.linux.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/') || inputs.version != '')"
+    if: "!cancelled() && needs.prepare.result != 'failure' && needs.windows.result == 'success' && needs.android.result == 'success' && (needs.macos.result == 'success' || needs.macos.result == 'skipped') && needs.linux.result == 'success' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/') || inputs.version != '')"
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -792,7 +796,8 @@ jobs:
             const version = String(process.env.VERSION_INPUT || '').replace(/[^0-9.]/g, '');
             const jobs = JSON.parse(process.env.JOB_RESULTS);
             const failed = Object.entries(jobs)
-              .filter(([, job]) => job.result !== 'success')
+              // macOS is skipped while its build is turned off.
+              .filter(([name, job]) => job.result !== 'success' && !(name === 'macos' && job.result === 'skipped'))
               .map(([name, job]) => `${name}: ${job.result}`);
             const body = failed.length
               ? `Release \`${version}\` did not complete. Check failed or skipped jobs: ${failed.join(', ')}.\n\nWorkflow: https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`

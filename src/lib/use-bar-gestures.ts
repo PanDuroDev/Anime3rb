@@ -1,6 +1,6 @@
 import { useRef, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
-type Drag = { bar: HTMLElement; id: number; x: number; y: number; axis: "x" | "y" | null; lastX: number; lastY: number; at: number; vx: number; vy: number };
+type Drag = { bar: HTMLElement; top: number; pulling: boolean; id: number; x: number; y: number; axis: "x" | "y" | null; lastX: number; lastY: number; at: number; vx: number; vy: number };
 
 /** How far a finger moves before it counts as a drag and not a tap. */
 const START_PX = 8;
@@ -10,10 +10,18 @@ const EASE = "cubic-bezier(.32, .72, 0, 1)";
 
 /**
  * The phone mini player's gestures: the bar follows the finger, leaves the
- * screen when swiped to either side, and opens when swiped up.
+ * screen when swiped to either side, and swiped up it pulls `sheet` with it.
  * A mouse can do it too, but only in the phone layout.
  */
-export function useBarGestures({ onDismiss, onOpen }: { onDismiss: () => void; onOpen: () => void }) {
+export type PulledSheet = {
+  /** Takes the sheet, its top edge at `y`. */
+  grab: (y: number) => void;
+  move: (y: number) => void;
+  /** Lets go of it, to open or to go back down. */
+  settle: (open: boolean) => void;
+};
+
+export function useBarGestures({ onDismiss, sheet }: { onDismiss: () => void; sheet: PulledSheet }) {
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
 
@@ -57,8 +65,15 @@ export function useBarGestures({ onDismiss, onOpen }: { onDismiss: () => void; o
       bar.style.transform = `translateX(${dx}px)`;
       bar.style.opacity = String(1 - Math.min(0.7, Math.abs(dx) / Math.max(1, bar.offsetWidth)));
     } else {
-      // Down leads nowhere, so it pulls back harder.
-      bar.style.transform = `translateY(${dy < 0 ? dy * 0.6 : dy * 0.15}px)`;
+      if (dy < 0 && !current.pulling) {
+        current.pulling = true;
+        sheet.grab(current.top);
+      }
+      if (current.pulling) sheet.move(current.top + Math.min(0, dy));
+      // The bar rises with the sheet's edge and fades into it. Down leads
+      // nowhere, so it pulls back harder.
+      bar.style.transform = `translateY(${dy < 0 ? dy : dy * 0.15}px)`;
+      bar.style.opacity = String(1 - Math.min(1, Math.max(0, -dy) / 60));
     }
   }
 
@@ -78,10 +93,11 @@ export function useBarGestures({ onDismiss, onOpen }: { onDismiss: () => void; o
         glide(bar, { transform: `translateX(${Math.sign(dx) * (bar.offsetWidth + 24)}px)`, opacity: "0" }, 220, onDismiss);
         return true;
       }
-    } else if (dy < -44 || (flicking && current.vy < -FLICK)) {
-      bar.style.transform = "";
-      onOpen();
-      return true;
+    } else if (current.pulling) {
+      const falling = flicking && current.vy > FLICK;
+      const open = !falling && (dy < -70 || (flicking && current.vy < -FLICK));
+      sheet.settle(open);
+      if (open) return true;
     }
     settle(bar);
     return true;
@@ -91,6 +107,7 @@ export function useBarGestures({ onDismiss, onOpen }: { onDismiss: () => void; o
     const current = drag.current;
     if (!current || current.id !== event.pointerId) return false;
     drag.current = null;
+    if (current.pulling) sheet.settle(false);
     if (current.axis) settle(current.bar);
     return true;
   }
@@ -102,7 +119,7 @@ export function useBarGestures({ onDismiss, onOpen }: { onDismiss: () => void; o
       if (drag.current || event.button !== 0 || target.closest("[role='slider'], input")) return;
       if (event.pointerType === "mouse" && !target.closest("[data-shell='phone']")) return;
       drag.current = {
-        bar: event.currentTarget, id: event.pointerId, x: event.clientX, y: event.clientY, axis: null,
+        bar: event.currentTarget, top: event.currentTarget.getBoundingClientRect().top, pulling: false, id: event.pointerId, x: event.clientX, y: event.clientY, axis: null,
         lastX: event.clientX, lastY: event.clientY, at: event.timeStamp, vx: 0, vy: 0,
       };
       // On the window, because a quick flick leaves the short bar between two moves.

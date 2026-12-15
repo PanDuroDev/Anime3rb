@@ -5,6 +5,7 @@ import { filterFreeSources } from "./quality-sources.js";
 import { readBackupConsistentValue } from "./backup-transaction.ts";
 import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
 import type { AudioTrack, MediaKind, PlaybackItem, ProviderEntry, ProviderHealth, SubtitleTrack, Transcript } from "./providers";
+import { downloadedEpisode } from "./episode-downloads";
 import { cachedRequest } from "./request-cache";
 import { providerIdFromUrl } from "./media-identity";
 import {
@@ -308,6 +309,8 @@ export function fillerClassifications(
   return request;
 }
 export const episode = async (url: string, provider?: string): Promise<EpisodeData> => {
+  const kept = await downloadedEpisode(url);
+  if (kept) return kept;
   const providerId = providerForUrl(url, provider);
   const data = await invoke<EpisodeData>("episode", { url, provider: providerId });
   // Enforce the product policy even if a native response contains Premium entries.

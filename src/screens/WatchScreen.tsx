@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Player from "../components/Player";
 import EpisodeCard, { episodeTitle } from "../components/EpisodeCard";
+import EpisodeDownloadButton from "../components/EpisodeDownloadButton";
 import { Icon } from "../components/Icon";
+import { canMove } from "../lib/motion";
 import { readProgress, setEpisodeManualWatched, type Anime, type Episode } from "../lib/api";
 import { armEpisodeAutoplay } from "../lib/episode-autoplay";
 import { canonicalWorkIdFromMetadata, type ProgressIdentityFields } from "../lib/media-identity";
@@ -98,6 +100,7 @@ export default function WatchScreen({
     if (index >= 0) setSidebarPage(Math.floor(index / WATCH_EPISODES_PER_PAGE) + 1);
   }, [data, episodeNumber, episodeQuery, seasonEpisodes]);
 
+  const placedSide = useRef<HTMLElement | null>(null);
   // Keep the active episode visible in the sidebar without scrolling the page.
   useEffect(() => {
     if (!side) return;
@@ -111,7 +114,11 @@ export default function WatchScreen({
     // and previously scrolled the current episode out of view on phones.
     const cardTop = card.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop;
     const centered = cardTop - side.clientHeight / 2 + card.clientHeight / 2;
-    side.scrollTop = Math.max(0, Math.min(centered, side.scrollHeight - side.clientHeight));
+    const top = Math.max(0, Math.min(centered, side.scrollHeight - side.clientHeight));
+    // Place the list at once when it opens; glide when the episode changes.
+    if (placedSide.current === side && canMove()) side.scrollTo({ top, behavior: "smooth" });
+    else side.scrollTop = top;
+    placedSide.current = side;
   }, [episodeNumber, seasonNumber, data, side, visibleSidebarEpisodes]);
 
   const seen = useMemo(
@@ -145,6 +152,7 @@ export default function WatchScreen({
             <h1>{data.name}</h1>
             <span>Movie</span>
           </div>
+          <EpisodeDownloadButton anime={data} episode={playbackEpisode} />
         </div>
         <div className="watch-layout">
           <div className="watch-main">
@@ -194,6 +202,7 @@ export default function WatchScreen({
           <h1>Episode {current.number}</h1>
           <span>{episodeTitle(current.name, current.number)}</span>
         </div>
+        <EpisodeDownloadButton anime={data} episode={current} />
         <nav className="watch-nav" aria-label="Episode navigation">
           <button className="ghost" type="button" disabled={!previous || !onSelectEpisode} onClick={() => {
             if (!previous) return;

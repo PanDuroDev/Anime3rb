@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MusicTrack, PlayableItem } from "./music-api";
 
 const api = vi.hoisted(() => ({
-  musicStream: vi.fn(async (id: string) => ({ url: `https://cdn.example/${id}.mp3`, fullLength: true })),
+  musicStream: vi.fn(async ({ id }: { id: string }) => ({ url: `https://cdn.example/${id}.mp3`, fullLength: true })),
   musicImage: vi.fn(async () => "blob:art"),
 }));
 vi.mock("./music-api", async (importOriginal) => ({ ...(await importOriginal<typeof import("./music-api")>()), ...api }));
@@ -49,7 +49,7 @@ describe("music player", () => {
     player.playQueue(songs, 2);
     await flush();
     expect(current()).toBe("audius:3");
-    expect(api.musicStream).toHaveBeenCalledWith("audius:3");
+    expect(api.musicStream).toHaveBeenCalledWith(expect.objectContaining({ id: "audius:3" }));
     expect(player.getMusicPlayerState().status).toBe("playing");
   });
 
@@ -124,12 +124,14 @@ describe("music player", () => {
 
   it("keeps a pause made while the stream is still loading", async () => {
     let release!: () => void;
-    api.musicStream.mockImplementationOnce((id: string) => new Promise((resolve) => {
+    api.musicStream.mockImplementationOnce(({ id }: { id: string }) => new Promise((resolve) => {
       release = () => resolve({ url: `https://cdn.example/${id}.mp3`, fullLength: true });
     }));
     player.playQueue(songs, 0);
     expect(player.getMusicPlayerState().status).toBe("loading");
     player.pauseMusic();
+    // The device is checked for a downloaded copy before the stream is asked for.
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
     release();
     await flush();
     expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();

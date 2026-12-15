@@ -6,7 +6,8 @@ import {
   type IslandState,
 } from "../lib/island-protocol";
 import { lyricRows, lyricsOffset, sungLine, type LyricRow } from "../lib/lyrics-timing";
-import { formatTime, musicLyrics, type MusicLyrics } from "../lib/music-api";
+import { songLyrics } from "../lib/music-downloads";
+import { formatTime, type MusicLyrics } from "../lib/music-api";
 import { IS_WINDOWS } from "../lib/platform";
 import { Icon } from "./Icon";
 import { isLetterboxed, useArtworkAccent, useMusicArt } from "./MusicArt";
@@ -41,7 +42,7 @@ function useIslandLyrics(track: IslandState["track"]): MusicLyrics | null {
   useEffect(() => {
     if (!track) return;
     let current = true;
-    musicLyrics(track).then(
+    songLyrics(track).then(
       (found) => { if (current) setLyrics({ id: track.id, lyrics: found }); },
       () => { if (current) setLyrics({ id: track.id, lyrics: null }); },
     );

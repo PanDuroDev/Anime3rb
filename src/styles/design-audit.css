@@ -176,6 +176,15 @@ html body .empty-state .primary {
   color: #fff;
 }
 html body .empty-state .primary:hover:not(:disabled) { background: var(--accent-hover, var(--accent)); color: #fff; }
+/* Two choices look the same: one size, one colour. */
+html body .empty-state .empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+html body .empty-state .empty-state-actions > .primary { min-width: 148px; margin: 0; }
 html body #main-content > .empty-state { margin-top: 24px; }
 
 /* Sign in uses the sign-out glyph turned around (arrow into the door). */
