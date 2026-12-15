@@ -271,7 +271,47 @@ export function activeLyricIndex(lines: LyricLine[], ms: number): number {
   return found;
 }
 
-function Lyrics({ item, playing }: { item: PlayableItem; playing: boolean }) {
+/* How far a song's lyrics are moved from their own timing, per song. */
+const OFFSETS_KEY = "music-lyrics-offsets";
+const OFFSETS_LIMIT = 300;
+/** A video this much longer or shorter than the lyrics' recording is another cut. */
+export const LYRICS_LENGTH_TOLERANCE_S = 3;
+
+function readOffsets(): Record<string, number> {
+  try {
+    const value = JSON.parse(localStorage.getItem(OFFSETS_KEY) ?? "{}");
+    return value && typeof value === "object" ? value as Record<string, number> : {};
+  } catch {
+    return {};
+  }
+}
+
+export function lyricsOffset(id: string): number | undefined {
+  const value = readOffsets()[id];
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function saveLyricsOffset(id: string, offset: number | undefined) {
+  const offsets = readOffsets();
+  delete offsets[id];
+  if (offset !== undefined) offsets[id] = Math.round(offset);
+  const kept = Object.entries(offsets).slice(-OFFSETS_LIMIT);
+  try {
+    localStorage.setItem(OFFSETS_KEY, JSON.stringify(Object.fromEntries(kept)));
+  } catch {
+    // Timing just isn't remembered.
+  }
+}
+
+/** Whether the lyrics were timed to a recording of another length than this one. */
+export function lyricsMismatch(lyrics: MusicLyrics, duration: number): boolean {
+  const timed = lyrics.durationSeconds ?? 0;
+  return duration > 0 && timed > 0 && Math.abs(duration - timed) > LYRICS_LENGTH_TOLERANCE_S;
+}
+
+const formatOffset = (ms: number) => `${ms > 0 ? "+" : ms < 0 ? "−" : ""}${(Math.abs(ms) / 1000).toFixed(1)}s`;
+
+function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: boolean; duration: number }) {
   const [state, setState] = useState<LyricsState | null>(null);
   const id = itemId(item);
   useEffect(() => {
@@ -287,10 +327,23 @@ function Lyrics({ item, playing }: { item: PlayableItem; playing: boolean }) {
     };
   }, [id, item]);
 
-  const lines = state?.id === id && state.status === "done" ? state.lyrics?.synced ?? null : null;
-  const position = useLivePosition(playing && !!lines, currentTime());
+  const [offset, setOffset] = useState<number | undefined>(() => lyricsOffset(id));
+  useEffect(() => setOffset(lyricsOffset(id)), [id]);
+  const changeOffset = (next: number | undefined) => {
+    setOffset(next);
+    saveLyricsOffset(id, next);
+  };
+
+  const done = state?.id === id && state.status === "done" ? state.lyrics : null;
+  const lines = done?.synced ?? null;
+  // Lyrics timed to another cut (a video's intro, a remix) would run ahead or
+  // behind: they don't follow the song until the listener syncs them.
+  const mismatch = !!done && lyricsMismatch(done, duration);
+  const following = !!lines && (!mismatch || offset !== undefined);
+  const shift = offset ?? 0;
+  const position = useLivePosition(playing && following, currentTime());
   // Lines change a little early, as Apple Music does, so they feel on time.
-  const active = lines ? activeLyricIndex(lines, position * 1000 + 250) : -1;
+  const active = lines && following ? activeLyricIndex(lines, position * 1000 + 250 - shift) : -1;
   const list = useRef<HTMLOListElement>(null);
   const userScrolledAt = useRef(0);
 
@@ -313,9 +366,28 @@ function Lyrics({ item, playing }: { item: PlayableItem; playing: boolean }) {
     return <div className="music-lyrics-plain" dir="auto">{lyrics.plain}</div>;
   }
   return (
+    <div className="music-lyrics-wrap">
+      <div className="music-lyrics-timing" role="group" aria-label="Lyrics timing">
+        {following ? (
+          <>
+            <span>Timing</span>
+            <button type="button" aria-label="Show lyrics earlier" onClick={() => changeOffset(shift - 500)}>−</button>
+            <output aria-live="polite">{formatOffset(shift)}</output>
+            <button type="button" aria-label="Show lyrics later" onClick={() => changeOffset(shift + 500)}>+</button>
+            {offset !== undefined && (
+              <button type="button" className="is-text" onClick={() => changeOffset(undefined)}>Reset</button>
+            )}
+          </>
+        ) : (
+          <span className="music-lyrics-sync-note">
+            <Icon name="lyrics" size={14} />
+            This version's length differs from the lyrics. Tap the line being sung to sync them.
+          </span>
+        )}
+      </div>
     <ol
       ref={list}
-      className="music-lyrics"
+      className={`music-lyrics${following ? "" : " is-unsynced"}`}
       aria-label="Lyrics"
       onWheel={() => { userScrolledAt.current = Date.now(); }}
       onTouchMove={() => { userScrolledAt.current = Date.now(); }}
@@ -330,7 +402,10 @@ function Lyrics({ item, playing }: { item: PlayableItem; playing: boolean }) {
             dir="auto"
             onClick={() => {
               userScrolledAt.current = 0;
-              seek(line.timeMs / 1000);
+              // Synced, a line jumps the song there; not yet, the line being
+              // sung is the one tapped, which sets the timing.
+              if (following) seek((line.timeMs + shift) / 1000);
+              else changeOffset(currentTime() * 1000 - line.timeMs + 250);
             }}
           >
             {line.text || "♪"}
@@ -338,6 +413,7 @@ function Lyrics({ item, playing }: { item: PlayableItem; playing: boolean }) {
         );
       })}
     </ol>
+    </div>
   );
 }
 
@@ -476,7 +552,7 @@ export function NowPlaying() {
         </div>
         {panel && (
           <aside className={`now-playing-panel is-${panel}`} aria-label={panel === "lyrics" ? "Lyrics" : "Up next"}>
-            {panel === "lyrics" ? <Lyrics item={item} playing={playing} /> : <Queue player={player} />}
+            {panel === "lyrics" ? <Lyrics item={item} playing={playing} duration={player.duration} /> : <Queue player={player} />}
           </aside>
         )}
       </div>

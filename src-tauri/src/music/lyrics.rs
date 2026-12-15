@@ -70,7 +70,12 @@ pub(super) fn map_record(value: &Value) -> Option<MusicLyrics> {
     let instrumental = flag(value, "instrumental").unwrap_or(false);
     let synced = text(value, "syncedLyrics").map(|lrc| parse_lrc(&lrc)).filter(|lines| !lines.is_empty());
     let plain = text(value, "plainLyrics");
-    (instrumental || synced.is_some() || plain.is_some()).then_some(MusicLyrics { synced, plain, instrumental })
+    (instrumental || synced.is_some() || plain.is_some()).then_some(MusicLyrics {
+        synced,
+        plain,
+        instrumental,
+        duration_seconds: number(value, "duration").filter(|seconds| *seconds > 0.0),
+    })
 }
 
 /// Best search hit: synced lyrics first, then plain, then instrumental,

@@ -1,6 +1,6 @@
-//! The desktop "Dynamic Island": a small always-on-top window at the top
-//! centre of the screen that shows the song while the app is in the
-//! background.
+//! The desktop "Dynamic Island": a small black pill at the top centre of the
+//! screen that shows the song while the app is in the background, and opens
+//! to the controls when hovered.
 //!
 //! Rust owns the window. Managing it from the page through Tauri's window and
 //! event commands hung on Windows (once a second window existed, every
@@ -8,16 +8,29 @@
 //! calls the commands below: the main window says what to show, the island
 //! window asks for it, and the island's buttons come back to the main window
 //! as an event sent from here.
+//!
+//! On Windows the window is transparent and keeps one size: the page grows
+//! the pill inside it with an animation, as macOS does, instead of the window
+//! jumping between sizes. Clicks pass through the transparent part: a loop
+//! here follows the pointer and lets the window take the mouse only while the
+//! pointer is over the pill. Elsewhere, without transparency, the window is
+//! the pill and takes its size.
 
 use serde_json::Value;
 use std::sync::Mutex;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const LABEL: &str = "music-island";
 const COMMAND_EVENT: &str = "music-island-command";
-const COMPACT: (f64, f64) = (340.0, 46.0);
-const EXPANDED: (f64, f64) = (420.0, 156.0);
-const TOP: f64 = 10.0;
+/// The pill at rest and open, in logical pixels (island.css matches these).
+const COMPACT: (f64, f64) = (230.0, 32.0);
+const EXPANDED: (f64, f64) = (360.0, 128.0);
+/// The transparent window holding the pill, with room for its spring and shadow.
+const FRAME: (f64, f64) = (400.0, 160.0);
+const TOP: f64 = 8.0;
+const TRANSPARENT: bool = cfg!(target_os = "windows");
+const FOLLOW_EVERY: Duration = Duration::from_millis(33);
 
 #[derive(Default)]
 struct Island {
@@ -25,21 +38,36 @@ struct Island {
     state: Option<Value>,
     shown: bool,
     expanded: bool,
+    /// Whether the pointer loop is running.
+    following: bool,
 }
 
-static ISLAND: Mutex<Island> = Mutex::new(Island { state: None, shown: false, expanded: false });
+static ISLAND: Mutex<Island> =
+    Mutex::new(Island { state: None, shown: false, expanded: false, following: false });
 
 fn lock() -> std::sync::MutexGuard<'static, Island> {
     ISLAND.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The window's size for a pill that is open or not.
+fn window_size(expanded: bool) -> (f64, f64) {
+    if TRANSPARENT {
+        FRAME
+    } else if expanded {
+        EXPANDED
+    } else {
+        COMPACT
+    }
 }
 
 fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
     if let Some(window) = app.get_webview_window(LABEL) {
         return Ok(window);
     }
+    let (width, height) = window_size(false);
     let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("island.html".into()))
         .title("Anime3rb Now Playing")
-        .inner_size(COMPACT.0, COMPACT.1)
+        .inner_size(width, height)
         .decorations(false)
         .shadow(false)
         .resizable(false)
@@ -51,19 +79,21 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
         // Created visible: WebView2 doesn't start pages in windows created
         // hidden reliably (Tauri issue #15652). It is hidden right after.
         .visible(true);
-    // WebView2 draws transparent windows; elsewhere the pill sits on black.
     #[cfg(target_os = "windows")]
     let builder = builder.transparent(true);
     #[cfg(not(target_os = "windows"))]
     let builder = builder.background_color(tauri::window::Color(0, 0, 0, 255));
     let window = builder.build().map_err(|error| error.to_string())?;
+    if TRANSPARENT {
+        let _ = window.set_ignore_cursor_events(true);
+    }
     let _ = window.hide();
     Ok(window)
 }
 
 /// Top centre of the screen the app is on.
 fn place(app: &AppHandle, window: &WebviewWindow, expanded: bool) {
-    let (width, height) = if expanded { EXPANDED } else { COMPACT };
+    let (width, height) = window_size(expanded);
     let _ = window.set_size(LogicalSize::new(width, height));
     let monitor = app
         .get_webview_window("main")
@@ -77,10 +107,59 @@ fn place(app: &AppHandle, window: &WebviewWindow, expanded: bool) {
     }
 }
 
+/// Whether a point (physical, on screen) is over the pill: centred at the top
+/// of the window, at rest or open. A little slack keeps an open pill from
+/// closing at its very edge.
+pub(crate) fn over_pill(window: (f64, f64), scale: f64, expanded: bool, point: (f64, f64)) -> bool {
+    let (width, height) = if expanded { EXPANDED } else { COMPACT };
+    let slack = if expanded { 6.0 } else { 2.0 };
+    let half = (width / 2.0 + slack) * scale;
+    let centre = window.0 + FRAME.0 * scale / 2.0;
+    let (x, y) = point;
+    (centre - half..=centre + half).contains(&x) && (window.1..=window.1 + (height + slack) * scale).contains(&y)
+}
+
+/// While the island is shown, lets the window take the mouse only over the pill.
+fn follow_pointer(app: AppHandle) {
+    {
+        let mut island = lock();
+        if island.following || !TRANSPARENT {
+            return;
+        }
+        island.following = true;
+    }
+    tauri::async_runtime::spawn(async move {
+        let mut taking = false;
+        loop {
+            tokio::time::sleep(FOLLOW_EVERY).await;
+            let (shown, expanded) = {
+                let island = lock();
+                (island.shown, island.expanded)
+            };
+            let Some(window) = app.get_webview_window(LABEL) else { break };
+            if !shown {
+                let _ = window.set_ignore_cursor_events(true);
+                break;
+            }
+            let (Ok(pointer), Ok(origin), Ok(scale)) =
+                (app.cursor_position(), window.outer_position(), window.scale_factor())
+            else {
+                continue;
+            };
+            let over = over_pill((origin.x as f64, origin.y as f64), scale, expanded, (pointer.x, pointer.y));
+            if over != taking {
+                taking = over;
+                let _ = window.set_ignore_cursor_events(!over);
+            }
+        }
+        lock().following = false;
+    });
+}
+
 /// From the main window: what to show, and whether the island is wanted.
 #[tauri::command]
 pub async fn music_island_set(app: AppHandle, state: Option<Value>, show: bool) -> Result<(), String> {
-    let (was_shown, expanded) = {
+    let was_shown = {
         let mut island = lock();
         island.state = state;
         let was = island.shown;
@@ -88,12 +167,13 @@ pub async fn music_island_set(app: AppHandle, state: Option<Value>, show: bool) 
         if show && !was {
             island.expanded = false;
         }
-        (was, island.expanded)
+        was
     };
     if show && !was_shown {
         let window = window(&app)?;
-        place(&app, &window, expanded);
+        place(&app, &window, false);
         window.show().map_err(|error| error.to_string())?;
+        follow_pointer(app.clone());
     } else if !show
         && was_shown
         && let Some(window) = app.get_webview_window(LABEL)
@@ -109,8 +189,8 @@ pub fn music_island_state() -> Option<Value> {
     lock().state.clone()
 }
 
-/// From the island window: a button was used. Sizing is handled here; the
-/// rest goes to the main window, which plays the music.
+/// From the island window: a button was used. Opening and closing the pill
+/// is handled here; the rest goes to the main window, which plays the music.
 #[tauri::command]
 pub async fn music_island_command(app: AppHandle, command: Value) -> Result<(), String> {
     if let Some(name) = command.as_str() {
@@ -121,7 +201,8 @@ pub async fn music_island_command(app: AppHandle, command: Value) -> Result<(), 
                 island.expanded = expanded;
                 island.shown
             };
-            if shown && let Some(window) = app.get_webview_window(LABEL) {
+            // A transparent window keeps its size; the page animates the pill.
+            if !TRANSPARENT && shown && let Some(window) = app.get_webview_window(LABEL) {
                 place(&app, &window, expanded);
             }
             return Ok(());
@@ -142,4 +223,24 @@ pub async fn music_island_command(app: AppHandle, command: Value) -> Result<(), 
         }
     }
     app.emit_to("main", COMMAND_EVENT, command).map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pill_takes_the_mouse_only_over_itself() {
+        // A 400-wide window at x=100, y=8, at 1× and 2×.
+        let origin = (100.0, 8.0);
+        let centre = 100.0 + 200.0;
+        assert!(over_pill(origin, 1.0, false, (centre, 20.0)));
+        assert!(!over_pill(origin, 1.0, false, (centre, 60.0)), "below the resting pill");
+        assert!(!over_pill(origin, 1.0, false, (centre + 150.0, 20.0)), "beside the resting pill");
+        assert!(over_pill(origin, 1.0, true, (centre + 150.0, 100.0)), "inside the open pill");
+        assert!(!over_pill(origin, 1.0, true, (centre, 150.0)), "below the open pill");
+        let origin = (200.0, 16.0);
+        assert!(over_pill(origin, 2.0, false, (200.0 + 400.0, 16.0 + 60.0)));
+        assert!(!over_pill(origin, 2.0, false, (200.0 + 400.0, 16.0 + 80.0)));
+    }
 }

@@ -6,6 +6,7 @@ import {
   type IslandState,
 } from "../lib/island-protocol";
 import { formatTime } from "../lib/music-api";
+import { IS_WINDOWS } from "../lib/platform";
 import { Icon } from "./Icon";
 import { isLetterboxed, useMusicArt } from "./MusicArt";
 
@@ -70,21 +71,29 @@ export default function MusicIsland() {
     return () => window.clearInterval(timer);
   }, []);
 
+  // A short pause before opening, so passing over the pill doesn't open it,
+  // and a longer one before closing, as macOS does.
   const expand = () => {
     window.clearTimeout(closeTimer.current);
     if (open) return;
-    setOpen(true);
-    send("expand");
+    closeTimer.current = window.setTimeout(() => {
+      setOpen(true);
+      send("expand");
+    }, 90);
   };
   const collapse = () => {
     window.clearTimeout(closeTimer.current);
+    if (!open) return;
     closeTimer.current = window.setTimeout(() => {
       setOpen(false);
       send("collapse");
-    }, 450);
+    }, 380);
   };
 
-  if (!state) return <div className="island" aria-hidden="true" />;
+  // On Windows the window is transparent and the pill grows inside it;
+  // elsewhere the window is the pill and takes its size.
+  const stage = `island-stage${IS_WINDOWS ? "" : " is-fill"}`;
+  if (!state) return <div className={stage} aria-hidden="true" />;
   const playing = state.status === "playing" || state.status === "loading";
   const shownTime = dragAt ?? time;
   const shownProgress = state.duration ? Math.min(100, (shownTime / state.duration) * 100) : 0;
@@ -100,26 +109,40 @@ export default function MusicIsland() {
     setState({ ...state, position: seconds, at: Date.now() });
   };
 
+  const artClass = `island-art${isLetterboxed(state.artwork) ? " is-letterboxed" : ""}`;
+  const artwork = art ? <img src={art} alt="" draggable={false} /> : <Icon name={state.live ? "radio" : "music"} size={open ? 22 : 12} />;
+  const meter = (
+    <span className="island-meter" aria-hidden="true">
+      <span /><span /><span /><span />
+    </span>
+  );
+
   return (
-    <div
-      className={`island${open ? " is-open" : ""}${playing ? " is-playing" : ""}`}
-      onPointerEnter={expand}
-      onPointerLeave={collapse}
-    >
-      <button type="button" className="island-song" onClick={() => send("open")} title="Open in Anime3rb">
-        <span className={`island-art${isLetterboxed(state.artwork) ? " is-letterboxed" : ""}`}>
-          {art ? <img src={art} alt="" /> : <Icon name={state.live ? "radio" : "music"} size={open ? 22 : 14} />}
-        </span>
-        <span className="island-titles">
-          <span className="island-title" dir="auto">{state.title}</span>
-          {open && <span className="island-subtitle" dir="auto">{state.subtitle}</span>}
-        </span>
-        <span className="island-meter" aria-hidden="true">
-          <span /><span /><span /><span />
-        </span>
-      </button>
-      {open && (
-        <div className="island-panel">
+    <div className={stage}>
+      <div
+        className={`island${open ? " is-open" : ""}${playing ? " is-playing" : ""}`}
+        onPointerEnter={expand}
+        onPointerLeave={collapse}
+      >
+        {/* At rest: the cover and the level bars, like a Live Activity. */}
+        <div className="island-compact" aria-hidden={open}>
+          <span className={artClass}>{artwork}</span>
+          <span className="island-compact-title" dir="auto">{state.title}</span>
+          {meter}
+        </div>
+
+        {/* Open: the song, its progress and the controls. */}
+        <div className="island-expanded" aria-hidden={!open}>
+          <div className="island-head">
+            <button type="button" className="island-song" tabIndex={open ? 0 : -1} onClick={() => send("open")} title="Open in Anime3rb">
+              <span className={artClass}>{artwork}</span>
+              <span className="island-titles">
+                <span className="island-title" dir="auto">{state.title}</span>
+                <span className="island-subtitle" dir="auto">{state.subtitle}</span>
+              </span>
+            </button>
+            {meter}
+          </div>
           {state.live ? (
             <div className="island-live"><span />LIVE</div>
           ) : (
@@ -128,7 +151,7 @@ export default function MusicIsland() {
               <div
                 className={`island-bar${dragAt != null ? " is-dragging" : ""}`}
                 role="slider"
-                tabIndex={0}
+                tabIndex={open ? 0 : -1}
                 aria-label="Song position"
                 aria-valuemin={0}
                 aria-valuemax={Math.round(state.duration)}
@@ -160,21 +183,21 @@ export default function MusicIsland() {
             </div>
           )}
           <div className="island-controls">
-            <button type="button" aria-label="Previous" disabled={state.live} onClick={() => send("previous")}>
-              <Icon name="skip-previous" size={22} />
+            <button type="button" tabIndex={open ? 0 : -1} aria-label="Previous" disabled={state.live} onClick={() => send("previous")}>
+              <Icon name="skip-previous" size={20} />
             </button>
-            <button type="button" className="is-main" aria-label={playing ? "Pause" : "Play"} onClick={() => send("toggle")}>
-              <Icon name={playing ? "pause" : "play"} size={26} />
+            <button type="button" tabIndex={open ? 0 : -1} className="is-main" aria-label={playing ? "Pause" : "Play"} onClick={() => send("toggle")}>
+              <Icon name={playing ? "pause" : "play"} size={24} />
             </button>
-            <button type="button" aria-label="Next" disabled={state.live} onClick={() => send("next")}>
-              <Icon name="skip-forward" size={22} />
+            <button type="button" tabIndex={open ? 0 : -1} aria-label="Next" disabled={state.live} onClick={() => send("next")}>
+              <Icon name="skip-forward" size={20} />
+            </button>
+            <button type="button" tabIndex={open ? 0 : -1} className="island-close" aria-label="Hide until the next song" title="Hide until the next song" onClick={() => send("dismiss")}>
+              <Icon name="close" size={12} />
             </button>
           </div>
-          <button type="button" className="island-close" aria-label="Hide until the next song" title="Hide until the next song" onClick={() => send("dismiss")}>
-            <Icon name="close" size={14} />
-          </button>
         </div>
-      )}
+      </div>
     </div>
   );
 }

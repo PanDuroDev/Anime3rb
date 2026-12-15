@@ -51,3 +51,17 @@ it("shows paused lyrics without re-rendering on every playback-time read", async
   expect(errors.mock.calls.flat().join(" ")).not.toMatch(/Maximum update depth/);
   act(() => player.stopMusic());
 });
+
+it("holds lyrics timed to another cut until they are synced", async () => {
+  const { lyricsMismatch, lyricsOffset } = await import("./MusicPlayer");
+  const lyrics = { synced: [], plain: null, instrumental: false, durationSeconds: 236 };
+  expect(lyricsMismatch(lyrics, 238)).toBe(false);
+  expect(lyricsMismatch(lyrics, 260)).toBe(true);
+  expect(lyricsMismatch({ ...lyrics, durationSeconds: null }, 260)).toBe(false);
+  expect(lyricsMismatch(lyrics, 0)).toBe(false);
+  localStorage.setItem("music-lyrics-offsets", JSON.stringify({ "youtube:x": 4200, "youtube:y": "bad" }));
+  expect(lyricsOffset("youtube:x")).toBe(4200);
+  expect(lyricsOffset("youtube:y")).toBeUndefined();
+  expect(lyricsOffset("youtube:z")).toBeUndefined();
+  localStorage.removeItem("music-lyrics-offsets");
+});

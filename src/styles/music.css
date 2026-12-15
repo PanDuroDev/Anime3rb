@@ -741,6 +741,51 @@
 @keyframes now-playing-panel-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 
 /* Lyrics: the sung line is bright and sharp, the rest fade and blur by distance. */
+.music-lyrics-wrap { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.music-lyrics-wrap > .music-lyrics { flex: 1; min-height: 0; }
+.music-lyrics-timing {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 8px;
+  top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 4px 6px 4px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .28);
+  color: rgba(255, 255, 255, .75);
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: blur(12px);
+  opacity: .55;
+  transition: opacity .2s;
+}
+.music-lyrics-wrap:hover .music-lyrics-timing,
+.music-lyrics-timing:focus-within,
+.music-lyrics-timing:has(.music-lyrics-sync-note) { opacity: 1; }
+.music-lyrics-timing output { min-width: 44px; color: #fff; text-align: center; font-variant-numeric: tabular-nums; }
+.music-lyrics-timing button {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .14);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.music-lyrics-timing button:hover { background: rgba(255, 255, 255, .24); }
+.music-lyrics-timing button.is-text { font-size: 12px; }
+.music-lyrics-sync-note { display: flex; align-items: center; gap: 8px; padding-inline-end: 8px; line-height: 1.3; }
+/* Not following the song: every line reads the same, and each can be tapped. */
+.music-lyrics.is-unsynced li { opacity: .7; filter: none; transform: none; }
+.music-lyrics.is-unsynced li:hover { opacity: 1; }
 .music-lyrics {
   height: 100%;
   margin: 0;

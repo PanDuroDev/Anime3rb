@@ -111,6 +111,9 @@ pub struct MusicLyrics {
     pub synced: Option<Vec<LyricLine>>,
     pub plain: Option<String>,
     pub instrumental: bool,
+    /// The length of the recording the lyrics were timed to, when known. A
+    /// video of another length (an intro, a remix) won't match its timing.
+    pub duration_seconds: Option<f64>,
 }
 
 // ---------------------------------------------------------------- commands

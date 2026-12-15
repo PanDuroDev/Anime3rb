@@ -38,7 +38,13 @@ export type MusicHome = { sections: MusicSection[]; unavailable: string[] };
 export type MusicSearchResult = { tracks: MusicTrack[]; stations: MusicStation[]; unavailable: string[] };
 export type MusicStream = { url: string; fullLength: boolean; mime?: string | null };
 export type LyricLine = { timeMs: number; text: string };
-export type MusicLyrics = { synced?: LyricLine[] | null; plain?: string | null; instrumental: boolean };
+export type MusicLyrics = {
+  synced?: LyricLine[] | null;
+  plain?: string | null;
+  instrumental: boolean;
+  /** The length of the recording the lyrics were timed to. */
+  durationSeconds?: number | null;
+};
 
 export type MusicSearchSource = Exclude<MusicSource, "local"> | "radio";
 
