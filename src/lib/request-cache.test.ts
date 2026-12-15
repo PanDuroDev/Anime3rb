@@ -91,3 +91,21 @@ it("never extends stale data beyond its maximum stale deadline after a failed re
   await expect(cachedRequest(key, 1_000, nextFailure)).rejects.toThrow("provider unavailable");
   expect(nextFailure).toHaveBeenCalledTimes(1);
 });
+
+it("refreshing a cached key at capacity never evicts another entry", async () => {
+  vi.useFakeTimers();
+  const keys = Array.from({ length: 120 }, (_, index) => `capacity:${index}`);
+  for (const key of keys.slice(1)) {
+    await cachedRequest(key, 60_000, () => Promise.resolve(key));
+  }
+  // The newest entry expires sooner than the others.
+  await cachedRequest(keys[0], 1_000, () => Promise.resolve("first"));
+  vi.advanceTimersByTime(2_000);
+  await expect(cachedRequest(keys[0], 1_000, () => Promise.resolve("refreshed"))).resolves.toBe("refreshed");
+
+  const reload = vi.fn(() => Promise.resolve("reloaded"));
+  for (const key of keys.slice(1)) {
+    await expect(cachedRequest(key, 60_000, reload)).resolves.toBe(key);
+  }
+  expect(reload).not.toHaveBeenCalled();
+});

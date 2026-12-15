@@ -31,7 +31,8 @@ export function cachedRequest<T>(key: string, ttl: number, load: () => Promise<T
 
   const request = load()
     .then((value) => {
-      if (requestCache.size >= MAX_CACHE_ENTRIES) {
+      // Refreshing a key replaces its entry, so it never pushes another one out.
+      if (!requestCache.has(key) && requestCache.size >= MAX_CACHE_ENTRIES) {
         const expiredKey = [...requestCache].find(([, entry]) => entry.staleUntil <= Date.now())?.[0];
         const oldestKey = requestCache.keys().next().value;
         if (expiredKey) requestCache.delete(expiredKey);
@@ -39,6 +40,8 @@ export function cachedRequest<T>(key: string, ttl: number, load: () => Promise<T
       }
 
       const storedAt = Date.now();
+      // Re-inserted, so the oldest entry is the least recently stored one.
+      requestCache.delete(key);
       requestCache.set(key, {
         value,
         expiresAt: storedAt + ttl,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import ContextMenu, { contextMenuPoint } from "./ContextMenu";
 import { Icon } from "./Icon";
 import { Img } from "./Img";
@@ -191,7 +191,16 @@ function CardContextMenu({
   );
 }
 
-export function CardGrid({ items, open }: { items: Card[]; open: (url: string) => void }) {
+export function CardGrid({
+  items,
+  open,
+  footer,
+}: {
+  items: Card[];
+  open: (url: string) => void;
+  /** Extra content under a card, such as the providers a search result is on. */
+  footer?: (item: Card) => ReactNode;
+}) {
   const library = usePersonalLibrary();
   const [contextMenu, setContextMenu] = useState<CardMenuAt | null>(null);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
@@ -261,6 +270,7 @@ export function CardGrid({ items, open }: { items: Card[]; open: (url: string) =
             {savedAnime && contextMenu?.key === cardKey && (
               <CardContextMenu anime={savedAnime} x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} />
             )}
+            {footer?.(item)}
           </div>
         );
       })}

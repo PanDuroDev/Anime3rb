@@ -5,7 +5,10 @@
  * (src-tauri/src/providers.rs).
  *
  * This module has no runtime imports so node scripts can load it on its own.
- * Each `identityFromUrl` mirrors the provider's Rust `work_id`.
+ * Each `identityFromUrl` mirrors the provider's Rust `work_id`. The Rust test
+ * `frontend_definitions_match_the_registry` checks that this list names the
+ * registry's providers, in its order, with the same names and anime flag, so
+ * keep each definition's `id`, `name` and `anime` as its first three fields.
  */
 
 export type ProviderUrlIdentity = {
@@ -182,6 +185,18 @@ export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [anime3rb, cn
 
 export function providerDefinition(id: string | null | undefined): ProviderDefinition | undefined {
   return id ? PROVIDER_DEFINITIONS.find((definition) => definition.id === id) : undefined;
+}
+
+/**
+ * A provider's name for display: the registry's (the backend's) when given,
+ * then this build's definition, then the bare id for a provider this build
+ * does not know.
+ */
+export function providerDisplayName(
+  id: string,
+  registered: readonly { id: string; name: string }[] = [],
+): string {
+  return registered.find((entry) => entry.id === id)?.name ?? providerDefinition(id)?.name ?? id;
 }
 
 /** The provider whose page a plain HTTPS URL is, with the work it names. */

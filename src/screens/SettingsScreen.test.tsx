@@ -20,7 +20,7 @@ import { PREFERENCES_STORAGE_KEY, readPreferences } from "../lib/preferences";
 import { getAccountStorage } from "../lib/accounts";
 import { render, screen, userEvent } from "../test/test-utils";
 import SettingsScreen from "./SettingsScreen";
-import { getSelectedProvider } from "../lib/provider-selection";
+import { getExcludedSearchProviders, getSelectedProvider } from "../lib/provider-selection";
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -197,4 +197,35 @@ it("picks the content provider from the pop-up menu", async () => {
 
   expect(getSelectedProvider()).toBe("provider-b");
   expect(screen.getByRole("combobox", { name: "Content provider" }).textContent).toContain("Provider B");
+});
+
+it("switches providers on and off for search, keeping at least one", async () => {
+  localStorage.removeItem("anime3rb.search.excluded-providers");
+  vi.mocked(providerHealth).mockResolvedValue([
+    { id: "anime3rb", name: "Anime3rb", status: "healthy", consecutiveFailures: 0, lastSuccessAt: null, lastFailureAt: null, lastError: null, circuitOpenUntil: null },
+    { id: "provider-b", name: "Provider B", status: "healthy", consecutiveFailures: 0, lastSuccessAt: null, lastFailureAt: null, lastError: null, circuitOpenUntil: null },
+  ]);
+  const user = userEvent.setup();
+  render(
+    <SettingsScreen
+      themePreference="dark"
+      resolvedTheme="dark"
+      onThemePreferenceChange={vi.fn()}
+    />,
+  );
+
+  const providerB = await screen.findByRole("switch", { name: "Search Provider B" });
+  const anime3rb = screen.getByRole("switch", { name: "Search Anime3rb" });
+  expect(providerB.getAttribute("aria-checked")).toBe("true");
+  expect(anime3rb.getAttribute("aria-checked")).toBe("true");
+
+  await user.click(providerB);
+  expect(providerB.getAttribute("aria-checked")).toBe("false");
+  expect(getExcludedSearchProviders()).toEqual(["provider-b"]);
+  // The last provider in search cannot be switched off.
+  expect(anime3rb.hasAttribute("disabled")).toBe(true);
+
+  await user.click(providerB);
+  expect(getExcludedSearchProviders()).toEqual([]);
+  expect(anime3rb.hasAttribute("disabled")).toBe(false);
 });

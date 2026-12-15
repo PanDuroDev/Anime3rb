@@ -225,6 +225,36 @@ pub struct PlaybackOffer {
 /// Adapter contract for every content operation. The Tauri commands only
 /// resolve the provider and delegate; provider URLs, requests and parsers stay
 /// behind this boundary.
+///
+/// # The contract
+///
+/// * [`ProviderAdapter::entry`] names the provider: a stable lowercase slug
+///   id (it is stored in saved items and URLs, so it never changes), a display
+///   name and the [`Capabilities`] screens use to hide what it cannot serve.
+/// * Every operation has a default that fails with "Provider does not
+///   implement …" (or returns an empty/`None` value for optional
+///   enrichment), so an adapter implements only what its site offers.
+/// * Errors are plain `String`s shown to people, never panics. Network
+///   requests go through `provider_reliability`, which records each
+///   provider's health, retries and opens its circuit after repeated failures.
+/// * [`ProviderAdapter::search`] returns the site's own ranking; the `search`
+///   command cleans the query, retries Arabic spellings and ranks the results.
+///   The webview asks every provider at once (each with its own timeout) and
+///   merges the answers into one list (`src/lib/unified-search.ts`), so an
+///   adapter never searches other providers itself.
+///
+/// # Adding a provider
+///
+/// 1. A module under `providers/` with the adapter (most sites can build on
+///    [`site::Site`] for hosts, images and requests).
+/// 2. One line in [`OPTIONAL_PROVIDERS`], with its environment flag.
+/// 3. Its entry in `src/lib/provider-definitions.ts` (hosts and URL
+///    identity), with the same id, name and anime flag, in the same order. The
+///    `frontend_definitions_match_the_registry` test checks this.
+/// 4. Run the shared contract suite on it (`assert_provider_contract`).
+///
+/// Search, Settings, health and the provider menus pick it up from the
+/// registry with no further changes.
 pub trait ProviderAdapter: Send + Sync {
     fn entry(&self) -> ProviderEntry;
 
@@ -332,9 +362,12 @@ pub trait ProviderAdapter: Send + Sync {
 /// with the provider scraper so generic command handlers never own host logic.
 pub struct Anime3rbAdapter;
 
+/// The registered providers, in registration order: that order is the
+/// order Settings lists them in and the order a search across providers reads
+/// their results side by side, so it is kept rather than sorted by id.
 #[derive(Default)]
 pub struct ProviderRegistry {
-    adapters: BTreeMap<String, Box<dyn ProviderAdapter>>,
+    adapters: Vec<(String, Box<dyn ProviderAdapter>)>,
 }
 
 impl ProviderRegistry {
@@ -348,24 +381,26 @@ impl ProviderRegistry {
         if id.is_empty() {
             return Err("A provider must have a non-empty id".to_owned());
         }
-        if self.adapters.contains_key(id) {
+        if self.adapters.iter().any(|(registered, _)| registered == id) {
             return Err(format!("Provider '{id}' is already registered"));
         }
-        self.adapters.insert(id.to_owned(), adapter);
+        self.adapters.push((id.to_owned(), adapter));
         Ok(())
     }
 
     pub fn get(&self, id: &str) -> Result<&dyn ProviderAdapter, String> {
         self.adapters
-            .get(id)
-            .map(Box::as_ref)
+            .iter()
+            .find(|(registered, _)| registered == id)
+            .map(|(_, adapter)| adapter.as_ref())
             .ok_or_else(|| format!("Unknown provider '{id}'"))
     }
 
+    /// Every provider's entry, in registration order.
     pub fn entries(&self) -> Vec<ProviderEntry> {
         self.adapters
-            .values()
-            .map(|adapter| adapter.entry())
+            .iter()
+            .map(|(_, adapter)| adapter.entry())
             .collect()
     }
 
@@ -390,8 +425,9 @@ struct OptionalProvider {
     adapter: fn() -> Box<dyn ProviderAdapter>,
 }
 
-/// Every provider besides Anime3rb, in Settings order. Adding a provider is
-/// one module plus one line here (and its entry in src/lib/provider-definitions.ts).
+/// Every provider besides Anime3rb, in Settings order (the registry keeps it).
+/// Adding a provider is one module plus one line here (and its entry in
+/// src/lib/provider-definitions.ts); see [`ProviderAdapter`].
 const OPTIONAL_PROVIDERS: &[OptionalProvider] = &[
     OptionalProvider { flag: cno::ENABLE_FLAG, adapter: || Box::new(cno::CnoAdapter) },
     OptionalProvider { flag: topcinema::ENABLE_FLAG, adapter: || Box::new(topcinema::TopCinemaAdapter) },
@@ -727,6 +763,107 @@ mod contract_tests {
     }
 
     #[test]
+    fn the_registry_keeps_registration_order() {
+        let ids: Vec<String> = build_registry(|_| true).entries().into_iter().map(|entry| entry.id).collect();
+        assert_eq!(ids, ["anime3rb", "cno", "topcinema", "akwam", "arabseed"]);
+
+        let mut registry = ProviderRegistry::new();
+        for id in ["zeta", "alpha", "mid"] {
+            registry.register(fake(id, Capabilities::anime3rb(), None)).unwrap();
+        }
+        let ids: Vec<String> = registry.entries().into_iter().map(|entry| entry.id).collect();
+        assert_eq!(ids, ["zeta", "alpha", "mid"]);
+        assert!(registry.register(fake("alpha", Capabilities::anime3rb(), None)).is_err());
+        assert!(registry.register(fake("  ", Capabilities::anime3rb(), None)).is_err());
+    }
+
+    /// The webview keeps its own list of providers for URL recognition
+    /// (src/lib/provider-definitions.ts). It must name the same providers as
+    /// the registry, with the same names and anime flag, in the same order.
+    #[test]
+    fn frontend_definitions_match_the_registry() {
+        const DEFINITIONS: &str = include_str!("../../src/lib/provider-definitions.ts");
+        let definition = regex::Regex::new(
+            r#"(?m)^const (\w+): ProviderDefinition = \{\s*id: "([^"]+)",\s*name: "([^"]+)",\s*anime: (true|false),"#,
+        )
+        .unwrap();
+        let defined: Vec<(String, String, String, bool)> = definition
+            .captures_iter(DEFINITIONS)
+            .map(|found| (found[1].to_owned(), found[2].to_owned(), found[3].to_owned(), &found[4] == "true"))
+            .collect();
+        let order = regex::Regex::new(r"PROVIDER_DEFINITIONS: readonly ProviderDefinition\[\] = \[([^\]]*)\]")
+            .unwrap()
+            .captures(DEFINITIONS)
+            .expect("PROVIDER_DEFINITIONS is declared")[1]
+            .split(',')
+            .map(|name| name.trim().to_owned())
+            .filter(|name| !name.is_empty())
+            .collect::<Vec<_>>();
+
+        let listed: Vec<&(String, String, String, bool)> = order
+            .iter()
+            .map(|variable| {
+                defined
+                    .iter()
+                    .find(|(name, ..)| name == variable)
+                    .unwrap_or_else(|| panic!("no definition named {variable}"))
+            })
+            .collect();
+        let entries = build_registry(|_| true).entries();
+        assert_eq!(
+            listed.iter().map(|(_, id, ..)| id.as_str()).collect::<Vec<_>>(),
+            entries.iter().map(|entry| entry.id.as_str()).collect::<Vec<_>>(),
+            "provider-definitions.ts lists the registry's providers in its order"
+        );
+        for (entry, (_, id, name, anime)) in entries.iter().zip(listed) {
+            assert_eq!(&entry.name, name, "{id}: display names match");
+            assert_eq!(entry.capabilities.anime, *anime, "{id}: the anime flag matches its capabilities");
+        }
+    }
+
+    struct SlowProbe {
+        id: &'static str,
+        probes: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl ProviderAdapter for SlowProbe {
+        fn entry(&self) -> ProviderEntry {
+            ProviderEntry { id: self.id.to_owned(), name: self.id.to_owned(), capabilities: Capabilities::anime3rb() }
+        }
+
+        fn health_check(&self) -> AdapterFuture<'_, ()> {
+            let probes = self.probes.clone();
+            Box::pin(async move {
+                probes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                Err("still down".to_owned())
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn health_probes_run_at_the_same_time_and_keep_registry_order() {
+        let probes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut registry = ProviderRegistry::new();
+        for id in ["health-test-c", "health-test-a", "health-test-b"] {
+            registry
+                .register(Box::new(SlowProbe { id, probes: probes.clone() }))
+                .unwrap();
+        }
+        let registry: &'static ProviderRegistry = Box::leak(Box::new(registry));
+        let started = std::time::Instant::now();
+        let health = health_of(registry).await;
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(800),
+            "three 300 ms probes ran one after another: {:?}",
+            started.elapsed()
+        );
+        assert_eq!(probes.load(std::sync::atomic::Ordering::SeqCst), 3);
+        let ids: Vec<&str> = health.iter().map(|entry| entry.id.as_str()).collect();
+        assert_eq!(ids, ["health-test-c", "health-test-a", "health-test-b"]);
+    }
+
+    #[test]
     fn posters_route_to_the_provider_that_owns_their_host() {
         let all = build_registry(|_| true);
         assert_eq!(all.image_provider("image.tmdb.org"), Some(cno::CNO_PROVIDER_ID));
@@ -779,18 +916,34 @@ mod contract_tests {
     }
 }
 
+/// The longest one provider's health probe may hold up the Settings list.
+const HEALTH_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(12);
+
 #[tauri::command]
 pub async fn provider_health() -> Vec<ProviderHealth> {
-    let mut health = Vec::new();
-    for provider in registry().entries() {
-        let mut snapshot = provider_health_snapshot(&provider.id, &provider.name);
-        if snapshot.status == ProviderHealthState::Unknown {
-            if let Ok(adapter) = registry().get(&provider.id) {
-                let _ = adapter.health_check().await;
-            }
-            snapshot = provider_health_snapshot(&provider.id, &provider.name);
+    health_of(registry()).await
+}
+
+/// Every provider's health, in registration order. Providers with no recorded
+/// requests are probed at the same time, each within
+/// [`HEALTH_PROBE_TIMEOUT`], so one slow or hung provider no longer delays the
+/// others' rows (they used to be probed one after another).
+async fn health_of(registry: &'static ProviderRegistry) -> Vec<ProviderHealth> {
+    let entries = registry.entries();
+    let mut probes = tokio::task::JoinSet::new();
+    for entry in &entries {
+        if provider_health_snapshot(&entry.id, &entry.name).status != ProviderHealthState::Unknown {
+            continue;
         }
-        health.push(snapshot);
+        if let Ok(adapter) = registry.get(&entry.id) {
+            probes.spawn(async move {
+                let _ = tokio::time::timeout(HEALTH_PROBE_TIMEOUT, adapter.health_check()).await;
+            });
+        }
     }
-    health
+    while probes.join_next().await.is_some() {}
+    entries
+        .iter()
+        .map(|entry| provider_health_snapshot(&entry.id, &entry.name))
+        .collect()
 }

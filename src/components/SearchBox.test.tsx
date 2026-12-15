@@ -11,7 +11,7 @@ const registry = vi.hoisted(() => [
 ]);
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
-  return { ...actual, search: api.search, providerRegistry: () => Promise.resolve(registry) };
+  return { ...actual, search: api.search, loadProviderRegistry: () => Promise.resolve(registry) };
 });
 // Stands in for "Hide adult content": `pending` keeps the titles unchecked.
 const visibility = vi.hoisted(() => ({ pending: false }));
@@ -35,9 +35,11 @@ function Harness({ onSearch, onOpenTitle, provider }: {
 beforeEach(() => {
   vi.useFakeTimers();
   api.search.mockReset();
-  api.search.mockResolvedValue(results);
+  // Only Akwam has these titles; the other providers find nothing.
+  api.search.mockImplementation((_query: string, provider: string) => Promise.resolve(provider === "akwam" ? results : []));
   visibility.pending = false;
   localStorage.removeItem("anime3rb.provider");
+  localStorage.removeItem("anime3rb.search.excluded-providers");
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -66,8 +68,8 @@ it("lists matching titles with their posters while typing Arabic", async () => {
   render(<Harness onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
   const field = await typeAndWait("نَاروتو");
   expect(field.getAttribute("dir")).toBe("auto");
-  // Diacritics are dropped before the lookup.
-  expect(api.search).toHaveBeenCalledWith("ناروتو", "anime3rb");
+  // Diacritics are dropped before the lookup, and every provider is asked.
+  expect(api.search.mock.calls).toEqual([["ناروتو", "anime3rb"], ["ناروتو", "akwam"], ["ناروتو", "arabseed"]]);
   const options = screen.getAllByRole("option");
   expect(options).toHaveLength(3);
   expect(options[0].textContent).toBe("Search for “ناروتو”");
@@ -157,8 +159,10 @@ describe.each([
     const onOpenTitle = vi.fn();
     render(<Harness onSearch={vi.fn()} onOpenTitle={onOpenTitle} />);
     await typeAndWait(typed);
-    expect(api.search).toHaveBeenCalledTimes(1);
-    expect(api.search.mock.calls[0][0]).toBe(typed.replace(/\u0640/g, "").replace(/\s+/g, " ").trim());
+    expect(api.search).toHaveBeenCalledTimes(registry.length);
+    for (const call of api.search.mock.calls) {
+      expect(call[0]).toBe(typed.replace(/\u0640/g, "").replace(/\s+/g, " ").trim());
+    }
     const options = screen.getAllByRole("option");
     expect(options).toHaveLength(1 + results.length);
     fireEvent.click(options[1]);
@@ -166,26 +170,71 @@ describe.each([
   });
 });
 
+describe("search across providers", () => {
+  it("merges one title found on several providers into one row that names them", async () => {
+    api.search.mockImplementation((_query: string, provider: string) => Promise.resolve(
+      provider === "anime3rb"
+        ? [{ name: "Naruto Shippuden", url: "https://anime3rb.com/titles/naruto-shippuden", image: "a3.jpg" }]
+        : provider === "akwam" ? results : [],
+    ));
+    const onOpenTitle = vi.fn();
+    render(<Harness onSearch={vi.fn()} onOpenTitle={onOpenTitle} />);
+    await typeAndWait("naruto");
+    const options = screen.getAllByRole("option");
+    // The query row, the merged Shippuden row and Akwam's other title.
+    expect(options).toHaveLength(3);
+    const merged = options.find((option) => option.textContent?.includes("Naruto Shippuden"));
+    expect(merged?.textContent).toContain("Anime3rb · Akwam");
+    // The provider chosen in Settings opens first.
+    fireEvent.click(merged as HTMLElement);
+    expect(onOpenTitle).toHaveBeenCalledWith("https://anime3rb.com/titles/naruto-shippuden");
+  });
+
+  it("keeps the titles of providers that answered when another one fails", async () => {
+    api.search.mockImplementation((_query: string, provider: string) =>
+      provider === "anime3rb" ? Promise.reject(new Error("blocked")) : Promise.resolve(provider === "akwam" ? results : []));
+    render(<Harness onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
+    await typeAndWait("naruto");
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+  });
+
+  it("says titles could not be loaded only when every provider failed", async () => {
+    api.search.mockRejectedValue(new Error("offline"));
+    render(<Harness onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
+    await typeAndWait("naruto");
+    expect(screen.getByText(/Titles could not be loaded/)).not.toBeNull();
+  });
+
+  it("skips providers switched off for search in Settings", async () => {
+    localStorage.setItem("anime3rb.search.excluded-providers", JSON.stringify(["arabseed"]));
+    render(<Harness onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
+    await typeAndWait("naruto");
+    expect(api.search.mock.calls.map((call) => call[1])).toEqual(["anime3rb", "akwam"]);
+  });
+});
+
 describe("provider button", () => {
-  it("searches another provider without changing the one chosen in Settings", async () => {
+  it("narrows one search to a provider without changing the one chosen in Settings", async () => {
     const onSearch = vi.fn();
     render(<Harness onSearch={onSearch} onOpenTitle={vi.fn()} />);
     const field = await typeAndWait("one piece");
-    expect(api.search).toHaveBeenLastCalledWith("one piece", "anime3rb");
+    expect(api.search).toHaveBeenCalledTimes(3);
 
-    const button = screen.getByRole("button", { name: "Search provider: Anime3rb" });
+    const button = screen.getByRole("button", { name: "Search provider: All providers" });
     fireEvent.click(button);
     // The menu replaces the suggestions while it is open.
     expect(screen.queryByRole("listbox")).toBeNull();
     const items = screen.getAllByRole("menuitemradio");
-    expect(items.map((item) => item.textContent)).toEqual(["Anime3rbDefault", "Akwam", "ArabSeed"]);
+    expect(items.map((item) => item.textContent)).toEqual(["All providers", "Anime3rb", "Akwam", "ArabSeed"]);
     expect(items[0].getAttribute("aria-checked")).toBe("true");
 
-    fireEvent.click(items[1]);
+    api.search.mockClear();
+    fireEvent.click(items[2]);
     expect(screen.queryByRole("menu")).toBeNull();
     expect(screen.getByRole("button", { name: "Search provider: Akwam" })).toBeTruthy();
     await act(async () => { await vi.advanceTimersByTimeAsync(SUGGESTION_DELAY_MS + 10); });
-    expect(api.search).toHaveBeenLastCalledWith("one piece", "akwam");
+    expect(api.search.mock.calls).toEqual([["one piece", "akwam"]]);
     expect(screen.getAllByRole("option")).toHaveLength(3);
 
     fireEvent.submit(field.closest("form") as HTMLFormElement);
@@ -193,29 +242,29 @@ describe("provider button", () => {
     expect(localStorage.getItem("anime3rb.provider")).toBeNull();
   });
 
-  it("goes back to the Settings provider when it is picked again or the search reopens", async () => {
+  it("goes back to every provider when All is picked again or the search reopens", async () => {
     const onSearch = vi.fn();
     render(<Harness onSearch={onSearch} onOpenTitle={vi.fn()} />);
     let field = await typeAndWait("naruto");
-    fireEvent.click(screen.getByRole("button", { name: "Search provider: Anime3rb" }));
+    fireEvent.click(screen.getByRole("button", { name: "Search provider: All providers" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /ArabSeed/ }));
     fireEvent.click(screen.getByRole("button", { name: "Search provider: ArabSeed" }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: /Anime3rb/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /All providers/ }));
     fireEvent.submit(field.closest("form") as HTMLFormElement);
     expect(onSearch).toHaveBeenLastCalledWith("naruto");
 
     field = await typeAndWait("naruto");
-    fireEvent.click(screen.getByRole("button", { name: "Search provider: Anime3rb" }));
+    fireEvent.click(screen.getByRole("button", { name: "Search provider: All providers" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Akwam/ }));
     fireEvent.keyDown(field, { key: "Escape" });
     await typeAndWait("naruto");
-    expect(screen.getByRole("button", { name: "Search provider: Anime3rb" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Search provider: All providers" })).toBeTruthy();
   });
 
   it("starts from the provider of the results page on screen, and Escape closes only the menu", async () => {
     render(<Harness provider="akwam" onSearch={vi.fn()} onOpenTitle={vi.fn()} />);
     const field = await typeAndWait("naruto");
-    expect(api.search).toHaveBeenLastCalledWith("naruto", "akwam");
+    expect(api.search.mock.calls).toEqual([["naruto", "akwam"]]);
     fireEvent.click(screen.getByRole("button", { name: "Search provider: Akwam" }));
     expect(screen.getByRole("menu")).toBeTruthy();
     fireEvent.keyDown(field, { key: "Escape" });
