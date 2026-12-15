@@ -8,7 +8,7 @@ const lyrics = {
   durationSeconds: 200,
 };
 
-afterEach(() => localStorage.removeItem("music-lyrics-offsets"));
+afterEach(() => localStorage.removeItem("music-lyrics-offsets-2"));
 
 it("follows the song, a little early", () => {
   expect(sungLine(lyrics, "a", 9.8, 201)).toBe(1);
@@ -18,7 +18,7 @@ it("follows the song, a little early", () => {
 
 it("waits for the listener's timing on another cut, then uses it", () => {
   expect(sungLine(lyrics, "a", 15, 230)).toBe(-1);
-  localStorage.setItem("music-lyrics-offsets", JSON.stringify({ a: 30_000 }));
+  localStorage.setItem("music-lyrics-offsets-2", JSON.stringify({ a: 30_000 }));
   expect(sungLine(lyrics, "a", 45, 230)).toBe(1);
 });
 

@@ -59,9 +59,11 @@ it("holds lyrics timed to another cut until they are synced", async () => {
   expect(lyricsMismatch(lyrics, 260)).toBe(true);
   expect(lyricsMismatch({ ...lyrics, durationSeconds: null }, 260)).toBe(false);
   expect(lyricsMismatch(lyrics, 0)).toBe(false);
-  localStorage.setItem("music-lyrics-offsets", JSON.stringify({ "youtube:x": 4200, "youtube:y": "bad" }));
+  // A remix as long as the original still doesn't follow the original's times.
+  expect(lyricsMismatch({ ...lyrics, otherVersion: true }, 236)).toBe(true);
+  localStorage.setItem("music-lyrics-offsets-2", JSON.stringify({ "youtube:x": 4200, "youtube:y": "bad" }));
   expect(lyricsOffset("youtube:x")).toBe(4200);
   expect(lyricsOffset("youtube:y")).toBeUndefined();
   expect(lyricsOffset("youtube:z")).toBeUndefined();
-  localStorage.removeItem("music-lyrics-offsets");
+  localStorage.removeItem("music-lyrics-offsets-2");
 });

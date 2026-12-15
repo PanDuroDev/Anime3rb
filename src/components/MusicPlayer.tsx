@@ -347,7 +347,7 @@ function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: bool
         ) : (
           <span className="music-lyrics-sync-note">
             <Icon name="lyrics" size={14} />
-            This version's length differs from the lyrics. Tap the line being sung to sync them.
+            These lyrics were timed to another version of the song. Tap the line being sung to sync them.
           </span>
         )}
       </div>

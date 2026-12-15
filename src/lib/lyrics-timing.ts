@@ -60,10 +60,12 @@ export function lyricRows(lines: LyricLine[]): LyricRow[] {
 }
 
 /* How far a song's lyrics are moved from their own timing, per song. */
-const OFFSETS_KEY = "music-lyrics-offsets";
+// "-2": word timing changed which lyrics a song gets, so timing set for the
+// earlier ones would move these wrongly.
+const OFFSETS_KEY = "music-lyrics-offsets-2";
 const OFFSETS_LIMIT = 300;
 /** A video this much longer or shorter than the lyrics' recording is another cut. */
-export const LYRICS_LENGTH_TOLERANCE_S = 3;
+export const LYRICS_LENGTH_TOLERANCE_S = 2.5;
 
 function readOffsets(): Record<string, number> {
   try {
@@ -91,8 +93,9 @@ export function saveLyricsOffset(id: string, offset: number | undefined) {
   }
 }
 
-/** Whether the lyrics were timed to a recording of another length than this one. */
+/** Whether the lyrics were timed to another recording than this one: another version, or another length. */
 export function lyricsMismatch(lyrics: MusicLyrics, duration: number): boolean {
+  if (lyrics.otherVersion) return true;
   const timed = lyrics.durationSeconds ?? 0;
   return duration > 0 && timed > 0 && Math.abs(duration - timed) > LYRICS_LENGTH_TOLERANCE_S;
 }

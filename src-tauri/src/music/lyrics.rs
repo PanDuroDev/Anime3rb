@@ -176,29 +176,60 @@ pub(super) fn map_record(value: &Value) -> Option<MusicLyrics> {
         plain,
         instrumental,
         duration_seconds: number(value, "duration").filter(|seconds| *seconds > 0.0),
+        other_version: false,
     })
 }
 
-/// Best search hit: timed by word first, then by line, plain, instrumental,
-/// preferring records within 3 seconds of the known duration.
-pub(super) fn best_search_record(records: &[Value], duration: Option<f64>) -> Option<MusicLyrics> {
-    let close = |record: &Value| match (duration, number(record, "duration")) {
-        (Some(wanted), Some(found)) => (wanted - found).abs() <= 3.0,
-        _ => true,
-    };
+/// What kind of version a title names: "remix", "slowed", "live"… sorted, and
+/// empty for the song itself. A remix can be as long as the original and still
+/// start singing seconds later, so length alone doesn't tell them apart.
+fn version_tags(title: &str) -> Vec<String> {
+    static TAGS: OnceLock<regex::Regex> = OnceLock::new();
+    let tags = TAGS.get_or_init(|| {
+        regex::Regex::new(
+            r"(?ix)
+            \b(remix|slowed|sped\s*up|speed\s*up|nightcore|reverb|mashup)\b
+            # Ordinary words, which only name a version when set apart.
+            | [(\[【（][^)\]】）]*?\b(live|acoustic|cover|instrumental|karaoke|demo|piano|orchestral|edit|tv\s*size)\b
+            | \s-\s+(live\s+(?:at|from|in|version)|acoustic|instrumental|karaoke|demo|tv\s*size)\b",
+        )
+        .expect("valid version pattern")
+    });
+    let mut found: Vec<String> = tags
+        .captures_iter(title)
+        .filter_map(|hit| hit.iter().skip(1).flatten().next().map(|tag| tag.as_str().to_lowercase()))
+        .map(|tag| if tag.starts_with("live") { "live".to_owned() } else { tag.split_whitespace().collect::<String>().replace("speedup", "spedup") })
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// Lengths this close are the same recording.
+const SAME_LENGTH_S: f64 = 2.0;
+
+/// Best search hit for `title`: the same version and length first, then timed
+/// by word, by line, plain and instrumental, then the closest length. Lyrics
+/// of another version are marked so.
+pub(super) fn best_search_record(records: &[Value], title: &str, duration: Option<f64>) -> Option<MusicLyrics> {
+    let version = version_tags(title);
     let rank = |lyrics: &MusicLyrics| {
         if has_words(lyrics) { 0 } else if lyrics.synced.is_some() { 1 } else if lyrics.plain.is_some() { 2 } else { 3 }
     };
-    let candidates: Vec<(bool, MusicLyrics)> = records
+    records
         .iter()
-        .filter_map(|record| map_record(record).map(|lyrics| (close(record), lyrics)))
-        .collect();
-    let pool: Vec<&MusicLyrics> = if candidates.iter().any(|(close, _)| *close) {
-        candidates.iter().filter(|(close, _)| *close).map(|(_, lyrics)| lyrics).collect()
-    } else {
-        candidates.iter().map(|(_, lyrics)| lyrics).collect()
-    };
-    pool.into_iter().min_by_key(|lyrics| rank(lyrics)).cloned()
+        .filter_map(|record| {
+            let mut lyrics = map_record(record)?;
+            lyrics.other_version = version_tags(&text(record, "trackName").unwrap_or_default()) != version;
+            let apart = match (duration, number(record, "duration")) {
+                (Some(wanted), Some(found)) => (wanted - found).abs(),
+                _ => 0.0,
+            };
+            let key = (lyrics.other_version, apart > SAME_LENGTH_S, rank(&lyrics), (apart * 1000.0) as u64);
+            Some((key, lyrics))
+        })
+        .min_by_key(|(key, _)| *key)
+        .map(|(_, lyrics)| lyrics)
 }
 
 /// A song title without what uploads add to it: "(Slowed)", "[Remix]",
@@ -274,7 +305,8 @@ pub(super) fn word_timed_record(records: &[Value], title: &str, artist: &str, kn
             let found = fold(&text(record, "artistName").unwrap_or_default());
             !found.is_empty() && (artist.contains(&found) || found.contains(&artist))
         })
-        .filter(|record| number(record, "duration").is_some_and(|found| (found - length).abs() <= 2.0))
+        .filter(|record| version_tags(&text(record, "trackName").unwrap_or_default()) == version_tags(title))
+        .filter(|record| number(record, "duration").is_some_and(|found| (found - length).abs() <= SAME_LENGTH_S))
         .filter_map(map_record)
         .filter(|lyrics| has_words(lyrics) && lyrics.synced.as_ref().is_some_and(|other| aligned(other)))
         .min_by_key(|lyrics| lyrics.synced.as_ref().is_some_and(|other| latin_only(other) != latin_only(lines)))
@@ -321,7 +353,7 @@ pub(super) async fn find(
         params.push(("artist_name", artist));
     }
     let records = get_json_or_404(build_url(API, "/search", &params)?).await?.unwrap_or(Value::Null);
-    if let Some(lyrics) = best_search_record(records.as_array().map(Vec::as_slice).unwrap_or(&[]), duration) {
+    if let Some(lyrics) = best_search_record(records.as_array().map(Vec::as_slice).unwrap_or(&[]), title, duration) {
         return Ok(Some(lyrics));
     }
 
@@ -338,7 +370,7 @@ pub(super) async fn find(
         .await?
         .unwrap_or(Value::Null);
     let matching = matching_records(records.as_array().map(Vec::as_slice).unwrap_or(&[]), &plain, artist);
-    Ok(best_search_record(&matching[..matching.len().min(20)], duration))
+    Ok(best_search_record(&matching[..matching.len().min(20)], title, duration))
 }
 
 #[cfg(test)]
@@ -364,6 +396,28 @@ mod tests {
         assert!(parse_lyrics_file("lines:\n- text: a\n  start_ms: 1\n").is_none(), "lines only: the LRC is used");
         assert!(parse_lyrics_file("lines: [").is_none());
         assert!(parse_lyrics_file("").is_none());
+    }
+
+    #[test]
+    fn a_remix_never_takes_the_originals_times() {
+        assert!(version_tags("The City Holds My Heart").is_empty());
+        assert!(version_tags("Live Forever").is_empty());
+        assert!(version_tags("Idol [Official Video]").is_empty());
+        assert_eq!(version_tags("The City Holds My Heart ( Remix )"), ["remix"]);
+        assert_eq!(version_tags("Song (Slowed + Reverb)"), ["reverb", "slowed"]);
+        assert_eq!(version_tags("Song (Sped Up)"), version_tags("Song speed up"));
+        assert_eq!(version_tags("Song (Live at Wembley)"), version_tags("Song - Live from Paris"));
+        let record = |name: &str, duration: f64, lrc: &str| json!({ "trackName": name, "duration": duration, "syncedLyrics": lrc });
+        let original = record("Song", 251.0, "[00:01.50]Babe");
+        let remix = record("Song (Remix)", 240.0, "[00:20.00]Babe");
+        let pick = |records: &[Value], title: &str| {
+            let lyrics = best_search_record(records, title, Some(252.0)).unwrap();
+            (lyrics.synced.unwrap()[0].time_ms, lyrics.other_version)
+        };
+        // As long as the original, and still not it.
+        assert_eq!(pick(std::slice::from_ref(&original), "Song ( Remix )"), (1500, true));
+        assert_eq!(pick(&[original.clone(), remix.clone()], "Song ( Remix )"), (20_000, false));
+        assert_eq!(pick(&[remix, original], "Song"), (1500, false));
     }
 
     #[test]
@@ -400,6 +454,22 @@ mod tests {
     /// Real LRCLIB lookups for YouTube-style titles; run with --ignored.
     #[tokio::test]
     #[ignore]
+    async fn live_versions() {
+        for (title, length) in [
+            ("The City Holds My Heart ( Remix )", 252.0),
+            ("The City Holds My Heart (Official Video)", 256.0),
+            ("The City Holds My Heart", 243.0),
+            ("The City Holds My Heart [Slowed Down]", 304.0),
+        ] {
+            let lyrics = find(title, "Ghostly Kisses", None, Some(length)).await.unwrap().unwrap();
+            let words = has_words(&lyrics);
+            let first = lyrics.synced.as_ref().and_then(|lines| lines.first()).map(|line| line.time_ms);
+            println!("{title} {length}: first {first:?} of {:?}, other version {}, words {words}", lyrics.duration_seconds, lyrics.other_version);
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "talks to LRCLIB"]
     async fn live_youtube_titles() {
         for (title, artist) in [
             ("The City Holds My Heart ( Remix )", "Ghostly Kisses"),
@@ -505,12 +575,12 @@ mod tests {
             json!({"duration": 225.0, "plainLyrics": "plain close"}),
             json!({"duration": 224.0, "syncedLyrics": "[00:01.00]close"}),
         ];
-        let best = best_search_record(&records, Some(223.6)).unwrap();
+        let best = best_search_record(&records, "", Some(223.6)).unwrap();
         assert_eq!(best.synced.unwrap()[0].text, "close");
-        let best = best_search_record(&records[..2], Some(223.6)).unwrap();
+        let best = best_search_record(&records[..2], "", Some(223.6)).unwrap();
         assert_eq!(best.plain.as_deref(), Some("plain close"));
-        let best = best_search_record(&records[..1], Some(10.0)).unwrap();
+        let best = best_search_record(&records[..1], "", Some(10.0)).unwrap();
         assert_eq!(best.synced.unwrap()[0].text, "far");
-        assert!(best_search_record(&[], None).is_none());
+        assert!(best_search_record(&[], "", None).is_none());
     }
 }

@@ -49,6 +49,8 @@ export type MusicLyrics = {
   instrumental: boolean;
   /** The length of the recording the lyrics were timed to. */
   durationSeconds?: number | null;
+  /** From another version of the song, such as the original of a remix. */
+  otherVersion?: boolean;
 };
 
 export type MusicSearchSource = Exclude<MusicSource, "local"> | "radio";

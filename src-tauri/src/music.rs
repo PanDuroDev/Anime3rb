@@ -127,6 +127,9 @@ pub struct MusicLyrics {
     /// The length of the recording the lyrics were timed to, when known. A
     /// video of another length (an intro, a remix) won't match its timing.
     pub duration_seconds: Option<f64>,
+    /// The lyrics are from another version of the song (the original of a
+    /// remix, say), so their times don't apply even if the lengths agree.
+    pub other_version: bool,
 }
 
 // ---------------------------------------------------------------- commands
