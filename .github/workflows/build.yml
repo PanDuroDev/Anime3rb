@@ -608,11 +608,12 @@ jobs:
 
   ios:
     name: iOS app (unsigned IPA)
-    # After the macOS job, not beside it: two macOS jobs at once often wait
-    # for a hosted Mac until GitHub gives up on one of them.
-    needs: [prepare, preflight, macos]
+    needs: [prepare, preflight]
     if: "!cancelled() && needs.prepare.result != 'failure'"
-    runs-on: macos-latest
+    # An Intel Mac: hosted Apple-silicon Macs are often busy for so long
+    # that GitHub drops the job. Xcode there still builds the arm64 app.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
