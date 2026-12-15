@@ -22,6 +22,8 @@ assertExactSources(production, "default-src", ["'self'"]);
 assertExactSources(production, "base-uri", ["'self'"]);
 assertExactSources(production, "object-src", ["'none'"]);
 const embeddedPlayerOrigins = [
+  // Music: YouTube songs play in YouTube's privacy-enhanced embedded player.
+  "https://www.youtube-nocookie.com",
   "https://topcinema.media",
   "https://web.topcinema.cam",
   "https://web10.topcinema.cam",

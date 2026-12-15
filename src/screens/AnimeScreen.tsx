@@ -11,6 +11,7 @@ import { englishDescription, englishGenres } from "../lib/english-text";
 import FavoriteButton from "../components/FavoriteButton";
 import BrowseSelect from "../components/BrowseSelect";
 import { canonicalWorkIdFromMetadata } from "../lib/media-identity";
+import AnimeThemes from "../components/AnimeThemes";
 
 const EPISODES_PER_PAGE = 25;
 
@@ -336,6 +337,8 @@ export default function AnimeScreen({
         )}
       </section>
       )}
+
+      {mediaKind === "anime" && <AnimeThemes title={data.name} />}
 
       <section className="related-anime" aria-labelledby="related-anime-heading">
         <div className="section-head">

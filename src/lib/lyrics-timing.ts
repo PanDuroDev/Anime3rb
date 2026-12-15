@@ -1,0 +1,73 @@
+/**
+ * Following a song's synced lyrics: which line is sung, whether the lyrics
+ * were timed to this cut of the song, and the listener's timing per song.
+ * Shared by the Now Playing lyrics and the desktop island.
+ */
+import type { LyricLine, MusicLyrics } from "./music-api";
+
+export function activeLyricIndex(lines: LyricLine[], ms: number): number {
+  let low = 0;
+  let high = lines.length - 1;
+  let found = -1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (lines[middle].timeMs <= ms) {
+      found = middle;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return found;
+}
+
+/* How far a song's lyrics are moved from their own timing, per song. */
+const OFFSETS_KEY = "music-lyrics-offsets";
+const OFFSETS_LIMIT = 300;
+/** A video this much longer or shorter than the lyrics' recording is another cut. */
+export const LYRICS_LENGTH_TOLERANCE_S = 3;
+
+function readOffsets(): Record<string, number> {
+  try {
+    const value = JSON.parse(localStorage.getItem(OFFSETS_KEY) ?? "{}");
+    return value && typeof value === "object" ? value as Record<string, number> : {};
+  } catch {
+    return {};
+  }
+}
+
+export function lyricsOffset(id: string): number | undefined {
+  const value = readOffsets()[id];
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+export function saveLyricsOffset(id: string, offset: number | undefined) {
+  const offsets = readOffsets();
+  delete offsets[id];
+  if (offset !== undefined) offsets[id] = Math.round(offset);
+  const kept = Object.entries(offsets).slice(-OFFSETS_LIMIT);
+  try {
+    localStorage.setItem(OFFSETS_KEY, JSON.stringify(Object.fromEntries(kept)));
+  } catch {
+    // Timing just isn't remembered.
+  }
+}
+
+/** Whether the lyrics were timed to a recording of another length than this one. */
+export function lyricsMismatch(lyrics: MusicLyrics, duration: number): boolean {
+  const timed = lyrics.durationSeconds ?? 0;
+  return duration > 0 && timed > 0 && Math.abs(duration - timed) > LYRICS_LENGTH_TOLERANCE_S;
+}
+
+/**
+ * The line sung at `seconds` into the song, or -1: none yet, or lyrics that
+ * don't follow this cut until the listener syncs them.
+ */
+export function sungLine(lyrics: MusicLyrics | null | undefined, id: string, seconds: number, duration: number): number {
+  const lines = lyrics?.synced;
+  if (!lyrics || !lines?.length) return -1;
+  const offset = lyricsOffset(id);
+  if (offset === undefined && lyricsMismatch(lyrics, duration)) return -1;
+  // Lines change a little early, as Apple Music does, so they feel on time.
+  return activeLyricIndex(lines, seconds * 1000 + 250 - (offset ?? 0));
+}

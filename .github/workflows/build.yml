@@ -50,6 +50,12 @@ on:
 permissions:
   contents: read
 
+# Music: the YouTube Data API key is compiled into the app (option_env! in
+# src-tauri/src/music/youtube.rs). Without the secret, YouTube shows as
+# unavailable and the other sources still work.
+env:
+  YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+
 concurrency:
   # A release dispatch pushes its own version commit to main, which starts a
   # second run on the same ref. Keep release runs in their own group so that
@@ -645,6 +651,24 @@ jobs:
           set -euo pipefail
           npm run tauri ios init -- --ci
           npm run tauri icon -- src-tauri/icons/icon.png
+
+      # Background audio puts the music player in the Dynamic Island, on the
+      # lock screen and in Control Center. src-tauri/Info.ios.plist asks for
+      # it; this makes sure the generated project has it.
+      - name: Allow background audio
+        run: |
+          set -euo pipefail
+          plists=$(find src-tauri/gen/apple -name Info.plist -path '*_iOS/*' -not -path '*/build/*')
+          if [ -z "$plists" ]; then
+            echo "::warning::No iOS Info.plist was generated; background audio is not turned on."
+          fi
+          for plist in $plists; do
+            if ! /usr/libexec/PlistBuddy -c "Print :UIBackgroundModes" "$plist" 2>/dev/null | grep -qx '[[:space:]]*audio'; then
+              /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$plist" 2>/dev/null || true
+              /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes: string audio" "$plist"
+            fi
+            /usr/libexec/PlistBuddy -c "Print :UIBackgroundModes" "$plist"
+          done
 
       # There is no Apple developer account, so the app is built unsigned.
       # Sideloading apps (AltStore, Sideloadly) sign it with the user's own

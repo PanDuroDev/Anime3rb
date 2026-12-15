@@ -1,0 +1,231 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import {
+  traceIsland,
+  type IslandCommand,
+  type IslandState,
+} from "../lib/island-protocol";
+import { sungLine } from "../lib/lyrics-timing";
+import { formatTime, musicLyrics, type MusicLyrics } from "../lib/music-api";
+import { IS_WINDOWS } from "../lib/platform";
+import { Icon } from "./Icon";
+import { isLetterboxed, useMusicArt } from "./MusicArt";
+
+/** Buttons go through Rust, which owns this window, to the main window. */
+const send = (command: IslandCommand) => void invoke("music_island_command", { command }).catch(() => {});
+
+/** How often the island asks Rust for the song. */
+const POLL_MS = 500;
+
+/** The song's time, run forward between updates while it plays. */
+function useClock(state: IslandState | null, every: number): number {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (state?.status !== "playing") return;
+    const timer = window.setInterval(() => setTick((tick) => tick + 1), every);
+    return () => window.clearInterval(timer);
+  }, [state?.status, every]);
+  if (!state) return 0;
+  const running = state.status === "playing" ? (Date.now() - state.at) / 1000 : 0;
+  return state.duration ? Math.min(state.position + running, state.duration) : state.position + running;
+}
+
+/** The song's lyrics, when it has any; fetched once per song. */
+function useIslandLyrics(track: IslandState["track"]): MusicLyrics | null {
+  const [lyrics, setLyrics] = useState<{ id: string; lyrics: MusicLyrics | null } | null>(null);
+  const id = track?.id;
+  useEffect(() => {
+    if (!track) return;
+    let current = true;
+    musicLyrics(track).then(
+      (found) => { if (current) setLyrics({ id: track.id, lyrics: found }); },
+      () => { if (current) setLyrics({ id: track.id, lyrics: null }); },
+    );
+    return () => {
+      current = false;
+    };
+    // A new song is a new id; the rest of the track doesn't change with it.
+  }, [id]);
+  return lyrics && lyrics.id === id ? lyrics.lyrics : null;
+}
+
+/**
+ * The desktop Dynamic Island: a black pill at the top of the screen, outside
+ * the app. Compact, it shows the artwork, the song and a level meter; hovered,
+ * it opens to the controls and the song's progress.
+ */
+export default function MusicIsland() {
+  const [state, setState] = useState<IslandState | null>(null);
+  const [open, setOpen] = useState(false);
+  const [dragAt, setDragAt] = useState<number | null>(null);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const art = useMusicArt(state?.artwork ?? null);
+  const lyrics = useIslandLyrics(state?.track);
+  // Lyrics need a finer clock than the progress bar.
+  const time = useClock(state, lyrics?.synced?.length ? 200 : 500);
+  const lineIndex = state?.track ? sungLine(lyrics, state.track.id, time, state.duration) : -1;
+  const line = lineIndex >= 0 ? lyrics?.synced?.[lineIndex]?.text.trim() || "♪" : null;
+
+  useEffect(() => {
+    // The song comes from Rust, asked for in a loop: window events between
+    // the two windows proved unreliable on Windows.
+    let heard = false;
+    let busy = false;
+    let last = "";
+    traceIsland("island page loaded");
+    const ask = () => {
+      if (busy) return;
+      busy = true;
+      invoke<IslandState | null>("music_island_state")
+        .then((next) => {
+          if (!next) return;
+          if (!heard) traceIsland(`island got the song: ${next.title}`);
+          heard = true;
+          // Only a change re-renders (the time moves on its own between).
+          const key = `${next.title}|${next.subtitle}|${next.artwork}|${next.status}|${Math.round(next.position)}|${next.duration}`;
+          if (key === last) return;
+          last = key;
+          setState(next);
+        })
+        .catch(() => {})
+        .finally(() => { busy = false; });
+    };
+    ask();
+    const timer = window.setInterval(ask, POLL_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // A short pause before opening, so passing over the pill doesn't open it,
+  // and a longer one before closing, as macOS does.
+  const expand = () => {
+    window.clearTimeout(closeTimer.current);
+    if (open) return;
+    closeTimer.current = window.setTimeout(() => {
+      setOpen(true);
+      send("expand");
+    }, 90);
+  };
+  const collapse = () => {
+    window.clearTimeout(closeTimer.current);
+    if (!open) return;
+    closeTimer.current = window.setTimeout(() => {
+      setOpen(false);
+      send("collapse");
+    }, 380);
+  };
+
+  // On Windows the window is transparent and the pill grows inside it;
+  // elsewhere the window is the pill and takes its size.
+  const stage = `island-stage${IS_WINDOWS ? "" : " is-fill"}`;
+  if (!state) return <div className={stage} aria-hidden="true" />;
+  const playing = state.status === "playing" || state.status === "loading";
+  const shownTime = dragAt ?? time;
+  const shownProgress = state.duration ? Math.min(100, (shownTime / state.duration) * 100) : 0;
+  /** Seconds at the pointer on the progress bar. */
+  const at = (event: PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+    return ratio * state.duration;
+  };
+  const seekTo = (seconds: number) => {
+    send({ seek: seconds });
+    // Show the new time at once; the app's update follows.
+    setState({ ...state, position: seconds, at: Date.now() });
+  };
+
+  const artClass = `island-art${isLetterboxed(state.artwork) ? " is-letterboxed" : ""}`;
+  const artwork = art ? <img src={art} alt="" draggable={false} /> : <Icon name={state.live ? "radio" : "music"} size={open ? 22 : 12} />;
+  const meter = (
+    <span className="island-meter" aria-hidden="true">
+      <span /><span /><span /><span />
+    </span>
+  );
+
+  return (
+    <div className={stage}>
+      <div
+        className={`island${open ? " is-open" : ""}${playing ? " is-playing" : ""}`}
+        onPointerEnter={expand}
+        onPointerLeave={collapse}
+      >
+        {/* At rest: the cover and the level bars, like a Live Activity. */}
+        <div className="island-compact" aria-hidden={open}>
+          <span className={artClass}>{artwork}</span>
+          {/* The line being sung takes the title's place, as each line comes. */}
+          <span key={line ?? "title"} className={`island-compact-title${line ? " is-lyric" : ""}`} dir="auto">{line ?? state.title}</span>
+          {meter}
+        </div>
+
+        {/* Open: the song, its progress and the controls. */}
+        <div className="island-expanded" aria-hidden={!open}>
+          <div className="island-head">
+            <button type="button" className="island-song" tabIndex={open ? 0 : -1} onClick={() => send("open")} title="Open in Anime3rb">
+              <span className={artClass}>{artwork}</span>
+              <span className="island-titles">
+                <span className="island-title" dir="auto">{state.title}</span>
+                <span className="island-subtitle" dir="auto">{state.subtitle}</span>
+              </span>
+            </button>
+            {meter}
+          </div>
+          <p key={line ?? ""} className={`island-lyric${line ? "" : " is-empty"}`} dir="auto" aria-live="off">
+            {line ?? (lyrics?.synced?.length ? "♪" : "")}
+          </p>
+          {state.live ? (
+            <div className="island-live"><span />LIVE</div>
+          ) : (
+            <div className="island-progress">
+              <span>{formatTime(shownTime)}</span>
+              <div
+                className={`island-bar${dragAt != null ? " is-dragging" : ""}`}
+                role="slider"
+                tabIndex={open ? 0 : -1}
+                aria-label="Song position"
+                aria-valuemin={0}
+                aria-valuemax={Math.round(state.duration)}
+                aria-valuenow={Math.round(shownTime)}
+                aria-valuetext={formatTime(shownTime)}
+                onPointerDown={(event) => {
+                  if (!state.duration) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  setDragAt(at(event));
+                }}
+                onPointerMove={(event) => { if (dragAt != null) setDragAt(at(event)); }}
+                onPointerUp={(event) => {
+                  if (dragAt == null) return;
+                  seekTo(at(event));
+                  setDragAt(null);
+                }}
+                onPointerCancel={() => setDragAt(null)}
+                onKeyDown={(event) => {
+                  const step = event.key === "ArrowRight" ? 5 : event.key === "ArrowLeft" ? -5 : 0;
+                  if (!step || !state.duration) return;
+                  event.preventDefault();
+                  seekTo(Math.min(state.duration, Math.max(0, time + step)));
+                }}
+              >
+                <span className="island-bar-fill" style={{ width: `${shownProgress}%` }} />
+                <span className="island-bar-knob" style={{ left: `${shownProgress}%` }} />
+              </div>
+              <span>{state.duration ? `-${formatTime(Math.max(0, state.duration - shownTime))}` : "–:––"}</span>
+            </div>
+          )}
+          <div className="island-controls">
+            <button type="button" tabIndex={open ? 0 : -1} aria-label="Previous" disabled={state.live} onClick={() => send("previous")}>
+              <Icon name="skip-previous" size={20} />
+            </button>
+            <button type="button" tabIndex={open ? 0 : -1} className="is-main" aria-label={playing ? "Pause" : "Play"} onClick={() => send("toggle")}>
+              <Icon name={playing ? "pause" : "play"} size={24} />
+            </button>
+            <button type="button" tabIndex={open ? 0 : -1} aria-label="Next" disabled={state.live} onClick={() => send("next")}>
+              <Icon name="skip-forward" size={20} />
+            </button>
+            <button type="button" tabIndex={open ? 0 : -1} className="island-close" aria-label="Hide until the next song" title="Hide until the next song" onClick={() => send("dismiss")}>
+              <Icon name="close-fill" size={12} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

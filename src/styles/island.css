@@ -1,0 +1,254 @@
+/* The desktop Dynamic Island window: a black pill, nothing else. */
+
+html,
+body.island-body,
+body.island-body #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+body.island-body {
+  color: #fff;
+  font: 13px/1.25 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* The pill. Its two sizes match COMPACT and EXPANDED in music/island.rs. */
+.island-stage {
+  --compact-w: 230px;
+  --compact-h: 32px;
+  --open-w: 360px;
+  --open-h: 150px;
+  --spring: cubic-bezier(.3, 1.28, .48, 1);
+  --settle: cubic-bezier(.32, .72, 0, 1);
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.island {
+  position: relative;
+  flex: 0 0 auto;
+  width: var(--compact-w);
+  height: var(--compact-h);
+  overflow: hidden;
+  border-radius: calc(var(--compact-h) / 2);
+  background: #000;
+  /* Shadows stay well inside the window (FRAME in music/island.rs), which
+     would otherwise cut them off. */
+  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .1), 0 4px 12px rgba(0, 0, 0, .25);
+  animation: island-in .55s var(--spring);
+  /* Closing settles without overshoot; opening springs (below). */
+  transition:
+    width .42s var(--settle),
+    height .42s var(--settle),
+    border-radius .42s var(--settle),
+    box-shadow .42s var(--settle);
+}
+.island.is-open {
+  width: var(--open-w);
+  height: var(--open-h);
+  border-radius: 30px;
+  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 8px 22px rgba(0, 0, 0, .38);
+  transition:
+    width .55s var(--spring),
+    height .55s var(--spring),
+    border-radius .55s var(--spring),
+    box-shadow .55s var(--spring);
+}
+/* Without a transparent window, the window is the pill and takes its size. */
+.island-stage.is-fill .island,
+.island-stage.is-fill .island.is-open { width: 100%; height: 100%; animation: none; transition: border-radius .3s; }
+@keyframes island-in { from { transform: scale(.4, .6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.island button {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Both layers keep their own size and cross-fade while the pill grows. */
+.island-compact,
+.island-expanded {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  box-sizing: border-box;
+  translate: -50% 0;
+}
+.island-compact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: var(--compact-w);
+  height: var(--compact-h);
+  padding: 0 12px 0 5px;
+  transition: opacity .16s ease, filter .16s ease;
+}
+.island.is-open .island-compact { opacity: 0; filter: blur(3px); pointer-events: none; }
+.island-compact .island-art { width: 22px; height: 22px; border-radius: 50%; }
+.island.is-playing .island-compact .island-art { animation: island-spin 14s linear infinite; }
+.island-compact-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(255, 255, 255, .85);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+.island-expanded {
+  display: grid;
+  grid-template-rows: auto auto auto 1fr;
+  gap: 4px;
+  width: var(--open-w);
+  height: var(--open-h);
+  padding: 14px 18px 8px;
+  opacity: 0;
+  filter: blur(6px);
+  transform: scale(.92);
+  transform-origin: top center;
+  pointer-events: none;
+  transition: opacity .14s ease, filter .14s ease, transform .2s ease;
+}
+.island.is-open .island-expanded {
+  opacity: 1;
+  filter: none;
+  transform: none;
+  pointer-events: auto;
+  /* The content follows the pill, a beat later. */
+  transition: opacity .3s ease .1s, filter .3s ease .1s, transform .45s var(--spring) .08s;
+}
+.island-stage.is-fill .island-compact,
+.island-stage.is-fill .island-expanded { width: 100%; height: 100%; }
+
+.island-head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.island-song {
+  display: flex !important;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-align: start;
+}
+.island-art {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  background: #2c2c2e;
+  color: rgba(255, 255, 255, .7);
+}
+.island-head .island-art { width: 42px; height: 42px; border-radius: 10px; }
+.island-art img { width: 100%; height: 100%; object-fit: cover; }
+.island-art.is-letterboxed img { transform: scale(1.34); }
+@keyframes island-spin { to { transform: rotate(360deg); } }
+.island-titles { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.island-title,
+.island-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: plaintext; }
+.island-title { font-size: 14px; font-weight: 650; }
+.island-subtitle { color: rgba(255, 255, 255, .6); font-size: 12px; }
+
+.island-meter { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; height: 14px; }
+.island-meter span { width: 2.5px; height: 3px; border-radius: 2px; background: #ff375f; }
+.island-head .island-meter { height: 16px; margin-top: 3px; gap: 2.5px; }
+.island.is-playing .island-meter span { animation: island-meter .8s ease-in-out infinite alternate; }
+.island-meter span:nth-child(2) { animation-delay: -.25s !important; }
+.island-meter span:nth-child(3) { animation-delay: -.5s !important; }
+.island-meter span:nth-child(4) { animation-delay: -.65s !important; }
+@keyframes island-meter { from { height: 3px; } to { height: 100%; } }
+
+/* The line being sung: it rises in as each line comes. */
+.island-lyric {
+  height: 18px;
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+  animation: island-line .45s var(--spring);
+}
+.island-lyric.is-empty { animation: none; }
+.island-compact-title.is-lyric { color: #fff; animation: island-line .45s var(--spring); }
+@keyframes island-line { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+
+.island-progress {
+  display: grid;
+  grid-template-columns: 34px 1fr 38px;
+  align-items: center;
+  gap: 8px;
+  color: rgba(255, 255, 255, .55);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.island-progress span:last-child { text-align: end; }
+/* A tall hit area around a thin bar, which thickens while hovered or dragged. */
+.island-bar { position: relative; height: 14px; cursor: pointer; touch-action: none; outline: none; }
+.island-bar::before,
+.island-bar-fill {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 4px;
+  border-radius: 4px;
+  transform: translateY(-50%);
+  transition: height .15s;
+}
+.island-bar::before { right: 0; background: rgba(255, 255, 255, .2); }
+.island-bar-fill { background: #fff; }
+.island-bar:hover::before, .island-bar:hover .island-bar-fill,
+.island-bar.is-dragging::before, .island-bar.is-dragging .island-bar-fill { height: 6px; }
+.island-bar-knob {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: #fff;
+  transform: translateY(-50%) scale(0);
+  transition: transform .15s;
+}
+.island-bar:hover .island-bar-knob,
+.island-bar:focus-visible .island-bar-knob,
+.island-bar.is-dragging .island-bar-knob { transform: translateY(-50%) scale(1); }
+.island-live { display: flex; align-items: center; justify-content: center; gap: 6px; color: #ff375f; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+.island-live span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.island-controls { position: relative; display: flex; align-items: center; justify-content: center; gap: 22px; }
+.island-controls button { width: 32px; height: 32px; border-radius: 50%; transition: background .15s, transform .2s var(--spring); }
+.island-controls button:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
+.island-controls button:active:not(:disabled) { transform: scale(.86); }
+.island-controls button:disabled { opacity: .3; cursor: default; }
+.island-controls .is-main { width: 36px; height: 36px; }
+.island-controls .island-close {
+  position: absolute;
+  inset-inline-end: -8px;
+  width: 22px;
+  height: 22px;
+  color: rgba(255, 255, 255, .45);
+}
+.island-controls .island-close:hover { color: #fff; }
+.island svg { fill: currentColor; }
+
+@media (prefers-reduced-motion: reduce) {
+  .island, .island.is-open, .island-compact, .island-expanded, .island.is-open .island-expanded { transition-duration: .01s !important; }
+  .island, .island-art, .island-meter span, .island-lyric, .island-compact-title { animation: none !important; }
+}
