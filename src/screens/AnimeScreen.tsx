@@ -311,7 +311,7 @@ export default function AnimeScreen({
               disabled={activePage <= 1}
               onClick={() => changeEpisodePage(Math.max(1, activePage - 1))}
             >
-              <Icon name="arrowRight" size={18} />
+              <Icon name="arrow-right" size={18} />
             </button>
             <span className="episode-pagination-info" aria-live="polite">
               <span
@@ -331,7 +331,7 @@ export default function AnimeScreen({
               disabled={activePage >= pageCount}
               onClick={() => changeEpisodePage(Math.min(pageCount, activePage + 1))}
             >
-              <Icon name="arrowRight" size={18} />
+              <Icon name="arrow-right" size={18} />
             </button>
           </nav>
         )}

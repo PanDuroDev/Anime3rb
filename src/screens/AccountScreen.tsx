@@ -30,7 +30,6 @@ import {
   putAsset,
 } from "../lib/avatar-assets";
 import { processAvatarFile } from "../lib/avatar-image";
-import { BUNDLED_AVATARS } from "../lib/avatars";
 import { avatarPosterChoices, posterDataUrlToFile } from "../lib/avatar-posters";
 import { readProgress } from "../lib/api";
 import { readPersonalLibrary } from "../lib/personal-library";
@@ -221,11 +220,6 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not update the profile picture.");
     }
-  };
-
-  const chooseBundledAvatar = (id: string) => {
-    setNotice("");
-    applyAvatar({ kind: "bundled", id });
   };
 
   const onAvatarFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -558,23 +552,6 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
       <section className="settings-section" aria-labelledby="account-picture-title">
         <div className="settings-section-heading"><h2 id="account-picture-title">Profile picture</h2></div>
         <div className="settings-card">
-          <div className="settings-row account-pictures">
-            <span className="account-row-label">Characters</span>
-            <div className="avatar-choice-grid" role="group" aria-label="Bundled avatars">
-              {BUNDLED_AVATARS.map((avatar) => (
-                <button
-                  key={avatar.id}
-                  className="avatar-choice"
-                  type="button"
-                  aria-label={avatar.label}
-                  aria-pressed={current.avatar.kind === "bundled" && current.avatar.id === avatar.id}
-                  onClick={() => chooseBundledAvatar(avatar.id)}
-                >
-                  <ProfileAvatarImage avatar={{ kind: "bundled", id: avatar.id }} />
-                </button>
-              ))}
-            </div>
-          </div>
           {animePosters.length > 0 && (
             <div className="settings-row account-pictures">
               <span className="account-row-label">From your anime</span>

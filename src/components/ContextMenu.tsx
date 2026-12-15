@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 
 export type ContextMenuItem = {
   label: string;
-  icon: string;
+  icon: IconName;
   onSelect: () => void;
 };
 

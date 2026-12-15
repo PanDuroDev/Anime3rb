@@ -1632,7 +1632,7 @@ export default function Player({
             },
             ...(pipSupported ? [{
               label: pipActive ? "Exit Picture in Picture" : "Picture in Picture",
-              icon: "pip",
+              icon: "pip" as const,
               onSelect: () => {
                 const node = video.current;
                 if (!node) return;
@@ -1645,7 +1645,7 @@ export default function Player({
                 });
               },
             }] : []),
-            ...(cinemaAvailable || theater ? [{ label: theater ? "Exit Theater Mode" : "Theater Mode", icon: "cinema", onSelect: () => { void toggleTheaterMode(); } }] : []),
+            ...(cinemaAvailable || theater ? [{ label: theater ? "Exit Theater Mode" : "Theater Mode", icon: "cinema" as const, onSelect: () => { void toggleTheaterMode(); } }] : []),
             {
               label: fullscreen ? "Exit Full Screen" : "Full Screen",
               icon: fullscreen ? "fullscreen-exit" : "fullscreen",
@@ -2058,7 +2058,7 @@ export default function Player({
                     >
                       <span>Playback speed</span>
                       <span className="settings-value">{formatPlaybackRate(playbackRate)}</span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="arrow-right" size={16} />
                     </button>
                   )}
                   {serverOptions.length > 1 && (
@@ -2070,7 +2070,7 @@ export default function Player({
                     >
                       <span>Server</span>
                       <span className="settings-value">{currentServer?.displayName ?? ""}</span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="arrow-right" size={16} />
                     </button>
                   )}
                   {trackControlsAvailable && (
@@ -2081,7 +2081,7 @@ export default function Player({
                       aria-label="Open subtitle and audio track settings"
                     >
                       <span>Subtitles and audio</span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="arrow-right" size={16} />
                     </button>
                   )}
                   {!isEmbeddedSource && transcriptCues.length > 0 && (
@@ -2092,7 +2092,7 @@ export default function Player({
                       aria-label="Open transcript"
                     >
                       <span>Transcript</span>
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="arrow-right" size={16} />
                     </button>
                   )}
                   <button
@@ -2103,7 +2103,7 @@ export default function Player({
                   >
                     <span>Quality</span>
                     {currentQualityLabel && <span className="settings-value">{currentQualityLabel}</span>}
-                    <Icon name="arrowRight" size={16} />
+                    <Icon name="arrow-right" size={16} />
                   </button>
                 </>
               ) : settingsPage === "speed" ? (
@@ -2115,7 +2115,7 @@ export default function Player({
                       onClick={() => setSettingsPage("main")}
                       aria-label="Back to settings"
                     >
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="arrow-right" size={16} />
                     </button>
                     <span className="panel-title">Playback speed</span>
                   </div>
@@ -2152,7 +2152,7 @@ export default function Player({
                       onClick={() => setSettingsPage("main")}
                       aria-label="Back to settings"
                     >
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="arrow-right" size={16} />
                     </button>
                     <span className="panel-title">Server</span>
                   </div>
@@ -2194,7 +2194,7 @@ export default function Player({
                 <>
                   <div className="panel-header">
                     <button className="panel-back" type="button" onClick={() => setSettingsPage("main")} aria-label="Back to settings">
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="arrow-right" size={16} />
                     </button>
                     <span className="panel-title">Subtitles and audio</span>
                   </div>
@@ -2254,7 +2254,7 @@ export default function Player({
                 <>
                   <div className="panel-header">
                     <button className="panel-back" type="button" onClick={() => setSettingsPage("main")} aria-label="Back to settings">
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="arrow-right" size={16} />
                     </button>
                     <span className="panel-title">{providerTranscript?.label || "Transcript"}</span>
                   </div>
@@ -2294,7 +2294,7 @@ export default function Player({
                       onClick={() => setSettingsPage("main")}
                       aria-label="Back to settings"
                     >
-                      <Icon name="arrowRight" size={16} />
+                      <Icon name="arrow-right" size={16} />
                     </button>
                     <span className="panel-title">Quality</span>
                   </div>

@@ -251,7 +251,7 @@ export default function MusicSearchBox({
           onKeyDown={onKeyDown}
         />
         <button type="submit" aria-label="Search music">
-          <Icon name="search-fill" size={18} />
+          <Icon name="search" size={18} />
         </button>
         {active && (
           <button
@@ -265,7 +265,7 @@ export default function MusicSearchBox({
             onClick={() => setMenuOpen((open) => !open)}
           >
             <span>{scopeLabel(scope)}</span>
-            <Icon name="down-fill" size={14} />
+            <Icon name="chevron-down" size={14} />
           </button>
         )}
         {showMenu && (
@@ -310,7 +310,7 @@ export default function MusicSearchBox({
               onClick={runSearch}
               onPointerEnter={() => setHighlighted(0)}
             >
-              <span className="search-suggestion-icon" aria-hidden="true"><Icon name="search-fill" size={16} /></span>
+              <span className="search-suggestion-icon" aria-hidden="true"><Icon name="search" size={16} /></span>
               <span className="search-suggestion-text">
                 Search for “<bdi>{query}</bdi>”
               </span>

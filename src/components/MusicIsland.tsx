@@ -189,7 +189,7 @@ export default function MusicIsland() {
             {meter}
           </div>
           <p key={row?.timeMs ?? ""} className={`island-lyric${row ? "" : " is-empty"}${row?.words?.length ? " is-sung" : ""}`} dir="auto" aria-live="off">
-            {row ? lyricText(row) : lyrics?.synced?.length ? "♪" : ""}
+            {row ? lyricText(row) : lyrics?.synced?.length ? <Icon name="music" size={14} /> : null}
           </p>
           {state.live ? (
             <div className="island-live"><span />LIVE</div>
@@ -238,10 +238,10 @@ export default function MusicIsland() {
               <Icon name={playing ? "pause" : "play"} size={24} />
             </button>
             <button type="button" tabIndex={open ? 0 : -1} aria-label="Next" disabled={state.live} onClick={() => send("next")}>
-              <Icon name="skip-forward" size={20} />
+              <Icon name="skip-next" size={20} />
             </button>
             <button type="button" tabIndex={open ? 0 : -1} className="island-close" aria-label="Hide until the next song" title="Hide until the next song" onClick={() => send("dismiss")}>
-              <Icon name="close-fill" size={12} />
+              <Icon name="close" size={12} />
             </button>
           </div>
         </div>

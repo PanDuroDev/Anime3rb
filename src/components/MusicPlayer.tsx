@@ -34,7 +34,7 @@ import {
 } from "../lib/music-player";
 import { isTauri } from "@tauri-apps/api/core";
 import { IS_MACOS } from "../lib/platform";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import MusicArt, { useArtworkPalette, useMusicArt } from "./MusicArt";
 import { SungWords } from "./SungWords";
 
@@ -133,7 +133,7 @@ export function Scrubber({ player, live = false, compact = false }: { player: Mu
 }
 
 /** An icon that pops in when it changes, as SF Symbols do. */
-function SwapIcon({ name, size }: { name: string; size: number }) {
+function SwapIcon({ name, size }: { name: IconName; size: number }) {
   return <span key={name} className="music-icon-swap"><Icon name={name} size={size} /></span>;
 }
 
@@ -193,7 +193,7 @@ function VolumeControl({ player }: { player: MusicPlayerState }) {
   return (
     <div className="music-volume">
       <button type="button" className="music-control is-small" aria-label={player.muted ? "Unmute" : "Mute"} onClick={toggleMute}>
-        <Icon name={level === 0 ? "volume-mute-fill" : "volume-fill"} size={16} />
+        <Icon name={level === 0 ? "volume-mute" : "volume"} size={16} />
       </button>
       <input
         type="range"
@@ -223,7 +223,7 @@ function LikeButton({ item, size = 18 }: { item: PlayableItem; size?: number }) 
         toggleLiked(item);
       }}
     >
-      <SwapIcon name={liked ? "heart-fill" : "heart-outline"} size={size} />
+      <SwapIcon name={liked ? "heart" : "heart-outline"} size={size} />
     </button>
   );
 }
@@ -267,7 +267,7 @@ export function MiniPlayer() {
         </button>
         <PlayButton player={player} size={20} />
         <button type="button" className="music-control" aria-label="Next" onClick={next} disabled={player.index >= player.queue.length - 1 && player.repeat !== "all"}>
-          <Icon name="skip-forward" size={18} />
+          <Icon name="skip-next" size={18} />
         </button>
         <button type="button" className="music-control is-small music-optional" aria-label={`Repeat: ${player.repeat}`} aria-pressed={player.repeat !== "off"} onClick={cycleRepeat}>
           <Icon name={player.repeat === "one" ? "repeat-one" : "repeat"} size={16} />
@@ -283,7 +283,7 @@ export function MiniPlayer() {
         </button>
         <VolumeControl player={player} />
         <button type="button" className="music-control is-small" aria-label="Stop and close the player" onClick={stopMusic}>
-          <Icon name="close-fill" size={14} />
+          <Icon name="close" size={14} />
         </button>
       </div>
     </section>
@@ -369,7 +369,7 @@ function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: bool
   if (state.status === "error") return <p className="music-lyrics-note">Lyrics couldn't be loaded.</p>;
   const lyrics = state.lyrics;
   if (!lyrics) return <p className="music-lyrics-note">No lyrics for this song.</p>;
-  if (lyrics.instrumental) return <p className="music-lyrics-note">♪ Instrumental</p>;
+  if (lyrics.instrumental) return <p className="music-lyrics-note"><Icon name="music" size={22} /> Instrumental</p>;
   if (!lines) {
     return <div className="music-lyrics-plain" dir="auto">{lyrics.plain}</div>;
   }
@@ -379,9 +379,9 @@ function Lyrics({ item, playing, duration }: { item: PlayableItem; playing: bool
         {following ? (
           <>
             <span>Timing</span>
-            <button type="button" aria-label="Show lyrics earlier" onClick={() => changeOffset(shift - 500)}>−</button>
+            <button type="button" aria-label="Show lyrics earlier" onClick={() => changeOffset(shift - 500)}><Icon name="minimize" size={12} /></button>
             <output aria-live="polite">{formatOffset(shift)}</output>
-            <button type="button" aria-label="Show lyrics later" onClick={() => changeOffset(shift + 500)}>+</button>
+            <button type="button" aria-label="Show lyrics later" onClick={() => changeOffset(shift + 500)}><Icon name="plus" size={12} /></button>
             {offset !== undefined && (
               <button type="button" className="is-text" onClick={() => changeOffset(undefined)}>Reset</button>
             )}
@@ -451,7 +451,7 @@ function Queue({ player }: { player: MusicPlayerState }) {
                   </span>
                 </button>
                 <button type="button" className="music-control is-small" aria-label={`Remove ${itemTitle(item)} from the queue`} onClick={() => removeFromQueue(index)}>
-                  <Icon name="close-fill" size={12} />
+                  <Icon name="close" size={12} />
                 </button>
               </li>
             );
@@ -521,7 +521,7 @@ export function NowPlaying() {
       </div>
       <header className="now-playing-header" data-tauri-drag-region>
         <button type="button" className="music-control is-glass" aria-label="Close Now Playing" onClick={() => setExpanded(false)}>
-          <Icon name="down-fill" size={22} />
+          <Icon name="chevron-down" size={22} />
         </button>
         <div className="now-playing-tabs" role="group" aria-label="Side panel">
           <button type="button" aria-pressed={panel === "lyrics"} disabled={item.kind === "station"} onClick={() => setPanel(panel === "lyrics" ? null : "lyrics")}>
@@ -556,7 +556,7 @@ export function NowPlaying() {
             </button>
             <PlayButton player={player} size={40} />
             <button type="button" className="music-control is-large" aria-label="Next" onClick={next} disabled={player.index >= player.queue.length - 1 && player.repeat !== "all"}>
-              <Icon name="skip-forward" size={30} />
+              <Icon name="skip-next" size={30} />
             </button>
             <button type="button" className="music-control is-small" aria-label={`Repeat: ${player.repeat}`} aria-pressed={player.repeat !== "off"} onClick={cycleRepeat}>
               <Icon name={player.repeat === "one" ? "repeat-one" : "repeat"} size={20} />

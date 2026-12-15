@@ -87,7 +87,7 @@ function ScheduleEntry({ item }: { item: PersonalLibraryRecord }) {
           )}
           {state.status === "error" && (
             <div className="schedule-feedback is-error state-error" role="alert">
-              <span className="schedule-feedback-mark" aria-hidden="true">!</span>
+              <span className="schedule-feedback-mark" aria-hidden="true"><Icon name="warning" size={18} /></span>
               <div className="schedule-feedback-copy">
                 <strong>Could not load release dates</strong>
                 <p>{state.message}</p>
@@ -97,7 +97,7 @@ function ScheduleEntry({ item }: { item: PersonalLibraryRecord }) {
           )}
           {state.status === "success" && !state.data.matched && (
             <div className="schedule-feedback is-empty" role="status">
-              <span className="schedule-feedback-mark" aria-hidden="true">—</span>
+              <span className="schedule-feedback-mark" aria-hidden="true"><Icon name="calendar" size={18} /></span>
               <div className="schedule-feedback-copy">
                 <strong>No verified schedule</strong>
                 <p>No verified release schedule is available for this title.</p>
@@ -106,7 +106,7 @@ function ScheduleEntry({ item }: { item: PersonalLibraryRecord }) {
           )}
           {state.status === "success" && state.data.matched && state.data.episodes.length === 0 && (
             <div className="schedule-feedback is-empty" role="status">
-              <span className="schedule-feedback-mark" aria-hidden="true">—</span>
+              <span className="schedule-feedback-mark" aria-hidden="true"><Icon name="calendar" size={18} /></span>
               <div className="schedule-feedback-copy">
                 <strong>No upcoming episodes</strong>
                 <p>No upcoming episode dates are currently listed.</p>

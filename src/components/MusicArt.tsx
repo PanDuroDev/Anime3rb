@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { musicArtUrl } from "../lib/music-library";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 
 /* Cover art goes through Rust (the hosts vary and the CSP stays strict). */
 
@@ -70,7 +70,7 @@ export default function MusicArt({
   round = false,
 }: {
   src?: string | null;
-  icon?: string;
+  icon?: IconName;
   className?: string;
   round?: boolean;
 }) {

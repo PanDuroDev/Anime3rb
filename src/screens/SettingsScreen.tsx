@@ -489,7 +489,7 @@ export default function SettingsScreen({
                     // Folded so five providers still fit on one screen; an
                     // error stays visible below.
                     <details className="provider-health-details" open={provider.status === "unavailable"}>
-                      <summary>Details</summary>
+                      <summary>Details<Icon name="chevron-down" size={12} /></summary>
                       {provider.lastSuccessAt !== null && (
                         <p>Last successful request: {new Date(provider.lastSuccessAt).toLocaleString()}</p>
                       )}
@@ -564,7 +564,7 @@ export default function SettingsScreen({
                   {(pendingBackup.importReport.skippedLibrary > 0 ||
                     pendingBackup.importReport.skippedProgress > 0) && (
                     <p className="settings-note state-warning" role="status">
-                      <span className="settings-note-mark" aria-hidden="true">!</span>
+                      <span className="settings-note-mark" aria-hidden="true"><Icon name="warning" size={14} /></span>
                       <span>
                         Invalid records will be skipped: {pendingBackup.importReport.skippedLibrary} saved-title
                         and {pendingBackup.importReport.skippedProgress} watch-progress entries.
@@ -605,7 +605,7 @@ export default function SettingsScreen({
             )}
             {problem && (
               <p className="settings-note state-error" role="alert">
-                <span className="settings-note-mark" aria-hidden="true">!</span>
+                <span className="settings-note-mark" aria-hidden="true"><Icon name="warning" size={14} /></span>
                 <span>{problem}</span>
               </p>
             )}

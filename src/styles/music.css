@@ -816,6 +816,7 @@
   line-height: 1.5;
   white-space: pre-line;
 }
+.music-lyrics-note > svg { vertical-align: -.15em; }
 .music-lyrics-note { margin: 30vh 0 0; color: rgba(255, 255, 255, .6); font-size: 20px; font-weight: 700; text-align: center; }
 .music-lyrics-note.is-small { margin: 12px 0 0; font-size: 14px; text-align: start; }
 .music-lyrics-loading { display: grid; gap: 22px; padding-top: 30vh; }

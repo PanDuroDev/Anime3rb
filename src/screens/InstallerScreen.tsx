@@ -196,8 +196,8 @@ export default function InstallerScreen({ mode }: InstallerScreenProps) {
 
           {error && (
             <p className="installer-status state-error" role="alert">
-              <span aria-hidden="true">! </span>
-              {error}
+              <Icon name="warning" size={16} />
+              <span>{error}</span>
             </p>
           )}
 
