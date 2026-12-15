@@ -219,6 +219,8 @@ button.account-saved-row:focus-visible { outline: 2px solid var(--focus-ring); o
   .account-manage .account-row { flex-direction: column; align-items: stretch; gap: 8px; }
   .account-manage .account-row-field { flex: 0 0 auto; }
   .account-manage .account-identity-row { flex-wrap: wrap; }
+  .account-manage .account-identity-row > .settings-actions { flex: 1 0 100%; }
+  .account-manage .account-identity-row .settings-action { flex: 1 1 auto; }
   .account-manage .account-inline-row { flex-direction: row; align-items: center; }
   .account-gate { padding-top: 24px; }
   .account-gate .account-row-label { flex-basis: 104px; }
@@ -234,7 +236,7 @@ button.account-saved-row:focus-visible { outline: 2px solid var(--focus-ring); o
   .account-input { font-size: 16px; }
   html body .account-gate .account-submit { min-height: 48px; }
   .account-confirm { min-height: var(--hit-touch); }
-  :is(.account-manage, .account-gate, .profile-picker) :is(.settings-action, .file-pick-button) { min-height: 44px; }
+  :is(.settings-page, .account-gate, .profile-picker) :is(.settings-action, .settings-primary, .file-pick-button) { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .profile-tile-picture,

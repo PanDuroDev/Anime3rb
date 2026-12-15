@@ -34,7 +34,7 @@ import {
 } from "../lib/backup";
 import { pickBackupFile, readBackupFile, writeBackupFile } from "../lib/backup-file";
 import { readPersonalLibrary } from "../lib/personal-library";
-import { getAccountStorage } from "../lib/accounts";
+import { accountInitials, getAccountStorage, getAccountsStatus, subscribeAccounts } from "../lib/accounts";
 import {
   getPickerBackground,
   getPickerBackgroundPoster,
@@ -46,6 +46,7 @@ import { readAllTrackPreferences } from "../lib/media-tracks";
 import { readPreferences, setPreference, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
 import BrowseSelect from "../components/BrowseSelect";
 import FilePickButton from "../components/FilePickButton";
+import { ProfileAvatarImage } from "../components/ProfileAvatar";
 import {
   readAutoSkipEndingPreference,
   readAutoSkipOpeningPreference,
@@ -76,11 +77,31 @@ function healthLabel(status: ProviderHealth["status"]): string {
   }
 }
 
-const THEME_OPTIONS: Array<{ value: ThemePreference; title: string; description: string }> = [
-  { value: "light", title: "Light", description: "" },
-  { value: "dark", title: "Dark", description: "" },
-  { value: "system", title: "System", description: "Matches your device" },
+const THEME_OPTIONS: Array<{ value: ThemePreference; title: string }> = [
+  { value: "light", title: "Light" },
+  { value: "dark", title: "Dark" },
+  { value: "system", title: "System" },
 ];
+
+/** One on/off setting: what it does at the start of the row, its switch at the end. */
+function SwitchRow({ title, description, on, onToggle }: {
+  title: string;
+  description: string;
+  on: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="settings-row">
+      <div className="settings-row-copy">
+        <h3>{title}</h3>
+        <p>{description}</p>
+      </div>
+      <button className="settings-switch" type="button" role="switch" aria-label={title} aria-checked={on} onClick={onToggle}>
+        <ToggleSwitch on={on} />
+      </button>
+    </div>
+  );
+}
 
 export default function SettingsScreen({
   themePreference,
@@ -108,6 +129,9 @@ export default function SettingsScreen({
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
   const [backgroundRevision, setBackgroundRevision] = useState(0);
   const [backgroundError, setBackgroundError] = useState("");
+  const [accountsStatus, setAccountsStatus] = useState(getAccountsStatus);
+  const account = accountsStatus.corrupt ? null : accountsStatus.current;
+  useEffect(() => subscribeAccounts(() => setAccountsStatus(getAccountsStatus())), []);
   const currentAppearance = resolvedTheme === "dark" ? "Dark" : "Light";
 
   useEffect(() => {
@@ -303,35 +327,59 @@ export default function SettingsScreen({
         <h1 id="settings-title">Settings</h1>
       </header>
 
+      {onOpenAccount && (
+        <section className="settings-section" aria-labelledby="settings-account-title">
+          <div className="settings-section-heading">
+            <h2 id="settings-account-title">Account</h2>
+          </div>
+          <div className="settings-card">
+            <div className="settings-row">
+              {account ? (
+                <div className="account-identity">
+                  <ProfileAvatarImage avatar={account.avatar} large initials={accountInitials(account.displayName, account.email)} />
+                  <div className="account-identity-copy">
+                    <strong>{account.displayName || account.email || "Guest"}</strong>
+                    <small>{account.kind === "guest" ? "Guest profile" : account.email}</small>
+                  </div>
+                </div>
+              ) : (
+                <div className="settings-row-copy"><h3>Local profiles</h3></div>
+              )}
+              <div className="settings-actions">
+                <button className="settings-action" type="button" onClick={onOpenAccount}>Manage account</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="settings-section" aria-labelledby="settings-appearance-title">
         <div className="settings-section-heading">
-          <div>
-            <h2 id="settings-appearance-title">Appearance</h2>
-          </div>
+          <h2 id="settings-appearance-title">Appearance</h2>
         </div>
-
-        <div className="settings-card settings-appearance-card">
-          <div className="theme-options" role="group" aria-label="Theme">
-            {THEME_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                className="theme-option"
-                type="button"
-                aria-pressed={themePreference === option.value}
-                onClick={() => onThemePreferenceChange(option.value)}
-              >
-                <span className={`theme-option-preview is-${option.value}`} aria-hidden="true">
-                  <i /><i /><i />
-                </span>
-                <span className="theme-option-title">{option.title}</span>
-                {option.description && <span className="theme-option-description">{option.description}</span>}
-              </button>
-            ))}
+        <div className="settings-card">
+          <div className="settings-row settings-theme-row">
+            <div className="settings-row-copy">
+              <h3>Theme</h3>
+              {themePreference === "system" && <p aria-live="polite">Matches your device. Using {currentAppearance} mode.</p>}
+            </div>
+            <div className="theme-options" role="group" aria-label="Theme">
+              {THEME_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  className="theme-option"
+                  type="button"
+                  aria-pressed={themePreference === option.value}
+                  onClick={() => onThemePreferenceChange(option.value)}
+                >
+                  <span className={`theme-option-preview is-${option.value}`} aria-hidden="true">
+                    <i /><i /><i />
+                  </span>
+                  <span className="theme-option-title">{option.title}</span>
+                </button>
+              ))}
+            </div>
           </div>
-          {themePreference === "system" && (
-            <p className="settings-current" aria-live="polite">Using {currentAppearance} mode.</p>
-          )}
-
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Profile picker background</h3>
@@ -354,28 +402,30 @@ export default function SettingsScreen({
         </div>
       </section>
 
-      <section className="settings-section" aria-labelledby="settings-providers-title">
+      <section className="settings-section" aria-labelledby="settings-playback-title">
         <div className="settings-section-heading">
-          <div>
-            <h2 id="settings-providers-title">Providers</h2>
-          </div>
-          <div className="settings-actions">
-            <button
-              className="settings-action"
-              type="button"
-              disabled={providersLoading}
-              onClick={refreshProviderHealth}
-            >
-              Refresh
-            </button>
-          </div>
+          <h2 id="settings-playback-title">Playback</h2>
         </div>
-
         <div className="settings-card">
+          <SwitchRow title="Auto-play next episode" description="Plays the next episode when one ends." on={autoNext} onToggle={toggleAutoNext} />
+          <SwitchRow title="Auto-skip openings" description="Skips known openings." on={autoSkipOpening} onToggle={toggleAutoSkipOpening} />
+          <SwitchRow title="Auto-skip endings" description="Skips known endings." on={autoSkipEnding} onToggle={toggleAutoSkipEnding} />
+          <SwitchRow title="Cinematic light" description="A soft glow that matches the video." on={cinematicLight} onToggle={toggleCinematicLight} />
+          {IS_DESKTOP && IS_WINDOWS && (
+            <SwitchRow title="Desktop window halo" description="Extends the glow outside the window." on={desktopHalo} onToggle={toggleDesktopHalo} />
+          )}
+        </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="settings-content-title">
+        <div className="settings-section-heading">
+          <h2 id="settings-content-title">Content</h2>
+        </div>
+        <div className="settings-card has-select">
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Content provider</h3>
-              <p>Used for home and browse, and opened first when a search finds a title on several providers.</p>
+              <p>Used for Home and Browse, and opened first when a title is on several providers.</p>
             </div>
             <div className="settings-provider-select">
               <BrowseSelect
@@ -391,7 +441,23 @@ export default function SettingsScreen({
               />
             </div>
           </div>
+          <SwitchRow title="Hide adult content" description="Hides titles rated adult by their source." on={hideAdultContent} onToggle={toggleHideAdultContent} />
+        </div>
+      </section>
 
+      <section className="settings-section" aria-labelledby="settings-providers-title">
+        <div className="settings-section-heading">
+          <div>
+            <h2 id="settings-providers-title">Providers</h2>
+            <p>Turn a provider off to leave it out of search.</p>
+          </div>
+          <div className="settings-actions">
+            <button className="settings-action" type="button" disabled={providersLoading} onClick={refreshProviderHealth}>
+              Refresh
+            </button>
+          </div>
+        </div>
+        <div className="settings-card">
           <div className="settings-provider-health" aria-live="polite" aria-busy={providersLoading}>
             {providersLoading && (
               <p className="settings-note" role="status">Checking provider health…</p>
@@ -412,7 +478,7 @@ export default function SettingsScreen({
                 <div className="settings-row-copy">
                   <h3>{provider.name}</h3>
                   <p>
-                    <span className={`provider-health-state status-badge is-${provider.status}${provider.status === "healthy" ? " state-success" : provider.status === "degraded" ? " state-warning" : provider.status === "unavailable" ? " state-error" : ""}`}>
+                    <span className={`provider-health-state is-${provider.status}`}>
                       {healthLabel(provider.status)}
                     </span>
                     {provider.consecutiveFailures > 0
@@ -458,175 +524,6 @@ export default function SettingsScreen({
         </div>
       </section>
 
-      <section className="settings-section" aria-labelledby="settings-playback-title">
-        <div className="settings-section-heading">
-          <div>
-            <h2 id="settings-playback-title">Playback</h2>
-          </div>
-        </div>
-
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-copy">
-              <h3>Cinematic light</h3>
-              <p>A soft glow that matches the video.</p>
-            </div>
-            <button
-              className="settings-switch"
-              type="button"
-              role="switch"
-              aria-label="Cinematic light"
-              aria-checked={cinematicLight}
-              onClick={toggleCinematicLight}
-            >
-              <ToggleSwitch on={cinematicLight} />
-            </button>
-          </div>
-          {IS_DESKTOP && IS_WINDOWS && (
-            <div className="settings-row">
-              <div className="settings-row-copy">
-                <h3>Desktop window halo</h3>
-                <p>Extends the glow outside the window.</p>
-              </div>
-              <button
-                className="settings-switch"
-                type="button"
-                role="switch"
-                aria-label="Desktop window halo"
-                aria-checked={desktopHalo}
-                onClick={toggleDesktopHalo}
-              >
-                <ToggleSwitch on={desktopHalo} />
-              </button>
-            </div>
-          )}
-          <div className="settings-row">
-            <div className="settings-row-copy">
-              <h3>Auto-skip openings</h3>
-              <p>Skips known openings.</p>
-            </div>
-            <button
-              className="settings-switch"
-              type="button"
-              role="switch"
-              aria-label="Auto-skip openings"
-              aria-checked={autoSkipOpening}
-              onClick={toggleAutoSkipOpening}
-            >
-              <ToggleSwitch on={autoSkipOpening} />
-            </button>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-copy">
-              <h3>Auto-skip endings</h3>
-              <p>Skips known endings.</p>
-            </div>
-            <button
-              className="settings-switch"
-              type="button"
-              role="switch"
-              aria-label="Auto-skip endings"
-              aria-checked={autoSkipEnding}
-              onClick={toggleAutoSkipEnding}
-            >
-              <ToggleSwitch on={autoSkipEnding} />
-            </button>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-copy">
-              <h3>Auto-play next episode</h3>
-              <p>Plays the next episode when one ends.</p>
-            </div>
-            <button
-              className="settings-switch"
-              type="button"
-              role="switch"
-              aria-label="Auto-play next episode"
-              aria-checked={autoNext}
-              onClick={toggleAutoNext}
-            >
-              <ToggleSwitch on={autoNext} />
-            </button>
-          </div>
-        </div>
-      </section>
-      <section className="settings-section" aria-labelledby="settings-content-visibility-title">
-        <div className="settings-section-heading">
-          <div>
-            <h2 id="settings-content-visibility-title">Content visibility</h2>
-          </div>
-        </div>
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-copy">
-              <h3>Hide adult content</h3>
-              <p>Hides titles rated adult by their source.</p>
-            </div>
-            <button
-              className="settings-switch"
-              type="button"
-              role="switch"
-              aria-label="Hide adult content"
-              aria-checked={hideAdultContent}
-              onClick={toggleHideAdultContent}
-            >
-              <ToggleSwitch on={hideAdultContent} />
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {onOpenAccount && (
-        <section className="settings-section" aria-labelledby="settings-account-title">
-          <div className="settings-section-heading">
-            <div>
-              <h2 id="settings-account-title">Account</h2>
-            </div>
-          </div>
-          <div className="settings-card">
-            <div className="settings-row">
-              <div className="settings-row-copy">
-                <h3>Local profiles</h3>
-                <p>Profiles, picture, sign out.</p>
-              </div>
-              <div className="settings-actions">
-                <button className="settings-action" type="button" onClick={onOpenAccount}>Manage account</button>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      <section className="settings-section" aria-labelledby="settings-updates-title">
-        <div className="settings-section-heading">
-          <div>
-            <h2 id="settings-updates-title">Updates</h2>
-          </div>
-        </div>
-
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-copy">
-              <h3>Version {appVersion}</h3>
-              <p>
-                {IS_DESKTOP
-                  ? "Updates install in place."
-                  : IS_IOS
-                    ? "Updates download as an IPA for your sideloading app."
-                    : "Updates download as an APK."}
-              </p>
-            </div>
-            <div className="settings-actions">
-              <button className="settings-action" type="button" onClick={() => setUpdatesOpen(true)}>
-                Check for updates
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {updatesOpen && <UpdateWindow onClose={() => setUpdatesOpen(false)} />}
-
       {IS_DESKTOP && (
         <section className="settings-section" aria-labelledby="settings-data-title">
           <div className="settings-section-heading">
@@ -654,17 +551,15 @@ export default function SettingsScreen({
               </div>
 
               {pendingBackup && pendingSummary && (
-                <details className="settings-import" open>
-                  <summary className="settings-import-trigger">
-                    Review backup import
-                    <span className="settings-import-chevron" aria-hidden="true"><Icon name="chevron-down" size={16} /></span>
-                  </summary>
-                  <div className="settings-import-summary">
-                    <strong>Backup contents</strong>
-                    <p>
-                      This backup has {pendingSummary.favorites} favorites, {pendingSummary.watchlist} watchlist
-                      titles and {pendingSummary.progress} watch entries.
-                    </p>
+                <div role="group" aria-label="Review backup import">
+                  <div className="settings-row">
+                    <div className="settings-row-copy">
+                      <h3>Backup contents</h3>
+                      <p>
+                        This backup has {pendingSummary.favorites} favorites, {pendingSummary.watchlist} watchlist
+                        titles and {pendingSummary.progress} watch entries.
+                      </p>
+                    </div>
                   </div>
                   {(pendingBackup.importReport.skippedLibrary > 0 ||
                     pendingBackup.importReport.skippedProgress > 0) && (
@@ -676,43 +571,23 @@ export default function SettingsScreen({
                       </span>
                     </p>
                   )}
-                  <div className="settings-import-choices" role="group" aria-label="Import mode">
-                    <button
-                      className="settings-action"
-                      type="button"
-                      aria-pressed={policy === "merge"}
-                      onClick={() => setPolicy("merge")}
-                    >
-                      Merge
-                    </button>
-                    <button
-                      className="settings-action"
-                      type="button"
-                      aria-pressed={policy === "replace"}
-                      onClick={() => setPolicy("replace")}
-                    >
-                      Replace
-                    </button>
+                  <div className="settings-row">
+                    <div className="settings-row-copy">
+                      <h3>Import mode</h3>
+                      <p>{policy === "merge" ? "Keeps both, with the furthest progress." : "Uses only the backup."}</p>
+                    </div>
+                    <div className="settings-actions" role="group" aria-label="Import mode">
+                      <button className="settings-action" type="button" aria-pressed={policy === "merge"} onClick={() => setPolicy("merge")}>Merge</button>
+                      <button className="settings-action" type="button" aria-pressed={policy === "replace"} onClick={() => setPolicy("replace")}>Replace</button>
+                    </div>
                   </div>
-                  <p>
-                    {policy === "merge"
-                      ? "Keeps both, with the furthest progress."
-                      : "Uses only the backup."}
-                  </p>
-                  <div className="settings-actions">
-                    <button className="settings-action" type="button" disabled={busy} onClick={confirmImport}>
-                      Import backup
-                    </button>
-                    <button
-                      className="settings-action"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setPendingBackup(null)}
-                    >
-                      Cancel
-                    </button>
+                  <div className="settings-row account-row-end">
+                    <div className="settings-actions">
+                      <button className="settings-action" type="button" disabled={busy} onClick={() => setPendingBackup(null)}>Cancel</button>
+                      <button className="primary settings-primary" type="button" disabled={busy} onClick={confirmImport}>Import backup</button>
+                    </div>
                   </div>
-                </details>
+                </div>
               )}
             </div>
 
@@ -737,6 +612,34 @@ export default function SettingsScreen({
           </div>
         </section>
       )}
+
+      <section className="settings-section" aria-labelledby="settings-updates-title">
+        <div className="settings-section-heading">
+          <h2 id="settings-updates-title">Updates</h2>
+        </div>
+
+        <div className="settings-card">
+          <div className="settings-row">
+            <div className="settings-row-copy">
+              <h3>Version {appVersion}</h3>
+              <p>
+                {IS_DESKTOP
+                  ? "Updates install in place."
+                  : IS_IOS
+                    ? "Updates download as an IPA for your sideloading app."
+                    : "Updates download as an APK."}
+              </p>
+            </div>
+            <div className="settings-actions">
+              <button className="settings-action" type="button" onClick={() => setUpdatesOpen(true)}>
+                Check for updates
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {updatesOpen && <UpdateWindow onClose={() => setUpdatesOpen(false)} />}
     </section>
   );
 }

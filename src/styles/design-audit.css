@@ -181,21 +181,6 @@ html body #main-content > .empty-state { margin-top: 24px; }
 /* Sign in uses the sign-out glyph turned around (arrow into the door). */
 .account-menu-sign-in-icon { display: inline-grid; transform: scaleX(-1); }
 
-/* ---------- Settings on phones: switches stay on the right ----------
-   Rows stacked their switch on its own line under the label on narrow
-   screens. Rows with a switch now keep the iOS layout. */
-@media (max-width: 420px) {
-  html body .settings-row:has(> .settings-switch) {
-    flex-direction: row;
-    align-items: center;
-  }
-  html body .settings-row:has(> .settings-switch) .settings-switch {
-    align-self: center;
-    flex: 0 0 auto;
-    min-height: 44px;
-  }
-}
-
 /* ---------- Watch page ---------- */
 /* One scrolling episode list: off-screen rows are not laid out. */
 html body .side-list > .ep-card {
