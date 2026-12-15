@@ -17,8 +17,8 @@ const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/;
 const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const MAX_MEDIA_ID_LENGTH = 2048;
 const ACCOUNT_ID_PATTERN = /^[a-z0-9-]{1,64}$/i;
-export type MusicRouteSource = "deezer" | "audius" | "animethemes" | "radio";
-const MUSIC_SOURCES: ReadonlySet<string> = new Set(["deezer", "audius", "animethemes", "radio"]);
+export type MusicRouteSource = "youtube" | "deezer" | "audius" | "animethemes" | "radio";
+const MUSIC_SOURCES: ReadonlySet<string> = new Set(["youtube", "deezer", "audius", "animethemes", "radio"]);
 const REGISTERED_PROVIDER_IDS = new Set(PROVIDER_DEFINITIONS.map((definition) => definition.id));
 
 export type AppRoute =

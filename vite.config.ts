@@ -13,6 +13,7 @@ export default defineConfig(() => ({
       input: {
         main: "index.html",
         ambient: "ambient.html",
+        island: "island.html",
       },
     },
   },

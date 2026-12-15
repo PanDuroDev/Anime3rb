@@ -34,6 +34,7 @@ import {
 } from "../lib/music-player";
 import { isTauri } from "@tauri-apps/api/core";
 import { IS_MACOS } from "../lib/platform";
+import { setYouTubeSlot } from "../lib/youtube-player";
 import { Icon } from "./Icon";
 import MusicArt, { useArtworkPalette, useMusicArt } from "./MusicArt";
 
@@ -381,6 +382,16 @@ function Queue({ player }: { player: MusicPlayerState }) {
  * The full-window player: the artwork's colours drift behind a large cover,
  * with synced lyrics or the queue beside it, like Music on macOS.
  */
+/** Where YouTube's player sits in Now Playing: the video takes the artwork's place. */
+function YouTubeSlot() {
+  const slot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setYouTubeSlot(slot.current);
+    return () => setYouTubeSlot(null);
+  }, []);
+  return <div ref={slot} className="now-playing-art is-video" aria-hidden="true" />;
+}
+
 export function NowPlaying() {
   const player = useMusicPlayer();
   const item = currentItem(player);
@@ -445,9 +456,13 @@ export function NowPlaying() {
 
       <div className="now-playing-body">
         <div className="now-playing-main">
-          <div className="now-playing-art">
-            <MusicArt src={itemArtwork(item)} icon={item.kind === "station" ? "radio" : "music"} />
-          </div>
+          {item.kind === "track" && item.track.source === "youtube" ? (
+            <YouTubeSlot />
+          ) : (
+            <div className="now-playing-art">
+              <MusicArt src={itemArtwork(item)} icon={item.kind === "station" ? "radio" : "music"} />
+            </div>
+          )}
           <div className="now-playing-info">
             <div className="now-playing-titles">
               <h2 dir="auto">{itemTitle(item)}</h2>

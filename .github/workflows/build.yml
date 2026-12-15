@@ -50,6 +50,12 @@ on:
 permissions:
   contents: read
 
+# Music: the YouTube Data API key is compiled into the app (option_env! in
+# src-tauri/src/music/youtube.rs). Without the secret, YouTube shows as
+# unavailable and the other sources still work.
+env:
+  YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+
 concurrency:
   # A release dispatch pushes its own version commit to main, which starts a
   # second run on the same ref. Keep release runs in their own group so that

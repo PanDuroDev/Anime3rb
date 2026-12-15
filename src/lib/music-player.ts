@@ -9,6 +9,15 @@ import {
   type PlayableItem,
 } from "./music-api";
 import { localTrackFile, rememberPlayed } from "./music-library";
+import {
+  closeYouTube,
+  loadYouTube,
+  pauseYouTube,
+  playYouTube,
+  seekYouTube,
+  setYouTubeMuted,
+  setYouTubeVolume,
+} from "./youtube-player";
 
 /*
  * One audio element for the whole app, outside React, so music keeps playing
@@ -118,8 +127,21 @@ export function useMusicPlayer(): MusicPlayerState {
 
 export const currentItem = (value = state): PlayableItem | null => value.queue[value.index] ?? null;
 
+const isYouTube = (item: PlayableItem | null | undefined): boolean =>
+  item?.kind === "track" && item.track.source === "youtube";
+const youTubeId = (item: PlayableItem) => (item.kind === "track" ? item.track.id.slice("youtube:".length) : "");
+
+/* YouTube reports its time a few times a second; between reports the time
+   is carried forward from the clock, so lyrics stay smooth. */
+let youTubeClock = { time: 0, at: 0 };
+
 /** The live playback position, for smooth lyrics and the scrubber. */
 export function currentTime(): number {
+  if (isYouTube(currentItem())) {
+    const running = state.status === "playing" ? (performance.now() - youTubeClock.at) / 1000 : 0;
+    const time = youTubeClock.time + Math.min(running, 2);
+    return state.duration ? Math.min(time, state.duration) : time;
+  }
   return audio?.currentTime ?? state.position;
 }
 
@@ -169,6 +191,49 @@ async function sourceFor(item: PlayableItem): Promise<string> {
   return stream.url;
 }
 
+function loadFromYouTube(item: PlayableItem, token: number) {
+  let remembered = false;
+  let lastTick = 0;
+  youTubeClock = { time: 0, at: performance.now() };
+  loadYouTube(youTubeId(item), {
+    onReady: () => undefined,
+    onState: (code) => {
+      if (token !== loadToken) return;
+      if (code === 1) {
+        if (state.status !== "playing") emit({ status: "playing", error: null });
+        youTubeClock = { time: youTubeClock.time, at: performance.now() };
+        if (!remembered) {
+          remembered = true;
+          rememberPlayed(item);
+        }
+      } else if (code === 2 && state.status !== "paused") {
+        youTubeClock = { time: currentTime(), at: performance.now() };
+        emit({ status: "paused" });
+      } else if (code === 3 && state.status === "playing") {
+        emit({ status: "loading" });
+      } else if (code === 0 && state.status !== "idle") {
+        onEnded();
+      }
+    },
+    onTime: (seconds, duration) => {
+      if (token !== loadToken) return;
+      youTubeClock = { time: seconds, at: performance.now() };
+      const now = performance.now();
+      if (now - lastTick < 250) return;
+      lastTick = now;
+      emit({ position: seconds, ...(duration > 0 ? { duration } : {}) });
+      updatePositionState();
+    },
+    onError: (code) => {
+      if (token !== loadToken) return;
+      // 101 and 150: the owner doesn't allow playback in other apps.
+      fail(code === 101 || code === 150
+        ? "The owner of this video doesn't allow it to play outside YouTube."
+        : code === 100 ? "This video was removed from YouTube." : "YouTube couldn't play this song.");
+    },
+  }, { volume: state.volume, muted: state.muted });
+}
+
 async function load(index: number, autoplay = true) {
   window.clearTimeout(skipTimer);
   const item = state.queue[index];
@@ -178,6 +243,11 @@ async function load(index: number, autoplay = true) {
   media.pause();
   emit({ index, status: "loading", error: null, position: 0, duration: item.kind === "track" ? item.track.durationSeconds ?? 0 : 0 });
   void updateMediaSession(item);
+  if (isYouTube(item)) {
+    loadFromYouTube(item, token);
+    return;
+  }
+  closeYouTube();
   try {
     const src = await sourceFor(item);
     if (token !== loadToken) return;
@@ -229,6 +299,11 @@ async function onError() {
 
 function onEnded() {
   if (state.repeat === "one") {
+    if (isYouTube(currentItem())) {
+      seekYouTube(0);
+      playYouTube();
+      return;
+    }
     audio!.currentTime = 0;
     void audio!.play();
     return;
@@ -275,6 +350,11 @@ export function togglePlay() {
     void load(state.index);
     return;
   }
+  if (isYouTube(currentItem())) {
+    if (state.status === "playing" || state.status === "loading") pauseYouTube();
+    else playYouTube();
+    return;
+  }
   if (media.paused) {
     if (!media.src) void load(state.index);
     else void media.play().catch(() => emit({ status: "paused" }));
@@ -284,8 +364,15 @@ export function togglePlay() {
 }
 
 export function pauseMusic() {
+  if (isYouTube(currentItem())) {
+    if (state.status === "playing" || state.status === "loading") pauseYouTube();
+    return;
+  }
   if (audio && !audio.paused) audio.pause();
 }
+
+/** Whether something is playing or about to. */
+const isPlaying = () => state.status === "playing" || state.status === "loading";
 
 export function next() {
   if (!state.queue.length) return;
@@ -297,7 +384,7 @@ export function previous() {
   if (!state.queue.length) return;
   if (currentTime() > PREVIOUS_RESTARTS_AFTER || state.index === 0) {
     seek(0);
-    if (audio?.paused) togglePlay();
+    if (!isPlaying()) togglePlay();
     return;
   }
   void load(state.index - 1);
@@ -308,8 +395,15 @@ export function jumpTo(index: number) {
 }
 
 export function seek(seconds: number) {
-  const media = element();
   if (!Number.isFinite(seconds)) return;
+  if (isYouTube(currentItem())) {
+    const at = Math.max(0, state.duration ? Math.min(seconds, state.duration - 0.25) : seconds);
+    seekYouTube(at);
+    youTubeClock = { time: at, at: performance.now() };
+    emit({ position: at });
+    return;
+  }
+  const media = element();
   const limit = state.duration || media.duration || 0;
   media.currentTime = Math.max(0, limit ? Math.min(seconds, limit - 0.25) : seconds);
   emit({ position: media.currentTime });
@@ -319,12 +413,15 @@ export function setVolume(volume: number) {
   const value = Math.min(1, Math.max(0, volume));
   element().volume = value;
   element().muted = value === 0;
+  setYouTubeVolume(value);
+  setYouTubeMuted(value === 0);
   emit({ volume: value, muted: value === 0 });
 }
 
 export function toggleMute() {
   const media = element();
   media.muted = !state.muted;
+  setYouTubeMuted(media.muted);
   emit({ muted: media.muted });
 }
 
@@ -383,6 +480,7 @@ export function stopMusic() {
     audio.removeAttribute("src");
     audio.load();
   }
+  closeYouTube();
   releaseObjectUrl();
   unshuffled = null;
   emit({ queue: [], index: -1, status: "idle", error: null, position: 0, duration: 0, expanded: false });
@@ -428,12 +526,15 @@ async function updateMediaSession(item: PlayableItem) {
 }
 
 function updatePositionState() {
-  if (!("mediaSession" in navigator) || !audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+  if (!("mediaSession" in navigator)) return;
+  const youTube = isYouTube(currentItem());
+  const duration = youTube ? state.duration : audio?.duration ?? 0;
+  if (!Number.isFinite(duration) || duration <= 0) return;
   try {
     navigator.mediaSession.setPositionState({
-      duration: audio.duration,
-      position: Math.min(audio.currentTime, audio.duration),
-      playbackRate: audio.playbackRate || 1,
+      duration,
+      position: Math.min(currentTime(), duration),
+      playbackRate: youTube ? 1 : audio?.playbackRate || 1,
     });
   } catch {
     // Older webviews reject position updates.
@@ -442,7 +543,7 @@ function updatePositionState() {
 
 if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
   const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
-    ["play", () => { if (!audio || audio.paused) togglePlay(); }],
+    ["play", () => { if (!isPlaying()) togglePlay(); }],
     ["pause", () => pauseMusic()],
     ["nexttrack", () => next()],
     ["previoustrack", () => previous()],

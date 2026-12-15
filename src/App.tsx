@@ -24,6 +24,8 @@ import {
 import { parseRoute, providerUrlFromMediaId, serializeRoute, type AppRoute, type MusicRouteSource } from "./lib/routes";
 import { MiniPlayer, NowPlaying } from "./components/MusicPlayer";
 import { pauseMusic, setExpanded as setMusicExpanded, useMusicPlayer } from "./lib/music-player";
+import { setYouTubeHidden } from "./lib/youtube-player";
+import { startMusicIsland } from "./lib/music-island";
 import { mediaIdentityFromUrl } from "./lib/media-identity";
 import type { MediaKind } from "./lib/providers";
 import HomeScreen from "./screens/HomeScreen";
@@ -508,6 +510,9 @@ export default function App() {
   useEffect(() => {
     void reconcileProviderSelection();
   }, []);
+
+  // The desktop Dynamic Island, shown while music plays with the app in the background.
+  useEffect(() => startMusicIsland(), []);
 
   useEffect(() => subscribeAccounts(() => setAccountRevision((value) => value + 1)), []);
 
@@ -1011,10 +1016,13 @@ export default function App() {
   const musicLoaded = musicPlayer.index >= 0;
   // Music stops for a video, and Now Playing closes when a page opens under it.
   useEffect(() => {
-    if (isWatchKind(view.kind)) {
+    const watching = isWatchKind(view.kind);
+    if (watching) {
       pauseMusic();
       setMusicExpanded(false);
     }
+    // YouTube's paused player card would sit over the video.
+    setYouTubeHidden(watching);
   }, [view.kind]);
   const openMusic = useCallback((
     tab: "listen" | "search" | "library",

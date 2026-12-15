@@ -1,5 +1,5 @@
 //! Music: tracks, radio stations and lyrics from official public APIs only
-//! (Deezer, Audius, AnimeThemes, Radio Browser, LRCLIB).
+//! (YouTube Data API, Deezer, Audius, AnimeThemes, Radio Browser, LRCLIB).
 //!
 //! Every source fails on its own. A source that answers with an error page,
 //! a browser challenge or a block is reported as unavailable; nothing here
@@ -17,6 +17,7 @@ mod audius;
 mod deezer;
 mod lyrics;
 mod radio;
+mod youtube;
 
 /// Descriptive agent, as Radio Browser and LRCLIB ask of API clients.
 const UA: &str = "Anime3rb (https://github.com/PanDuroDev/Anime3rb)";
@@ -30,6 +31,7 @@ const SOURCE_DEEZER: &str = "deezer";
 const SOURCE_AUDIUS: &str = "audius";
 const SOURCE_ANIMETHEMES: &str = "animethemes";
 const SOURCE_RADIO: &str = "radio";
+const SOURCE_YOUTUBE: &str = "youtube";
 
 // ---------------------------------------------------------------- contract
 
@@ -115,9 +117,13 @@ pub struct MusicLyrics {
 #[tauri::command]
 pub async fn music_home(country_code: Option<String>) -> Result<MusicHome, String> {
     let country = country_code.as_deref().and_then(normalize_country_code);
-    let (top, trending, themes, local, popular) = tokio::join!(
-        deezer::chart(30),
-        audius::trending(20),
+    // YouTube first: full songs. Its regional chart falls back to the US one.
+    let region = country.clone().unwrap_or_else(|| "US".to_owned());
+    let (top, japan, themes, local, popular) = tokio::join!(
+        youtube::popular(&region, 30),
+        async {
+            if region == "JP" { Ok(Vec::new()) } else { youtube::popular("JP", 20).await }
+        },
         animethemes::seasonal(20),
         async {
             match &country {
@@ -129,8 +135,13 @@ pub async fn music_home(country_code: Option<String>) -> Result<MusicHome, Strin
     );
 
     let mut home = MusicHome::default();
-    push_track_section(&mut home, "top-tracks", "Top songs", SOURCE_DEEZER, top);
-    push_track_section(&mut home, "trending-audius", "Trending on Audius", SOURCE_AUDIUS, trending);
+    let youtube_failed = top.is_err();
+    push_track_section(&mut home, "top-tracks", "Top songs", SOURCE_YOUTUBE, top);
+    push_track_section(&mut home, "popular-japan", "Popular in Japan", SOURCE_YOUTUBE, japan);
+    // Without YouTube, Audius still has full songs.
+    if youtube_failed {
+        push_track_section(&mut home, "trending-audius", "Trending on Audius", SOURCE_AUDIUS, audius::trending(20).await);
+    }
     push_track_section(&mut home, "anime-themes", "Anime themes", SOURCE_ANIMETHEMES, themes);
     if let Some(local) = local {
         push_station_section(&mut home, "radio-local", "Radio near you", local);
@@ -147,7 +158,7 @@ pub async fn music_search(query: String, source: Option<String>) -> Result<Music
     }
     let wanted = match source.as_deref().map(str::trim) {
         None | Some("") | Some("all") => None,
-        Some(name @ (SOURCE_DEEZER | SOURCE_AUDIUS | SOURCE_ANIMETHEMES | SOURCE_RADIO)) => Some(name.to_owned()),
+        Some(name @ (SOURCE_YOUTUBE | SOURCE_DEEZER | SOURCE_AUDIUS | SOURCE_ANIMETHEMES | SOURCE_RADIO)) => Some(name.to_owned()),
         Some(_) => return Err("Unknown music source".to_owned()),
     };
     let mut result = MusicSearchResult::default();
@@ -155,15 +166,18 @@ pub async fn music_search(query: String, source: Option<String>) -> Result<Music
         return Ok(result);
     }
     let want = |name: &str| wanted.as_deref().is_none_or(|wanted| wanted == name);
+    // Searching everything leaves out Deezer's 30-second previews and Audius:
+    // full songs come from YouTube. Either can still be searched on its own.
+    let only = |name: &str| wanted.as_deref() == Some(name);
 
-    let (dz, au, at, ra) = tokio::join!(
-        optional(want(SOURCE_DEEZER), deezer::search(&query, 20)),
-        optional(want(SOURCE_AUDIUS), audius::search(&query, 12)),
+    let (yt, dz, au, at, ra) = tokio::join!(
+        optional(want(SOURCE_YOUTUBE), youtube::search(&query, 25)),
+        optional(only(SOURCE_DEEZER), deezer::search(&query, 20)),
+        optional(only(SOURCE_AUDIUS), audius::search(&query, 20)),
         optional(want(SOURCE_ANIMETHEMES), animethemes::search(&query, 12)),
         optional(want(SOURCE_RADIO), radio::search(&query, 10)),
     );
-    // Anime themes first when searching everything: this is an anime app.
-    for (name, outcome) in [(SOURCE_ANIMETHEMES, at), (SOURCE_DEEZER, dz), (SOURCE_AUDIUS, au)] {
+    for (name, outcome) in [(SOURCE_YOUTUBE, yt), (SOURCE_ANIMETHEMES, at), (SOURCE_DEEZER, dz), (SOURCE_AUDIUS, au)] {
         match outcome {
             Some(Ok(tracks)) => result.tracks.extend(tracks),
             Some(Err(error)) => mark_unavailable(&mut result.unavailable, name, &error),
@@ -321,6 +335,7 @@ fn parse_track_id(id: &str) -> Result<TrackRef, String> {
         SOURCE_AUDIUS if valid_audius_id(value) => Ok(TrackRef::Audius(value.to_owned())),
         SOURCE_ANIMETHEMES => parse_numeric_id(value).map(TrackRef::AnimeThemes).ok_or_else(invalid),
         SOURCE_RADIO => Err("Radio stations play their own URL directly".to_owned()),
+        SOURCE_YOUTUBE => Err("YouTube songs play in YouTube's own player".to_owned()),
         _ => Err(invalid()),
     }
 }

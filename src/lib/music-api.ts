@@ -3,7 +3,7 @@ import { cachedRequest } from "./request-cache";
 import { cleanSearchText } from "./search-text";
 
 /** Where a song comes from. Only official public APIs and the user's own files. */
-export type MusicSource = "deezer" | "audius" | "animethemes" | "local";
+export type MusicSource = "youtube" | "deezer" | "audius" | "animethemes" | "local";
 
 export type MusicTrack = {
   id: string;
@@ -48,6 +48,7 @@ export type PlayableItem =
   | { kind: "station"; station: MusicStation };
 
 export const SOURCE_LABELS: Record<MusicSource | "radio", string> = {
+  youtube: "YouTube",
   deezer: "Deezer preview",
   audius: "Audius",
   animethemes: "AnimeThemes",

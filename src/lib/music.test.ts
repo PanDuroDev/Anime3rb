@@ -21,7 +21,7 @@ describe("music routes", () => {
   });
 
   it("rejects unknown music pages and sources", () => {
-    for (const path of ["/music/charts", "/music?x=1", "/music/search?source=youtube", "/music/library?q=a", "/music/search?q=a&q=b"]) {
+    for (const path of ["/music/charts", "/music?x=1", "/music/search?source=spotify", "/music/library?q=a", "/music/search?q=a&q=b"]) {
       expect(parseRoute(path).kind).toBe("not-found");
     }
   });
@@ -84,5 +84,11 @@ describe("what this device can play", () => {
     canPlay["application/vnd.apple.mpegurl"] = "maybe";
     resetPlaybackSupport();
     expect(playableStations(stations)).toHaveLength(3);
+  });
+});
+
+describe("YouTube songs", () => {
+  it("accept youtube as a music search source", () => {
+    expect(parseRoute("/music/search?q=lisa&source=youtube")).toEqual({ kind: "music", tab: "search", query: "lisa", source: "youtube" });
   });
 });

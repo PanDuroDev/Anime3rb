@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import ContextMenu, { contextMenuPoint, type ContextMenuPoint } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
 import MusicArt from "../components/MusicArt";
@@ -29,14 +29,15 @@ import {
 } from "../lib/music-library";
 import { addToQueue, currentItem, playNext, playQueue, togglePlay, useMusicPlayer } from "../lib/music-player";
 import { cleanSearchText } from "../lib/search-text";
+import { useDragScroll } from "../lib/use-drag-scroll";
 
 export type MusicTab = "listen" | "search" | "library";
 
 const SEARCH_SOURCES: { value: MusicSearchSource | "all"; label: string }[] = [
   { value: "all", label: "All" },
+  { value: "youtube", label: "YouTube" },
   { value: "animethemes", label: "Anime" },
   { value: "audius", label: "Audius" },
-  { value: "deezer", label: "Deezer" },
   { value: "radio", label: "Radio" },
 ];
 
@@ -100,6 +101,63 @@ function Equalizer() {
 
 /* ── Lists and shelves ─────────────────────────────────────────────────── */
 
+/* A section's sideways list registers here, so the section's header can
+   page it with arrow buttons, as Home's shelves do. */
+type Scroller = { ref: (node: HTMLElement | null) => void; onScroll: () => void };
+const ScrollerContext = createContext<Scroller | null>(null);
+
+function useShelfScroller() {
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  const box = useRef<HTMLElement | null>(null);
+  box.current = node;
+  const [edges, setEdges] = useState({ start: true, end: true });
+  useDragScroll(box, Boolean(node));
+  const measure = useCallback(() => {
+    const element = box.current;
+    if (!element) return;
+    // RTL scrolls with negative offsets.
+    const offset = Math.abs(element.scrollLeft);
+    const start = offset <= 4;
+    const end = offset + element.clientWidth >= element.scrollWidth - 4;
+    setEdges((current) => (current.start === start && current.end === end ? current : { start, end }));
+  }, []);
+  useEffect(() => {
+    if (!node) return;
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(node);
+    for (const child of Array.from(node.children)) observer?.observe(child);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [node, measure]);
+  const page = (direction: number) => {
+    const element = box.current;
+    if (!element) return;
+    const rtl = getComputedStyle(element).direction === "rtl";
+    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    element.scrollBy({ left: direction * (rtl ? -1 : 1) * element.clientWidth * 0.9, behavior: reduced ? "auto" : "smooth" });
+  };
+  const scroller: Scroller = { ref: setNode, onScroll: measure };
+  return { scroller, edges, page, active: Boolean(node) };
+}
+
+function ShelfArrows({ title, edges, page }: { title: string; edges: { start: boolean; end: boolean }; page: (direction: number) => void }) {
+  if (edges.start && edges.end) return null;
+  return (
+    <div className="rail-controls" role="group" aria-label={`Scroll ${title} shelf`}>
+      <button className="rail-arrow start" type="button" aria-label={`Scroll ${title} left`} title={`Scroll ${title} left`} disabled={edges.start} onClick={() => page(-1)}>
+        <Icon name="chevron-right" size={18} />
+      </button>
+      <button className="rail-arrow end" type="button" aria-label={`Scroll ${title} right`} title={`Scroll ${title} right`} disabled={edges.end} onClick={() => page(1)}>
+        <Icon name="chevron-right" size={18} />
+      </button>
+    </div>
+  );
+}
+
 function TrackRows({ items, numbered = false, columns = false, onRemove }: {
   items: PlayableItem[];
   numbered?: boolean;
@@ -109,9 +167,14 @@ function TrackRows({ items, numbered = false, columns = false, onRemove }: {
 }) {
   const { id: playingId, playing } = usePlayingId();
   const menu = useItemMenu();
+  const scroller = useContext(ScrollerContext);
   return (
     <>
-      <ol className={`music-rows${columns ? " is-columns" : ""}`}>
+      <ol
+        className={`music-rows${columns ? " is-columns" : ""}`}
+        ref={columns ? scroller?.ref : undefined}
+        onScroll={columns ? scroller?.onScroll : undefined}
+      >
         {items.map((item, index) => {
           const current = itemId(item) === playingId;
           const track = item.kind === "track" ? item.track : null;
@@ -162,9 +225,10 @@ function TrackRows({ items, numbered = false, columns = false, onRemove }: {
 export function Shelf({ items, round = false }: { items: PlayableItem[]; round?: boolean }) {
   const { id: playingId, playing } = usePlayingId();
   const menu = useItemMenu();
+  const scroller = useContext(ScrollerContext);
   return (
     <>
-      <div className="music-shelf" role="list">
+      <div className="music-shelf" role="list" ref={scroller?.ref} onScroll={scroller?.onScroll}>
         {items.map((item, index) => {
           const current = itemId(item) === playingId;
           const track = item.kind === "track" ? item.track : null;
@@ -195,6 +259,7 @@ export function Shelf({ items, round = false }: { items: PlayableItem[]; round?:
 }
 
 function Section({ title, note, children, action }: { title: string; note?: string; children: ReactNode; action?: ReactNode }) {
+  const { scroller, edges, page, active } = useShelfScroller();
   return (
     <section className="music-section">
       <header className="music-section-head">
@@ -202,9 +267,14 @@ function Section({ title, note, children, action }: { title: string; note?: stri
           <h2>{title}</h2>
           {note && <p>{note}</p>}
         </div>
-        {action}
+        {(action || active) && (
+          <div className="music-section-actions">
+            {action}
+            {active && <ShelfArrows title={title} edges={edges} page={page} />}
+          </div>
+        )}
       </header>
-      {children}
+      <ScrollerContext.Provider value={scroller}>{children}</ScrollerContext.Provider>
     </section>
   );
 }
@@ -237,7 +307,8 @@ function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void 
 }
 
 const SECTION_NOTES: Record<string, string> = {
-  "top-tracks": "30-second previews from Deezer",
+  "top-tracks": "The most played music videos where you are, on YouTube",
+  "popular-japan": "On YouTube in Japan: J-pop and anime songs",
   "trending-audius": "Full songs from independent artists",
   "anime-themes": "Openings and endings, in full",
   "radio-local": "Live stations",
@@ -333,6 +404,7 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
   if (state.status === "error") return <ErrorNote message={state.message} onRetry={() => load()} />;
   const { tracks, stations, unavailable } = state.result;
   const groups: { title: string; note?: string; tracks: MusicTrack[] }[] = [
+    { title: "Songs", note: "Full songs on YouTube", tracks: tracks.filter((track) => track.source === "youtube") },
     { title: "Anime themes", note: "Full openings and endings", tracks: tracks.filter((track) => track.source === "animethemes") },
     { title: "Full songs", note: "Independent artists on Audius", tracks: tracks.filter((track) => track.source === "audius") },
     { title: "Songs", note: "30-second previews from Deezer", tracks: tracks.filter((track) => track.source === "deezer") },
@@ -520,7 +592,7 @@ export default function MusicScreen({
         {tab === "library" && <Library />}
       </div>
       <p className="music-credits">
-        Previews by Deezer · Songs by Audius · Anime themes by AnimeThemes.moe · Lyrics by LRCLIB · Radio by Radio Browser
+        Songs from YouTube · Audius · Anime themes by AnimeThemes.moe · Lyrics by LRCLIB · Radio by Radio Browser
       </p>
     </div>
   );

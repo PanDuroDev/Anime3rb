@@ -48,11 +48,6 @@ pub(super) fn map_tracks(value: &Value, limit: usize) -> Result<Vec<MusicTrack>,
     Ok(tracks)
 }
 
-pub(super) async fn chart(limit: usize) -> Result<Vec<MusicTrack>, String> {
-    let url = build_url(API, "/chart/0/tracks", &[("limit", &(limit + 10).to_string())])?;
-    map_tracks(&get_json(url).await?, limit)
-}
-
 pub(super) async fn search(query: &str, limit: usize) -> Result<Vec<MusicTrack>, String> {
     let url = build_url(API, "/search", &[("q", query), ("limit", &(limit + 10).to_string())])?;
     map_tracks(&get_json(url).await?, limit)
