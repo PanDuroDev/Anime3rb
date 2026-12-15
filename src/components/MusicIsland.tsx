@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import {
   traceIsland,
   type IslandCommand,
@@ -9,7 +9,7 @@ import { lyricRows, lyricsOffset, sungLine, type LyricRow } from "../lib/lyrics-
 import { formatTime, musicLyrics, type MusicLyrics } from "../lib/music-api";
 import { IS_WINDOWS } from "../lib/platform";
 import { Icon } from "./Icon";
-import { isLetterboxed, useMusicArt } from "./MusicArt";
+import { isLetterboxed, useArtworkAccent, useMusicArt } from "./MusicArt";
 import { SungWords } from "./SungWords";
 
 /** Buttons go through Rust, which owns this window, to the main window. */
@@ -53,6 +53,21 @@ function useIslandLyrics(track: IslandState["track"]): MusicLyrics | null {
   return lyrics && lyrics.id === id ? lyrics.lyrics : null;
 }
 
+/** The last cover stays while the next one loads, so a new song doesn't flash the note icon. */
+function useHeldArt(src: string | null): { src: string | null; url: string } | null {
+  const url = useMusicArt(src);
+  const [held, setHeld] = useState<{ src: string | null; url: string } | null>(null);
+  useEffect(() => {
+    if (url) {
+      setHeld({ src, url });
+      return;
+    }
+    const timer = window.setTimeout(() => setHeld(null), src ? 1500 : 0);
+    return () => window.clearTimeout(timer);
+  }, [src, url]);
+  return url ? { src, url } : held;
+}
+
 /**
  * The desktop Dynamic Island: a black pill at the top of the screen, outside
  * the app. Compact, it shows the artwork, the song and a level meter; hovered,
@@ -63,7 +78,8 @@ export default function MusicIsland() {
   const [open, setOpen] = useState(false);
   const [dragAt, setDragAt] = useState<number | null>(null);
   const closeTimer = useRef<number | undefined>(undefined);
-  const art = useMusicArt(state?.artwork ?? null);
+  const art = useHeldArt(state?.artwork ?? null);
+  const accent = useArtworkAccent(art?.url ?? null);
   const found = useIslandLyrics(state?.track);
   // With the song's rests in between, so a line doesn't stay through a solo.
   const lyrics = useMemo(() => (found?.synced ? { ...found, synced: lyricRows(found.synced) } : found), [found]);
@@ -151,13 +167,6 @@ export default function MusicIsland() {
     setState({ ...state, position: seconds, at: Date.now() });
   };
 
-  const artClass = `island-art${isLetterboxed(state.artwork) ? " is-letterboxed" : ""}`;
-  const artwork = art ? <img src={art} alt="" draggable={false} /> : <Icon name={state.live ? "radio" : "music"} size={open ? 22 : 12} />;
-  const meter = (
-    <span className="island-meter" aria-hidden="true">
-      <span /><span /><span /><span />
-    </span>
-  );
 
   return (
     <div className={stage}>
@@ -165,31 +174,29 @@ export default function MusicIsland() {
         className={`island${open ? " is-open" : ""}${playing ? " is-playing" : ""}`}
         onPointerEnter={expand}
         onPointerLeave={collapse}
+        style={(accent ? { "--accent": accent } : {}) as CSSProperties}
       >
+        <span className="island-glow" aria-hidden="true" />
         {/* At rest: the cover and the level bars, like a Live Activity. */}
         <div className="island-compact" aria-hidden={open}>
-          <span className={artClass}>{artwork}</span>
           {/* The line being sung takes the title's place, as each line comes. */}
-          <span key={line?.timeMs ?? "title"} className={`island-compact-title${line ? " is-lyric" : ""}${line?.words?.length ? " is-sung" : ""}`} dir="auto">
+          <span key={line?.timeMs ?? state.title} className={`island-compact-title${line ? " is-lyric" : ""}${line?.words?.length ? " is-sung" : ""}`} dir="auto">
             {line ? lyricText(line) : state.title}
           </span>
-          {meter}
         </div>
 
         {/* Open: the song, its progress and the controls. */}
         <div className="island-expanded" aria-hidden={!open}>
           <div className="island-head">
             <button type="button" className="island-song" tabIndex={open ? 0 : -1} onClick={() => send("open")} title="Open in Anime3rb">
-              <span className={artClass}>{artwork}</span>
-              <span className="island-titles">
+              <span key={state.title} className="island-titles">
                 <span className="island-title" dir="auto">{state.title}</span>
                 <span className="island-subtitle" dir="auto">{state.subtitle}</span>
               </span>
             </button>
-            {meter}
           </div>
           <p key={row?.timeMs ?? ""} className={`island-lyric${row ? "" : " is-empty"}${row?.words?.length ? " is-sung" : ""}`} dir="auto" aria-live="off">
-            {row ? lyricText(row) : lyrics?.synced?.length ? "♪" : ""}
+            {row ? lyricText(row) : lyrics?.synced?.length ? <Icon name="music" size={14} /> : null}
           </p>
           {state.live ? (
             <div className="island-live"><span />LIVE</div>
@@ -235,16 +242,26 @@ export default function MusicIsland() {
               <Icon name="skip-previous" size={20} />
             </button>
             <button type="button" tabIndex={open ? 0 : -1} className="is-main" aria-label={playing ? "Pause" : "Play"} onClick={() => send("toggle")}>
-              <Icon name={playing ? "pause" : "play"} size={24} />
+              <span key={playing ? "pause" : "play"} className="island-swap"><Icon name={playing ? "pause" : "play"} size={24} /></span>
             </button>
             <button type="button" tabIndex={open ? 0 : -1} aria-label="Next" disabled={state.live} onClick={() => send("next")}>
-              <Icon name="skip-forward" size={20} />
+              <Icon name="skip-next" size={20} />
             </button>
             <button type="button" tabIndex={open ? 0 : -1} className="island-close" aria-label="Hide until the next song" title="Hide until the next song" onClick={() => send("dismiss")}>
-              <Icon name="close-fill" size={12} />
+              <Icon name="close" size={12} />
             </button>
           </div>
         </div>
+
+        {/* One cover and one meter for both sizes: they travel and grow with the pill. */}
+        <span className={`island-art${isLetterboxed(art?.src) ? " is-letterboxed" : ""}`} aria-hidden="true">
+          {art
+            ? <img key={art.url} src={art.url} alt="" draggable={false} />
+            : <Icon name={state.live ? "radio" : "music"} size={14} />}
+        </span>
+        <span className="island-meter" aria-hidden="true">
+          <span /><span /><span /><span />
+        </span>
       </div>
     </div>
   );

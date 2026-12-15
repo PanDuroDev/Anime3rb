@@ -158,7 +158,6 @@
   overflow-x: auto;
   padding-block-end: 8px;
   scroll-snap-type: x proximity;
-  scrollbar-width: thin;
 }
 .music-tile { scroll-snap-align: start; min-width: 0; }
 .music-tile-button {
@@ -529,8 +528,11 @@
 .music-mini-extra { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; }
 
 .app[data-shell="phone"] .music-mini {
-  inset-inline: 8px;
-  bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 8px);
+  /* Over the page, under the Library menu, and clear of the menu bar, which
+     floats 10px above the edge. */
+  z-index: 39;
+  inset-inline: 12px;
+  bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 18px);
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 4px;
   min-height: 58px;
@@ -540,7 +542,15 @@
 .app[data-shell="phone"][data-phone-nav="false"] .music-mini { bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
 .app[data-shell="phone"] .music-mini .music-optional,
 .app[data-shell="phone"] .music-mini .music-volume,
-.app[data-shell="phone"] .music-mini-extra > :not(.music-like) { display: none; }
+.app[data-shell="phone"] .music-mini-extra > :not(.music-like, .music-mini-close) { display: none; }
+/* A swipe closes it; the button stays for keyboards and screen readers. */
+.app[data-shell="phone"] .music-mini-close:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0; overflow: hidden; clip-path: inset(50%); }
+.app[data-shell="phone"] .music-mini > .music-scrubber { pointer-events: none; }
+.app[data-shell="phone"] .music-mini { touch-action: none; user-select: none; -webkit-user-select: none; }
+/* Notices move up instead of covering the player. */
+html body .app[data-shell="phone"][data-phone-nav="true"][data-music="on"] .update-banner {
+  inset-block-end: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 86px);
+}
 .app[data-shell="phone"] .music-mini-art { width: 44px; }
 .app[data-shell="phone"][data-music="on"] #main-content { padding-bottom: calc(var(--music-mini-height) + 24px); }
 @media (max-width: 1000px) {
@@ -816,6 +826,7 @@
   line-height: 1.5;
   white-space: pre-line;
 }
+.music-lyrics-note > svg { vertical-align: -.15em; }
 .music-lyrics-note { margin: 30vh 0 0; color: rgba(255, 255, 255, .6); font-size: 20px; font-weight: 700; text-align: center; }
 .music-lyrics-note.is-small { margin: 12px 0 0; font-size: 14px; text-align: start; }
 .music-lyrics-loading { display: grid; gap: 22px; padding-top: 30vh; }
@@ -829,7 +840,22 @@
 .music-lyrics-loading span:nth-child(2) { width: 52%; animation-delay: -.3s; }
 .music-lyrics-loading span:nth-child(3) { width: 62%; animation-delay: -.6s; }
 
-.music-queue { height: 100%; overflow-y: auto; padding: 10px 4px 24px; }
+/* The page behind the open player keeps its place but not its scroll bar. */
+html:has(.now-playing),
+html:has(.now-playing) #main-content { scrollbar-width: none; }
+/* No scroll bar over the artwork colours: the list fades out at its edges instead. */
+.music-queue,
+.music-lyrics-plain { scrollbar-width: none; }
+.music-queue::-webkit-scrollbar,
+.music-lyrics-plain::-webkit-scrollbar { display: none; }
+.music-queue {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 4px 48px;
+  -webkit-mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(transparent, #000 18px, #000 calc(100% - 48px), transparent);
+}
 .music-queue h3 { margin: 0 0 10px; font-size: 15px; font-weight: 750; }
 .music-queue ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .music-queue li { display: flex; align-items: center; gap: 6px; border-radius: 10px; transition: background .15s; }

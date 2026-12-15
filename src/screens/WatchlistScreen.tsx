@@ -45,7 +45,7 @@ export default function WatchlistScreen({
                 <span className="poster">
                   <Img src={item.image} alt={"Poster for " + item.name} />
                   <span className="poster-caption">
-                    <span className="card-name watchlist-entry-title" dir="auto" title={item.name}>{item.name}</span>
+                    <span className="card-name" dir="auto" title={item.name}>{item.name}</span>
                   </span>
                 </span>
               </button>

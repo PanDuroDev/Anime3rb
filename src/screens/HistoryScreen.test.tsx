@@ -84,3 +84,14 @@ it("shows a useful empty state when no progress records exist", () => {
   render(<HistoryScreen onOpenEpisode={vi.fn()} />);
   expect(screen.getByRole("heading", { name: "No watch history yet" })).toBeTruthy();
 });
+
+it("lists episodes under the day or month they were watched", () => {
+  const at = (daysAgo: number) => new Date().setHours(12, 0, 0, 0) - daysAgo * 86_400_000;
+  mockReadProgress.mockReturnValue([0, 1, 4, 400].map((days) =>
+    progress({ url: `https://anime3rb.com/episode/example/${days + 1}`, at: at(days) })));
+  render(<HistoryScreen onOpenEpisode={vi.fn()} />);
+
+  const month = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(at(400));
+  expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent))
+    .toEqual(["Today", "Yesterday", "Previous 7 days", month]);
+});

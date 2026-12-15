@@ -1,10 +1,5 @@
 /* ---------- Local Watchlist ---------- */
 .watchlist-page { min-width: 0; margin-block-start: 8px; }
-.watchlist-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 164px), 1fr));
-  align-items: stretch;
-  gap: 14px;
-}
 .watchlist-entry {
   display: flex;
   flex-direction: column;
@@ -50,27 +45,8 @@
 }
 .watchlist-open .poster .image-fallback { background: var(--soft); color: var(--muted); }
 .watchlist-open .poster .image-fallback::before { display: none; }
-.watchlist-entry-title {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 650;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
 .watchlist-open:hover .poster { outline: 1px solid var(--line-strong); outline-offset: 1px; }
 .watchlist-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
-.watchlist-entry-note {
-  margin: 0;
-  padding-block-start: 9px;
-  border-block-start: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.6;
-}
 .watchlist-remove {
   align-self: stretch;
   min-height: 40px;
@@ -99,10 +75,6 @@
 }
 .watchlist-empty .primary:hover { background: var(--accent-hover); color: var(--accent-contrast); }
 @media (max-width: 600px) {
-  .watchlist-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 138px), 1fr));
-    gap: 10px;
-  }
   .watchlist-entry { gap: 8px; padding: 9px; }
 }
 @media (any-pointer: coarse) { .watchlist-remove { min-height: var(--control-height-touch); } }

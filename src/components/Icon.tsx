@@ -1,23 +1,20 @@
-import { iconPaths } from "../lib/icons";
+import { ICON_BODIES, type IconName } from "../lib/icons";
 
-type IconProps = {
-  name: string;
-  size?: number;
-};
+export type { IconName };
 
-/** Shared MingCute Fill icon renderer used throughout the application. */
-export function Icon({ name, size = 20 }: IconProps) {
-  const glyph = iconPaths[name];
-  if (!glyph) return null;
-
+/**
+ * The app's only icon renderer: MingCute, drawn in the text colour. Names are
+ * listed in scripts/build-icons.mjs, so a misspelled one does not compile.
+ */
+export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (
     <svg
-      viewBox={glyph.viewBox}
+      viewBox="0 0 24 24"
       width={size}
       height={size}
       aria-hidden="true"
       focusable="false"
-      dangerouslySetInnerHTML={{ __html: glyph.body }}
+      dangerouslySetInnerHTML={{ __html: ICON_BODIES[name] }}
     />
   );
 }

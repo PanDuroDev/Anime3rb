@@ -194,7 +194,8 @@ it("moves focus to the main landmark after card navigation", async () => {
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 });
 
-it("restores Search and Anime state through Watch and Android Back", async () => {
+// A long flow: about 2.5s alone, so the default 5s runs out on a busy machine.
+it("restores Search and Anime state through Watch and Android Back", { timeout: 15_000 }, async () => {
   configureRequests();
   const android = configureAndroidBack();
   const user = userEvent.setup();

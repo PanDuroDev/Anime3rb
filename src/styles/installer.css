@@ -113,6 +113,9 @@
   accent-color: var(--accent);
 }
 .installer-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin: 0;
   padding: 12px 0;
   border-block: 1px solid var(--status-error-fg);
@@ -122,6 +125,7 @@
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
+.installer-status > svg { flex: 0 0 auto; margin-top: 1px; }
 .installer-mark {
   display: grid;
   place-items: center;

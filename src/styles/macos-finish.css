@@ -135,10 +135,11 @@ input[type="checkbox"]:not([role="switch"]):not(.switch-input) {
   transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 input[type="checkbox"]:not([role="switch"]):not(.switch-input)::before {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   background: #fff;
-  clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
+  -webkit-mask: var(--icon-check) center / contain no-repeat;
+  mask: var(--icon-check) center / contain no-repeat;
   transform: scale(0);
   transition: transform var(--motion-fast) ease;
   content: "";
@@ -192,15 +193,7 @@ input[type="file"]::file-selector-button:hover { background: var(--line-strong);
 }
 
 /* ---------- Small labels in sentence case, like macOS ---------- */
-.schedule-eyebrow {
-  color: var(--accent-text, var(--accent));
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-}
-.anime-extra-meta-item dt,
-.schedule-episode-date-label {
+.anime-extra-meta-item dt {
   font-size: 11px;
   letter-spacing: 0;
   text-transform: none;
@@ -228,30 +221,6 @@ input[type="file"]::file-selector-button:hover { background: var(--line-strong);
   font-weight: 600;
 }
 .watchlist-remove:hover:not(:disabled) { background: var(--status-error-bg); color: var(--status-error-fg); }
-
-/* ---------- Schedule disclosure: a round control instead of a boxed sign ---------- */
-.schedule-entry-chevron {
-  border: 0;
-  border-radius: 50%;
-  background: var(--soft);
-  color: var(--muted);
-  font-weight: 600;
-}
-.schedule-entry-chevron svg { transition: transform var(--motion-fast) ease; }
-.schedule-entry-toggle[aria-expanded="true"] .schedule-entry-chevron svg { transform: rotate(180deg); }
-.schedule-entry-toggle[aria-expanded="true"] .schedule-entry-chevron {
-  background: var(--accent-tint);
-  color: var(--accent-text, var(--accent));
-}
-
-/* ---------- Destructive action: red capsule once it can be used ---------- */
-.account-delete-button:not(:disabled) {
-  border-color: transparent;
-  background: #d70015;
-  color: #fff;
-}
-.account-delete-button:not(:disabled):hover { filter: brightness(1.08); }
-.account-delete-button { border-radius: var(--radius-pill); }
 
 /* ---------- Setup and uninstall windows ---------- */
 .installer-titlebar {
@@ -330,13 +299,13 @@ html body .app.app[data-shell] #main-content > .profile-picker {
   padding-block: clamp(24px, 6vh, 64px) calc(clamp(24px, 6vh, 64px) + env(safe-area-inset-bottom));
   border-radius: 0;
 }
-/* Windows rail and phone layouts keep the gutter on the column around the
+/* The Windows rail and every phone layout keep the gutter on the column around the
    scrolling region, so pulling the picker out to the edges made that region
    wider than itself and showed a horizontal scrollbar. Widen the region instead. */
-html body .app.app[data-tauri-windows="true"]:is([data-shell="rail"], [data-shell="phone"]) .app-main > #main-content:has(> .profile-picker) {
+html body .app.app:is([data-tauri-windows="true"][data-shell="rail"], [data-shell="phone"]) .app-main > #main-content:has(> .profile-picker) {
   margin-inline: calc(var(--app-gutter) * -1);
 }
-html body .app.app[data-tauri-windows="true"]:is([data-shell="rail"], [data-shell="phone"]) #main-content > .profile-picker {
+html body .app.app:is([data-tauri-windows="true"][data-shell="rail"], [data-shell="phone"]) #main-content > .profile-picker {
   margin-inline: 0;
 }
 
@@ -1320,45 +1289,6 @@ html body .navigation-menu-drawer {
   margin-inline-end: 0;
 }
 
-/* ---------- Watch history rows ----------
-   A thin accent progress bar on a faint track (it was a thick white bar), a
-   caption only for partly watched episodes, and a round play button instead
-   of an "Open episode" text pill. The library pages set --accent to a
-   neutral white, so these use macOS system blue directly. */
-html body .history-page { --history-tint: #0a84ff; }
-:root[data-theme="light"] body .history-page { --history-tint: #007aff; }
-html body .history-page .history-progress {
-  height: 3px;
-  overflow: hidden;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 14%, transparent);
-}
-html body .history-page .history-progress > i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--history-tint);
-}
-html body .history-page .history-open-label {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--history-tint) 16%, transparent);
-  color: var(--history-tint);
-}
-html body .history-page .history-open-label svg { margin-inline-start: 2px; }
-html body .history-page .history-item-open:hover:not(:disabled) .history-open-label {
-  background: var(--history-tint);
-  color: #fff;
-}
-html body .history-page .history-item-open:disabled .history-open-label { opacity: .35; }
-
 /* ---------- Anime page: season pop-up menu ---------- */
 html body .anime-page .season-select { min-width: 150px; }
 html body .anime-page .season-select .browse-select-menu { inset-inline: auto 0; min-width: 100%; }
@@ -1445,8 +1375,8 @@ html body .watchlist-page .watchlist-remove:active:not(:disabled) { transform: s
   justify-content: center;
   min-height: 30px;
   padding: 0 14px;
-  border-radius: 999px;
-  background: var(--panel);
+  border-radius: var(--radius-control);
+  background: var(--soft);
   color: var(--text);
   font-size: 13px;
   font-weight: 500;
@@ -1454,7 +1384,7 @@ html body .watchlist-page .watchlist-remove:active:not(:disabled) { transform: s
   cursor: pointer;
   transition: background-color var(--motion-fast) ease;
 }
-.file-pick-button:hover { background: var(--soft); }
+.file-pick-button:hover { background: var(--line-strong); }
 .file-pick-button:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
 /* The real input covers nothing and takes no space, but stays focusable. */
 .file-pick-input {
@@ -1484,7 +1414,7 @@ html body .settings-page .theme-options {
   display: flex;
   flex-wrap: wrap;
   gap: 18px;
-  padding: 12px 16px 14px;
+  padding: 4px;
 }
 html body .settings-page .theme-option {
   display: flex;
@@ -1528,7 +1458,6 @@ html body .settings-page .theme-option .theme-option-title {
   color: var(--muted);
 }
 html body .settings-page .theme-option[aria-pressed="true"] .theme-option-title { color: var(--text); font-weight: 600; }
-html body .settings-page .theme-option .theme-option-description { display: none; }
 
 /* ---------- Storage full notice ---------- */
 .storage-full-notice {

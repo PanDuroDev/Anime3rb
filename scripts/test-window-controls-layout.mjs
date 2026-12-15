@@ -9,6 +9,7 @@ const installerRust = readFileSync(new URL("../src-tauri/src/installer.rs", impo
 const appTsx = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 const foundationCss = readFileSync(new URL("../src/styles/foundation.css", import.meta.url), "utf8");
 const settingsCss = readFileSync(new URL("../src/styles/settings.css", import.meta.url), "utf8");
+const accountCss = readFileSync(new URL("../src/styles/account.css", import.meta.url), "utf8");
 const windowsConfig = JSON.parse(readFileSync(new URL("../src-tauri/tauri.windows.conf.json", import.meta.url), "utf8"));
 const capabilities = JSON.parse(readFileSync(new URL("../src-tauri/capabilities/default.json", import.meta.url), "utf8"));
 const windowControlsTsx = readFileSync(new URL("../src/components/WindowControls.tsx", import.meta.url), "utf8");
@@ -294,12 +295,12 @@ assert.match(
 );
 
 assert.match(
-  settingsCss,
+  accountCss,
   /\.profile-picker\s*\{[^}]*position:\s*relative;[^}]*min-height:\s*100%;/s,
   "the profile picker stays in the page flow so the topbar drag region and rounded window edges remain visible",
 );
 assert.ok(
-  !/\.profile-picker\s*\{[^}]*position:\s*fixed/s.test(settingsCss),
+  !/\.profile-picker\s*\{[^}]*position:\s*fixed/s.test(accountCss),
   "the profile picker no longer covers the whole window as a fixed layer",
 );
 

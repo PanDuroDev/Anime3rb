@@ -1,6 +1,6 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type HTMLAttributes, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import ContextMenu, { contextMenuPoint, type ContextMenuPoint } from "../components/ContextMenu";
-import { Icon } from "../components/Icon";
+import { Icon, type IconName } from "../components/Icon";
 import MusicArt from "../components/MusicArt";
 import { MUSIC_SEARCH_SOURCES } from "../components/MusicSearchBox";
 import {
@@ -72,10 +72,10 @@ function ItemMenu({ item, at, onClose, onRemove }: {
       onClose={onClose}
       items={[
         { label: "Play", icon: "play", onSelect: () => playQueue([item]) },
-        { label: "Play next", icon: "skip-forward", onSelect: () => playNext(item) },
+        { label: "Play next", icon: "skip-next", onSelect: () => playNext(item) },
         { label: "Add to queue", icon: "queue", onSelect: () => addToQueue(item) },
-        ...(local ? [] : [{ label: liked ? "Remove from Liked" : "Add to Liked", icon: liked ? "heart-fill" : "heart-outline", onSelect: () => { toggleLiked(item); } }]),
-        ...(onRemove ? [{ label: "Remove from this device", icon: "delete-2-fill", onSelect: onRemove }] : []),
+        ...(local ? [] : [{ label: liked ? "Remove from Liked" : "Add to Liked", icon: liked ? "heart" as const : "heart-outline" as const, onSelect: () => { toggleLiked(item); } }]),
+        ...(onRemove ? [{ label: "Remove from this device", icon: "delete" as const, onSelect: onRemove }] : []),
       ]}
     />
   );
@@ -146,10 +146,10 @@ function ShelfArrows({ title, edges, page }: { title: string; edges: { start: bo
   return (
     <div className="rail-controls" role="group" aria-label={`Scroll ${title} shelf`}>
       <button className="rail-arrow start" type="button" aria-label={`Scroll ${title} left`} title={`Scroll ${title} left`} disabled={edges.start} onClick={() => page(-1)}>
-        <Icon name="right-fill" size={18} />
+        <Icon name="chevron-right" size={18} />
       </button>
       <button className="rail-arrow end" type="button" aria-label={`Scroll ${title} right`} title={`Scroll ${title} right`} disabled={edges.end} onClick={() => page(1)}>
-        <Icon name="right-fill" size={18} />
+        <Icon name="chevron-right" size={18} />
       </button>
     </div>
   );
@@ -304,7 +304,7 @@ function Unavailable({ sources, onRetry }: { sources: string[]; onRetry?: () => 
   if (!sources.length) return null;
   return (
     <p className="music-unavailable" role="status">
-      <Icon name="warning-fill" size={14} /> Not answering right now: {sources.map((source) => (SOURCE_LABELS as Record<string, string>)[source] ?? source).join(", ")}.
+      <Icon name="warning" size={14} /> Not answering right now: {sources.map((source) => (SOURCE_LABELS as Record<string, string>)[source] ?? source).join(", ")}.
       {onRetry && <button type="button" onClick={onRetry}>Try again</button>}
     </p>
   );
@@ -330,7 +330,7 @@ function SkeletonRows() {
 function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="music-empty" role="alert">
-      <Icon name="warning-fill" size={22} />
+      <Icon name="warning" size={22} />
       <p>{message}</p>
       <button type="button" className="music-pill" onClick={onRetry}>Try again</button>
     </div>
@@ -419,7 +419,7 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
   if (!text) {
     return (
       <div className="music-empty">
-        <Icon name="search-fill" size={26} />
+        <Icon name="search" size={26} />
         <p>Search songs, artists, anime openings and radio from the search field at the top, in Arabic or English.</p>
       </div>
     );
@@ -450,7 +450,7 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
       )}
       {groups.length === 0 && stations.length === 0 && (
         <div className="music-empty">
-          <Icon name="search-fill" size={22} />
+          <Icon name="search" size={22} />
           <p>Nothing found for “<bdi>{text}</bdi>”.</p>
         </div>
       )}
@@ -571,14 +571,14 @@ function LocalFiles() {
             </button>
           )}
           <button type="button" className="music-pill" disabled={busy} onClick={() => input.current?.click()}>
-            <Icon name="add-fill" size={14} /> {busy ? "Adding…" : "Add files"}
+            <Icon name="plus" size={14} /> {busy ? "Adding…" : "Add files"}
           </button>
         </>
       )}
     >
       {message && (
         <p className={`music-local-note${message.error ? " is-error" : ""}`} role={message.error ? "alert" : "status"}>
-          <Icon name={message.error ? "warning-fill" : "check"} size={14} /> {message.text}
+          <Icon name={message.error ? "warning" : "check"} size={14} /> {message.text}
         </p>
       )}
       {items.length > 0 ? (
@@ -592,7 +592,7 @@ function LocalFiles() {
       ) : null}
       {dropping && (
         <div className="music-drop-overlay" aria-hidden="true">
-          <Icon name="add-fill" size={26} />
+          <Icon name="plus" size={26} />
           <strong>Drop to add to this device</strong>
         </div>
       )}
@@ -674,9 +674,9 @@ export default function MusicScreen({
   onNavigate: (tab: MusicTab, query?: string, source?: MusicSearchSource | "all", replace?: boolean) => void;
 }) {
   // Searching happens in the top bar's field; its results page has no tab.
-  const tabs: { value: MusicTab; label: string; icon: string }[] = [
+  const tabs: { value: MusicTab; label: string; icon: IconName }[] = [
     { value: "listen", label: "Listen Now", icon: "play" },
-    { value: "library", label: "Library", icon: "heart-fill" },
+    { value: "library", label: "Library", icon: "heart" },
   ];
 
   const highlight = useTabHighlight(tab);

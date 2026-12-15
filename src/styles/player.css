@@ -759,8 +759,6 @@ html[data-anime3rb-cinema="true"] .watch-details {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--muted) transparent;
   -webkit-backdrop-filter: blur(28px) saturate(170%);
   backdrop-filter: blur(28px) saturate(170%);
 }
@@ -848,8 +846,6 @@ html[data-anime3rb-cinema="true"] .watch-details {
   flex-direction: column;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--muted) transparent;
 }
 
 .player .transcript-cue {
