@@ -50,16 +50,6 @@
   font-weight: 800;
   letter-spacing: -.02em;
 }
-.music-hero-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  background: linear-gradient(160deg, #ff5f6d, #fa233b 55%, #d70f4b);
-  color: #fff;
-  box-shadow: 0 6px 18px rgba(250, 35, 59, .35);
-}
 .music-tabs {
   display: inline-flex;
   gap: 2px;

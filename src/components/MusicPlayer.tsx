@@ -150,7 +150,7 @@ function VolumeControl({ player }: { player: MusicPlayerState }) {
   return (
     <div className="music-volume">
       <button type="button" className="music-control is-small" aria-label={player.muted ? "Unmute" : "Mute"} onClick={toggleMute}>
-        <Icon name={level === 0 ? "volume-mute" : "volume"} size={16} />
+        <Icon name={level === 0 ? "volume-mute-fill" : "volume-fill"} size={16} />
       </button>
       <input
         type="range"
@@ -180,7 +180,7 @@ function LikeButton({ item, size = 18 }: { item: PlayableItem; size?: number }) 
         toggleLiked(item);
       }}
     >
-      <Icon name={liked ? "heart" : "heart-outline"} size={size} />
+      <Icon name={liked ? "heart-fill" : "heart-outline"} size={size} />
     </button>
   );
 }
@@ -240,7 +240,7 @@ export function MiniPlayer() {
         </button>
         <VolumeControl player={player} />
         <button type="button" className="music-control is-small" aria-label="Stop and close the player" onClick={stopMusic}>
-          <Icon name="close" size={14} />
+          <Icon name="close-fill" size={14} />
         </button>
       </div>
     </section>
@@ -384,7 +384,7 @@ function Queue({ player }: { player: MusicPlayerState }) {
                   </span>
                 </button>
                 <button type="button" className="music-control is-small" aria-label={`Remove ${itemTitle(item)} from the queue`} onClick={() => removeFromQueue(index)}>
-                  <Icon name="close" size={12} />
+                  <Icon name="close-fill" size={12} />
                 </button>
               </li>
             );
@@ -451,7 +451,7 @@ export function NowPlaying() {
       </div>
       <header className="now-playing-header" data-tauri-drag-region>
         <button type="button" className="music-control is-glass" aria-label="Close Now Playing" onClick={() => setExpanded(false)}>
-          <Icon name="chevron-down" size={22} />
+          <Icon name="down-fill" size={22} />
         </button>
         <div className="now-playing-tabs" role="group" aria-label="Side panel">
           <button type="button" aria-pressed={panel === "lyrics"} disabled={item.kind === "station"} onClick={() => setPanel(panel === "lyrics" ? null : "lyrics")}>

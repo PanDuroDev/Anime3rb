@@ -221,7 +221,7 @@ export default function MusicIsland() {
               <Icon name="skip-forward" size={20} />
             </button>
             <button type="button" tabIndex={open ? 0 : -1} className="island-close" aria-label="Hide until the next song" title="Hide until the next song" onClick={() => send("dismiss")}>
-              <Icon name="close" size={12} />
+              <Icon name="close-fill" size={12} />
             </button>
           </div>
         </div>

@@ -72,8 +72,8 @@ function ItemMenu({ item, at, onClose, onRemove }: {
         { label: "Play", icon: "play", onSelect: () => playQueue([item]) },
         { label: "Play next", icon: "skip-forward", onSelect: () => playNext(item) },
         { label: "Add to queue", icon: "queue", onSelect: () => addToQueue(item) },
-        ...(local ? [] : [{ label: liked ? "Remove from Liked" : "Add to Liked", icon: liked ? "heart" : "heart-outline", onSelect: () => { toggleLiked(item); } }]),
-        ...(onRemove ? [{ label: "Remove from this device", icon: "delete", onSelect: onRemove }] : []),
+        ...(local ? [] : [{ label: liked ? "Remove from Liked" : "Add to Liked", icon: liked ? "heart-fill" : "heart-outline", onSelect: () => { toggleLiked(item); } }]),
+        ...(onRemove ? [{ label: "Remove from this device", icon: "delete-2-fill", onSelect: onRemove }] : []),
       ]}
     />
   );
@@ -144,10 +144,10 @@ function ShelfArrows({ title, edges, page }: { title: string; edges: { start: bo
   return (
     <div className="rail-controls" role="group" aria-label={`Scroll ${title} shelf`}>
       <button className="rail-arrow start" type="button" aria-label={`Scroll ${title} left`} title={`Scroll ${title} left`} disabled={edges.start} onClick={() => page(-1)}>
-        <Icon name="chevron-right" size={18} />
+        <Icon name="right-fill" size={18} />
       </button>
       <button className="rail-arrow end" type="button" aria-label={`Scroll ${title} right`} title={`Scroll ${title} right`} disabled={edges.end} onClick={() => page(1)}>
-        <Icon name="chevron-right" size={18} />
+        <Icon name="right-fill" size={18} />
       </button>
     </div>
   );
@@ -302,7 +302,7 @@ function Unavailable({ sources }: { sources: string[] }) {
   if (!sources.length) return null;
   return (
     <p className="music-unavailable" role="status">
-      <Icon name="warning" size={14} /> Not answering right now: {sources.join(", ")}.
+      <Icon name="warning-fill" size={14} /> Not answering right now: {sources.join(", ")}.
     </p>
   );
 }
@@ -318,21 +318,12 @@ function SkeletonShelf() {
 function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="music-empty" role="alert">
-      <Icon name="warning" size={22} />
+      <Icon name="warning-fill" size={22} />
       <p>{message}</p>
       <button type="button" className="music-pill" onClick={onRetry}>Try again</button>
     </div>
   );
 }
-
-const SECTION_NOTES: Record<string, string> = {
-  "top-tracks": "The most played music videos where you are, on YouTube",
-  "popular-japan": "On YouTube in Japan: J-pop and anime songs",
-  "trending-audius": "Full songs from independent artists",
-  "anime-themes": "Openings and endings, in full",
-  "radio-local": "Live stations",
-  "radio-top": "Live stations",
-};
 
 /* ── Listen Now ────────────────────────────────────────────────────────── */
 
@@ -370,7 +361,6 @@ function ListenNow() {
             <Fragment key={section.id}>
               <Section
                 title={section.title}
-                note={SECTION_NOTES[section.id]}
                 action={section.tracks.length > 0 ? <PlayAll title={section.title} items={trackItems(section.tracks)} /> : undefined}
               >
                 {section.stations.length > 0
@@ -416,7 +406,7 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
   if (!text) {
     return (
       <div className="music-empty">
-        <Icon name="search" size={26} />
+        <Icon name="search-fill" size={26} />
         <p>Search songs, artists, anime openings and radio from the search field at the top, in Arabic or English.</p>
       </div>
     );
@@ -426,28 +416,28 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
   }
   if (state.status === "error") return <ErrorNote message={state.message} onRetry={() => load()} />;
   const { tracks, stations, unavailable } = state.result;
-  const groups: { title: string; note?: string; tracks: MusicTrack[] }[] = [
-    { title: "Songs", note: "Full songs on YouTube", tracks: tracks.filter((track) => track.source === "youtube") },
-    { title: "Anime themes", note: "Full openings and endings", tracks: tracks.filter((track) => track.source === "animethemes") },
-    { title: "Full songs", note: "Independent artists on Audius", tracks: tracks.filter((track) => track.source === "audius") },
+  const groups: { title: string; tracks: MusicTrack[] }[] = [
+    { title: "Songs", tracks: tracks.filter((track) => track.source === "youtube") },
+    { title: "Anime themes", tracks: tracks.filter((track) => track.source === "animethemes") },
+    { title: "Audius", tracks: tracks.filter((track) => track.source === "audius") },
   ].filter((group) => group.tracks.length > 0);
 
   return (
     <>
       <Unavailable sources={unavailable} />
       {groups.map((group) => (
-        <Section key={group.title} title={group.title} note={group.note}>
+        <Section key={group.title} title={group.title}>
           <TrackRows items={trackItems(group.tracks)} />
         </Section>
       ))}
       {stations.length > 0 && (
-        <Section title="Radio stations" note="Live">
+        <Section title="Radio stations">
           <Shelf items={stationItems(stations)} round />
         </Section>
       )}
       {groups.length === 0 && stations.length === 0 && (
         <div className="music-empty">
-          <Icon name="search" size={22} />
+          <Icon name="search-fill" size={22} />
           <p>Nothing found for “<bdi>{text}</bdi>”.</p>
         </div>
       )}
@@ -540,7 +530,7 @@ function LocalFiles() {
   return (
     <Section
       title="On this device"
-      note={tracks?.length ? collectionSummary(tracks) : "Your own music files, kept in the app on this device"}
+      note={tracks?.length ? collectionSummary(tracks) : undefined}
       className={`music-local${dropping ? " is-dropping" : ""}`}
       extra={drop}
       action={(
@@ -568,14 +558,14 @@ function LocalFiles() {
             </button>
           )}
           <button type="button" className="music-pill" disabled={busy} onClick={() => input.current?.click()}>
-            <Icon name="plus" size={14} /> {busy ? "Adding…" : "Add files"}
+            <Icon name="add-fill" size={14} /> {busy ? "Adding…" : "Add files"}
           </button>
         </>
       )}
     >
       {message && (
         <p className={`music-local-note${message.error ? " is-error" : ""}`} role={message.error ? "alert" : "status"}>
-          <Icon name={message.error ? "warning" : "check"} size={14} /> {message.text}
+          <Icon name={message.error ? "warning-fill" : "check"} size={14} /> {message.text}
         </p>
       )}
       {items.length > 0 ? (
@@ -589,7 +579,7 @@ function LocalFiles() {
       ) : null}
       {dropping && (
         <div className="music-drop-overlay" aria-hidden="true">
-          <Icon name="plus" size={26} />
+          <Icon name="add-fill" size={26} />
           <strong>Drop to add to this device</strong>
         </div>
       )}
@@ -652,14 +642,13 @@ export default function MusicScreen({
   // Searching happens in the top bar's field; its results page has no tab.
   const tabs: { value: MusicTab; label: string; icon: string }[] = [
     { value: "listen", label: "Listen Now", icon: "play" },
-    { value: "library", label: "Library", icon: "heart" },
+    { value: "library", label: "Library", icon: "heart-fill" },
   ];
 
   return (
     <div className="music-page">
       <header className="music-hero">
         <div className="music-hero-title">
-          <span className="music-hero-icon" aria-hidden="true"><Icon name="music" size={22} /></span>
           <h1>Music</h1>
         </div>
         <nav className="music-tabs" aria-label="Music">
