@@ -31,3 +31,72 @@ export function subscribeProvider(listener: () => void) {
 export function resolveProvider(provider?: string): string {
   return provider?.trim() || getSelectedProvider();
 }
+
+const SEARCH_EXCLUDED_KEY = "anime3rb.search.excluded-providers";
+
+/** Providers switched off for search in Settings. Unknown ids are harmless. */
+export function getExcludedSearchProviders(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(SEARCH_EXCLUDED_KEY) ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string" && id.trim() !== "")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The stored list as text: a stable snapshot for `useSyncExternalStore`. */
+export function getExcludedSearchProvidersSnapshot(): string {
+  try {
+    return localStorage.getItem(SEARCH_EXCLUDED_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Stores the providers switched off for search. */
+export function setExcludedSearchProviders(providerIds: readonly string[]) {
+  const ids = [...new Set(providerIds.map((id) => id.trim()).filter(Boolean))].sort();
+  try {
+    localStorage.setItem(SEARCH_EXCLUDED_KEY, JSON.stringify(ids));
+  } catch {
+    // Storage can be unavailable; search keeps every provider.
+  }
+  for (const listener of listeners) listener();
+}
+
+/**
+ * The switched-off list after switching `providerId` on or off for search,
+ * starting from what search really uses ([`searchedProviders`]). Ids of
+ * providers this build does not register stay as they were.
+ */
+export function withProviderSearched(
+  entries: readonly { id: string }[],
+  excluded: readonly string[],
+  providerId: string,
+  searched: boolean,
+): string[] {
+  const on = new Set(searchedProviders(entries, excluded).map((entry) => entry.id));
+  if (searched) on.add(providerId);
+  else on.delete(providerId);
+  const known = new Set(entries.map((entry) => entry.id));
+  return [
+    ...excluded.filter((id) => !known.has(id)),
+    ...entries.filter((entry) => !on.has(entry.id)).map((entry) => entry.id),
+  ];
+}
+
+/**
+ * The providers one search looks in: every registered provider not switched
+ * off. Never empty while any provider is registered: switching every one off
+ * would leave search with nowhere to look, so then all of them are searched.
+ */
+export function searchedProviders<T extends { id: string }>(
+  entries: readonly T[],
+  excluded: readonly string[] = getExcludedSearchProviders(),
+): T[] {
+  const off = new Set(excluded);
+  const on = entries.filter((entry) => !off.has(entry.id));
+  return on.length > 0 ? on : [...entries];
+}

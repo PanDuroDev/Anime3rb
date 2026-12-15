@@ -154,6 +154,25 @@ export type Skips = {
 };
 
 export const providerRegistry = () => invoke<ProviderEntry[]>("provider_registry");
+/**
+ * The registry, read once and shared by every screen. A failed read is not
+ * kept, so the next caller asks again.
+ */
+let registryRequest: Promise<ProviderEntry[]> | null = null;
+export function loadProviderRegistry(): Promise<ProviderEntry[]> {
+  registryRequest ??= Promise.resolve().then(providerRegistry).then(
+    (entries) => (Array.isArray(entries) ? entries : []),
+    (error: unknown) => {
+      registryRequest = null;
+      throw error;
+    },
+  );
+  return registryRequest;
+}
+/** Forgets the shared registry read (tests). */
+export function resetProviderRegistryCache() {
+  registryRequest = null;
+}
 export const providerHealth = () => invoke<ProviderHealth[]>("provider_health");
 
 /** Never keep a saved provider that this build no longer registers. */

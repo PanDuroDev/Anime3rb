@@ -14,7 +14,15 @@ import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-nex
 import { IS_IOS, IS_WINDOWS } from "../lib/platform";
 import { providerHealth, readProgress } from "../lib/api";
 import type { ProviderHealth } from "../lib/providers";
-import { getSelectedProvider, setSelectedProvider, subscribeProvider } from "../lib/provider-selection";
+import {
+  getExcludedSearchProviders,
+  getSelectedProvider,
+  searchedProviders,
+  setExcludedSearchProviders,
+  setSelectedProvider,
+  subscribeProvider,
+  withProviderSearched,
+} from "../lib/provider-selection";
 import {
   applyBackup,
   createBackup,
@@ -96,6 +104,7 @@ export default function SettingsScreen({
   const [providersLoading, setProvidersLoading] = useState(true);
   const [providersError, setProvidersError] = useState<string | null>(null);
   const [selectedProvider, setSelectedProviderId] = useState(getSelectedProvider);
+  const [excludedFromSearch, setExcludedFromSearch] = useState(getExcludedSearchProviders);
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
   const [backgroundRevision, setBackgroundRevision] = useState(0);
   const [backgroundError, setBackgroundError] = useState("");
@@ -180,7 +189,10 @@ export default function SettingsScreen({
   }, []);
 
   useEffect(
-    () => subscribeProvider(() => setSelectedProviderId(getSelectedProvider())),
+    () => subscribeProvider(() => {
+      setSelectedProviderId(getSelectedProvider());
+      setExcludedFromSearch(getExcludedSearchProviders());
+    }),
     []
   );
 
@@ -363,7 +375,7 @@ export default function SettingsScreen({
           <div className="settings-row">
             <div className="settings-row-copy">
               <h3>Content provider</h3>
-              <p>Used for home, search and playback.</p>
+              <p>Used for home and browse, and opened first when a search finds a title on several providers.</p>
             </div>
             <div className="settings-provider-select">
               <BrowseSelect
@@ -390,7 +402,12 @@ export default function SettingsScreen({
             {!providersLoading && !providersError && providers.length === 0 && (
               <p className="settings-note">No providers are registered.</p>
             )}
-            {providers.map((provider) => (
+            {providers.map((provider) => {
+              const searched = searchedProviders(providers, excludedFromSearch);
+              const inSearch = searched.some((entry) => entry.id === provider.id);
+              // The last provider in search stays on: search needs somewhere to look.
+              const onlyOne = inSearch && searched.length === 1;
+              return (
               <div className="settings-row" key={provider.id}>
                 <div className="settings-row-copy">
                   <h3>{provider.name}</h3>
@@ -420,8 +437,23 @@ export default function SettingsScreen({
                   )}
                   {provider.lastError && <p className="provider-health-error">{provider.lastError}</p>}
                 </div>
+                <button
+                  className="settings-switch"
+                  type="button"
+                  role="switch"
+                  aria-label={`Search ${provider.name}`}
+                  title={onlyOne ? "Search needs at least one provider" : `Include ${provider.name} in search`}
+                  aria-checked={inSearch}
+                  disabled={onlyOne}
+                  onClick={() => setExcludedSearchProviders(
+                    withProviderSearched(providers, excludedFromSearch, provider.id, !inSearch),
+                  )}
+                >
+                  <ToggleSwitch on={inSearch} />
+                </button>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>

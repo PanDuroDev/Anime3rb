@@ -8,6 +8,7 @@ import { act, render, screen, userEvent, waitFor } from "../test/test-utils";
 const api = vi.hoisted(() => ({
   home: vi.fn(),
   search: vi.fn(),
+  loadProviderRegistry: vi.fn(),
   browse: vi.fn(),
   browseFilters: vi.fn(),
   readProgress: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock("../lib/api", async (importOriginal) => {
     ...actual,
     home: api.home,
     search: api.search,
+    loadProviderRegistry: api.loadProviderRegistry,
     browse: api.browse,
     browseFilters: api.browseFilters,
     readProgress: api.readProgress,
@@ -67,6 +69,9 @@ function deferred<T>() {
 beforeEach(() => {
   api.home.mockReset();
   api.search.mockReset();
+  // No registry: search falls back to the provider chosen in Settings.
+  api.loadProviderRegistry.mockReset();
+  api.loadProviderRegistry.mockResolvedValue([]);
   api.browse.mockReset();
   api.browseFilters.mockReset();
   api.browseFilters.mockResolvedValue({
@@ -130,7 +135,7 @@ it("Search renders results and forwards title selection to its navigation callba
   expect(await screen.findByRole("heading", { name: /Results for/ })).toBeTruthy();
   expect(await screen.findByText("Search Fixture")).toBeTruthy();
   expect(await screen.findByText("1 result found for fixture.")).toBeTruthy();
-  expect(api.search).toHaveBeenCalledWith("fixture");
+  expect(api.search).toHaveBeenCalledWith("fixture", "anime3rb");
 
   await userEvent.setup().click(screen.getByRole("button", { name: "Search Fixture" }));
   expect(open).toHaveBeenCalledWith(searchCard.url);
@@ -140,7 +145,7 @@ it("Search names a provider picked in the search field and searches it", async (
   api.search.mockResolvedValue([]);
   render(<SearchScreen query="naruto" provider="akwam" open={vi.fn()} />);
   expect((await screen.findByRole("heading", { name: /Results for/ })).textContent).toBe("Results for “naruto” on Akwam");
-  expect(api.search).toHaveBeenCalledWith("naruto", "akwam");
+  await waitFor(() => expect(api.search).toHaveBeenCalledWith("naruto", "akwam"));
 });
 
 it("Search exposes errors, retries the same query, and renders the empty state", async () => {
@@ -154,7 +159,7 @@ it("Search exposes errors, retries the same query, and renders the empty state",
   expect(await screen.findByRole("heading", { name: "No results found" })).toBeTruthy();
   expect(await screen.findByText("0 results found for missing.")).toBeTruthy();
   expect(api.search).toHaveBeenCalledTimes(2);
-  expect(api.search).toHaveBeenLastCalledWith("missing");
+  expect(api.search).toHaveBeenLastCalledWith("missing", "anime3rb");
 });
 
 it("Browse forwards card selection and page navigation while preserving the active page", async () => {
@@ -244,8 +249,58 @@ it("Search does not show an older query result after the query changes", async (
   await act(async () => latest.resolve([latestCard]));
   expect(await screen.findByText("Latest Search Result")).toBeTruthy();
   expect(screen.queryByText("Stale Search Result")).toBeNull();
-  expect(api.search).toHaveBeenNthCalledWith(1, "old query");
-  expect(api.search).toHaveBeenNthCalledWith(2, "new query");
+  expect(api.search).toHaveBeenNthCalledWith(1, "old query", "anime3rb");
+  expect(api.search).toHaveBeenNthCalledWith(2, "new query", "anime3rb");
+});
+
+const twoProviders = [
+  { id: "anime3rb", name: "Anime3rb", capabilities: {} },
+  { id: "arabseed", name: "ArabSeed", capabilities: {} },
+];
+
+it("Search looks in every provider and shows one result per title with its providers", async () => {
+  api.loadProviderRegistry.mockResolvedValue(twoProviders);
+  api.search.mockImplementation((_query: string, provider: string) => Promise.resolve(provider === "anime3rb"
+    ? [{ name: "Attack on Titan", url: "https://anime3rb.com/titles/attack-on-titan", image: "a.webp" }]
+    : [
+      { name: "انمي Attack on Titan مترجم", url: "https://myseed.tv/selary/attack-on-titan/", image: "b.webp" },
+      { name: "فيلم Titanic 1997 مترجم", url: "https://myseed.tv/titanic-1997/", image: "c.webp" },
+    ]));
+  const open = vi.fn();
+  render(<SearchScreen query="attack on titan" open={open} />);
+
+  expect((await screen.findByRole("heading", { name: /Results for/ })).textContent).toBe("Results for “attack on titan” across 2 providers");
+  expect(await screen.findByText("2 results found for attack on titan.")).toBeTruthy();
+  expect(api.search.mock.calls).toEqual([["attack on titan", "anime3rb"], ["attack on titan", "arabseed"]]);
+  const sources = await screen.findByRole("group", { name: "Providers for Attack on Titan" });
+  expect(sources.textContent).toBe("Anime3rbArabSeed");
+
+  await userEvent.setup().click(screen.getByRole("button", { name: "Open Attack on Titan on ArabSeed" }));
+  expect(open).toHaveBeenCalledWith("https://myseed.tv/selary/attack-on-titan/");
+  await userEvent.setup().click(screen.getByRole("button", { name: "Attack on Titan" }));
+  expect(open).toHaveBeenLastCalledWith("https://anime3rb.com/titles/attack-on-titan");
+});
+
+it("Search shows a small notice for a failed provider and keeps the others' results", async () => {
+  api.loadProviderRegistry.mockResolvedValue(twoProviders);
+  let arabseedFails = true;
+  api.search.mockImplementation((_query: string, provider: string) => {
+    if (provider === "arabseed" && arabseedFails) return Promise.reject(new Error("blocked"));
+    return Promise.resolve(provider === "anime3rb"
+      ? [{ name: "Naruto", url: "https://anime3rb.com/titles/naruto", image: "a.webp" }]
+      : [{ name: "Naruto Shippuden", url: "https://myseed.tv/selary/naruto-shippuden/", image: "b.webp" }]);
+  });
+  render(<SearchScreen query="naruto" open={vi.fn()} />);
+
+  expect(await screen.findByText("Naruto")).toBeTruthy();
+  expect(await screen.findByText("ArabSeed could not be searched.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  arabseedFails = false;
+  await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("Naruto Shippuden")).toBeTruthy();
+  expect(screen.queryByText("ArabSeed could not be searched.")).toBeNull();
+  expect(api.search.mock.calls.filter((call) => call[1] === "anime3rb")).toHaveLength(1);
 });
 
 it("Browse keeps the new page loading and ignores the previous page response", async () => {
