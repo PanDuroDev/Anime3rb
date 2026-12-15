@@ -32,6 +32,7 @@ import {
   useMusicPlayer,
   type MusicPlayerState,
 } from "../lib/music-player";
+import { useBarGestures } from "../lib/use-bar-gestures";
 import { isTauri } from "@tauri-apps/api/core";
 import { IS_MACOS } from "../lib/platform";
 import { Icon, type IconName } from "./Icon";
@@ -240,6 +241,7 @@ function SourceNote({ item }: { item: PlayableItem }) {
 export function MiniPlayer() {
   const player = useMusicPlayer();
   const item = currentItem(player);
+  const gestures = useBarGestures({ onDismiss: stopMusic, onOpen: () => setExpanded(true) });
   if (!item || player.expanded) return null;
   const open = (panel?: "lyrics" | "queue") => {
     if (panel) setPanel(panel);
@@ -247,7 +249,7 @@ export function MiniPlayer() {
   };
 
   return (
-    <section className={`music-mini is-${player.status}`} aria-label="Now playing">
+    <section className={`music-mini is-${player.status}`} aria-label="Now playing" {...gestures}>
       <Scrubber player={player} compact />
       <button type="button" className="music-mini-now" onClick={() => open()} aria-label={`Open Now Playing: ${itemTitle(item)}`}>
         <MusicArt src={itemArtwork(item)} icon={item.kind === "station" ? "radio" : "music"} className="music-mini-art" />
@@ -282,7 +284,7 @@ export function MiniPlayer() {
           <Icon name="queue" size={16} />
         </button>
         <VolumeControl player={player} />
-        <button type="button" className="music-control is-small" aria-label="Stop and close the player" onClick={stopMusic}>
+        <button type="button" className="music-control is-small music-mini-close" aria-label="Stop and close the player" onClick={stopMusic}>
           <Icon name="close" size={14} />
         </button>
       </div>

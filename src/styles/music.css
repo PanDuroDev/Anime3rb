@@ -528,8 +528,11 @@
 .music-mini-extra { display: flex; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; }
 
 .app[data-shell="phone"] .music-mini {
-  inset-inline: 8px;
-  bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 8px);
+  /* Over the page, under the Library menu, and clear of the menu bar, which
+     floats 10px above the edge. */
+  z-index: 39;
+  inset-inline: 12px;
+  bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 18px);
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 4px;
   min-height: 58px;
@@ -539,7 +542,15 @@
 .app[data-shell="phone"][data-phone-nav="false"] .music-mini { bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
 .app[data-shell="phone"] .music-mini .music-optional,
 .app[data-shell="phone"] .music-mini .music-volume,
-.app[data-shell="phone"] .music-mini-extra > :not(.music-like) { display: none; }
+.app[data-shell="phone"] .music-mini-extra > :not(.music-like, .music-mini-close) { display: none; }
+/* A swipe closes it; the button stays for keyboards and screen readers. */
+.app[data-shell="phone"] .music-mini-close:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0; overflow: hidden; clip-path: inset(50%); }
+.app[data-shell="phone"] .music-mini > .music-scrubber { pointer-events: none; }
+.app[data-shell="phone"] .music-mini { touch-action: none; user-select: none; -webkit-user-select: none; }
+/* Notices move up instead of covering the player. */
+html body .app[data-shell="phone"][data-phone-nav="true"][data-music="on"] .update-banner {
+  inset-block-end: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 86px);
+}
 .app[data-shell="phone"] .music-mini-art { width: 44px; }
 .app[data-shell="phone"][data-music="on"] #main-content { padding-bottom: calc(var(--music-mini-height) + 24px); }
 @media (max-width: 1000px) {
