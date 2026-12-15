@@ -1,7 +1,7 @@
 mod backup;
 mod navigation_guard;
 pub mod installer;
-// Music tab: Deezer, Audius, AnimeThemes, Radio Browser and LRCLIB.
+// Music tab: YouTube, Audius, AnimeThemes, Radio Browser and LRCLIB.
 mod music;
 // Provider-neutral contracts and registry used by the content command dispatch.
 mod providers;

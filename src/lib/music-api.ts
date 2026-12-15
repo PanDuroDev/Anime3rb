@@ -3,7 +3,9 @@ import { cachedRequest } from "./request-cache";
 import { cleanSearchText } from "./search-text";
 
 /** Where a song comes from. Only official public APIs and the user's own files. */
-export type MusicSource = "youtube" | "deezer" | "audius" | "animethemes" | "local";
+export type MusicSource = "youtube" | "audius" | "animethemes" | "local";
+/** Every source a saved song can come from; songs from any other are dropped. */
+export const MUSIC_SOURCES: readonly MusicSource[] = ["youtube", "audius", "animethemes", "local"];
 
 export type MusicTrack = {
   id: string;
@@ -13,7 +15,7 @@ export type MusicTrack = {
   album?: string | null;
   artwork?: string | null;
   durationSeconds?: number | null;
-  /** False for Deezer's 30-second previews. */
+  /** Whether the whole song plays (every current source does). */
   fullLength: boolean;
   explicit: boolean;
   /** A short label such as "OP1 · Naruto". */
@@ -55,7 +57,6 @@ export type PlayableItem =
 
 export const SOURCE_LABELS: Record<MusicSource | "radio", string> = {
   youtube: "YouTube",
-  deezer: "Deezer preview",
   audius: "Audius",
   animethemes: "AnimeThemes",
   local: "On this device",

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
 import { readAudioTags } from "./audio-tags";
-import { itemId, musicImage, type MusicTrack, type PlayableItem } from "./music-api";
+import { itemId, MUSIC_SOURCES, musicImage, type MusicTrack, type PlayableItem } from "./music-api";
 
 /* Liked songs and stations, and recently played, per profile. */
 
@@ -17,7 +17,9 @@ function isPlayable(value: unknown): value is PlayableItem {
   const item = value as Record<string, unknown>;
   if (item.kind === "track") {
     const track = item.track as Record<string, unknown> | undefined;
-    return typeof track?.id === "string" && typeof track.title === "string" && typeof track.artist === "string";
+    // Songs saved from a source the app no longer has (Deezer's previews) drop out.
+    return typeof track?.id === "string" && typeof track.title === "string" && typeof track.artist === "string"
+      && (MUSIC_SOURCES as readonly unknown[]).includes(track.source);
   }
   if (item.kind === "station") {
     const station = item.station as Record<string, unknown> | undefined;

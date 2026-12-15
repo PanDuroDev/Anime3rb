@@ -1,5 +1,5 @@
 //! Music: tracks, radio stations and lyrics from official public APIs only
-//! (YouTube Data API, Deezer, Audius, AnimeThemes, Radio Browser, LRCLIB).
+//! (YouTube Data API, Audius, AnimeThemes, Radio Browser, LRCLIB).
 //!
 //! Every source fails on its own. A source that answers with an error page,
 //! a browser challenge or a block is reported as unavailable; nothing here
@@ -14,7 +14,6 @@ use std::time::Duration;
 
 mod animethemes;
 mod audius;
-mod deezer;
 pub mod island;
 mod lyrics;
 mod radio;
@@ -28,7 +27,6 @@ const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;
 use crate::scrape::{frame_image_bytes, IMAGE_MAX_BYTES};
 const MAX_REDIRECTS: usize = 5;
 
-const SOURCE_DEEZER: &str = "deezer";
 const SOURCE_AUDIUS: &str = "audius";
 const SOURCE_ANIMETHEMES: &str = "animethemes";
 const SOURCE_RADIO: &str = "radio";
@@ -162,7 +160,7 @@ pub async fn music_search(query: String, source: Option<String>) -> Result<Music
     }
     let wanted = match source.as_deref().map(str::trim) {
         None | Some("") | Some("all") => None,
-        Some(name @ (SOURCE_YOUTUBE | SOURCE_DEEZER | SOURCE_AUDIUS | SOURCE_ANIMETHEMES | SOURCE_RADIO)) => Some(name.to_owned()),
+        Some(name @ (SOURCE_YOUTUBE | SOURCE_AUDIUS | SOURCE_ANIMETHEMES | SOURCE_RADIO)) => Some(name.to_owned()),
         Some(_) => return Err("Unknown music source".to_owned()),
     };
     let mut result = MusicSearchResult::default();
@@ -170,18 +168,17 @@ pub async fn music_search(query: String, source: Option<String>) -> Result<Music
         return Ok(result);
     }
     let want = |name: &str| wanted.as_deref().is_none_or(|wanted| wanted == name);
-    // Searching everything leaves out Deezer's 30-second previews and Audius:
-    // full songs come from YouTube. Either can still be searched on its own.
+    // Searching everything leaves out Audius: songs come from YouTube. It can
+    // still be searched on its own.
     let only = |name: &str| wanted.as_deref() == Some(name);
 
-    let (yt, dz, au, at, ra) = tokio::join!(
+    let (yt, au, at, ra) = tokio::join!(
         optional(want(SOURCE_YOUTUBE), youtube::search(&query, 25)),
-        optional(only(SOURCE_DEEZER), deezer::search(&query, 20)),
         optional(only(SOURCE_AUDIUS), audius::search(&query, 20)),
         optional(want(SOURCE_ANIMETHEMES), animethemes::search(&query, 12)),
         optional(want(SOURCE_RADIO), radio::search(&query, 10)),
     );
-    for (name, outcome) in [(SOURCE_YOUTUBE, yt), (SOURCE_ANIMETHEMES, at), (SOURCE_DEEZER, dz), (SOURCE_AUDIUS, au)] {
+    for (name, outcome) in [(SOURCE_YOUTUBE, yt), (SOURCE_ANIMETHEMES, at), (SOURCE_AUDIUS, au)] {
         match outcome {
             Some(Ok(tracks)) => result.tracks.extend(tracks),
             Some(Err(error)) => mark_unavailable(&mut result.unavailable, name, &error),
@@ -199,7 +196,6 @@ pub async fn music_search(query: String, source: Option<String>) -> Result<Music
 #[tauri::command]
 pub async fn music_stream(id: String) -> Result<MusicStream, String> {
     let stream = match parse_track_id(&id)? {
-        TrackRef::Deezer(id) => deezer::stream(id).await?,
         TrackRef::Audius(id) => audius::stream(&id).await?,
         TrackRef::AnimeThemes(id) => animethemes::stream(id).await?,
     };
@@ -315,7 +311,6 @@ fn dedupe_tracks(tracks: Vec<MusicTrack>) -> Vec<MusicTrack> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TrackRef {
-    Deezer(u64),
     Audius(String),
     AnimeThemes(u64),
 }
@@ -335,7 +330,6 @@ fn parse_track_id(id: &str) -> Result<TrackRef, String> {
     let invalid = || "Invalid track id".to_owned();
     let (source, value) = id.split_once(':').ok_or_else(invalid)?;
     match source {
-        SOURCE_DEEZER => parse_numeric_id(value).map(TrackRef::Deezer).ok_or_else(invalid),
         SOURCE_AUDIUS if valid_audius_id(value) => Ok(TrackRef::Audius(value.to_owned())),
         SOURCE_ANIMETHEMES => parse_numeric_id(value).map(TrackRef::AnimeThemes).ok_or_else(invalid),
         SOURCE_RADIO => Err("Radio stations play their own URL directly".to_owned()),
@@ -591,13 +585,13 @@ mod tests {
     fn track(id: &str, title: &str, artist: &str) -> MusicTrack {
         MusicTrack {
             id: id.into(),
-            source: "deezer".into(),
+            source: "audius".into(),
             title: title.into(),
             artist: artist.into(),
             album: None,
             artwork: None,
             duration_seconds: None,
-            full_length: false,
+            full_length: true,
             explicit: false,
             extra: None,
             anime: None,
@@ -606,7 +600,6 @@ mod tests {
 
     #[test]
     fn parses_valid_track_ids() {
-        assert_eq!(parse_track_id("deezer:3135556"), Ok(TrackRef::Deezer(3135556)));
         assert_eq!(parse_track_id("audius:P9V6X"), Ok(TrackRef::Audius("P9V6X".into())));
         assert_eq!(parse_track_id("animethemes:4211"), Ok(TrackRef::AnimeThemes(4211)));
     }
@@ -615,13 +608,13 @@ mod tests {
     fn rejects_invalid_track_ids() {
         for id in [
             "",
-            "deezer",
-            "deezer:",
-            "deezer:0",
-            "deezer:12a",
-            "deezer: 12",
-            "deezer:-1",
-            "deezer:99999999999999999999",
+            "deezer:3135556",
+            "animethemes:",
+            "animethemes:0",
+            "animethemes:12a",
+            "animethemes: 12",
+            "animethemes:-1",
+            "animethemes:99999999999999999999",
             "audius:",
             "audius:abc/def",
             "audius:abc?x=1",
@@ -630,7 +623,7 @@ mod tests {
             "animethemes:x",
             "animethemes:1.5",
             "youtube:abc",
-            "DEEZER:1",
+            "AUDIUS:abc",
             "radio:78012206-1aa1-11e9-a80b-52543be04c81",
         ] {
             assert!(parse_track_id(id).is_err(), "{id} should be rejected");
@@ -651,7 +644,7 @@ mod tests {
     #[test]
     fn image_url_validation() {
         for ok in [
-            "https://cdn-images.dzcdn.net/images/cover/x/1000x1000-000000-80-0-0.jpg",
+            "https://i.ytimg.com/vi/x1FV6IrjZCY/hqdefault.jpg",
             "https://v.monophonic.digital/content/Qm/1000x1000.jpg",
             "https://v.animethemes.moe/image.png",
             "https://mangoradio.de/logo.webp",
@@ -660,7 +653,7 @@ mod tests {
             assert!(validate_image_url(ok).is_ok(), "{ok} should be allowed");
         }
         for bad in [
-            "http://cdn-images.dzcdn.net/a.jpg",
+            "http://i.ytimg.com/a.jpg",
             "https://example.com:8443/a.png",
             "https://user@example.com/a.png",
             "https://user:pw@example.com/a.png",
@@ -699,13 +692,13 @@ mod tests {
     #[test]
     fn dedupes_tracks_by_id_and_name() {
         let tracks = vec![
-            track("deezer:1", "Blue Bird", "Ikimono-gakari"),
-            track("deezer:1", "Other", "Other"),
-            track("deezer:2", "Blue  Bird!", "ikimono gakari"),
-            track("deezer:3", "Silhouette", "KANA-BOON"),
+            track("audius:1", "Blue Bird", "Ikimono-gakari"),
+            track("audius:1", "Other", "Other"),
+            track("audius:2", "Blue  Bird!", "ikimono gakari"),
+            track("audius:3", "Silhouette", "KANA-BOON"),
         ];
         let ids: Vec<_> = dedupe_tracks(tracks).into_iter().map(|track| track.id).collect();
-        assert_eq!(ids, ["deezer:1", "deezer:3"]);
+        assert_eq!(ids, ["audius:1", "audius:3"]);
     }
 
     #[test]
@@ -724,7 +717,7 @@ mod tests {
 
     #[test]
     fn serializes_contract_in_camel_case() {
-        let json = serde_json::to_value(track("deezer:1", "t", "a")).unwrap();
+        let json = serde_json::to_value(track("audius:1", "t", "a")).unwrap();
         assert!(json.get("durationSeconds").is_some());
         assert!(json.get("fullLength").is_some());
         let lyric = serde_json::to_value(LyricLine { time_ms: 5, text: "x".into() }).unwrap();
@@ -743,14 +736,14 @@ mod tests {
             let result = music_search(query.into(), None).await.unwrap();
             let count = |source: &str| result.tracks.iter().filter(|track| track.source == source).count();
             println!(
-                "search {query}: deezer {}, audius {}, animethemes {}, radio {}, unavailable {:?}",
-                count("deezer"),
+                "search {query}: youtube {}, audius {}, animethemes {}, radio {}, unavailable {:?}",
+                count("youtube"),
                 count("audius"),
                 count("animethemes"),
                 result.stations.len(),
                 result.unavailable
             );
-            for source in ["deezer", "audius", "animethemes"] {
+            for source in ["audius", "animethemes"] {
                 if let Some(track) = result.tracks.iter().find(|track| track.source == source) {
                     println!("  sample {source}: {track:?}");
                     match music_stream(track.id.clone()).await {

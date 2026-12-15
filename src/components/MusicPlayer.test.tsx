@@ -15,7 +15,7 @@ vi.mock("../lib/music-api", async (importOriginal) => ({
 
 const song: PlayableItem = {
   kind: "track",
-  track: { id: "deezer:1", source: "deezer", title: "Gurenge", artist: "LiSA", fullLength: false, explicit: false },
+  track: { id: "audius:1", source: "youtube", title: "Gurenge", artist: "LiSA", fullLength: true, explicit: false },
 };
 let time = 0;
 

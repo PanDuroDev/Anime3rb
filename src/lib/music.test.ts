@@ -5,7 +5,7 @@ import { trackNamesFromFile } from "./music-library";
 import { parseRoute, serializeRoute } from "./routes";
 
 const track = (id: string, source: MusicTrack["source"]): MusicTrack => ({
-  id, source, title: id, artist: "Artist", fullLength: source !== "deezer", explicit: false,
+  id, source, title: id, artist: "Artist", fullLength: true, explicit: false,
 });
 const station = (id: string, url: string, codec = "MP3"): MusicStation => ({ id, name: id, tags: [], url, codec });
 
@@ -67,8 +67,8 @@ describe("what this device can play", () => {
   });
 
   it("hides Ogg anime themes where Ogg doesn't play", () => {
-    const tracks = [track("animethemes:1", "animethemes"), track("deezer:2", "deezer")];
-    expect(playableTracks(tracks).map((item) => item.id)).toEqual(["deezer:2"]);
+    const tracks = [track("animethemes:1", "animethemes"), track("youtube:2", "youtube")];
+    expect(playableTracks(tracks).map((item) => item.id)).toEqual(["youtube:2"]);
     canPlay['audio/ogg; codecs="vorbis"'] = "probably";
     resetPlaybackSupport();
     expect(playableTracks(tracks)).toHaveLength(2);

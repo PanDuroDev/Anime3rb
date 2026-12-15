@@ -188,11 +188,7 @@ function LikeButton({ item, size = 18 }: { item: PlayableItem; size?: number }) 
 function SourceNote({ item }: { item: PlayableItem }) {
   if (item.kind === "station") return <span className="music-source-note">{SOURCE_LABELS.radio}</span>;
   const { track } = item;
-  return (
-    <span className={`music-source-note${track.fullLength ? "" : " is-preview"}`}>
-      {track.fullLength ? SOURCE_LABELS[track.source] : "30-second preview · Deezer"}
-    </span>
-  );
+  return <span className="music-source-note">{SOURCE_LABELS[track.source]}</span>;
 }
 
 /* ── Mini player ───────────────────────────────────────────────────────── */

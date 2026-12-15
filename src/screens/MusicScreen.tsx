@@ -202,7 +202,6 @@ function TrackRows({ items, numbered = false, columns = false, onRemove }: {
                   <span className="music-row-subtitle" dir="auto">{itemSubtitle(item)}</span>
                 </span>
                 {!columns && <span className="music-row-album" dir="auto">{track?.extra ?? track?.album ?? ""}</span>}
-                {!columns && track && !track.fullLength && <span className="music-badge" title="Deezer plays a 30-second preview">Preview</span>}
                 {!columns && <span className="music-row-time">{track ? formatTime(track.durationSeconds) : "Live"}</span>}
                 <button type="button" className="music-control is-small music-row-more" aria-label={`More options for ${itemTitle(item)}`} onClick={(event) => menu.open(item, event, onRemove ? () => onRemove(item) : undefined)}>
                   <Icon name="more" size={16} />
@@ -431,7 +430,6 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
     { title: "Songs", note: "Full songs on YouTube", tracks: tracks.filter((track) => track.source === "youtube") },
     { title: "Anime themes", note: "Full openings and endings", tracks: tracks.filter((track) => track.source === "animethemes") },
     { title: "Full songs", note: "Independent artists on Audius", tracks: tracks.filter((track) => track.source === "audius") },
-    { title: "Songs", note: "30-second previews from Deezer", tracks: tracks.filter((track) => track.source === "deezer") },
   ].filter((group) => group.tracks.length > 0);
 
   return (

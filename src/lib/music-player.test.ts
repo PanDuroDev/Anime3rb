@@ -9,7 +9,7 @@ vi.mock("./music-api", async (importOriginal) => ({ ...(await importOriginal<typ
 
 const song = (n: number): PlayableItem => ({
   kind: "track",
-  track: { id: `deezer:${n}`, source: "deezer", title: `Song ${n}`, artist: "A", fullLength: false, explicit: false } satisfies MusicTrack,
+  track: { id: `audius:${n}`, source: "audius", title: `Song ${n}`, artist: "A", fullLength: true, explicit: false } satisfies MusicTrack,
 });
 const songs = [1, 2, 3, 4, 5].map(song);
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -48,8 +48,8 @@ describe("music player", () => {
   it("plays a queue from the chosen song with a fresh stream link", async () => {
     player.playQueue(songs, 2);
     await flush();
-    expect(current()).toBe("deezer:3");
-    expect(api.musicStream).toHaveBeenCalledWith("deezer:3");
+    expect(current()).toBe("audius:3");
+    expect(api.musicStream).toHaveBeenCalledWith("audius:3");
     expect(player.getMusicPlayerState().status).toBe("playing");
   });
 
@@ -58,10 +58,10 @@ describe("music player", () => {
     await flush();
     player.next();
     await flush();
-    expect(current()).toBe("deezer:2");
+    expect(current()).toBe("audius:2");
     player.previous();
     await flush();
-    expect(current()).toBe("deezer:1");
+    expect(current()).toBe("audius:1");
   });
 
   it("queues songs to play next and at the end", async () => {
@@ -69,21 +69,21 @@ describe("music player", () => {
     await flush();
     player.addToQueue(song(9));
     player.playNext(song(8));
-    expect(titles()).toEqual(["deezer:1", "deezer:8", "deezer:2", "deezer:9"]);
+    expect(titles()).toEqual(["audius:1", "audius:8", "audius:2", "audius:9"]);
     player.removeFromQueue(1);
-    expect(titles()).toEqual(["deezer:1", "deezer:2", "deezer:9"]);
+    expect(titles()).toEqual(["audius:1", "audius:2", "audius:9"]);
   });
 
   it("shuffles the rest of the queue and restores its order", async () => {
     player.playQueue(songs, 1);
     await flush();
     player.toggleShuffle();
-    expect(current()).toBe("deezer:2");
+    expect(current()).toBe("audius:2");
     expect(player.getMusicPlayerState().index).toBe(0);
     expect([...titles()].sort()).toEqual(songs.map((item) => (item.kind === "track" ? item.track.id : "")).sort());
     player.toggleShuffle();
-    expect(titles()).toEqual(["deezer:1", "deezer:2", "deezer:3", "deezer:4", "deezer:5"]);
-    expect(current()).toBe("deezer:2");
+    expect(titles()).toEqual(["audius:1", "audius:2", "audius:3", "audius:4", "audius:5"]);
+    expect(current()).toBe("audius:2");
   });
 
   it("cycles repeat and remembers it", () => {
@@ -101,11 +101,11 @@ describe("music player", () => {
     await flush();
     player.next();
     await flush();
-    expect(current()).toBe("deezer:2");
+    expect(current()).toBe("audius:2");
     player.cycleRepeat();
     player.next();
     await flush();
-    expect(current()).toBe("deezer:1");
+    expect(current()).toBe("audius:1");
   });
 
   it("plays a station's own https link without asking Rust", async () => {
