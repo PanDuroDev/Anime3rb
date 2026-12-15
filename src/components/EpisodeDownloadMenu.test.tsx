@@ -2,7 +2,8 @@ import { fireEvent } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { EpisodeDownloads } from "../lib/episode-downloads";
 import { render, screen, userEvent } from "../test/test-utils";
-import { CardGrid } from "./Catalog";
+import { readPersonalLibrary } from "../lib/personal-library";
+import { CardGrid, Rail } from "./Catalog";
 
 const store = vi.hoisted(() => ({
   state: { saved: [], jobs: [], ready: true, error: null } as EpisodeDownloads,
@@ -72,4 +73,21 @@ it("leaves titles and other providers without a download", async () => {
   await openMenu("https://anime3rb.com/titles/naruto");
   expect(screen.getByRole("menuitem", { name: "Add to Favorites" })).toBeTruthy();
   expect(screen.queryByRole("menuitem", { name: "Download" })).toBeNull();
+});
+
+it("gives Continue watching the same menu, and saves the title instead of the episode", async () => {
+  const card = { name: "Naruto", url, image: "", episode: 2, providerId: "anime3rb", mediaId: "anime3rb:naruto" };
+  render(<Rail title="Continue watching" items={[card]} open={vi.fn()} progress={new Map()} />);
+  const button = (await screen.findByText("Naruto")).closest("button")!;
+  expect(screen.queryByRole("button", { name: "Add to Watchlist" })).toBeNull();
+  fireEvent.contextMenu(button);
+  await userEvent.click(screen.getByRole("menuitem", { name: "Add to Favorites" }));
+  fireEvent.contextMenu(button);
+  await userEvent.click(screen.getByRole("menuitem", { name: "Add to Watchlist" }));
+  expect(readPersonalLibrary()).toMatchObject([{ url: "https://anime3rb.com/titles/naruto", lists: ["favorites", "watchlist"] }]);
+  fireEvent.contextMenu(button);
+  expect(screen.getByRole("menuitem", { name: "Remove from Watchlist" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("menuitem", { name: "Download" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "480p" }));
+  expect(store.download).toHaveBeenCalledWith(anime, episode, 480);
 });

@@ -92,6 +92,13 @@ export function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
   };
 }
 
+/** The title a Continue watching card belongs to: the card itself is an episode. */
+function watchedTitleForCard(item: Card, seen: Progress | undefined): PersonalLibraryAnime | null {
+  const anime = watchlistAnimeForCard(item);
+  const url = canonicalAnimeUrlFromEpisode(item.url) ?? seen?.mediaUrl;
+  return anime && url ? { ...anime, url } : null;
+}
+
 function maturityLookupForCard(item: Card): { url: string; name: string; provider: string } | null {
   const anime = watchlistAnimeForCard(item);
   if (!anime) return null;
@@ -405,13 +412,16 @@ export function Rail({
           {visibleItems.map((item) => {
             const seen = progress?.get(item.url);
             const percent = seen && seen.duration ? Math.min(100, (seen.time / seen.duration) * 100) : 0;
-            const savedAnime = title === "Continue watching" ? null : watchlistAnimeForCard(item);
+            // Continue watching keeps its cards clear: Favorites and Watchlist are only in the menu.
+            const isWatching = title === "Continue watching";
+            const savedAnime = isWatching ? null : watchlistAnimeForCard(item);
+            const menuAnime = isWatching ? watchedTitleForCard(item, seen) : savedAnime;
             const inWatchlist = savedAnime ? library.has("watchlist", savedAnime) : false;
             return (
               <div className="rail-item" key={item.url}>
                 <button
                   onContextMenu={(event) => {
-                    const request = cardMenuRequest(event, item.url, Boolean(savedAnime));
+                    const request = cardMenuRequest(event, item.url, Boolean(menuAnime));
                     if (request) setContextMenu(request);
                   }}
                   className="rail-card"
@@ -451,8 +461,8 @@ export function Rail({
                 {!item.episode && savedAnime && (
                   <FavoriteButton anime={savedAnime} className="rail-favorite" />
                 )}
-                {savedAnime && contextMenu?.key === item.url && (
-                  <CardContextMenu item={item} anime={savedAnime} x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} />
+                {menuAnime && contextMenu?.key === item.url && (
+                  <CardContextMenu item={item} anime={menuAnime} x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} />
                 )}
                 {onRemove && (
                   <button
