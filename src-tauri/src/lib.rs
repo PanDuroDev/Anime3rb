@@ -1,6 +1,8 @@
 mod backup;
 mod navigation_guard;
 pub mod installer;
+// Music tab: Deezer, Audius, AnimeThemes, Radio Browser and LRCLIB.
+mod music;
 // Provider-neutral contracts and registry used by the content command dispatch.
 mod providers;
 mod provider_reliability;
@@ -92,6 +94,12 @@ pub fn run() {
             providers::cno::cno_media,
             providers::embeds::stream_media,
             skips::skips,
+            music::music_home,
+            music::music_search,
+            music::music_stream,
+            music::music_lyrics,
+            music::music_anime_themes,
+            music::music_image,
             backup::backup_read,
             backup::backup_write,
             installer::installer_info,

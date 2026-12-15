@@ -688,7 +688,7 @@ it("preserves the current route and focus while resizing across shell thresholds
   }
 });
 
-it("keeps phone primary entries to Home, Browse, Schedule, and a non-navigating Library group", async () => {
+it("keeps phone primary entries to Home, Browse, Music, Schedule, and a non-navigating Library group", async () => {
   configureRequests();
   setViewport(390, 844);
   const user = userEvent.setup();
@@ -698,7 +698,7 @@ it("keeps phone primary entries to Home, Browse, Schedule, and a non-navigating 
   expect((document.querySelector(".app") as HTMLElement).dataset.phoneNav).toBe("true");
   const bottomNav = screen.getByRole("navigation", { name: "Primary" });
   expect(within(bottomNav).getAllByRole("button").map((button) => button.textContent))
-    .toEqual(["Home", "Browse", "Schedule", "Library"]);
+    .toEqual(["Home", "Browse", "Music", "Schedule", "Library"]);
 
   const historyLength = window.history.length;
   await user.click(within(bottomNav).getByRole("button", { name: "Library" }));

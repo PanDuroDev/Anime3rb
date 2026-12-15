@@ -153,4 +153,56 @@ export const iconPaths: Record<string, { viewBox: string; body: string }> = {
     "viewBox": "0 0 24 24",
     "body": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M16 3v4M8 3v4M3 11h18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M8 15h2m4 0h2m-8 3h2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/>"
   },
+  "music": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M19.4 2.1c.9-.2 1.6.4 1.6 1.3v11.4a3.3 3.3 0 1 1-2-3V7.6l-9 1.9v7.3a3.3 3.3 0 1 1-2-3V5.6c0-.7.5-1.3 1.2-1.5Z\"/>"
+  },
+  "shuffle": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 7h3.2c1.4 0 2.6.7 3.4 1.8l4.8 6.4c.8 1.1 2 1.8 3.4 1.8H21m0 0-2.6-2.6M21 17l-2.6 2.6M3 17h3.2c1.4 0 2.6-.7 3.4-1.8M21 7h-3.2c-1.4 0-2.6.7-3.4 1.8M21 7l-2.6-2.6M21 7l-2.6 2.6\"/>"
+  },
+  "repeat": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 3.5 20 6.5l-3 3M4 11V9.5a3 3 0 0 1 3-3h13M7 20.5l-3-3 3-3M20 13v1.5a3 3 0 0 1-3 3H4\"/>"
+  },
+  "repeat-one": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M17 3.5 20 6.5l-3 3M4 11V9.5a3 3 0 0 1 3-3h13M7 20.5l-3-3 3-3M20 13v1.5a3 3 0 0 1-3 3H4\"/><path fill=\"currentColor\" d=\"M11.2 10.2 12.6 9.4h1v5.4h-1.5v-3.6l-.9.5Z\"/>"
+  },
+  "skip-previous": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M6 5.2c.6 0 1 .4 1 1v4.3c.2-.2.4-.4.7-.6l8.6-5.3c1.2-.7 2.7.1 2.7 1.5v11.8c0 1.4-1.5 2.2-2.7 1.5l-8.6-5.3c-.3-.2-.5-.4-.7-.6v4.3a1 1 0 1 1-2 0V6.2c0-.6.4-1 1-1Z\"/>"
+  },
+  "skip-forward": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M18 5.2c-.6 0-1 .4-1 1v4.3c-.2-.2-.4-.4-.7-.6L7.7 4.6C6.5 3.9 5 4.7 5 6.1v11.8c0 1.4 1.5 2.2 2.7 1.5l8.6-5.3c.3-.2.5-.4.7-.6v4.3a1 1 0 1 0 2 0V6.2c0-.6-.4-1-1-1Z\"/>"
+  },
+  "queue": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M3 5h13v2H3zm0 5h13v2H3zm0 5h8v2H3zm11.5-.3c0-.6.6-.9 1.1-.6l4.6 2.8c.5.3.5 1 0 1.3l-4.6 2.8c-.5.3-1.1 0-1.1-.6Z\"/>"
+  },
+  "lyrics": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M5 3h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6.2l-4.2 3.4c-.6.5-1.6.1-1.6-.8V17H5a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2Zm3.5 4.5a1.5 1.5 0 0 0-1.5 1.5v.3c0 .8.6 1.4 1.4 1.5-.2.6-.6 1-1.2 1.3l.6 1c1.6-.6 2.3-1.9 2.2-3.6V9c0-.8-.7-1.5-1.5-1.5Zm5 0A1.5 1.5 0 0 0 12 9v.3c0 .8.6 1.4 1.4 1.5-.2.6-.6 1-1.2 1.3l.6 1c1.6-.6 2.3-1.9 2.2-3.6V9c0-.8-.7-1.5-1.5-1.5Z\"/>"
+  },
+  "radio": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM7.4 6.6a1 1 0 0 1 0 1.4 5.7 5.7 0 0 0 0 8 1 1 0 1 1-1.4 1.4 7.7 7.7 0 0 1 0-10.8 1 1 0 0 1 1.4 0Zm10.6 0a7.7 7.7 0 0 1 0 10.8 1 1 0 0 1-1.4-1.4 5.7 5.7 0 0 0 0-8A1 1 0 0 1 18 6.6ZM4.6 3.8A1 1 0 0 1 4.6 5.2a9.6 9.6 0 0 0 0 13.6 1 1 0 1 1-1.4 1.4 11.6 11.6 0 0 1 0-16.4 1 1 0 0 1 1.4 0Zm16.2 0a11.6 11.6 0 0 1 0 16.4 1 1 0 0 1-1.4-1.4 9.6 9.6 0 0 0 0-13.6 1 1 0 0 1 1.4-1.4Z\"/>"
+  },
+  "more": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M5 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6Zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6Zm7 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6Z\"/>"
+  },
+  "heart-outline": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linejoin=\"round\" d=\"M12 20s-7.6-4.6-8.8-9.4C2.2 6.4 6.8 3.5 10.1 5.9L12 7.6l1.9-1.7c3.3-2.4 7.9.5 6.9 4.7C19.6 15.4 12 20 12 20Z\"/>"
+  },
+  "folder-music": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"M4 4h5.2l2 2H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6c0-1.1.9-2 2-2Zm12.2 4.6-4.7 1c-.3.1-.5.4-.5.7v4.2a2 2 0 1 0 1.5 1.9v-3.5l3-.6v1.7a2 2 0 1 0 1.5 1.9V9.3c0-.5-.4-.8-.8-.7Z\"/>"
+  },
+  "chevron-left": {
+    "viewBox": "0 0 24 24",
+    "body": "<path fill=\"currentColor\" d=\"m14.8 16.6-4.6-4.6 4.6-4.6-1.4-1.4-6 6 6 6z\"/>"
+  }
 };

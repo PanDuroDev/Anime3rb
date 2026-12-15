@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyLists/1.0.dtd">
+<!-- Merged into the iOS app's Info.plist by the Tauri CLI. -->
+<plist version="1.0">
+<dict>
+	<!-- Music keeps playing with the app in the background or the screen
+	     locked, so iOS shows it in the Dynamic Island, on the lock screen
+	     and in Control Center, with the song from the Media Session. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+</dict>
+</plist>

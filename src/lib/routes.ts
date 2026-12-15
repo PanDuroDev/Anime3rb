@@ -17,6 +17,8 @@ const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/;
 const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const MAX_MEDIA_ID_LENGTH = 2048;
 const ACCOUNT_ID_PATTERN = /^[a-z0-9-]{1,64}$/i;
+export type MusicRouteSource = "deezer" | "audius" | "animethemes" | "radio";
+const MUSIC_SOURCES: ReadonlySet<string> = new Set(["deezer", "audius", "animethemes", "radio"]);
 const REGISTERED_PROVIDER_IDS = new Set(PROVIDER_DEFINITIONS.map((definition) => definition.id));
 
 export type AppRoute =
@@ -30,6 +32,7 @@ export type AppRoute =
   | { kind: "provider-episode"; providerId: string; mediaId: string; number: number; seasonNumber?: number }
   | { kind: "provider-not-found"; providerId: string; path: string }
   | { kind: "history" }
+  | { kind: "music"; tab: "listen" | "search" | "library"; query?: string; source?: MusicRouteSource }
   | { kind: "watchlist" }
   | { kind: "schedule" }
   | { kind: "favorites" }
@@ -144,6 +147,33 @@ function parseAppUrl(url: URL): AppRoute {
     }
 
     return provider ? { kind: "search", query, provider } : { kind: "search", query };
+  }
+
+  if (segments[0] === "music" && segments.length <= 2) {
+    const tab = segments[1] ?? "listen";
+    if (tab === "library" && segments.length === 2) {
+      return url.search ? notFound(url.pathname) : { kind: "music", tab: "library" };
+    }
+    if (segments.length === 1) {
+      return url.search ? notFound(url.pathname) : { kind: "music", tab: "listen" };
+    }
+    if (tab === "search") {
+      if (!hasOnlyQueryKeys(url, ["q", "source"])) return notFound(url.pathname);
+      const queries = url.searchParams.getAll("q");
+      const sources = url.searchParams.getAll("source");
+      if (queries.length > 1 || sources.length > 1) return notFound(url.pathname);
+      const query = (queries[0] ?? "").trim();
+      if (query.length > MAX_SEARCH_LENGTH || CONTROL_CHARACTER_PATTERN.test(query)) return notFound(url.pathname);
+      const source = sources[0];
+      if (source !== undefined && !MUSIC_SOURCES.has(source)) return notFound(url.pathname);
+      return {
+        kind: "music",
+        tab: "search",
+        ...(query ? { query } : {}),
+        ...(source ? { source: source as MusicRouteSource } : {}),
+      };
+    }
+    return notFound(url.pathname);
   }
 
   if (segments.length === 1 && segments[0] === "history") {
@@ -414,6 +444,18 @@ export function serializeRoute(route: AppRoute): string | null {
         params.set("provider", route.provider);
       }
       return "/search?" + params.toString();
+    }
+    case "music": {
+      if (route.tab === "listen") return "/music";
+      if (route.tab === "library") return "/music/library";
+      const query = route.query?.trim() ?? "";
+      if (query.length > MAX_SEARCH_LENGTH || CONTROL_CHARACTER_PATTERN.test(query)) return null;
+      if (route.source && !MUSIC_SOURCES.has(route.source)) return null;
+      const params = new URLSearchParams();
+      if (query) params.set("q", query);
+      if (route.source) params.set("source", route.source);
+      const search = params.toString();
+      return "/music/search" + (search ? "?" + search : "");
     }
     case "history":
       return "/history";

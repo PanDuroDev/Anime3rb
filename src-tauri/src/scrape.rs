@@ -91,7 +91,7 @@ impl std::fmt::Display for ProviderError {
 }
 
 impl std::error::Error for ProviderError {}
-const IMAGE_MAX_BYTES: usize = 10 * 1024 * 1024;
+pub(crate) const IMAGE_MAX_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Card {
@@ -1313,7 +1313,7 @@ async fn anime3rb_image(url: String) -> Result<String, String> {
 /// Frames raw image bytes for the webview: one length byte, the MIME type,
 /// then the image. Posters used to cross the bridge as base64 data URLs,
 /// a third larger and kept by the page as long strings.
-fn frame_image_bytes(mime: &str, bytes: Vec<u8>) -> Vec<u8> {
+pub(crate) fn frame_image_bytes(mime: &str, bytes: Vec<u8>) -> Vec<u8> {
     let mime = if mime.len() <= u8::MAX as usize { mime } else { "image/jpeg" };
     let mut framed = Vec::with_capacity(1 + mime.len() + bytes.len());
     framed.push(mime.len() as u8);

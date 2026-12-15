@@ -1,0 +1,163 @@
+import { invoke } from "@tauri-apps/api/core";
+import { cachedRequest } from "./request-cache";
+import { cleanSearchText } from "./search-text";
+
+/** Where a song comes from. Only official public APIs and the user's own files. */
+export type MusicSource = "deezer" | "audius" | "animethemes" | "local";
+
+export type MusicTrack = {
+  id: string;
+  source: MusicSource;
+  title: string;
+  artist: string;
+  album?: string | null;
+  artwork?: string | null;
+  durationSeconds?: number | null;
+  /** False for Deezer's 30-second previews. */
+  fullLength: boolean;
+  explicit: boolean;
+  /** A short label such as "OP1 · Naruto". */
+  extra?: string | null;
+  anime?: string | null;
+};
+
+export type MusicStation = {
+  id: string;
+  name: string;
+  country?: string | null;
+  countryCode?: string | null;
+  tags: string[];
+  artwork?: string | null;
+  codec?: string | null;
+  bitrate?: number | null;
+  url: string;
+};
+
+export type MusicSection = { id: string; title: string; tracks: MusicTrack[]; stations: MusicStation[] };
+export type MusicHome = { sections: MusicSection[]; unavailable: string[] };
+export type MusicSearchResult = { tracks: MusicTrack[]; stations: MusicStation[]; unavailable: string[] };
+export type MusicStream = { url: string; fullLength: boolean; mime?: string | null };
+export type LyricLine = { timeMs: number; text: string };
+export type MusicLyrics = { synced?: LyricLine[] | null; plain?: string | null; instrumental: boolean };
+
+export type MusicSearchSource = Exclude<MusicSource, "local"> | "radio";
+
+/** Something the music player can play: a song or a live station. */
+export type PlayableItem =
+  | { kind: "track"; track: MusicTrack }
+  | { kind: "station"; station: MusicStation };
+
+export const SOURCE_LABELS: Record<MusicSource | "radio", string> = {
+  deezer: "Deezer preview",
+  audius: "Audius",
+  animethemes: "AnimeThemes",
+  local: "On this device",
+  radio: "Radio",
+};
+
+export const itemId = (item: PlayableItem) => (item.kind === "track" ? item.track.id : item.station.id);
+export const itemTitle = (item: PlayableItem) => (item.kind === "track" ? item.track.title : item.station.name);
+export const itemSubtitle = (item: PlayableItem) =>
+  item.kind === "track"
+    ? item.track.artist
+    : [item.station.country, ...item.station.tags.slice(0, 2)].filter(Boolean).join(" · ") || "Live radio";
+export const itemArtwork = (item: PlayableItem) =>
+  (item.kind === "track" ? item.track.artwork : item.station.artwork) ?? null;
+
+/** The visitor's country, as the system locale gives it ("SA" for ar-SA). */
+export function localeCountryCode(): string | undefined {
+  const locales = typeof navigator === "undefined" ? [] : [...(navigator.languages ?? []), navigator.language];
+  for (const locale of locales) {
+    const region = locale?.split(/[-_]/)[1];
+    if (region && /^[A-Za-z]{2}$/.test(region)) return region.toUpperCase();
+  }
+  return undefined;
+}
+
+/* What this webview can play. AnimeThemes serves Ogg Vorbis only, which
+   Safari's engine (macOS and iOS) may not play; WebView2 and Android can't
+   play HLS radio, which Safari's engine plays natively. */
+let support: { ogg: boolean; hls: boolean } | null = null;
+function playback() {
+  if (support) return support;
+  const probe = typeof document === "undefined" ? null : document.createElement("audio");
+  const can = (type: string) => !!probe?.canPlayType?.(type);
+  support = { ogg: can('audio/ogg; codecs="vorbis"'), hls: can("application/vnd.apple.mpegurl") };
+  return support;
+}
+export function resetPlaybackSupport() {
+  support = null;
+}
+
+const UNSUPPORTED_THEMES = "AnimeThemes (its Ogg audio doesn't play on this device)";
+
+export function playableTracks(tracks: MusicTrack[]): MusicTrack[] {
+  return playback().ogg ? tracks : tracks.filter((track) => track.source !== "animethemes");
+}
+
+export function playableStations(stations: MusicStation[]): MusicStation[] {
+  if (playback().hls) return stations;
+  return stations.filter((station) => !/hls/i.test(station.codec ?? "") && !/\.m3u8(?:$|\?)/i.test(station.url));
+}
+
+function withPlayable<T extends { unavailable: string[] }>(result: T, tracks: MusicTrack[]): string[] {
+  const hidden = tracks.some((track) => track.source === "animethemes") && !playback().ogg;
+  return hidden && !result.unavailable.includes(UNSUPPORTED_THEMES) ? [...result.unavailable, UNSUPPORTED_THEMES] : result.unavailable;
+}
+
+export const musicHome = (countryCode = localeCountryCode()) =>
+  cachedRequest(`music:home:${countryCode ?? ""}`, 10 * 60 * 1000, () =>
+    invoke<MusicHome>("music_home", { countryCode: countryCode ?? null }),
+  ).then((home): MusicHome => {
+    const sections = home.sections
+      .map((section) => ({ ...section, tracks: playableTracks(section.tracks), stations: playableStations(section.stations) }))
+      .filter((section) => section.tracks.length + section.stations.length > 0);
+    return { sections, unavailable: withPlayable(home, home.sections.flatMap((section) => section.tracks)) };
+  });
+
+export const musicSearch = (query: string, source?: MusicSearchSource) => {
+  const text = cleanSearchText(query);
+  return cachedRequest(`music:search:${source ?? "all"}:${text.toLowerCase()}`, 5 * 60 * 1000, () =>
+    invoke<MusicSearchResult>("music_search", { query: text, source: source ?? null }),
+  ).then((result): MusicSearchResult => ({
+    tracks: playableTracks(result.tracks),
+    stations: playableStations(result.stations),
+    unavailable: withPlayable(result, result.tracks),
+  }));
+};
+
+/** Stream URLs are signed and expire, so they are never cached. */
+export const musicStream = (id: string) => invoke<MusicStream>("music_stream", { id });
+
+export const musicLyrics = (track: MusicTrack) =>
+  cachedRequest(`music:lyrics:${track.id}`, 60 * 60 * 1000, () =>
+    invoke<MusicLyrics | null>("music_lyrics", {
+      title: track.title,
+      artist: track.artist,
+      album: track.album ?? null,
+      durationSeconds: track.durationSeconds ?? null,
+    }),
+  );
+
+export const musicAnimeThemes = (title: string) =>
+  cachedRequest(`music:anime-themes:${title.toLowerCase()}`, 60 * 60 * 1000, () =>
+    invoke<MusicTrack[]>("music_anime_themes", { title }),
+  ).then(playableTracks);
+
+/** Cover art arrives framed like posters: one length byte, the MIME type, the image. */
+export async function musicImage(url: string): Promise<string> {
+  const framed = new Uint8Array(await invoke<ArrayBuffer>("music_image", { url }));
+  const mimeLength = framed[0] ?? 0;
+  const mime = new TextDecoder().decode(framed.subarray(1, 1 + mimeLength));
+  if (!mime.startsWith("image/") || framed.length <= 1 + mimeLength) throw new Error("Invalid image");
+  return URL.createObjectURL(new Blob([framed.subarray(1 + mimeLength)], { type: mime }));
+}
+
+export function formatTime(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return "–:––";
+  const whole = Math.floor(seconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const rest = String(whole % 60).padStart(2, "0");
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
+}

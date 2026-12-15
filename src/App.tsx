@@ -6,6 +6,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import UpdateBanner from "./components/UpdateBanner";
 import { WindowControls } from "./components/WindowControls";
 import { Icon } from "./components/Icon";
+import MusicSearchBox from "./components/MusicSearchBox";
 import SearchBox from "./components/SearchBox";
 import { cleanSearchText } from "./lib/search-text";
 import { IS_DESKTOP } from "./lib/ambient";
@@ -20,7 +21,9 @@ import {
   replaceNavigation,
   type NavigationHistory,
 } from "./lib/navigation-history";
-import { parseRoute, providerUrlFromMediaId, serializeRoute, type AppRoute } from "./lib/routes";
+import { parseRoute, providerUrlFromMediaId, serializeRoute, type AppRoute, type MusicRouteSource } from "./lib/routes";
+import { MiniPlayer, NowPlaying } from "./components/MusicPlayer";
+import { pauseMusic, setExpanded as setMusicExpanded, useMusicPlayer } from "./lib/music-player";
 import { mediaIdentityFromUrl } from "./lib/media-identity";
 import type { MediaKind } from "./lib/providers";
 import HomeScreen from "./screens/HomeScreen";
@@ -36,6 +39,7 @@ const WatchlistScreen = lazy(() => import("./screens/WatchlistScreen"));
 const ScheduleScreen = lazy(() => import("./screens/ScheduleScreen"));
 const SettingsScreen = lazy(() => import("./screens/SettingsScreen"));
 const FavoritesScreen = lazy(() => import("./screens/FavoritesScreen"));
+const MusicScreen = lazy(() => import("./screens/MusicScreen"));
 import { useThemePreference } from "./lib/use-theme-preference";
 import { reconcileProviderSelection } from "./lib/api";
 import AccountScreen from "./screens/AccountScreen";
@@ -62,6 +66,7 @@ type View =
   | { kind: "watch-media"; url: string; mediaId: string; providerId?: string }
   | { kind: "provider-not-found"; providerId: string; path: string }
   | { kind: "history" }
+  | { kind: "music"; tab: "listen" | "search" | "library"; query?: string; source?: MusicRouteSource }
   | { kind: "watchlist" }
   | { kind: "schedule" }
   | { kind: "favorites" }
@@ -77,6 +82,7 @@ type ShellMode = "desktop" | "rail" | "tablet" | "phone";
 type NavigationDestination =
   | "home"
   | "browse"
+  | "music"
   | "schedule"
   | "history"
   | "favorites"
@@ -95,6 +101,7 @@ const NAVIGATION_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<Nav
     items: [
       { destination: "home", label: "Home", icon: "home" },
       { destination: "browse", label: "Browse", icon: "compass" },
+      { destination: "music", label: "Music", icon: "music" },
       { destination: "schedule", label: "Schedule", icon: "calendar" },
     ],
   },
@@ -121,6 +128,7 @@ const LIBRARY_DESTINATIONS: ReadonlyArray<NavigationItem> = [
 const PHONE_NAV_ITEMS: ReadonlyArray<NavigationItem> = [
   { destination: "home", label: "Home", icon: "home" },
   { destination: "browse", label: "Browse", icon: "compass" },
+  { destination: "music", label: "Music", icon: "music" },
   { destination: "schedule", label: "Schedule", icon: "calendar" },
 ];
 
@@ -147,7 +155,7 @@ function isLibraryDestination(kind: View["kind"]): boolean {
  */
 function showsPhoneNav(kind: View["kind"]): boolean {
   return kind === "home" || kind === "browse" || kind === "schedule" || isLibraryDestination(kind)
-    || kind === "search" || kind === "anime";
+    || kind === "search" || kind === "anime" || kind === "music";
 }
 
 /** How long the navigation drawer stays mounted for its closing slide. */
@@ -271,6 +279,8 @@ function viewFromRoute(route: AppRoute): View {
     }
     case "provider-not-found":
       return route;
+    case "music":
+      return route;
     case "not-found":
       return route;
   }
@@ -282,6 +292,13 @@ function routeFromView(view: View): AppRoute {
       return { kind: "home" };
     case "search":
       return { kind: "search", query: view.query, ...(view.provider ? { provider: view.provider } : {}) };
+    case "music":
+      return {
+        kind: "music",
+        tab: view.tab,
+        ...(view.query ? { query: view.query } : {}),
+        ...(view.source ? { source: view.source } : {}),
+      };
     case "browse":
       return {
         kind: "browse",
@@ -440,6 +457,8 @@ export default function App() {
           ? "browse:" + view.page + ":" + (view.genre ?? "") + ":" + (view.catalogType ?? "")
           : view.kind === "history"
             ? "history"
+            : view.kind === "music"
+            ? `music:${view.tab}`
             : view.kind === "settings"
               ? "settings"
               : view.kind === "signin"
@@ -500,6 +519,8 @@ export default function App() {
   useEffect(() => {
     if (previousViewKey.current === activeViewKey) return;
     previousViewKey.current = activeViewKey;
+    // Typing in the music search opens its results: keep typing there.
+    if (document.activeElement?.closest('form[aria-label="Music search"]')) return;
     mainRef.current?.focus({ preventScroll: true });
   }, [activeViewKey]);
 
@@ -706,6 +727,9 @@ export default function App() {
         break;
       case "schedule":
         go({ kind: "schedule" }, current.kind === "schedule" ? "replace" : "push");
+        break;
+      case "music":
+        go({ kind: "music", tab: "listen" }, current.kind === "music" ? "replace" : "push");
         break;
       case "settings":
         go({ kind: "settings" }, current.kind === "settings" ? "replace" : "push");
@@ -983,6 +1007,35 @@ export default function App() {
   const searchInputValue = view.kind === "search" ? view.draft : query;
   // Search stays in the top bar everywhere except the player and the
   // profile and sign-in screens.
+  const musicPlayer = useMusicPlayer();
+  const musicLoaded = musicPlayer.index >= 0;
+  // Music stops for a video, and Now Playing closes when a page opens under it.
+  useEffect(() => {
+    if (isWatchKind(view.kind)) {
+      pauseMusic();
+      setMusicExpanded(false);
+    }
+  }, [view.kind]);
+  const openMusic = useCallback((
+    tab: "listen" | "search" | "library",
+    query?: string,
+    source?: MusicRouteSource | "all",
+    replace?: boolean,
+  ) => {
+    go({
+      kind: "music",
+      tab,
+      ...(tab === "search" && query ? { query } : {}),
+      ...(tab === "search" && source && source !== "all" ? { source } : {}),
+    }, replace ? "replace" : "push");
+  }, [go]);
+
+  const musicSource = view.kind === "music" ? view.source : undefined;
+  const searchMusic = useCallback(
+    (text: string, replace: boolean) => openMusic("search", text, musicSource, replace),
+    [openMusic, musicSource],
+  );
+
   const showGlobalSearch = ![
     "watch", "watch-media", "profiles", "signin", "signup", "account", "provider-not-found", "not-found",
   ].includes(view.kind);
@@ -999,6 +1052,7 @@ export default function App() {
         data-maximized={windowMaximized ? "true" : undefined}
         data-phone-nav={phoneNavVisible ? "true" : "false"}
         data-platform={IS_IOS ? "ios" : nativeWindowControls ? "macos" : undefined}
+        data-music={musicLoaded && !isWatchKind(view.kind) ? "on" : undefined}
       >
         <a className="skip-link" href="#main-content">Skip to main content</a>
         {IS_DESKTOP && !nativeWindowControls && (
@@ -1044,7 +1098,13 @@ export default function App() {
                   <span className="brand-name">Anime<b>3rb</b></span>
                 </button>
               </div>
-              {showGlobalSearch && (
+              {view.kind === "music" ? (
+                <MusicSearchBox
+                  query={view.tab === "search" ? view.query ?? "" : ""}
+                  searching={view.tab === "search"}
+                  onSearch={searchMusic}
+                />
+              ) : showGlobalSearch && (
                 <SearchBox
                   value={searchInputValue}
                   provider={view.kind === "search" ? view.provider : undefined}
@@ -1239,6 +1299,14 @@ export default function App() {
             onBrowse={() => go({ kind: "browse", page: 1, genre: null, catalogType: null })}
           />
         )}
+        {view.kind === "music" && (
+          <MusicScreen
+            tab={view.tab}
+            query={view.query ?? ""}
+            source={view.source ?? "all"}
+            onNavigate={openMusic}
+          />
+        )}
         {view.kind === "schedule" && (
           <ScheduleScreen onBrowse={() => go({ kind: "browse", page: 1, genre: null, catalogType: null })} />
         )}
@@ -1343,6 +1411,8 @@ export default function App() {
         )}
         </Suspense>
             </main>
+            {!isWatchKind(view.kind) && <MiniPlayer />}
+            <NowPlaying />
             <UpdateBanner />
             <StorageFullNotice />
           </div>

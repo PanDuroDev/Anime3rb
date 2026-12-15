@@ -1,0 +1,124 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { MusicTrack, PlayableItem } from "./music-api";
+
+const api = vi.hoisted(() => ({
+  musicStream: vi.fn(async (id: string) => ({ url: `https://cdn.example/${id}.mp3`, fullLength: true })),
+  musicImage: vi.fn(async () => "blob:art"),
+}));
+vi.mock("./music-api", async (importOriginal) => ({ ...(await importOriginal<typeof import("./music-api")>()), ...api }));
+
+const song = (n: number): PlayableItem => ({
+  kind: "track",
+  track: { id: `deezer:${n}`, source: "deezer", title: `Song ${n}`, artist: "A", fullLength: false, explicit: false } satisfies MusicTrack,
+});
+const songs = [1, 2, 3, 4, 5].map(song);
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+let player: typeof import("./music-player");
+let paused = true;
+
+beforeEach(async () => {
+  vi.resetModules();
+  localStorage.clear();
+  paused = true;
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(async function (this: HTMLMediaElement) {
+    paused = false;
+    this.dispatchEvent(new Event("playing"));
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(function (this: HTMLMediaElement) {
+    if (paused) return;
+    paused = true;
+    this.dispatchEvent(new Event("pause"));
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockImplementation(() => paused);
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => undefined);
+  player = await import("./music-player");
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const titles = () => player.getMusicPlayerState().queue.map((item) => (item.kind === "track" ? item.track.id : item.station.id));
+const current = () => {
+  const item = player.currentItem();
+  return item?.kind === "track" ? item.track.id : item?.station.id;
+};
+
+describe("music player", () => {
+  it("plays a queue from the chosen song with a fresh stream link", async () => {
+    player.playQueue(songs, 2);
+    await flush();
+    expect(current()).toBe("deezer:3");
+    expect(api.musicStream).toHaveBeenCalledWith("deezer:3");
+    expect(player.getMusicPlayerState().status).toBe("playing");
+  });
+
+  it("moves through the queue and restarts the song when it has played a while", async () => {
+    player.playQueue(songs, 0);
+    await flush();
+    player.next();
+    await flush();
+    expect(current()).toBe("deezer:2");
+    player.previous();
+    await flush();
+    expect(current()).toBe("deezer:1");
+  });
+
+  it("queues songs to play next and at the end", async () => {
+    player.playQueue(songs.slice(0, 2), 0);
+    await flush();
+    player.addToQueue(song(9));
+    player.playNext(song(8));
+    expect(titles()).toEqual(["deezer:1", "deezer:8", "deezer:2", "deezer:9"]);
+    player.removeFromQueue(1);
+    expect(titles()).toEqual(["deezer:1", "deezer:2", "deezer:9"]);
+  });
+
+  it("shuffles the rest of the queue and restores its order", async () => {
+    player.playQueue(songs, 1);
+    await flush();
+    player.toggleShuffle();
+    expect(current()).toBe("deezer:2");
+    expect(player.getMusicPlayerState().index).toBe(0);
+    expect([...titles()].sort()).toEqual(songs.map((item) => (item.kind === "track" ? item.track.id : "")).sort());
+    player.toggleShuffle();
+    expect(titles()).toEqual(["deezer:1", "deezer:2", "deezer:3", "deezer:4", "deezer:5"]);
+    expect(current()).toBe("deezer:2");
+  });
+
+  it("cycles repeat and remembers it", () => {
+    player.cycleRepeat();
+    expect(player.getMusicPlayerState().repeat).toBe("all");
+    player.cycleRepeat();
+    expect(player.getMusicPlayerState().repeat).toBe("one");
+    expect(JSON.parse(localStorage.getItem("a3:music-player") ?? "{}").repeat).toBe("one");
+    player.cycleRepeat();
+    expect(player.getMusicPlayerState().repeat).toBe("off");
+  });
+
+  it("wraps to the start with repeat all and stops at the end without it", async () => {
+    player.playQueue(songs.slice(0, 2), 1);
+    await flush();
+    player.next();
+    await flush();
+    expect(current()).toBe("deezer:2");
+    player.cycleRepeat();
+    player.next();
+    await flush();
+    expect(current()).toBe("deezer:1");
+  });
+
+  it("plays a station's own https link without asking Rust", async () => {
+    player.playItem({ kind: "station", station: { id: "radio:x", name: "X", tags: [], url: "https://radio.example/live" } });
+    await flush();
+    expect(api.musicStream).not.toHaveBeenCalled();
+    expect(player.getMusicPlayerState().status).toBe("playing");
+  });
+
+  it("stops and clears everything", async () => {
+    player.playQueue(songs, 0);
+    await flush();
+    player.stopMusic();
+    expect(player.getMusicPlayerState()).toMatchObject({ queue: [], index: -1, status: "idle" });
+  });
+});

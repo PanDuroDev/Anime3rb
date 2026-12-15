@@ -1,0 +1,460 @@
+import { useSyncExternalStore } from "react";
+import {
+  itemArtwork,
+  itemId,
+  itemSubtitle,
+  itemTitle,
+  musicImage,
+  musicStream,
+  type PlayableItem,
+} from "./music-api";
+import { localTrackFile, rememberPlayed } from "./music-library";
+
+/*
+ * One audio element for the whole app, outside React, so music keeps playing
+ * while pages change. Components read it through `useMusicPlayer`.
+ */
+
+export type RepeatMode = "off" | "all" | "one";
+export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "error";
+export type PlayerPanel = "lyrics" | "queue" | null;
+
+export type MusicPlayerState = {
+  queue: PlayableItem[];
+  index: number;
+  status: PlayerStatus;
+  error: string | null;
+  /** Seconds; updated a few times a second. Lyrics read `currentTime()` instead. */
+  position: number;
+  duration: number;
+  volume: number;
+  muted: boolean;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  /** The full-window Now Playing view. */
+  expanded: boolean;
+  panel: PlayerPanel;
+};
+
+const SETTINGS_KEY = "a3:music-player";
+const PREVIOUS_RESTARTS_AFTER = 3;
+const SKIP_AFTER_ERROR_MS = 1800;
+
+type Settings = Pick<MusicPlayerState, "volume" | "muted" | "shuffle" | "repeat" | "panel">;
+
+function readSettings(): Settings {
+  const fallback: Settings = { volume: 0.8, muted: false, shuffle: false, repeat: "off", panel: "lyrics" };
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<Settings>;
+    return {
+      volume: typeof saved.volume === "number" && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : fallback.volume,
+      muted: saved.muted === true,
+      shuffle: saved.shuffle === true,
+      repeat: saved.repeat === "all" || saved.repeat === "one" ? saved.repeat : "off",
+      panel: saved.panel === "queue" || saved.panel === null ? saved.panel : "lyrics",
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+let state: MusicPlayerState = {
+  queue: [],
+  index: -1,
+  status: "idle",
+  error: null,
+  position: 0,
+  duration: 0,
+  expanded: false,
+  ...readSettings(),
+};
+/** The queue in its original order, for turning shuffle off. */
+let unshuffled: PlayableItem[] | null = null;
+const listeners = new Set<() => void>();
+let audio: HTMLAudioElement | null = null;
+let objectUrl: string | null = null;
+let loadToken = 0;
+let retriedId: string | null = null;
+let skipTimer: number | undefined;
+
+function emit(changes: Partial<MusicPlayerState>) {
+  state = { ...state, ...changes };
+  // The Dynamic Island, the lock screen and Control Center show play or
+  // pause from this.
+  if ("status" in changes && typeof navigator !== "undefined" && "mediaSession" in navigator) {
+    try {
+      navigator.mediaSession.playbackState = state.status === "playing" || state.status === "loading"
+        ? "playing"
+        : state.status === "paused" ? "paused" : "none";
+    } catch {
+      // Older webviews have no playback state.
+    }
+  }
+  if ("volume" in changes || "muted" in changes || "shuffle" in changes || "repeat" in changes || "panel" in changes) {
+    try {
+      const { volume, muted, shuffle, repeat, panel } = state;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ volume, muted, shuffle, repeat, panel }));
+    } catch {
+      // Settings simply aren't remembered.
+    }
+  }
+  for (const listener of listeners) listener();
+}
+
+export function getMusicPlayerState(): MusicPlayerState {
+  return state;
+}
+
+export function subscribeMusicPlayer(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useMusicPlayer(): MusicPlayerState {
+  return useSyncExternalStore(subscribeMusicPlayer, getMusicPlayerState, getMusicPlayerState);
+}
+
+export const currentItem = (value = state): PlayableItem | null => value.queue[value.index] ?? null;
+
+/** The live playback position, for smooth lyrics and the scrubber. */
+export function currentTime(): number {
+  return audio?.currentTime ?? state.position;
+}
+
+function element(): HTMLAudioElement {
+  if (audio) return audio;
+  audio = new Audio();
+  audio.preload = "auto";
+  audio.volume = state.volume;
+  audio.muted = state.muted;
+  let lastTick = 0;
+  audio.addEventListener("timeupdate", () => {
+    const now = performance.now();
+    if (now - lastTick < 250) return;
+    lastTick = now;
+    emit({ position: audio!.currentTime });
+    updatePositionState();
+  });
+  audio.addEventListener("durationchange", () => {
+    const value = audio!.duration;
+    emit({ duration: Number.isFinite(value) ? value : 0 });
+  });
+  audio.addEventListener("playing", () => emit({ status: "playing", error: null }));
+  audio.addEventListener("waiting", () => { if (state.status === "playing") emit({ status: "loading" }); });
+  audio.addEventListener("pause", () => {
+    if (state.status !== "error" && state.status !== "idle" && !audio!.ended) emit({ status: "paused" });
+  });
+  audio.addEventListener("ended", onEnded);
+  audio.addEventListener("error", () => void onError());
+  return audio;
+}
+
+function releaseObjectUrl() {
+  if (objectUrl) URL.revokeObjectURL(objectUrl);
+  objectUrl = null;
+}
+
+async function sourceFor(item: PlayableItem): Promise<string> {
+  if (item.kind === "station") return item.station.url;
+  if (item.track.source === "local") {
+    const file = await localTrackFile(item.track.id);
+    releaseObjectUrl();
+    objectUrl = URL.createObjectURL(file);
+    return objectUrl;
+  }
+  const stream = await musicStream(item.track.id);
+  if (!stream.url.startsWith("https://")) throw new Error("This song has no secure stream.");
+  return stream.url;
+}
+
+async function load(index: number, autoplay = true) {
+  window.clearTimeout(skipTimer);
+  const item = state.queue[index];
+  if (!item) return;
+  const token = ++loadToken;
+  const media = element();
+  media.pause();
+  emit({ index, status: "loading", error: null, position: 0, duration: item.kind === "track" ? item.track.durationSeconds ?? 0 : 0 });
+  void updateMediaSession(item);
+  try {
+    const src = await sourceFor(item);
+    if (token !== loadToken) return;
+    media.src = src;
+    media.currentTime = 0;
+    if (autoplay) {
+      await media.play();
+      rememberPlayed(item);
+    } else {
+      emit({ status: "paused" });
+    }
+  } catch (error) {
+    if (token !== loadToken) return;
+    // A blocked autoplay is not a broken song: wait for the play button.
+    if (error instanceof DOMException && error.name === "NotAllowedError") {
+      emit({ status: "paused" });
+      return;
+    }
+    fail(error instanceof Error ? error.message : "This song can't be played.");
+  }
+}
+
+function fail(message: string) {
+  emit({ status: "error", error: message });
+  // Like Apple Music, a song that can't play is skipped.
+  if (state.index < state.queue.length - 1 || state.repeat === "all") {
+    skipTimer = window.setTimeout(() => next(), SKIP_AFTER_ERROR_MS);
+  }
+}
+
+async function onError() {
+  const item = currentItem();
+  if (!item || !audio?.src) return;
+  // Signed stream links expire; one fresh link is tried before giving up.
+  if (item.kind === "track" && item.track.source !== "local" && retriedId !== item.track.id) {
+    retriedId = item.track.id;
+    const at = audio.currentTime;
+    try {
+      audio.src = await sourceFor(item);
+      audio.currentTime = at;
+      await audio.play();
+      return;
+    } catch {
+      // Falls through to the error below.
+    }
+  }
+  fail(item.kind === "station" ? "This station is off the air." : "This song can't be played.");
+}
+
+function onEnded() {
+  if (state.repeat === "one") {
+    audio!.currentTime = 0;
+    void audio!.play();
+    return;
+  }
+  if (state.index < state.queue.length - 1) void load(state.index + 1);
+  else if (state.repeat === "all" && state.queue.length) void load(0);
+  else emit({ status: "paused", position: 0 });
+}
+
+function shuffled<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/** Plays `items` from `start`; with shuffle on, the rest follows in random order. */
+export function playQueue(items: PlayableItem[], start = 0) {
+  if (!items.length) return;
+  const first = Math.min(Math.max(start, 0), items.length - 1);
+  retriedId = null;
+  if (state.shuffle) {
+    unshuffled = items;
+    const rest = items.filter((_, index) => index !== first);
+    emit({ queue: [items[first], ...shuffled(rest)] });
+    void load(0);
+  } else {
+    unshuffled = null;
+    emit({ queue: items });
+    void load(first);
+  }
+}
+
+export function playItem(item: PlayableItem) {
+  playQueue([item]);
+}
+
+export function togglePlay() {
+  const media = element();
+  if (state.index < 0) return;
+  if (state.status === "error") {
+    void load(state.index);
+    return;
+  }
+  if (media.paused) {
+    if (!media.src) void load(state.index);
+    else void media.play().catch(() => emit({ status: "paused" }));
+  } else {
+    media.pause();
+  }
+}
+
+export function pauseMusic() {
+  if (audio && !audio.paused) audio.pause();
+}
+
+export function next() {
+  if (!state.queue.length) return;
+  if (state.index < state.queue.length - 1) void load(state.index + 1);
+  else if (state.repeat === "all") void load(0);
+}
+
+export function previous() {
+  if (!state.queue.length) return;
+  if (currentTime() > PREVIOUS_RESTARTS_AFTER || state.index === 0) {
+    seek(0);
+    if (audio?.paused) togglePlay();
+    return;
+  }
+  void load(state.index - 1);
+}
+
+export function jumpTo(index: number) {
+  if (index >= 0 && index < state.queue.length) void load(index);
+}
+
+export function seek(seconds: number) {
+  const media = element();
+  if (!Number.isFinite(seconds)) return;
+  const limit = state.duration || media.duration || 0;
+  media.currentTime = Math.max(0, limit ? Math.min(seconds, limit - 0.25) : seconds);
+  emit({ position: media.currentTime });
+}
+
+export function setVolume(volume: number) {
+  const value = Math.min(1, Math.max(0, volume));
+  element().volume = value;
+  element().muted = value === 0;
+  emit({ volume: value, muted: value === 0 });
+}
+
+export function toggleMute() {
+  const media = element();
+  media.muted = !state.muted;
+  emit({ muted: media.muted });
+}
+
+export function toggleShuffle() {
+  const current = currentItem();
+  if (!state.shuffle) {
+    unshuffled = state.queue;
+    const upcoming = state.queue.filter((_, index) => index !== state.index);
+    emit({ shuffle: true, queue: current ? [current, ...shuffled(upcoming)] : state.queue, index: current ? 0 : -1 });
+  } else {
+    const original = unshuffled ?? state.queue;
+    unshuffled = null;
+    const index = current ? original.findIndex((item) => itemId(item) === itemId(current)) : -1;
+    emit({ shuffle: false, queue: original, index: index >= 0 ? index : state.index });
+  }
+}
+
+export function cycleRepeat() {
+  emit({ repeat: state.repeat === "off" ? "all" : state.repeat === "all" ? "one" : "off" });
+}
+
+export function playNext(item: PlayableItem) {
+  if (state.index < 0) {
+    playItem(item);
+    return;
+  }
+  const queue = [...state.queue];
+  queue.splice(state.index + 1, 0, item);
+  unshuffled = unshuffled ? [...unshuffled, item] : null;
+  emit({ queue });
+}
+
+export function addToQueue(item: PlayableItem) {
+  if (state.index < 0) {
+    playItem(item);
+    return;
+  }
+  unshuffled = unshuffled ? [...unshuffled, item] : null;
+  emit({ queue: [...state.queue, item] });
+}
+
+export function removeFromQueue(index: number) {
+  if (index === state.index || index < 0 || index >= state.queue.length) return;
+  const removed = state.queue[index];
+  const queue = state.queue.filter((_, position) => position !== index);
+  unshuffled = unshuffled?.filter((item) => item !== removed) ?? null;
+  emit({ queue, index: index < state.index ? state.index - 1 : state.index });
+}
+
+/** Stops playback and clears the queue; the mini player disappears. */
+export function stopMusic() {
+  loadToken += 1;
+  window.clearTimeout(skipTimer);
+  if (audio) {
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  }
+  releaseObjectUrl();
+  unshuffled = null;
+  emit({ queue: [], index: -1, status: "idle", error: null, position: 0, duration: 0, expanded: false });
+  if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
+}
+
+export function setExpanded(expanded: boolean) {
+  emit({ expanded });
+}
+
+export function setPanel(panel: PlayerPanel) {
+  emit({ panel });
+}
+
+/* System media controls: keyboard media keys, the lock screen, Control Center. */
+
+let artworkUrl: string | null = null;
+
+async function updateMediaSession(item: PlayableItem) {
+  if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+  const session = navigator.mediaSession;
+  const album = item.kind === "track" ? item.track.album ?? item.track.anime ?? "" : "Live radio";
+  session.metadata = new MediaMetadata({ title: itemTitle(item), artist: itemSubtitle(item), album });
+  const art = itemArtwork(item);
+  if (!art) return;
+  try {
+    const url = await musicImage(art);
+    if (currentItem() !== item) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+    if (artworkUrl) URL.revokeObjectURL(artworkUrl);
+    artworkUrl = url;
+    session.metadata = new MediaMetadata({
+      title: itemTitle(item),
+      artist: itemSubtitle(item),
+      album,
+      artwork: [{ src: url, sizes: "512x512" }],
+    });
+  } catch {
+    // Metadata without artwork.
+  }
+}
+
+function updatePositionState() {
+  if (!("mediaSession" in navigator) || !audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: audio.duration,
+      position: Math.min(audio.currentTime, audio.duration),
+      playbackRate: audio.playbackRate || 1,
+    });
+  } catch {
+    // Older webviews reject position updates.
+  }
+}
+
+if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
+  const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+    ["play", () => { if (!audio || audio.paused) togglePlay(); }],
+    ["pause", () => pauseMusic()],
+    ["nexttrack", () => next()],
+    ["previoustrack", () => previous()],
+    ["seekto", (details) => { if (details.seekTime != null) seek(details.seekTime); }],
+    ["seekbackward", (details) => seek(Math.max(0, currentTime() - (details.seekOffset ?? 10)))],
+    ["seekforward", (details) => seek(currentTime() + (details.seekOffset ?? 10))],
+  ];
+  for (const [action, handler] of handlers) {
+    try {
+      navigator.mediaSession.setActionHandler(action, handler);
+    } catch {
+      // The action isn't supported here.
+    }
+  }
+}
