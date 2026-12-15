@@ -1,18 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "music-island",
-  "description": "The desktop Now Playing island: the main window creates, places and shows it, and brings itself back when the island is clicked; the island talks to the main window through events",
+  "description": "The desktop Now Playing island. Rust creates, places and shows its window; the main window only listens for the island's buttons, which Rust sends it as an event. The island page talks to Rust through the app's own music_island_* commands.",
   "platforms": ["windows", "macOS", "linux"],
   "windows": ["main", "music-island"],
-  "permissions": [
-    "core:event:default",
-    "core:window:default",
-    "core:webview:allow-create-webview-window",
-    "core:window:allow-show",
-    "core:window:allow-hide",
-    "core:window:allow-set-position",
-    "core:window:allow-set-size",
-    "core:window:allow-set-focus",
-    "core:window:allow-unminimize"
-  ]
+  "permissions": ["core:event:default"]
 }

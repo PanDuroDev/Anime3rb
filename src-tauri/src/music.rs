@@ -15,6 +15,7 @@ use std::time::Duration;
 mod animethemes;
 mod audius;
 mod deezer;
+pub mod island;
 mod lyrics;
 mod radio;
 mod youtube;
@@ -798,5 +799,15 @@ mod tests {
         );
         let missing = music_lyrics("zzqx no such song 9137".into(), "nobody 4471".into(), None, None).await.unwrap();
         assert!(missing.is_none());
+    }
+}
+
+/// Debug builds only: the desktop island's steps, written to the dev log so
+/// a window that doesn't appear can be traced. Release builds ignore it.
+#[tauri::command]
+pub fn music_island_trace(message: String) {
+    if cfg!(debug_assertions) {
+        let message: String = message.chars().take(300).collect();
+        eprintln!("[music-island] {message}");
     }
 }

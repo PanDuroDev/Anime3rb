@@ -95,6 +95,51 @@ pub(super) fn best_search_record(records: &[Value], duration: Option<f64>) -> Op
     pool.into_iter().min_by_key(|lyrics| rank(lyrics)).cloned()
 }
 
+/// A song title without what uploads add to it: "(Slowed)", "[Remix]",
+/// "feat. …", "| Official Video" and the like. Lyrics sites list the song by
+/// its plain name.
+pub(super) fn plain_title(title: &str) -> String {
+    static NOISE: OnceLock<regex::Regex> = OnceLock::new();
+    let noise = NOISE.get_or_init(|| {
+        regex::Regex::new(
+            r"(?ix)
+            \s*[(\[【（].*?[)\]】）]                                    # anything in brackets
+            | \s*[|｜/].*$                                           # | Official Video …
+            | \s+(?:feat\.?|ft\.?|featuring)\s.*$                   # feat. …
+            | \s+-\s+(?:slowed|sped\s*up|reverb|remix|nightcore|lyrics?|tiktok|official).*$
+            | \s+(?:slowed(?:\s*\+?\s*reverb)?|sped\s*up|nightcore)\s*$",
+        )
+        .expect("valid title pattern")
+    });
+    let cleaned = noise.replace_all(title, "");
+    let cleaned = cleaned.trim().trim_matches(|c: char| c == '-' || c == '–' || c == '—').trim();
+    if cleaned.is_empty() { title.trim().to_owned() } else { cleaned.to_owned() }
+}
+
+fn fold(text: &str) -> String {
+    text.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Search hits whose title is the song's plain title, the same artist's
+/// first. Anything else is another song and is left out.
+pub(super) fn matching_records(records: &[Value], title: &str, artist: &str) -> Vec<Value> {
+    let wanted = fold(title);
+    let artist = fold(artist);
+    let same_title: Vec<&Value> = records
+        .iter()
+        .filter(|record| text(record, "trackName").is_some_and(|name| fold(&plain_title(&name)) == wanted))
+        .collect();
+    let same_artist = |record: &&Value| {
+        let found = fold(&text(record, "artistName").unwrap_or_default());
+        !artist.is_empty() && !found.is_empty() && (artist.contains(&found) || found.contains(&artist))
+    };
+    let mut ordered: Vec<Value> = same_title.iter().filter(|record| same_artist(record)).map(|record| (*record).clone()).collect();
+    if ordered.is_empty() {
+        ordered = same_title.into_iter().cloned().collect();
+    }
+    ordered
+}
+
 pub(super) async fn find(
     title: &str,
     artist: &str,
@@ -129,7 +174,23 @@ pub(super) async fn find(
         params.push(("artist_name", artist));
     }
     let records = get_json_or_404(build_url(API, "/search", &params)?).await?.unwrap_or(Value::Null);
-    Ok(best_search_record(records.as_array().map(Vec::as_slice).unwrap_or(&[]), duration))
+    if let Some(lyrics) = best_search_record(records.as_array().map(Vec::as_slice).unwrap_or(&[]), duration) {
+        return Ok(Some(lyrics));
+    }
+
+    // Titles from YouTube carry "(Slowed)", "[Remix]" and the like, and the
+    // artist may be a channel's name: search the plain title on its own and
+    // keep only hits with that title, the same artist's first. Slowed and
+    // remixed versions run longer, so the duration isn't held to.
+    let plain = plain_title(title);
+    if plain.chars().count() < 2 {
+        return Ok(None);
+    }
+    let records = get_json_or_404(build_url(API, "/search", &[("track_name", plain.as_str())])?)
+        .await?
+        .unwrap_or(Value::Null);
+    let matching = matching_records(records.as_array().map(Vec::as_slice).unwrap_or(&[]), &plain, artist);
+    Ok(best_search_record(&matching[..matching.len().min(10)], None))
 }
 
 #[cfg(test)]
@@ -139,6 +200,52 @@ mod tests {
 
     fn line(time_ms: u64, text: &str) -> LyricLine {
         LyricLine { time_ms, text: text.to_owned() }
+    }
+
+    /// Real LRCLIB lookups for YouTube-style titles; run with --ignored.
+    #[tokio::test]
+    #[ignore]
+    async fn live_youtube_titles() {
+        for (title, artist) in [
+            ("The City Holds My Heart ( Remix )", "Ghostly Kisses"),
+            ("Gurenge", "LiSA Official YouTube"),
+            ("MONTAGEM VANDELA (Slowed)", "DJ"),
+        ] {
+            let found = find(title, artist, None, Some(200.0)).await.expect("LRCLIB answers");
+            println!("{title} / {artist}: {}", match &found {
+                Some(lyrics) if lyrics.synced.is_some() => "synced",
+                Some(lyrics) if lyrics.plain.is_some() => "plain",
+                Some(_) => "instrumental",
+                None => "none",
+            });
+        }
+    }
+
+    #[test]
+    fn plain_titles_drop_what_uploads_add() {
+        assert_eq!(plain_title("MONTAGEM VANDELA (Slowed)"), "MONTAGEM VANDELA");
+        assert_eq!(plain_title("The City Holds My Heart ( Remix )"), "The City Holds My Heart");
+        assert_eq!(plain_title("Idol [Official Video] | YOASOBI"), "Idol");
+        assert_eq!(plain_title("Song feat. Someone"), "Song");
+        assert_eq!(plain_title("Gurenge - Slowed + Reverb"), "Gurenge");
+        assert_eq!(plain_title("Kaikai Kitan sped up"), "Kaikai Kitan");
+        assert_eq!(plain_title("(Intro)"), "(Intro)");
+        assert_eq!(plain_title("Gurenge"), "Gurenge");
+    }
+
+    #[test]
+    fn keeps_only_hits_with_the_same_title_the_artist_first() {
+        let records = vec![
+            json!({ "trackName": "The City Holds My Heart", "artistName": "Someone Else", "plainLyrics": "b" }),
+            json!({ "trackName": "Another Song", "artistName": "Ghostly Kisses", "plainLyrics": "c" }),
+            json!({ "trackName": "The City Holds My Heart (Live)", "artistName": "Ghostly Kisses", "plainLyrics": "a" }),
+        ];
+        let found = matching_records(&records, "The City Holds My Heart", "Ghostly Kisses - Topic");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["plainLyrics"], "a");
+        let found = matching_records(&records, "The City Holds My Heart", "A Channel");
+        assert_eq!(found.len(), 2);
+        assert!(matching_records(&records, "Nothing Like It", "").is_empty());
     }
 
     #[test]

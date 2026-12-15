@@ -1,9 +1,7 @@
-import { emitTo, listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
-  ISLAND_COMMAND_EVENT,
-  ISLAND_READY_EVENT,
-  ISLAND_STATE_EVENT,
+  traceIsland,
   type IslandCommand,
   type IslandState,
 } from "../lib/island-protocol";
@@ -11,7 +9,11 @@ import { formatTime } from "../lib/music-api";
 import { Icon } from "./Icon";
 import { isLetterboxed, useMusicArt } from "./MusicArt";
 
-const send = (command: IslandCommand) => void emitTo("main", ISLAND_COMMAND_EVENT, command).catch(() => {});
+/** Buttons go through Rust, which owns this window, to the main window. */
+const send = (command: IslandCommand) => void invoke("music_island_command", { command }).catch(() => {});
+
+/** How often the island asks Rust for the song. */
+const POLL_MS = 500;
 
 /** The song's time, run forward between updates while it plays. */
 function useClock(state: IslandState | null): number {
@@ -40,20 +42,32 @@ export default function MusicIsland() {
   const time = useClock(state);
 
   useEffect(() => {
+    // The song comes from Rust, asked for in a loop: window events between
+    // the two windows proved unreliable on Windows.
     let heard = false;
-    const stop = listen<IslandState>(ISLAND_STATE_EVENT, ({ payload }) => {
-      heard = true;
-      setState(payload);
-    });
-    // Ask for the song until it arrives: the app may have sent it before
-    // this window was listening.
-    const ask = () => { if (!heard) void emitTo("main", ISLAND_READY_EVENT, null).catch(() => {}); };
-    void stop.then(ask);
-    const timer = window.setInterval(ask, 1000);
-    return () => {
-      window.clearInterval(timer);
-      void stop.then((unlisten) => unlisten());
+    let busy = false;
+    let last = "";
+    traceIsland("island page loaded");
+    const ask = () => {
+      if (busy) return;
+      busy = true;
+      invoke<IslandState | null>("music_island_state")
+        .then((next) => {
+          if (!next) return;
+          if (!heard) traceIsland(`island got the song: ${next.title}`);
+          heard = true;
+          // Only a change re-renders (the time moves on its own between).
+          const key = `${next.title}|${next.subtitle}|${next.artwork}|${next.status}|${Math.round(next.position)}|${next.duration}`;
+          if (key === last) return;
+          last = key;
+          setState(next);
+        })
+        .catch(() => {})
+        .finally(() => { busy = false; });
     };
+    ask();
+    const timer = window.setInterval(ask, POLL_MS);
+    return () => window.clearInterval(timer);
   }, []);
 
   const expand = () => {

@@ -1,9 +1,10 @@
-/** What the main window tells the Now Playing island, and what it sends back. */
+/**
+ * What the main window tells the Now Playing island, and what it sends back.
+ * Rust owns the island's window and passes both along (music/island.rs).
+ */
 
-export const ISLAND_LABEL = "music-island";
-export const ISLAND_STATE_EVENT = "music-island-state";
+/** The island's buttons, sent from Rust to the main window. */
 export const ISLAND_COMMAND_EVENT = "music-island-command";
-export const ISLAND_READY_EVENT = "music-island-ready";
 
 export type IslandState = {
   title: string;
@@ -23,8 +24,10 @@ export type IslandCommand =
   /** Jump to this many seconds into the song. */
   | { seek: number };
 
-/** The island's two sizes, in logical pixels. */
-export const ISLAND_COMPACT = { width: 340, height: 46 };
-export const ISLAND_EXPANDED = { width: 420, height: 156 };
-/** Gap from the top of the screen. */
-export const ISLAND_TOP = 10;
+/** While developing, the island's steps go to the dev log (see music_island_trace). */
+export function traceIsland(message: string) {
+  if (!import.meta.env.DEV) return;
+  void import("@tauri-apps/api/core")
+    .then(({ invoke }) => invoke("music_island_trace", { message }))
+    .catch(() => {});
+}
