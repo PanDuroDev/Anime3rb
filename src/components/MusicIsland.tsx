@@ -40,9 +40,18 @@ export default function MusicIsland() {
   const time = useClock(state);
 
   useEffect(() => {
-    const stop = listen<IslandState>(ISLAND_STATE_EVENT, ({ payload }) => setState(payload));
-    void emitTo("main", ISLAND_READY_EVENT, null).catch(() => {});
+    let heard = false;
+    const stop = listen<IslandState>(ISLAND_STATE_EVENT, ({ payload }) => {
+      heard = true;
+      setState(payload);
+    });
+    // Ask for the song until it arrives: the app may have sent it before
+    // this window was listening.
+    const ask = () => { if (!heard) void emitTo("main", ISLAND_READY_EVENT, null).catch(() => {}); };
+    void stop.then(ask);
+    const timer = window.setInterval(ask, 1000);
     return () => {
+      window.clearInterval(timer);
       void stop.then((unlisten) => unlisten());
     };
   }, []);

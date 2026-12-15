@@ -1038,10 +1038,11 @@ export default function App() {
     }, replace ? "replace" : "push");
   }, [go]);
 
-  const musicSource = view.kind === "music" ? view.source : undefined;
+  const musicOnResults = view.kind === "music" && view.tab === "search";
   const searchMusic = useCallback(
-    (text: string, replace: boolean) => openMusic("search", text, musicSource, replace),
-    [openMusic, musicSource],
+    // A new search from the results page replaces it; from elsewhere it opens one.
+    (text: string, source: MusicRouteSource | "all") => openMusic("search", text, source, musicOnResults),
+    [openMusic, musicOnResults],
   );
 
   const showGlobalSearch = ![
@@ -1109,7 +1110,7 @@ export default function App() {
               {view.kind === "music" ? (
                 <MusicSearchBox
                   query={view.tab === "search" ? view.query ?? "" : ""}
-                  searching={view.tab === "search"}
+                  source={view.tab === "search" ? view.source ?? "all" : "all"}
                   onSearch={searchMusic}
                 />
               ) : showGlobalSearch && (

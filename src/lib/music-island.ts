@@ -52,11 +52,14 @@ function serialize(work: () => Promise<void>) {
 async function create(): Promise<WebviewWindow | null> {
   const existing = await WebviewWindow.getByLabel(ISLAND_LABEL);
   if (existing) return existing;
+  // Created visible at 1×1 and hidden once it exists, like the halo window:
+  // WebView2 fails to register events in windows created hidden (Tauri issue
+  // #15652), and the island would never hear the song.
   const window = new WebviewWindow(ISLAND_LABEL, {
     url: "island.html",
     title: "Anime3rb Now Playing",
-    width: ISLAND_COMPACT.width,
-    height: ISLAND_COMPACT.height,
+    width: 1,
+    height: 1,
     // WebView2 draws transparent windows; elsewhere the pill sits on black,
     // which reads as part of the island at the top of the screen.
     transparent: IS_WINDOWS,
@@ -70,11 +73,22 @@ async function create(): Promise<WebviewWindow | null> {
     // Showing it must not take focus from the app the user is in.
     focusable: false,
     focus: false,
-    visible: false,
+    visible: true,
   });
   return new Promise((resolve) => {
-    void window.once("tauri://created", () => resolve(window));
-    void window.once("tauri://error", () => resolve(null));
+    let settled = false;
+    const done = (value: WebviewWindow | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    void window.once("tauri://created", () => {
+      void window.hide().catch(() => {}).finally(() => done(window));
+    });
+    void window.once("tauri://error", (event) => {
+      console.warn("The music island couldn't be created", event.payload);
+      done(null);
+    });
   });
 }
 

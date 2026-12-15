@@ -2,6 +2,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useRef, us
 import ContextMenu, { contextMenuPoint, type ContextMenuPoint } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
 import MusicArt from "../components/MusicArt";
+import { MUSIC_SEARCH_SOURCES } from "../components/MusicSearchBox";
 import {
   formatTime,
   itemArtwork,
@@ -34,13 +35,6 @@ import { useDragScroll } from "../lib/use-drag-scroll";
 
 export type MusicTab = "listen" | "search" | "library";
 
-const SEARCH_SOURCES: { value: MusicSearchSource | "all"; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "youtube", label: "YouTube" },
-  { value: "animethemes", label: "Anime" },
-  { value: "audius", label: "Audius" },
-  { value: "radio", label: "Radio" },
-];
 
 const trackItems = (tracks: MusicTrack[]): PlayableItem[] => tracks.map((track) => ({ kind: "track", track }));
 const stationItems = (stations: MusicStation[]): PlayableItem[] => stations.map((station) => ({ kind: "station", station }));
@@ -423,8 +417,8 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
   if (!text) {
     return (
       <div className="music-empty">
-        <Icon name="music" size={26} />
-        <p>Search anime openings, songs, artists and radio stations — in Arabic or English.</p>
+        <Icon name="search" size={26} />
+        <p>Search songs, artists, anime openings and radio from the search field at the top, in Arabic or English.</p>
       </div>
     );
   }
@@ -657,9 +651,9 @@ export default function MusicScreen({
   source: MusicSearchSource | "all";
   onNavigate: (tab: MusicTab, query?: string, source?: MusicSearchSource | "all", replace?: boolean) => void;
 }) {
+  // Searching happens in the top bar's field; its results page has no tab.
   const tabs: { value: MusicTab; label: string; icon: string }[] = [
     { value: "listen", label: "Listen Now", icon: "play" },
-    { value: "search", label: "Search", icon: "search" },
     { value: "library", label: "Library", icon: "heart" },
   ];
 
@@ -676,13 +670,7 @@ export default function MusicScreen({
               key={item.value}
               type="button"
               aria-current={tab === item.value ? "page" : undefined}
-              onClick={() => {
-                onNavigate(item.value, item.value === "search" ? query : undefined, source);
-                // The search field is the app's own, in the top bar.
-                if (item.value === "search") {
-                  window.setTimeout(() => document.querySelector<HTMLInputElement>('form[aria-label="Music search"] input')?.focus(), 0);
-                }
-              }}
+              onClick={() => onNavigate(item.value)}
             >
               <Icon name={item.icon} size={14} /> <span>{item.label}</span>
             </button>
@@ -690,20 +678,10 @@ export default function MusicScreen({
         </nav>
       </header>
 
-      {tab === "search" && (
-        <div className="music-search">
-          <div className="music-chips" role="group" aria-label="Search in">
-            {SEARCH_SOURCES.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={source === option.value}
-                onClick={() => onNavigate("search", query, option.value, true)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+      {tab === "search" && cleanSearchText(query) && (
+        <div className="music-results-head">
+          <h2>Results for “<bdi>{cleanSearchText(query)}</bdi>”</h2>
+          <span className="music-results-scope">{MUSIC_SEARCH_SOURCES.find((option) => option.value === source)?.label ?? "All music"}</span>
         </div>
       )}
 
