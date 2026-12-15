@@ -27,6 +27,10 @@ import { pauseMusic, setExpanded as setMusicExpanded, useMusicPlayer } from "./l
 import { setYouTubeHidden } from "./lib/youtube-player";
 import { startMusicIsland } from "./lib/music-island";
 import { mediaIdentityFromUrl } from "./lib/media-identity";
+import {
+  enterPage, exits, pageScroller, restorePageScroll, scrollPageToTop, slideHighlight, type PageMove,
+} from "./lib/motion";
+import { startPressFeedback } from "./lib/press-feedback";
 import type { MediaKind } from "./lib/providers";
 import HomeScreen from "./screens/HomeScreen";
 // Home and Who's watching? open first and stay in the main bundle. Every other
@@ -147,6 +151,10 @@ function shellModeFor(width: number, height: number): ShellMode {
   return "tablet";
 }
 
+function isNavigationDestination(kind: View["kind"]): boolean {
+  return NAVIGATION_GROUPS.some((group) => group.items.some((item) => item.destination === kind));
+}
+
 function isLibraryDestination(kind: View["kind"]): boolean {
   return kind === "history" || kind === "favorites" || kind === "watchlist";
 }
@@ -163,7 +171,6 @@ function showsPhoneNav(kind: View["kind"]): boolean {
 /** How long the navigation drawer stays mounted for its closing slide. */
 const NAVIGATION_MENU_LEAVE_MS = 200;
 /** A short cross-fade when the page changes; episode changes keep the player steady. */
-const PAGE_FADE_MS = 160;
 const isWatchKind = (kind: string) => kind === "watch" || kind === "watch-media";
 
 const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
@@ -411,6 +418,11 @@ export default function App() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuToggleRef = useRef<HTMLButtonElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const attachAccountMenu = useCallback((node: HTMLDivElement | null) => {
+    accountMenuRef.current = node;
+    const leave = exits.menu(node);
+    return () => { accountMenuRef.current = null; leave?.(); };
+  }, []);
   const accountStatus = getAccountsStatus();
   const currentAccount = accountStatus.corrupt ? null : accountStatus.current;
   const [navigationMenuOpen, setNavigationMenuOpen] = useState(false);
@@ -425,10 +437,18 @@ export default function App() {
   const [libraryMenuOpen, setLibraryMenuOpen] = useState(false);
   const libraryMenuToggleRef = useRef<HTMLButtonElement>(null);
   const libraryMenuRef = useRef<HTMLDivElement>(null);
+  const attachLibraryMenu = useCallback((node: HTMLDivElement | null) => {
+    libraryMenuRef.current = node;
+    const leave = exits.sink(node);
+    return () => { libraryMenuRef.current = null; leave?.(); };
+  }, []);
   const view = currentNavigation(navigation);
   const shellMode = shellModeFor(viewportSize.width, viewportSize.height);
   const phoneNavVisible = shellMode === "phone" && showsPhoneNav(view.kind);
   const mainRef = useRef<HTMLElement>(null);
+  const pageMoveRef = useRef<PageMove>("tab");
+  const leftScrollRef = useRef(new Map<number, number>());
+  const scrollTargetRef = useRef<number | null>(null);
   const pageKey = `${view.kind}:${(routePath(view) ?? "").split("?")[0]}`;
   const lastPageRef = useRef({ key: pageKey, kind: view.kind as string });
   useLayoutEffect(() => {
@@ -436,10 +456,22 @@ export default function App() {
     lastPageRef.current = { key: pageKey, kind: view.kind };
     if (last.key === pageKey || (isWatchKind(last.kind) && isWatchKind(view.kind))) return;
     const main = mainRef.current;
-    if (typeof main?.animate !== "function" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    // Opacity only: a transform on <main> would move fixed popovers inside it.
-    main.animate([{ opacity: 0 }, { opacity: 1 }], { duration: PAGE_FADE_MS, easing: "ease-out" });
+    if (main) return enterPage(main, pageMoveRef.current);
   }, [pageKey, view.kind]);
+  // A new page starts at its top; Back and Forward return to where it was left.
+  useLayoutEffect(() => {
+    const top = scrollTargetRef.current;
+    scrollTargetRef.current = null;
+    if (top !== null) return restorePageScroll(top);
+  }, [navigation]);
+  useEffect(() => startPressFeedback(), []);
+  // The highlight slides from the last selected page to the new one.
+  const lastSidebarLinkRef = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const link = document.querySelector(".sidebar-link.is-active");
+    slideHighlight(lastSidebarLinkRef.current, link);
+    lastSidebarLinkRef.current = link;
+  }, [view.kind]);
   useEffect(() => () => window.clearTimeout(navigationMenuLeaveTimerRef.current), []);
   const activeViewKey = view.kind === "watchlist"
     ? "watchlist"
@@ -666,8 +698,17 @@ export default function App() {
     };
   }, [navigationMenuOpen, closeNavigationMenu]);
 
-  const commitNavigation = useCallback((next: NavigationHistory<View>) => {
-    if (next === navigationRef.current) return;
+  const commitNavigation = useCallback((next: NavigationHistory<View>, move: PageMove, restore = true) => {
+    const current = navigationRef.current;
+    if (next === current) return;
+    pageMoveRef.current = move;
+    const left = entryIdsRef.current[current.index];
+    if (left !== undefined) leftScrollRef.current.set(left, pageScroller()?.scrollTop ?? 0);
+    // Filters and page numbers replace the entry they are on and stay in place.
+    if (next.index !== current.index) {
+      const entered = entryIdsRef.current[next.index];
+      scrollTargetRef.current = restore && entered !== undefined ? leftScrollRef.current.get(entered) ?? 0 : 0;
+    } else if (!restore) scrollTargetRef.current = 0;
     if (navigationMenuOpenRef.current) closeNavigationMenu(false);
     navigationRef.current = next;
     setNavigation(next);
@@ -705,12 +746,13 @@ export default function App() {
       window.history.replaceState(state, "", path ?? window.location.href);
     }
 
-    commitNavigation(updated);
-    if (operation === "push") window.scrollTo({ top: 0 });
+    commitNavigation(updated, isNavigationDestination(next.kind) ? "tab" : "forward");
   }, [commitNavigation]);
 
   const navigateTo = useCallback((destination: NavigationDestination) => {
     const current = currentNavigation(navigationRef.current);
+    // Choosing the page that is already open takes it back to its top.
+    if (current.kind === destination) scrollPageToTop(true);
     switch (destination) {
       case "home":
         go({ kind: "home" });
@@ -810,9 +852,8 @@ export default function App() {
         "",
         routePath(animeView) ?? window.location.href,
       );
-      commitNavigation(updated);
+      commitNavigation(updated, "back", false);
       exitRequested.current = false;
-      window.scrollTo({ top: 0 });
       return true;
     }
 
@@ -829,9 +870,8 @@ export default function App() {
       path ?? window.location.href,
     );
 
-    commitNavigation(updated);
+    commitNavigation(updated, "back");
     exitRequested.current = false;
-    window.scrollTo({ top: 0 });
     return true;
   }, [commitNavigation, closeNavigationMenu, libraryMenuOpen]);
 
@@ -856,8 +896,10 @@ export default function App() {
         : entryIdsRef.current.lastIndexOf(stateId);
 
       if (targetIndex >= 0 && targetIndex < current.entries.length) {
-        commitNavigation({ entries: current.entries, index: targetIndex });
-        window.scrollTo({ top: 0 });
+        commitNavigation(
+          { entries: current.entries, index: targetIndex },
+          targetIndex < current.index ? "back" : "forward",
+        );
         return;
       }
 
@@ -874,8 +916,7 @@ export default function App() {
         "",
         routePath(next) ?? window.location.href,
       );
-      commitNavigation(updated);
-      window.scrollTo({ top: 0 });
+      commitNavigation(updated, "forward", false);
     };
 
     window.addEventListener("popstate", restoreFromBrowserHistory);
@@ -1131,10 +1172,10 @@ export default function App() {
                     : <Icon name="person" size={18} />}
                 </button>
                 {accountMenuOpen && (
-                  <div className="account-menu-scrim" aria-hidden="true" data-tauri-drag-region="false" />
+                  <div ref={exits.fade} className="account-menu-scrim" aria-hidden="true" data-tauri-drag-region="false" />
                 )}
                 {accountMenuOpen && (
-                  <div id="account-menu" className="account-menu-popover" role="menu" aria-label="Account menu" ref={accountMenuRef} data-tauri-drag-region="false">
+                  <div id="account-menu" className="account-menu-popover" role="menu" aria-label="Account menu" ref={attachAccountMenu} data-tauri-drag-region="false">
                     <div className="account-menu-current">
                       <span className="account-menu-avatar" aria-hidden="true">
                         {currentAccount
@@ -1430,7 +1471,7 @@ export default function App() {
         {phoneNavVisible && (
           <>
             {libraryMenuOpen && (
-              <div id="library-menu" className="library-menu" role="menu" aria-label="Library" ref={libraryMenuRef}>
+              <div id="library-menu" className="library-menu" role="menu" aria-label="Library" ref={attachLibraryMenu}>
                 <p className="library-menu-label" aria-hidden="true">Library</p>
                 {LIBRARY_DESTINATIONS.map((item) => (
                   <button

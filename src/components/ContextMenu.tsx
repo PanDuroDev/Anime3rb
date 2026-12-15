@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./Icon";
+import { exits } from "../lib/motion";
 
 export type ContextMenuItem = {
   label: string;
@@ -76,6 +77,7 @@ export default function ContextMenu({
 
   return createPortal(
     <div
+      ref={exits.context}
       className="card-menu-layer"
       data-tauri-drag-region="false"
       onPointerDown={(event) => {

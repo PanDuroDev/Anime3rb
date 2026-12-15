@@ -33,7 +33,7 @@ import {
 } from "../lib/music-library";
 import { addToQueue, currentItem, playNext, playQueue, playShuffled, togglePlay, useMusicPlayer } from "../lib/music-player";
 import { cleanSearchText } from "../lib/search-text";
-import { useDragScroll } from "../lib/use-drag-scroll";
+import { glideBy, useDragScroll } from "../lib/use-drag-scroll";
 
 export type MusicTab = "listen" | "search" | "library";
 
@@ -134,8 +134,7 @@ function useShelfScroller() {
     const element = box.current;
     if (!element) return;
     const rtl = getComputedStyle(element).direction === "rtl";
-    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    element.scrollBy({ left: direction * (rtl ? -1 : 1) * element.clientWidth * 0.9, behavior: reduced ? "auto" : "smooth" });
+    glideBy(element, direction * (rtl ? -1 : 1) * element.clientWidth * 0.9);
   };
   const scroller: Scroller = { ref: setNode, onScroll: measure };
   return { scroller, edges, page, active: Boolean(node) };

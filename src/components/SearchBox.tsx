@@ -9,6 +9,7 @@ import { cleanSearchText } from "../lib/search-text";
 import { SUGGESTION_TIMEOUT_MS, useUnifiedSearch } from "../lib/unified-search";
 import { useRegisteredProviders, useSearchTargets } from "../lib/use-search-providers";
 import { Icon } from "./Icon";
+import { exits } from "../lib/motion";
 import { Img } from "./Img";
 import { useVisibleCatalogItems } from "./Catalog";
 
@@ -199,6 +200,7 @@ export default function SearchBox({
     <>
       {active && (
         <div
+          ref={exits.fade}
           className="search-scrim"
           aria-hidden="true"
           data-tauri-drag-region="false"
@@ -259,6 +261,7 @@ export default function SearchBox({
         )}
         {showMenu && (
           <div
+            ref={exits.menu}
             className="search-provider-menu"
             id={menuId}
             role="menu"
@@ -284,6 +287,7 @@ export default function SearchBox({
         )}
         {showPanel && (
           <div
+            ref={exits.menu}
             className="search-suggestions"
             id={listId}
             role="listbox"

@@ -65,7 +65,6 @@
   background: var(--soft);
   color: var(--text);
 }
-.watchlist-remove:active:not(:disabled) { transform: translateY(1px); }
 .watchlist-remove:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .watchlist-empty .primary {
   border: 1px solid var(--accent);
@@ -81,5 +80,4 @@
 @media (prefers-reduced-motion: reduce) {
   .watchlist-entry,
   .watchlist-remove { transition: none; }
-  .watchlist-remove:active:not(:disabled) { transform: none; }
 }

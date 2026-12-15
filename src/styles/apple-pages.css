@@ -86,7 +86,7 @@ html body .settings-primary {
   font-weight: 500;
 }
 .settings-action:hover:enabled { border: 0; background: var(--line-strong); }
-.settings-action:active:enabled { transform: none; filter: brightness(1.15); }
+.settings-action:active:enabled { filter: brightness(1.15); }
 .settings-action[aria-pressed="true"] { border: 0; background: var(--accent); color: var(--accent-contrast); }
 .settings-file-input::file-selector-button {
   min-height: 30px;

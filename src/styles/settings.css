@@ -158,7 +158,6 @@
   transition: background-color var(--transition-fast), border-color var(--transition-fast), transform var(--motion-fast) ease;
 }
 .settings-action:hover:enabled { border-color: var(--line-strong); background: var(--soft); }
-.settings-action:active:enabled { transform: translateY(1px); }
 .settings-action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .settings-action:disabled { opacity: .5; cursor: default; }
 .settings-action[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); color: var(--text); }
@@ -227,7 +226,6 @@
   .settings-action,
   .toggle-switch,
   .toggle-switch-thumb { transition: none; }
-  .settings-action:active:enabled { transform: none; }
 }
 
 

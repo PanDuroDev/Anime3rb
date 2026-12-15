@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./Icon";
+import { exits } from "../lib/motion";
 
 type Option = { value: string; label: string };
 
@@ -74,7 +75,7 @@ export default function BrowseSelect({
         <span className="browse-select-indicator" aria-hidden="true"><Icon name="chevron-up-down" size={14} /></span>
       </button>
       {open && (
-        <div className="browse-select-menu" id={listId} role="listbox" aria-label={label}>
+        <div ref={exits.menu} className="browse-select-menu" id={listId} role="listbox" aria-label={label}>
           {options.map((option) => (
             <button
               key={option.value}

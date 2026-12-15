@@ -11,7 +11,7 @@ import { usePersonalLibrary } from "../lib/use-personal-library";
 import type { PersonalLibraryAnime } from "../lib/use-personal-library";
 import FavoriteButton from "./FavoriteButton";
 import { isOpenableProvider, mediaIdentityFromUrl, mediaIdentityKey, providerIdFromUrl } from "../lib/media-identity";
-import { useDragScroll } from "../lib/use-drag-scroll";
+import { glideBy, useDragScroll } from "../lib/use-drag-scroll";
 
 export function ErrorState({
   message,
@@ -344,12 +344,7 @@ export function Rail({
   const page = (direction: number) => {
     const box = scroller.current;
     if (!box) return;
-    const reducedMotion = typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    box.scrollBy({
-      left: direction * box.clientWidth * 0.9,
-      behavior: reducedMotion ? "auto" : "smooth",
-    });
+    glideBy(box, direction * box.clientWidth * 0.9);
   };
 
   return (

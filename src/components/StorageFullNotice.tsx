@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
+import { exits } from "../lib/motion";
 import { STORAGE_FULL_EVENT } from "../lib/storage-warning";
 
 /** Tells the user when a save failed because device storage is full. */
@@ -14,7 +15,7 @@ export default function StorageFullNotice() {
 
   if (!visible) return null;
   return (
-    <div className="storage-full-notice" role="alert">
+    <div ref={exits.sink} className="storage-full-notice" role="alert">
       <div className="storage-full-text">
         <strong>Couldn't save your changes</strong>
         <span>Device storage is full. Free up space, or export a backup from Settings, so new progress isn't lost.</span>
