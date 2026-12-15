@@ -102,7 +102,7 @@ export function resetPlaybackSupport() {
   support = null;
 }
 
-const UNSUPPORTED_THEMES = "AnimeThemes (its Ogg audio doesn't play on this device)";
+export const UNSUPPORTED_THEMES = "AnimeThemes (its Ogg audio doesn't play on this device)";
 
 export function playableTracks(tracks: MusicTrack[]): MusicTrack[] {
   return playback().ogg ? tracks : tracks.filter((track) => track.source !== "animethemes");

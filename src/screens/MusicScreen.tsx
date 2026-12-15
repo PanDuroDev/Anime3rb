@@ -13,6 +13,7 @@ import {
   musicSearch,
   refreshMusicHome,
   SOURCE_LABELS,
+  UNSUPPORTED_THEMES,
   type MusicHome,
   type MusicSearchResult,
   type MusicSearchSource,
@@ -283,8 +284,8 @@ function Section({ title, note, children, action, className = "", extra }: {
     <section className={`music-section ${className}`.trim()} {...extra}>
       <header className="music-section-head">
         <div>
-          <h2>{title}</h2>
-          {note && <p>{note}</p>}
+          <h2 title={title}>{title}</h2>
+          {note && <p title={note}>{note}</p>}
         </div>
         {(action || active) && (
           <div className="music-section-actions">
@@ -315,13 +316,32 @@ function PlayAll({ items, title }: { items: PlayableItem[]; title: string }) {
   );
 }
 
-function Unavailable({ sources, onRetry }: { sources: string[]; onRetry?: () => void }) {
+/** Says which sources are missing from the page, with a way to ask them again. */
+export function Unavailable({ sources, onRetry, retrying = false }: { sources: string[]; onRetry?: () => void; retrying?: boolean }) {
+  const quiet = sources.filter((source) => source !== UNSUPPORTED_THEMES)
+    .map((source) => (SOURCE_LABELS as Record<string, string>)[source] ?? source);
+  const unsupported = quiet.length < sources.length;
   if (!sources.length) return null;
   return (
-    <p className="music-unavailable" role="status">
-      <Icon name="warning" size={14} /> Not answering right now: {sources.map((source) => (SOURCE_LABELS as Record<string, string>)[source] ?? source).join(", ")}.
-      {onRetry && <button type="button" onClick={onRetry}>Try again</button>}
-    </p>
+    <div className="music-unavailable" role="status">
+      <span className="music-unavailable-mark" aria-hidden="true"><Icon name="warning" size={18} /></span>
+      <div className="music-unavailable-copy">
+        {quiet.length > 0 && (
+          <>
+            <strong>{quiet.join(", ").replace(/, ([^,]*)$/, " and $1")} {quiet.length === 1 ? "isn't" : "aren't"} answering</strong>
+            <span>Some music may be missing for now.</span>
+          </>
+        )}
+        {unsupported && (quiet.length > 0
+          ? <span>Anime themes can't play on this device.</span>
+          : <><strong>Anime themes can't play on this device</strong><span>Their audio format isn't supported here.</span></>)}
+      </div>
+      {onRetry && quiet.length > 0 && (
+        <button type="button" className={`music-pill${retrying ? " is-busy" : ""}`} disabled={retrying} aria-label={retrying ? "Trying…" : "Try again"} title="Try again" onClick={onRetry}>
+          <Icon name="refresh" size={14} /> <span>{retrying ? "Trying…" : "Try again"}</span>
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -371,6 +391,14 @@ function ListenNow({ onOpenLibrary }: { onOpenLibrary: () => void }) {
   }, []);
   useEffect(() => load(), [load]);
   const retry = () => load(true);
+  // For missing sources: the page that is already there stays while they are asked again.
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = () => {
+    setRefreshing(true);
+    refreshMusicHome()
+      .then((home) => setState({ status: "done", home }), () => undefined)
+      .finally(() => setRefreshing(false));
+  };
 
   const sections = state.status === "done" ? listenSections(state.home) : [];
   const likedShelf = liked.length > 0 && (
@@ -423,7 +451,7 @@ function ListenNow({ onOpenLibrary }: { onOpenLibrary: () => void }) {
           {sections.length === 0 && likedShelf}
           {sections.length === 0
             ? <ErrorNote message="No music source is answering right now." onRetry={retry} />
-            : <Unavailable sources={state.home.unavailable} onRetry={retry} />}
+            : <Unavailable sources={state.home.unavailable} onRetry={refresh} retrying={refreshing} />}
         </>
       )}
     </>
@@ -738,7 +766,7 @@ export default function MusicScreen({
 
       {tab === "search" && cleanSearchText(query) && (
         <div className="music-results-head">
-          <h2>Results for “<bdi>{cleanSearchText(query)}</bdi>”</h2>
+          <h2 title={cleanSearchText(query)}>Results for “<bdi>{cleanSearchText(query)}</bdi>”</h2>
           <span className="music-results-scope">{MUSIC_SEARCH_SOURCES.find((option) => option.value === source)?.label ?? "All music"}</span>
         </div>
       )}
@@ -748,9 +776,6 @@ export default function MusicScreen({
         {tab === "search" && <SearchResults query={query} source={source} />}
         {tab === "library" && <Library />}
       </div>
-      <p className="music-credits">
-        Songs from YouTube · Audius · Anime themes by AnimeThemes.moe · Lyrics by LRCLIB · Radio by Radio Browser
-      </p>
     </div>
   );
 }
