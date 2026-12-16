@@ -118,10 +118,10 @@ The app shows only what Anime3rb itself offers. It does not download videos and 
 - When the two filler sources disagree, the episode is labelled **Disputed**. Filler labels are fan
   references, not canon rulings.
 
-**More providers.** CNo, TopCinema, Akwam and ArabSeed ship next to Anime3rb on every
-platform. Akwam and ArabSeed serve their own video files, so they play in the app's player;
-TopCinema servers are unpacked to their video where possible. Setting
-`ANIME3RB_ENABLE_<CNO|TOPCINEMA|AKWAM|ARABSEED>_PROVIDER=0` hides one.
+**More providers.** CNo, TopCinema, Akwam, ArabSeed and Ahwak TV ship next to Anime3rb on
+every platform. Akwam and ArabSeed serve their own video files, so they play in the app's player;
+TopCinema and Ahwak TV servers are unpacked to their video where possible. Setting
+`ANIME3RB_ENABLE_<CNO|TOPCINEMA|AKWAM|ARABSEED|WYN>_PROVIDER=0` hides one.
 
 Adding a provider takes one Rust module in `src-tauri/src/providers/` (website providers build
 on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in

@@ -181,7 +181,57 @@ const arabseed: ProviderDefinition = {
   },
 };
 
-export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [anime3rb, cno, topcinema, akwam, arabseed];
+// The letters `serie_name` accepts in src-tauri/src/providers/wyn.rs; most
+// series are named in Arabic.
+const WYN_SERIES_NAME = /^[A-Za-z0-9_\-\u00C0-\u024F\u0600-\u06FF\u0750-\u077F]{1,160}$/;
+
+const wyn: ProviderDefinition = {
+  id: "wyn",
+  name: "Ahwak TV",
+  anime: false,
+  catalogTypes: ["latest", "top", "series"],
+  hosts: ["wyn.ahwaktv.net"],
+  // Mirrors `page`/`work_id` in src-tauri/src/providers/wyn.rs: a watch page is
+  // its own video work; a series page keeps the `?name=` and `?id=` forms apart.
+  identityFromUrl(url) {
+    const params = [...url.searchParams];
+    if (params.length !== 1) return null;
+    const [key, value] = params[0];
+    if (url.pathname === "/watch.php" && key === "vid") {
+      return /^[A-Za-z0-9]{4,40}$/.test(value)
+        ? { mediaId: `wyn:video:${value}` }
+        : null;
+    }
+    if (url.pathname !== "/view-serie.php") return null;
+    if (key === "name") {
+      return WYN_SERIES_NAME.test(value)
+        ? { mediaId: `wyn:series:${encodeURIComponent(value)}` }
+        : null;
+    }
+    if (key === "id" && /^[0-9]{1,10}$/.test(value)) {
+      return { mediaId: `wyn:series:id-${value}` };
+    }
+    return null;
+  },
+  urlFromMediaId(mediaId) {
+    const video = mediaId.match(/^wyn:video:([A-Za-z0-9]{4,40})$/);
+    if (video) return `https://wyn.ahwaktv.net/watch.php?vid=${video[1]}`;
+    const id = mediaId.match(/^wyn:series:id-([0-9]{1,10})$/);
+    if (id) return `https://wyn.ahwaktv.net/view-serie.php?id=${id[1]}`;
+    const encoded = mediaId.match(/^wyn:series:([A-Za-z0-9_%-]+)$/);
+    if (!encoded) return null;
+    try {
+      const name = decodeURIComponent(encoded[1]);
+      return WYN_SERIES_NAME.test(name)
+        ? `https://wyn.ahwaktv.net/view-serie.php?name=${encodeURIComponent(name)}`
+        : null;
+    } catch {
+      return null;
+    }
+  },
+};
+
+export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [anime3rb, cno, topcinema, akwam, arabseed, wyn];
 
 export function providerDefinition(id: string | null | undefined): ProviderDefinition | undefined {
   return id ? PROVIDER_DEFINITIONS.find((definition) => definition.id === id) : undefined;

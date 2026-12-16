@@ -23,6 +23,7 @@ export const EMBEDDED_PLAYER_HOSTS = {
     "vidmoly.net",
     "vidoba.org",
     "vidspeed.org",
+    "vidspeeds.org",
     "voe.sx",
     // topcineema.com servers (December 2026).
     "byseqekaho.com",
@@ -47,6 +48,11 @@ export const EMBEDDED_PLAYER_HOSTS = {
     "vidmoly.org",
     "bysezejataos.com",
     "playmogo.com",
+    // Ahwak TV servers (December 2026).
+    "1vid.xyz",
+    "bysesukior.com",
+    "send.now",
+    "uqload.vc",
   ],
   cinesrc: ["cinesrc.st"],
   vidfast: ["vidfast.vc"],

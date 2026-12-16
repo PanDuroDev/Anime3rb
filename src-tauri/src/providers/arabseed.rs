@@ -379,7 +379,7 @@ async fn get_page(value: &str) -> Result<(reqwest::Url, String), String> {
 
 /// Runs `tasks` a few at a time and returns their results in order; a task
 /// that panicked yields `None`.
-async fn parallel<T, F>(tasks: Vec<F>) -> Vec<Option<T>>
+pub(crate) async fn parallel<T, F>(tasks: Vec<F>) -> Vec<Option<T>>
 where
     T: Send + 'static,
     F: Future<Output = T> + Send + 'static,
@@ -1254,6 +1254,7 @@ enum ServerLink {
 }
 
 fn classify_link(raw: &str, base: &reqwest::Url) -> Option<ServerLink> {
+    use crate::scrape::parsing::urls::without_www;
     let joined = base.join(raw.trim()).ok()?;
     let host = host_of(&joined);
     if SITE.hosts.contains(&host.as_str()) || ALIAS_HOSTS.contains(&host.as_str()) {
@@ -1263,9 +1264,9 @@ fn classify_link(raw: &str, base: &reqwest::Url) -> Option<ServerLink> {
     }
     let url = public_https(joined.as_str())?;
     if EMBED_WRAPPERS.contains(&host.as_str()) {
-        return unwrap_embed(&url).map(ServerLink::Embed);
+        return unwrap_embed(&url).map(|url| ServerLink::Embed(without_www(url)));
     }
-    Some(ServerLink::Embed(url))
+    Some(ServerLink::Embed(without_www(url)))
 }
 
 /// `vids.php` answers with one iframe: the player gateway on d.myseed.tv.
@@ -1478,6 +1479,9 @@ async fn resolve_direct(vids: reqwest::Url, referer: reqwest::Url) -> Result<Str
         .ok_or_else(|| layout_changed("playback", "a <video><source> in the player gateway"))
 }
 
+/// Every server the site lists for the episode is closed or lost the video.
+const GONE: &str = "ArabSeed no longer has a working video for this episode. Try another provider.";
+
 async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
     let Some(post) = work_url(url).filter(|url| !is_series_url(url)) else {
         return Err("Unsupported ArabSeed playback URL".to_owned());
@@ -1598,6 +1602,12 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
 
     let (sources, skipped) = sources_from_servers(resolved);
     if sources.is_empty() {
+        if direct_errors.is_empty()
+            && !skipped.is_empty()
+            && skipped.iter().all(|host| crate::providers::embeds::closed_host(host))
+        {
+            return Err(GONE.to_owned());
+        }
         let mut reasons = direct_errors;
         if !skipped.is_empty() {
             reasons.push(format!("unreviewed embed hosts: {}", skipped.join(", ")));
@@ -1609,6 +1619,9 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
         });
     }
     let sources = crate::providers::embeds::prefer_own_player(sources, EMBED_REFERER).await;
+    if sources.is_empty() {
+        return Err(GONE.to_owned());
+    }
     Ok(EpisodeData {
         sources,
         poster,
@@ -2137,6 +2150,10 @@ mod tests {
         assert_eq!(
             classify_link("https://m.myseed.pics/vid/?id=aHR0cHM6Ly92aWRhcmEudG8vZS9IWWJCZFNKejNLdVJq", &base()),
             Some(ServerLink::Embed(reqwest::Url::parse("https://vidara.to/e/HYbBdSJz3KuRj").unwrap()))
+        );
+        assert_eq!(
+            classify_link("//www.ok.ru/videoembed/1189887740581", &base()),
+            Some(ServerLink::Embed(reqwest::Url::parse("https://ok.ru/videoembed/1189887740581").unwrap()))
         );
         assert_eq!(
             classify_link("https://vidmoly.org/embed-rxa2d4tj740d.html", &base()),

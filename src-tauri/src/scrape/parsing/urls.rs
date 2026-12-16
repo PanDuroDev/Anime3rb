@@ -196,6 +196,7 @@ pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
         | "vidmoly.net"
         | "vidoba.org"
         | "vidspeed.org"
+        | "vidspeeds.org"
         | "voe.sx"
         // topcineema.com servers (December 2026), from Ajaxat/Single/Server.php.
         | "byseqekaho.com"
@@ -219,17 +220,45 @@ pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
         // ArabSeed servers (December 2026), behind m.myseed.pics/vid/.
         | "vidmoly.org"
         | "bysezejataos.com"
-        | "playmogo.com" => Some(FILEHOST_EMBEDS),
+        | "playmogo.com"
+        // Ahwak TV servers (December 2026), from see.php server tabs.
+        | "1vid.xyz"
+        | "bysesukior.com"
+        | "send.now"
+        | "uqload.vc" => Some(FILEHOST_EMBEDS),
         _ => None,
     }
 }
 
+/// Sites also link reviewed players as `www.<host>`, the same player under a
+/// name the allowlist does not carry. Only a host whose bare form is reviewed
+/// is rewritten.
+pub(crate) fn without_www(url: reqwest::Url) -> reqwest::Url {
+    let Some(bare) = url.host_str().and_then(|host| host.strip_prefix("www.")).map(str::to_owned) else {
+        return url;
+    };
+    let mut rewritten = url.clone();
+    if rewritten.set_host(Some(&bare)).is_ok() && embedded_player_provider(rewritten.as_str()).is_some() {
+        return rewritten;
+    }
+    url
+}
+
 #[cfg(test)]
 mod embedded_player_tests {
-    use super::{embedded_player_provider, FILEHOST_EMBEDS};
+    use super::{embedded_player_provider, without_www, FILEHOST_EMBEDS};
 
     #[test]
-    fn accepts_only_the_exact_https_topcinema_hosts() {
+    fn www_is_dropped_only_for_reviewed_hosts() {
+        let bare = |value: &str| without_www(reqwest::Url::parse(value).unwrap()).to_string();
+        assert_eq!(bare("https://www.vidspeed.org/embed-a.html"), "https://vidspeed.org/embed-a.html");
+        assert_eq!(bare("https://www.ok.ru/videoembed/1"), "https://ok.ru/videoembed/1");
+        assert_eq!(bare("https://www.unknown.example/e/1"), "https://www.unknown.example/e/1");
+        assert_eq!(bare("https://ok.ru/videoembed/1"), "https://ok.ru/videoembed/1");
+    }
+
+    #[test]
+    fn accepts_only_the_approved_https_embedded_hosts() {
         for url in [
             "https://topcinema.media/embed/film/1",
             "https://web.topcinema.cam/player?id=1",
@@ -250,6 +279,11 @@ mod embedded_player_tests {
             "https://lulustream.com/e/jdxs50l3mtr1",
             "https://ok.ru/videoembed/6988493818565",
             "https://uqload.io/embed-8f86630exopi.html",
+            // Ahwak TV (see.php) servers.
+            "https://1vid.xyz/embed-ok7dyh9zunti.html",
+            "https://bysesukior.com/e/bg5nj6bedhr9",
+            "https://send.now/embed-hgiuatjay86y.html",
+            "https://uqload.vc/32r1vzm4d9mu.html",
         ] {
             assert_eq!(embedded_player_provider(url), Some(FILEHOST_EMBEDS));
         }
@@ -273,6 +307,9 @@ mod embedded_player_tests {
             "https://ok.ru.attacker.example/videoembed/1",
             "https://m.ok.ru/videoembed/1",
             "https://vidtube.one/embed-1.html",
+            "https://1vid.xyz.attacker.example/embed-1.html",
+            "https://attacker.1vid.xyz/embed-1.html",
+            "http://send.now/embed-1.html",
         ] {
             assert_eq!(embedded_player_provider(url), None, "unexpectedly accepted {url}");
         }
