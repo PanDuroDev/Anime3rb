@@ -165,12 +165,14 @@ function isLibraryDestination(kind: View["kind"]): boolean {
 }
 
 /**
- * Like an iOS tab bar, the phone navigation stays on browsing screens and on
- * Anime details; only full-screen tasks (Watch, Settings, account) hide it.
+ * Like an iOS tab bar, the phone navigation stays on browsing screens, Anime
+ * details, Settings and Account settings; only full-screen tasks (Watch,
+ * signing in, choosing a profile) hide it, and those have their own way back.
  */
 function showsPhoneNav(kind: View["kind"]): boolean {
   return kind === "home" || kind === "browse" || kind === "schedule" || isLibraryDestination(kind)
-    || kind === "search" || kind === "anime" || kind === "music";
+    || kind === "search" || kind === "anime" || kind === "music"
+    || kind === "settings" || kind === "account";
 }
 
 /** How long the navigation drawer stays mounted for its closing slide. */
@@ -1228,12 +1230,13 @@ export default function App() {
                       : <button type="button" role="menuitem" onClick={() => openAccountRoute("signin")}><span className="account-menu-sign-in-icon"><Icon name="sign-out" size={16} /></span><span>Sign in</span></button>}
                   </div>
                 )}
-                <button ref={navigationMenuToggleRef} className="navigation-menu-toggle" type="button"
+                {/* Phones have the tab bar, and Settings is in the account menu. */}
+                {shellMode !== "phone" && <button ref={navigationMenuToggleRef} className="navigation-menu-toggle" type="button"
                   aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
                   aria-expanded={navigationMenuOpen} aria-controls="app-navigation"
                   onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}>
                   <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
-                </button>
+                </button>}
               </div>
             </header>
 

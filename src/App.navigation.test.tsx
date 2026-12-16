@@ -738,6 +738,8 @@ it("keeps Settings reachable from the phone account menu", async () => {
 
   expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
   expect(window.location.pathname).toBe("/settings");
-  expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
-  expect((document.querySelector(".app") as HTMLElement).dataset.phoneNav).toBe("false");
+  // The tab bar is the way out of Settings; there is no second menu button.
+  expect(screen.getByRole("navigation", { name: "Primary" })).toBeTruthy();
+  expect((document.querySelector(".app") as HTMLElement).dataset.phoneNav).toBe("true");
+  expect(screen.queryByRole("button", { name: "Open navigation" })).toBeNull();
 });

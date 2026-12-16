@@ -120,10 +120,6 @@ body {
 
 /* ---------- Phone ---------- */
 
-/* The tab bar already holds the primary pages and Settings lives in the
-   account menu, so the duplicate drawer button is removed while it shows. */
-.app[data-shell="phone"][data-phone-nav="true"] .navigation-menu-toggle { display: none; }
-
 /* One-row header: logo, search, account. */
 .app[data-shell="phone"] .topbar:has(.searchbox) {
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -138,6 +134,30 @@ body {
 .app[data-shell="phone"] .topbar:has(.searchbox) .topbar-actions { grid-column: 3; }
 
 .app[data-shell="phone"] .searchbox input { padding-block: 6px; }
+
+/* The bar runs edge to edge, its ends line up with the page below, and logo
+   and picture are the same 36px beside the 40px search field. */
+html body .app[data-shell="phone"] .topbar {
+  column-gap: 10px;
+  margin-inline: calc(-1 * var(--app-gutter));
+  padding-inline-end: var(--app-gutter);
+}
+html body .app[data-shell="phone"]:not([data-tauri-desktop="true"]) .topbar { padding-inline-start: var(--app-gutter); }
+html body .app[data-shell="phone"]:not([data-platform="ios"]) .topbar { padding-block: 8px; }
+.app[data-shell="phone"] .brand { min-height: 40px; padding: 0; }
+.app[data-shell="phone"] .brand-logo { flex-basis: 36px; width: 36px; height: 36px; border-radius: 9px; }
+/* The picture is 36px; the button around it is 44px for the finger and takes
+   its extra from the spacing, so nothing moves. */
+html body .app[data-shell="phone"] .account-menu-toggle {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -2px -4px;
+  padding: 4px;
+}
+html body .app[data-shell="phone"] .account-menu-toggle .account-avatar { flex: none; width: 36px; height: 36px; border: 0; font-size: 13px; }
+.app[data-shell="phone"] .searchbox input { text-overflow: ellipsis; }
 
 /* iOS tab bar: selection is shown with the tint color, not a filled pill. */
 .app[data-shell="phone"] .bottom-nav {
