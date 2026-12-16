@@ -10,13 +10,13 @@ export const WHEEL_RELEASE_MS = 220;
 /** Travel before a press becomes a pull. */
 const SLOP = 8;
 /** How far down the page is once the mark is complete, and where it waits while it loads. */
-const REST = 88;
+const REST = 96;
 /** The mark's size, and its distance from the page below it. */
-const MARK = 38;
+const MARK = 44;
 const MARK_GAP = 22;
 /** Long enough to see that something happened when the answer is instant. */
 const MIN_LOADING_MS = 900;
-const SETTLE_MS = 320;
+const SETTLE_MS = 420;
 
 type Options = {
   /** False on pages with nothing to load again. */
@@ -73,20 +73,20 @@ export function startPullRefresh({ canPull, refresh }: Options): () => void {
     progress = Math.max(0, next);
     main?.style.setProperty("--pull-y", `${pageOffset(progress)}px`);
     icon?.style.setProperty("--pull", String(Math.min(1, progress)));
-    icon?.classList.toggle("is-armed", progress >= 1 && !loading);
+    icon?.classList.toggle("is-armed", progress >= 1);
   };
 
   const clear = () => {
     window.clearTimeout(removeTimer);
     icon?.remove();
-    main?.classList.remove("is-pulled", "is-settling");
+    main?.classList.remove("is-pulled", "is-settling", "is-stepped");
     main?.style.removeProperty("--pull-y");
     icon = null;
     main = null;
     progress = 0;
   };
 
-  const show = () => {
+  const show = (stepped = false) => {
     // One that is still on its way back is dropped, so each pull starts clean.
     clear();
     main = document.getElementById("main-content");
@@ -102,14 +102,22 @@ export function startPullRefresh({ canPull, refresh }: Options): () => void {
     // Inside <main>, so it moves with the page and scrolls away with it.
     main.append(icon);
     main.classList.add("is-pulled");
+    main.classList.toggle("is-stepped", stepped);
+    paint(0);
+    // Read once, so that the first notch has a start to move from.
+    if (stepped) icon.getBoundingClientRect();
   };
 
-  const hide = () => {
+  const hide = (done = false) => {
     if (!icon) return;
     main?.classList.add("is-settling");
     main?.style.setProperty("--pull-y", "0px");
-    icon.classList.remove("is-armed");
-    icon.style.opacity = "0";
+    if (done) icon.classList.add("is-done");
+    else {
+      // Given up: the mark undraws itself on the way back.
+      icon.classList.remove("is-armed");
+      icon.style.setProperty("--pull", "0");
+    }
     progress = 0;
     window.clearTimeout(removeTimer);
     removeTimer = window.setTimeout(clear, SETTLE_MS);
@@ -126,7 +134,7 @@ export function startPullRefresh({ canPull, refresh }: Options): () => void {
     const shown = new Promise((done) => window.setTimeout(done, MIN_LOADING_MS));
     void Promise.allSettled([refresh(), shown]).then(() => {
       loading = false;
-      hide();
+      hide(true);
     });
   };
 
@@ -242,7 +250,7 @@ export function startPullRefresh({ canPull, refresh }: Options): () => void {
       wheel.pulling = false;
       return;
     }
-    if (!wheel.pulling) { wheel.pulling = true; show(); }
+    if (!wheel.pulling) { wheel.pulling = true; show(true); }
     paint(wheel.travel / WHEEL_DISTANCE);
   }, { passive: true, signal: stop.signal });
 
