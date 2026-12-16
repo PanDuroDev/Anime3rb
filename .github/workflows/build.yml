@@ -698,7 +698,10 @@ jobs:
         run: |
           set -euo pipefail
           npm run tauri ios init -- --ci
-          npm run tauri icon -- src-tauri/icons/icon.png
+          # iOS needs a square icon with no transparency. The command also rewrites
+          # the other icons, so those are put back.
+          npm run tauri icon -- src-tauri/icons/ios-source.png
+          git checkout -- src-tauri/icons
 
       # Background audio puts the music player in the Dynamic Island, on the
       # lock screen and in Control Center. src-tauri/Info.ios.plist asks for
