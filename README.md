@@ -11,7 +11,8 @@
 <p align="center">
   <a href="https://github.com/PanDuroDev/Anime3rb/releases/latest"><img src="https://img.shields.io/github/v/release/PanDuroDev/Anime3rb?label=latest" alt="Latest release"></a>
   <a href="https://github.com/PanDuroDev/Anime3rb/releases">All releases</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="LICENSE.md">License</a>
 </p>
 
 An unofficial client for [anime3rb.com](https://anime3rb.com) and five more providers, built with
@@ -263,6 +264,19 @@ npm run tauri android dev
 - **Android updates:** the app checks the latest release and opens the matching APK in Android's
   package installer, where you confirm the update.
 - **iOS updates:** the app checks the latest release and opens the new IPA for your sideloading app.
+
+## License
+
+Copyright © 2026 PanDuroDev. The source is public to read, but this is not open source. It is under the
+[PolyForm Strict License 1.0.0](LICENSE.md):
+
+- You may use the app for personal and other noncommercial purposes.
+- You may not sell it or use it commercially.
+- You may not change it, build new works on it, or distribute it. The only official place to get it is
+  [this repository](https://github.com/PanDuroDev/Anime3rb).
+
+This summary does not replace the license. The license covers the app's own code. Third-party libraries,
+artwork, data and videos stay under their owners' terms.
 
 ## Notes
 
