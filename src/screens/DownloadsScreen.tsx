@@ -8,6 +8,7 @@ import {
   downloadEpisode,
   episodeLabel,
   inWatchingOrder,
+  qualityLabel,
   removeEpisode,
   useEpisodeDownloads,
   type EpisodeJob,
@@ -61,6 +62,7 @@ function jobDetail(job: Job): string {
   if (job.status === "failed") return job.error ?? "The download failed.";
   if (job.status === "waiting") return "Waiting…";
   if (job.status === "checking") return "Complete the site's check in the window that opens";
+  if (job.status === "finding") return "Looking for a server…";
   if (!job.received) return "Starting…";
   return job.total ? `${formatBytes(job.received)} of ${formatBytes(job.total)}` : formatBytes(job.received);
 }
@@ -131,7 +133,7 @@ function Episodes({ saved, onOpen, onRemove }: {
                   <span className="library-row-art"><Img src={anime.image || undefined} /></span>
                   <span className="library-row-copy">
                     <span className="library-row-title" dir="auto">{title ? `${name} · ${title}` : name}</span>
-                    <span className="library-row-detail">{entry.res}p · {formatBytes(entry.size)}</span>
+                    <span className="library-row-detail">{qualityLabel(entry.res)} · {formatBytes(entry.size)}</span>
                   </span>
                   <span className="history-play" aria-hidden="true"><Icon name="play" size={14} /></span>
                 </button>

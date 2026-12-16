@@ -89,7 +89,8 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 
 ## Data sources
 
-The app shows only what Anime3rb itself offers. It does not download videos and does not bypass any paywall.
+The app shows only what Anime3rb itself offers. It does not bypass any paywall: episodes are downloaded
+for offline only in the free qualities a provider offers, and servers that encrypt their video are left out.
 
 | Data | Source |
 | --- | --- |

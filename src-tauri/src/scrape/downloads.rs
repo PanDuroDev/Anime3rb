@@ -12,7 +12,7 @@ pub struct DownloadOption {
     pub res: u32,
     /// The size the page shows, so an estimate.
     pub size: Option<u64>,
-    /// Signed by the site and valid for a few hours.
+    /// Signed by the site and valid for a few hours. Only Anime3rb has one.
     pub link: String,
 }
 
@@ -75,11 +75,22 @@ pub(super) fn parse_download_options(html: &str) -> Vec<DownloadOption> {
 
 /// The free files the site offers for an episode, best quality first.
 #[tauri::command]
-pub async fn episode_download_options(url: String) -> Result<Vec<DownloadOption>, String> {
-    if !valid_anime3rb_episode_url(&url) {
-        return Err("Only Anime3rb episodes can be downloaded".to_owned());
+pub async fn episode_download_options(
+    app: tauri::AppHandle,
+    url: String,
+    provider: String,
+) -> Result<Vec<DownloadOption>, String> {
+    if provider != crate::providers::ANIME3RB_PROVIDER_ID {
+        return crate::provider_downloads::download_options(app, url, &provider).await;
     }
-    let html = get(&url).await.map_err(|error| {
+    anime3rb_options(&url).await
+}
+
+async fn anime3rb_options(url: &str) -> Result<Vec<DownloadOption>, String> {
+    if !valid_anime3rb_episode_url(url) {
+        return Err("This isn't an Anime3rb episode".to_owned());
+    }
+    let html = get(url).await.map_err(|error| {
         if error.starts_with(network::CHALLENGE_ERROR) {
             "Anime3rb is showing a browser check right now. Try again in a few minutes.".to_owned()
         } else {
@@ -159,7 +170,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "hits the live site"]
     async fn live_options() {
-        let options = episode_download_options("https://anime3rb.com/episode/one-piece/1100".to_owned()).await.unwrap();
+        let options = anime3rb_options("https://anime3rb.com/episode/one-piece/1100").await.unwrap();
         for option in &options {
             println!("{}p {:?}", option.res, option.size);
         }

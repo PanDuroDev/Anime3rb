@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import ContextMenu, { contextMenuPoint } from "./ContextMenu";
-import EpisodeDownloadMenu from "./EpisodeDownloadMenu";
+import EpisodeDownloadMenu, { useDownloadItems } from "./EpisodeDownloadMenu";
 import { Icon } from "./Icon";
 import { Img } from "./Img";
 import { animeMetadata, type Card, type Progress } from "../lib/api";
 import { getPreference } from "../lib/preferences";
 import { filterFromRememberedVerdicts, filterLabeledAdultItems } from "../lib/content-visibility";
 import { canonicalAnimeUrlFromEpisode } from "../lib/continue-watching";
-import { canDownloadEpisode, downloadEpisode, removeEpisode, useEpisodeDownloads } from "../lib/episode-downloads";
+import { animeUrlForEpisode } from "../lib/episode-url";
 import { animeSlugFromUrl } from "../lib/routes";
 import { usePersonalLibrary } from "../lib/use-personal-library";
 import type { PersonalLibraryAnime } from "../lib/use-personal-library";
@@ -166,12 +166,15 @@ function cardMenuRequest(event: ReactMouseEvent, key: string, enabled: boolean):
 function CardContextMenu({
   item,
   anime,
+  isWatching = false,
   x,
   y,
   onClose,
 }: {
   item: Card;
   anime: PersonalLibraryAnime;
+  /** A Continue watching card: it opens an episode or a movie, and `anime` is its title. */
+  isWatching?: boolean;
   x: number;
   y: number;
   onClose: () => void;
@@ -179,13 +182,17 @@ function CardContextMenu({
   const library = usePersonalLibrary();
   const favorite = library.has("favorites", anime);
   const watchlisted = library.has("watchlist", anime);
-  const downloads = useEpisodeDownloads();
   const [choosing, setChoosing] = useState(false);
-  const saved = downloads.saved.find((entry) => entry.episode.url === item.url);
-  const job = downloads.jobs.find((entry) => entry.episode.url === item.url);
-  const canDownload = downloads.ready && !saved && (!job || job.status === "failed")
-    && item.url.includes("/episode/") && canDownloadEpisode(item.url);
-  if (choosing) return <EpisodeDownloadMenu url={item.url} name={item.name} x={x} y={y} onClose={onClose} />;
+  const downloadItems = useDownloadItems(item.url, () => setChoosing(true));
+  // Every other card opens its title's page, not a video.
+  const opensVideo = isWatching || item.url.includes("/episode/");
+  if (choosing) {
+    // Elsewhere an episode's title is found from its address; Akwam answers the address itself.
+    const titleUrl = isWatching ? anime.url
+      : providerIdFromUrl(item.url) === "anime3rb" ? animeUrlForEpisode(item.url) : item.url;
+    const title = item.episode ? `${item.name} · Episode ${item.episode}` : item.name;
+    return <EpisodeDownloadMenu url={item.url} titleUrl={titleUrl} title={title} x={x} y={y} onClose={onClose} />;
+  }
   return (
     <ContextMenu
       x={x}
@@ -204,16 +211,7 @@ function CardContextMenu({
           icon: watchlisted ? "check" : "plus",
           onSelect: () => (watchlisted ? library.remove("watchlist", anime) : library.add("watchlist", anime)),
         },
-        ...(canDownload && job
-          ? [{ label: "Try the download again", icon: "download" as const, onSelect: () => void downloadEpisode(job.anime, job.episode, job.res) }]
-          : []),
-        ...(canDownload && !job
-          ? [{ label: "Download", icon: "download" as const, keepOpen: true, onSelect: () => setChoosing(true) }]
-          : []),
-        // A file that can't be deleted stays on the Downloads page, where it can be tried again.
-        ...(saved
-          ? [{ label: "Remove download", icon: "delete" as const, onSelect: () => void removeEpisode(saved).catch(() => undefined) }]
-          : []),
+        ...(opensVideo ? downloadItems : []),
       ]}
     />
   );
@@ -462,7 +460,7 @@ export function Rail({
                   <FavoriteButton anime={savedAnime} className="rail-favorite" />
                 )}
                 {menuAnime && contextMenu?.key === item.url && (
-                  <CardContextMenu item={item} anime={menuAnime} x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} />
+                  <CardContextMenu item={item} anime={menuAnime} isWatching={isWatching} x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} />
                 )}
                 {onRemove && (
                   <button

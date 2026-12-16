@@ -136,3 +136,19 @@ export class StreamPlaylistLoader extends StreamMediaLoader<PlaylistLoaderContex
 export class StreamFragmentLoader extends StreamMediaLoader<FragmentLoaderContext> {
   protected binary = true;
 }
+
+const KEPT_STREAM_ORIGIN = "https://episode.invalid/";
+
+/** A downloaded stream, read from the device by the Rust `episode_stream` command. */
+export const keptStreamUrl = (file: string) => `${KEPT_STREAM_ORIGIN}${file}/index.m3u8`;
+export const isKeptStream = (url: string) => url.startsWith(KEPT_STREAM_ORIGIN);
+
+export class KeptMediaLoader<T extends LoaderContext = LoaderContext> extends CnoMediaLoader<T> {
+  protected command = "episode_stream";
+}
+export class KeptPlaylistLoader extends KeptMediaLoader<PlaylistLoaderContext> {
+  protected binary = false;
+}
+export class KeptFragmentLoader extends KeptMediaLoader<FragmentLoaderContext> {
+  protected binary = true;
+}

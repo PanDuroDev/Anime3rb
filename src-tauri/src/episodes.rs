@@ -5,9 +5,11 @@
 //! Anime3rb puts a browser check in front of its download links. The link is
 //! therefore opened in a real browser window, where the person passes the
 //! check when the site asks for it; the file the browser then receives is
-//! saved here. Android does the same from MainActivity.kt.
+//! saved here. Android does the same from EpisodeDownloads.kt. The other
+//! providers' episodes are fetched by `provider_downloads.rs`.
 
 use crate::providers::embeds::chunk_range;
+use serde::Serialize;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
@@ -15,7 +17,36 @@ use tauri::{AppHandle, Manager};
 /// The windows opened for a download; the navigation guard lets them browse.
 pub(crate) const WINDOW_PREFIX: &str = "episode-download-";
 
-fn folder(app: &AppHandle) -> Result<PathBuf, String> {
+/// How a kept episode is stored.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// `<id>.mp4`
+    Mp4,
+    /// `<id>.ts`, and `<id>.m3u8` that says where its segments are.
+    Stream,
+}
+
+impl Kind {
+    pub(crate) const PLAYLIST_NAME: &str = "episode.m3u8";
+
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Mp4 => "mp4",
+            Self::Stream => "ts",
+        }
+    }
+
+    /// The video's name until the download is complete.
+    pub(crate) fn video_name(self) -> &'static str {
+        match self {
+            Self::Mp4 => "episode.mp4",
+            Self::Stream => "episode.ts",
+        }
+    }
+}
+
+pub(crate) fn folder(app: &AppHandle) -> Result<PathBuf, String> {
     // The same folder MainActivity.kt gives to Android's download manager.
     #[cfg(target_os = "android")]
     let base = app.path().video_dir();
@@ -29,11 +60,11 @@ fn valid_id(id: &str) -> bool {
     id.len() == 36 && id.chars().all(|character| character.is_ascii_hexdigit() || character == '-')
 }
 
-fn file_in(folder: &Path, id: &str) -> Result<PathBuf, String> {
+pub(crate) fn file_in(folder: &Path, id: &str, kind: Kind) -> Result<PathBuf, String> {
     if !valid_id(id) {
         return Err("Unknown download".to_owned());
     }
-    Ok(folder.join(format!("{id}.mp4")))
+    Ok(folder.join(format!("{id}.{}", kind.extension())))
 }
 
 /// The size of a complete download, or an error when it isn't an MP4 video.
@@ -50,7 +81,7 @@ fn check_video(path: &Path) -> Result<u64, String> {
 /// The size of a finished file; one that isn't a video is deleted.
 #[tauri::command]
 pub async fn episode_file_check(app: AppHandle, id: String) -> Result<u64, String> {
-    let path = file_in(&folder(&app)?, &id)?;
+    let path = file_in(&folder(&app)?, &id, Kind::Mp4)?;
     check_video(&path).inspect_err(|_| {
         let _ = std::fs::remove_file(&path);
     })
@@ -58,10 +89,14 @@ pub async fn episode_file_check(app: AppHandle, id: String) -> Result<u64, Strin
 
 #[tauri::command]
 pub async fn episode_file_remove(app: AppHandle, id: String) -> Result<(), String> {
-    match std::fs::remove_file(file_in(&folder(&app)?, &id)?) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("The episode could not be removed: {error}")),
-        _ => Ok(()),
+    let video = file_in(&folder(&app)?, &id, Kind::Mp4)?;
+    for path in [video.with_extension("m3u8"), video.with_extension("ts"), video] {
+        match std::fs::remove_file(path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(format!("The episode could not be removed: {error}")),
+            _ => {}
+        }
     }
+    Ok(())
 }
 
 /// Deletes what no profile lists any more: downloads cut off when the app
@@ -70,10 +105,21 @@ fn sweep(folder: &Path, keep: &[String]) -> Vec<String> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if let Some(id) = name.strip_suffix(".mp4").filter(|id| keep.iter().any(|kept| kept == id)) {
-            found.push(id.to_owned());
-        } else if name.strip_suffix(".mp4").or_else(|| name.strip_suffix(".part")).is_some_and(valid_id) {
-            let path = entry.path();
+        let Some((id, extension)) = name.rsplit_once('.').filter(|(id, _)| valid_id(id)) else { continue };
+        let path = entry.path();
+        let kept = keep.iter().any(|kept| kept == id)
+            && match extension {
+                "mp4" => true,
+                // Each half of a stream needs the other.
+                "ts" => path.with_extension("m3u8").exists(),
+                "m3u8" => path.with_extension("ts").exists(),
+                _ => false,
+            };
+        if kept {
+            if extension != "ts" {
+                found.push(id.to_owned());
+            }
+        } else if ["mp4", "ts", "m3u8", "part"].contains(&extension) {
             let _ = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
         }
     }
@@ -124,7 +170,7 @@ fn read_range(path: &Path, range: Option<&str>) -> std::io::Result<tauri::http::
 }
 
 pub(crate) async fn episode_response(app: AppHandle, id: String, request: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
-    let Ok(path) = folder(&app).and_then(|folder| file_in(&folder, &id)) else {
+    let Ok(path) = folder(&app).and_then(|folder| file_in(&folder, &id, Kind::Mp4)) else {
         return plain(404, "Unknown episode");
     };
     let range = request.headers().get("range").and_then(|value| value.to_str().ok()).map(str::to_owned);
@@ -133,6 +179,52 @@ pub(crate) async fn episode_response(app: AppHandle, id: String, request: tauri:
         .ok()
         .and_then(Result::ok)
         .unwrap_or_else(|| plain(404, "This episode is no longer on the device"))
+}
+
+/// The largest segment of a stream handed out at once.
+const SEGMENT_MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+/// `bytes=<first>-<last>` of a kept stream, as hls.js asks for a segment.
+fn read_segment(path: &Path, range: &str) -> Result<Vec<u8>, String> {
+    let (start, end) = range
+        .strip_prefix("bytes=")
+        .and_then(|value| value.split_once('-'))
+        .and_then(|(start, end)| Some((start.parse::<u64>().ok()?, end.parse::<u64>().ok()?)))
+        .filter(|(start, end)| start <= end && end - start < SEGMENT_MAX_BYTES)
+        .ok_or_else(|| "Unsupported range".to_owned())?;
+    let gone = |_| "This episode is no longer on the device".to_owned();
+    let mut file = std::fs::File::open(path).map_err(gone)?;
+    if end >= file.metadata().map_err(gone)?.len() {
+        return Err("Past the end of the episode".to_owned());
+    }
+    let mut body = vec![0; (end - start + 1) as usize];
+    file.seek(SeekFrom::Start(start)).map_err(gone)?;
+    file.read_exact(&mut body).map_err(gone)?;
+    Ok(body)
+}
+
+/// A kept stream for hls.js: `https://episode.invalid/<id>/index.m3u8`, and the
+/// segments that playlist names as ranges of `video` beside it.
+#[tauri::command]
+pub async fn episode_stream(app: AppHandle, url: String, range: Option<String>) -> Result<tauri::ipc::Response, String> {
+    let unknown = || "Unknown episode".to_owned();
+    let (id, name) = url
+        .strip_prefix("https://episode.invalid/")
+        .and_then(|path| path.split_once('/'))
+        .filter(|(_, name)| ["index.m3u8", "video"].contains(name))
+        .ok_or_else(unknown)?;
+    let video = file_in(&folder(&app)?, id, Kind::Stream)?;
+    let is_playlist = name == "index.m3u8";
+    tauri::async_runtime::spawn_blocking(move || {
+        if is_playlist {
+            std::fs::read(video.with_extension("m3u8")).map_err(|_| "This episode is no longer on the device".to_owned())
+        } else {
+            read_segment(&video, range.as_deref().unwrap_or_default())
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map(tauri::ipc::Response::new)
 }
 
 // --- Downloading ------------------------------------------------------------
@@ -210,7 +302,7 @@ mod desktop {
             return Err("Unsupported download link".to_owned());
         }
         let folder = folder(&app)?;
-        let file = file_in(&folder, &id)?;
+        let file = file_in(&folder, &id, Kind::Mp4)?;
         let part = folder.join(format!("{id}.part"));
         let (signals, mut inbox) = unbounded_channel();
         {
@@ -361,7 +453,7 @@ mod tests {
         assert_eq!(requested_episode(&format!("/episode/{ID}")).as_deref(), Some(ID));
         assert!(requested_episode("/episode%2F..%2F..%2Fsecret").is_none());
         assert!(requested_episode("/https%3A%2F%2Fcdn.example%2Fa.mp4").is_none());
-        assert!(file_in(Path::new("x"), "../../a").is_err());
+        assert!(file_in(Path::new("x"), "../../a", Kind::Mp4).is_err());
     }
 
     #[test]
@@ -386,6 +478,29 @@ mod tests {
         assert_eq!((header(&some).as_str(), some.body().as_slice()), ("bytes 4-7/100", b"ftyp".as_slice()));
         assert_eq!(header(&read_range(&path, Some("bytes=90-500")).unwrap()), "bytes 90-99/100");
         assert_eq!(read_range(&path, Some("bytes=100-")).unwrap().status().as_u16(), 416);
+    }
+
+    #[test]
+    fn reads_a_stream_by_its_segments() {
+        let scratch = Scratch::new("segment");
+        let path = scratch.0.join("a.ts");
+        std::fs::write(&path, (0..100).collect::<Vec<u8>>()).unwrap();
+        assert_eq!(read_segment(&path, "bytes=10-12"), Ok(vec![10, 11, 12]));
+        for range in ["", "bytes=10-", "bytes=12-10", "bytes=90-100", "bytes=0-99999999999"] {
+            assert!(read_segment(&path, range).is_err(), "{range}");
+        }
+    }
+
+    #[test]
+    fn keeps_a_stream_only_with_its_playlist() {
+        let scratch = Scratch::new("sweep-stream");
+        for name in [format!("{ID}.ts"), format!("{ID}.m3u8"), format!("{OTHER}.ts")] {
+            std::fs::write(scratch.0.join(name), b"x").unwrap();
+        }
+        assert_eq!(sweep(&scratch.0, &[ID.to_owned(), OTHER.to_owned()]), [ID]);
+        assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 2);
+        assert!(sweep(&scratch.0, &[]).is_empty());
+        assert_eq!(std::fs::read_dir(&scratch.0).unwrap().count(), 0);
     }
 
     #[test]

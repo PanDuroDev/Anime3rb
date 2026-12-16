@@ -75,6 +75,20 @@ it("leaves titles and other providers without a download", async () => {
   expect(screen.queryByRole("menuitem", { name: "Download" })).toBeNull();
 });
 
+it("downloads another provider's episode from Continue watching, with the title it was watched from", async () => {
+  const watch = "https://topcineema.com/naruto-episode-2/";
+  const title = "https://topcineema.com/series/naruto/";
+  const kept = { number: 2, name: "Episode 2", url: watch };
+  store.anime.mockResolvedValue({ ...anime, url: title, episodes: [kept] });
+  const seen = { url: watch, mediaUrl: title, name: "", anime: "Naruto", image: "", time: 1, duration: 9, at: 1 };
+  render(<Rail title="Continue watching" items={[{ name: "Naruto", url: watch, image: "", episode: 2 }]} open={vi.fn()} progress={new Map([[watch, seen]])} />);
+  fireEvent.contextMenu((await screen.findByText("Naruto")).closest("button")!);
+  await userEvent.click(screen.getByRole("menuitem", { name: "Download" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "480p" }));
+  expect(store.anime).toHaveBeenCalledWith(title);
+  expect(store.download).toHaveBeenCalledWith(expect.objectContaining({ url: title }), kept, 480);
+});
+
 it("gives Continue watching the same menu, and saves the title instead of the episode", async () => {
   const card = { name: "Naruto", url, image: "", episode: 2, providerId: "anime3rb", mediaId: "anime3rb:naruto" };
   render(<Rail title="Continue watching" items={[card]} open={vi.fn()} progress={new Map()} />);
