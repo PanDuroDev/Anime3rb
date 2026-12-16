@@ -1498,7 +1498,7 @@ export default function App() {
             </main>
             {!isWatchKind(view.kind) && <MiniPlayer />}
             <NowPlaying />
-            <UpdateBanner />
+            <UpdateBanner paused={isWatchKind(view.kind)} />
             <StorageFullNotice />
           </div>
         </div>

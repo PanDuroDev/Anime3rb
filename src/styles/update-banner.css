@@ -1,72 +1,32 @@
-/* ---------- Update notice ---------- */
-.update-banner {
-  position: fixed;
-  inset-inline-end: 18px;
-  inset-block-end: 18px;
-  z-index: 60;
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-  width: min(520px, calc(100vw - 36px));
-  max-height: min(72vh, 520px);
-  overflow: auto;
-  padding: 16px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-popover);
+/* ---------- Shared with the installer: buttons and progress ---------- */
+.update-install,
+.update-later {
+  min-height: 36px;
+  padding: 7px 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color var(--transition-fast), transform var(--motion-fast) ease;
 }
-.update-banner.is-error,
-.update-banner.is-blocked {
-  border-inline-start: 3px solid var(--status-error-fg);
-}
-.update-banner.is-busy { border-color: var(--line-strong); }
-.update-mark {
-  grid-column: 1;
-  grid-row: 1;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--text);
-  font-size: 16px;
-  font-weight: 700;
-}
-.update-text { grid-column: 2; grid-row: 1; display: grid; gap: 4px; min-width: 0; }
-.update-text strong { color: var(--text); font-size: 13px; font-weight: 700; }
-.update-text > span {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.update-text .update-error {
-  margin-top: 4px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-  color: var(--status-error-fg);
-}
-.update-progress {
-  display: grid;
-  grid-column: 2;
-  gap: 7px;
-  min-width: 0;
-  width: 100%;
-  margin-top: 2px;
-}
+.update-install { min-width: 96px; background: var(--accent); color: var(--accent-contrast); }
+.update-install:hover:not(:disabled) { background: var(--accent-hover); }
+.update-install:disabled { opacity: .48; cursor: default; }
+.update-later { background: transparent; color: var(--muted); }
+.update-later:hover:not(:disabled) { background: var(--panel); color: var(--text); }
+.update-later:disabled { opacity: .45; cursor: default; }
+.update-progress { display: grid; gap: 7px; min-width: 0; width: 100%; }
 .update-progress-track {
   height: 6px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  background: var(--panel);
+  border-radius: var(--radius-pill);
+  background: var(--soft);
 }
 .update-progress-track i {
   display: block;
   width: 0;
   height: 100%;
+  border-radius: inherit;
   background: var(--accent);
   transition: width var(--motion-fast) linear;
 }
@@ -80,42 +40,30 @@
 }
 .update-progress-label {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.update-actions {
-  display: flex;
-  grid-column: 2;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 3px;
-}
-.update-install,
-.update-later {
-  min-height: 40px;
-  padding: 8px 13px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 650;
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), transform var(--motion-fast) ease;
-}
-.update-install {
-  min-width: 96px;
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
-}
-.update-install:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); }
-.update-install:disabled { opacity: .48; cursor: default; }
-.update-later { border-color: transparent; background: transparent; color: var(--muted); }
-.update-later:hover:not(:disabled) { border-color: var(--line); background: var(--panel); color: var(--text); }
-.update-later:disabled { opacity: .45; cursor: default; }
 
-/* ---------- Update window ---------- */
+/* ---------- Where the update is shown ----------
+   A card in the corner when a version is found, and a window from Settings.
+   Both hold the same panel; the card is on the same glass as the app's menus. */
+.update-banner {
+  position: fixed;
+  inset-inline-end: 18px;
+  inset-block-end: 18px;
+  z-index: 60;
+  width: min(380px, calc(100vw - 36px));
+  background: color-mix(in srgb, var(--panel) 66%, transparent);
+  -webkit-backdrop-filter: saturate(190%) blur(40px);
+  backdrop-filter: saturate(190%) blur(40px);
+  color: var(--text);
+  border-radius: var(--radius-xl);
+  box-shadow:
+    inset 0 0 0 .5px color-mix(in srgb, var(--text) 18%, transparent),
+    0 12px 32px rgba(0, 0, 0, .35),
+    0 2px 6px rgba(0, 0, 0, .2);
+}
 .update-window-backdrop {
   position: fixed;
   inset: 0;
@@ -123,130 +71,118 @@
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgba(0, 0, 0, .68);
+  background: rgba(0, 0, 0, .4);
 }
 .update-window {
-  display: grid;
-  width: min(560px, 100%);
-  max-height: calc(100dvh - 36px);
-  overflow: auto;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-dialog);
+  position: relative;
+  width: min(440px, 100%);
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--shadow-dialog);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-dialog), inset 0 0 0 .5px color-mix(in srgb, var(--text) 18%, transparent);
 }
-.update-window-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--line);
-}
-.update-window-eyebrow {
-  margin: 0;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
-.update-window-head h2 { margin: 4px 0 0; font-size: 19px; font-weight: 700; letter-spacing: -.02em; }
 .update-window-close {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-end: 12px;
+  z-index: 1;
   display: grid;
-  flex: 0 0 40px;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--text);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--muted);
 }
-.update-window-close:hover:not(:disabled) { border-color: var(--line-strong); background: var(--soft); }
+.update-window-close:hover { background: color-mix(in srgb, var(--text) 18%, transparent); color: var(--text); }
 .update-window-close:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.update-window-close:disabled { opacity: .45; cursor: default; }
-.update-window-body { display: grid; gap: 14px; padding: 18px; }
-.update-window-status {
+.update-window .update-head { padding-inline-end: 32px; }
+
+/* ---------- The panel ---------- */
+.update-panel { display: grid; gap: 14px; padding: 16px; }
+.update-window .update-panel { padding: 20px; }
+.update-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.update-logo { flex: none; width: 48px; height: 48px; border-radius: 11px; }
+.update-text { display: grid; gap: 2px; min-width: 0; }
+.update-text h2 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; }
+.update-text p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.update-notes {
+  max-height: min(190px, 30vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.update-window .update-notes { max-height: min(300px, 44vh); }
+.update-notes:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.update-notes p { margin: 0; }
+.update-notes p + p { margin-top: 6px; }
+.update-notes strong,
+.update-notes p[data-kind="heading"] { color: var(--text); font-weight: 600; }
+.update-notes p[data-kind="item"] { position: relative; padding-inline-start: 13px; }
+.update-notes p[data-kind="item"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 2px;
+  inset-block-start: .6em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.update-notes p[data-level] { margin-inline-start: 13px; margin-top: 3px; }
+.update-panel .update-progress-track { background: color-mix(in srgb, var(--text) 14%, transparent); }
+.update-panel .update-progress-label { display: flex; justify-content: space-between; gap: 12px; margin: 0; }
+.update-error {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.6;
+  color: var(--status-error-fg);
+  font-size: 13px;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.update-window-status.is-error { color: var(--status-error-fg); }
-.update-window-mark {
-  display: grid;
-  flex: 0 0 20px;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-top: 1px;
-  border: 1px solid var(--line-strong);
-  color: var(--text);
-  font-size: 11px;
-  font-weight: 700;
+.update-error svg { flex: none; margin-top: 1px; }
+.update-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.update-actions :is(.update-install, .update-later) {
+  min-width: 84px;
+  min-height: 30px;
+  padding: 5px 14px;
+  border-radius: var(--radius-control);
+  font-weight: 500;
 }
-.update-window-spinner {
-  flex: 0 0 14px;
-  width: 14px;
-  height: 14px;
-  margin-top: 2px;
-  border: 1px solid var(--line-strong);
-  border-top-color: var(--text);
-  animation: update-window-spin .8s linear infinite;
-}
-@keyframes update-window-spin { to { transform: rotate(360deg); } }
-.update-window-versions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  font-variant-numeric: tabular-nums;
-}
-.update-window-versions strong { font-size: 24px; font-weight: 700; letter-spacing: -.03em; }
-.update-window-versions span { color: var(--muted); font-size: 12px; }
-.update-window-notes {
-  max-height: 190px;
-  overflow: auto;
-  padding: 12px 0;
-  border-block: 1px solid var(--line);
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.65;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.update-window-notes:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.update-window-copy { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
-.update-window .update-progress { grid-column: auto; margin-top: 0; }
-.update-window-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.update-actions .update-later { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.update-actions .update-later:hover { background: color-mix(in srgb, var(--text) 18%, transparent); }
+
+/* Phones: full width above the menu bar, with two equal buttons. */
 @media (max-width: 520px) {
   .update-banner {
     inset-inline: 12px;
     inset-block-end: calc(12px + env(safe-area-inset-bottom));
     width: auto;
-    max-height: min(58vh, 420px);
-    padding: 12px;
   }
-  .update-window-backdrop { padding: 10px; }
-  .update-window { max-height: calc(100dvh - 20px); }
-  .update-window-head { padding: 12px 14px; }
-  .update-window-body { padding: 14px; }
+  .update-window-backdrop { padding: 12px; }
+  .update-actions > button { flex: 1; }
 }
-@media (any-pointer: coarse) {
+@media (hover: none), (pointer: coarse) {
   .update-install,
-  .update-later { min-height: var(--control-height-touch); }
-  .update-window-close { width: var(--hit-touch); height: var(--hit-touch); flex-basis: var(--hit-touch); }
+  .update-later,
+  .update-actions :is(.update-install, .update-later) { min-height: 44px; }
+  .update-actions :is(.update-install, .update-later) { border-radius: var(--radius-card); font-size: 15px; }
+  /* The round button stays small; only what answers the finger grows. */
+  .update-window-close::after { content: ""; position: absolute; inset: -8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .update-progress-track i { transition: none; }
   .update-progress-track.is-indeterminate i { animation: none; width: 45%; }
-  .update-window-spinner { animation: none; }
   .update-install,
   .update-later { transition: none; }
 }

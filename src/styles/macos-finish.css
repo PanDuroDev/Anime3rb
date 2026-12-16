@@ -2,98 +2,13 @@
    Loaded last so it settles the final shape of shared controls. The player
    keeps its own isolated styles and is not touched here. */
 
-/* ---------- Update notice: an iOS/macOS notification card ---------- */
-.update-banner {
-  border: 0;
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--surface-raised) 86%, transparent);
-  box-shadow: var(--shadow-popover), inset 0 0 0 1px var(--line);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
-  backdrop-filter: saturate(180%) blur(24px);
-}
-.update-banner.is-error,
-.update-banner.is-blocked,
-.update-banner.is-busy {
-  border: 0;
-}
-.update-mark,
-.update-window-mark,
+/* ---------- Installer ---------- */
 .installer-mark {
   border: 0;
   border-radius: 50%;
   background: var(--accent-tint, rgba(10, 132, 255, .16));
   color: var(--accent-text, var(--accent));
 }
-.update-banner.is-error .update-mark,
-.update-banner.is-blocked .update-mark,
-.update-window-status.is-error .update-window-mark {
-  background: var(--status-error-bg);
-  color: var(--status-error-fg);
-}
-.update-text strong { font-size: 14px; font-weight: 600; }
-.update-text > span { font-size: 12px; }
-.update-text .update-error { border-top: 0; padding-top: 0; }
-.update-progress-track {
-  height: 6px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--soft);
-}
-.update-progress-track i { border-radius: inherit; }
-.update-install,
-.update-later {
-  min-height: 36px;
-  padding: 7px 16px;
-  border-radius: var(--radius-pill);
-  font-size: 13px;
-  font-weight: 600;
-}
-.update-later { border: 0; }
-@media (hover: none), (pointer: coarse) {
-  .update-install,
-  .update-later { min-height: 44px; }
-}
-
-/* ---------- Update window ---------- */
-.update-window {
-  border: 0;
-  box-shadow: var(--shadow-dialog), inset 0 0 0 1px var(--line);
-}
-.update-window-backdrop {
-  background: rgba(0, 0, 0, .45);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-.update-window-eyebrow {
-  color: var(--accent-text, var(--accent));
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-}
-.update-window-close {
-  flex-basis: 30px;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--soft);
-  color: var(--muted);
-}
-.update-window-close:hover:not(:disabled) { border: 0; background: var(--line-strong); color: var(--text); }
-.update-window-spinner {
-  border: 2px solid var(--soft);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-}
-.update-window-notes {
-  padding: 12px 14px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: var(--panel);
-}
-
-/* ---------- Installer ---------- */
 .installer-dir input {
   border-start-start-radius: var(--radius-control);
   border-end-start-radius: var(--radius-control);

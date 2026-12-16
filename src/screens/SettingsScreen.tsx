@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent } from "react";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import { version as appVersion } from "../../package.json";
 import UpdateWindow from "../components/UpdateWindow";
+import { useUpdateState } from "../lib/update-center";
 import { Icon } from "../components/Icon";
 import {
   readAmbientPreference,
@@ -121,6 +122,7 @@ export default function SettingsScreen({
   const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [updatesOpen, setUpdatesOpen] = useState(false);
+  const { update: newVersion } = useUpdateState();
   const [providers, setProviders] = useState<ProviderHealth[]>([]);
   const [providersLoading, setProvidersLoading] = useState(true);
   const [providersError, setProvidersError] = useState<string | null>(null);
@@ -623,7 +625,9 @@ export default function SettingsScreen({
             <div className="settings-row-copy">
               <h3>Version {appVersion}</h3>
               <p>
-                {IS_DESKTOP
+                {newVersion
+                  ? `Version ${newVersion.version} is available.`
+                  : IS_DESKTOP
                   ? "Updates install in place."
                   : IS_IOS
                     ? "Updates download as an IPA for your sideloading app."
@@ -632,7 +636,7 @@ export default function SettingsScreen({
             </div>
             <div className="settings-actions">
               <button className="settings-action" type="button" onClick={() => setUpdatesOpen(true)}>
-                Check for updates
+                {newVersion ? "Show update" : "Check for updates"}
               </button>
             </div>
           </div>

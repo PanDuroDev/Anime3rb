@@ -31,14 +31,14 @@ Get the files from the [latest release](https://github.com/PanDuroDev/Anime3rb/r
 | Platform | Files |
 | --- | --- |
 | Windows x64 | `Anime3rb_<version>_x64-setup.exe` (NSIS installer) and `Anime3rb_<version>_x64_en-US.msi`, each with an updater `.sig` file |
-| Android | Release-signed APKs, one per ABI: `app-arm64-v8a-release.apk`, `app-armeabi-v7a-release.apk`, `app-x86_64-release.apk` and `app-x86-release.apk` |
+| Android | Release-signed APKs, one per ABI: `Anime3rb_<version>_arm64-v8a.apk`, `Anime3rb_<version>_armeabi-v7a.apk`, `Anime3rb_<version>_x86_64.apk` and `Anime3rb_<version>_x86.apk` |
 | Linux x64 | `Anime3rb_<version>_amd64.AppImage`, `Anime3rb_<version>_amd64.deb` and `Anime3rb-<version>-1.x86_64.rpm`, with updater `.sig` files |
 | macOS 11+ | `Anime3rb_<version>_universal.dmg` (Apple silicon and Intel). Last shipped in [v0.8.1](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.8.1) |
 | iOS / iPadOS 15+ | `Anime3rb_<version>_unsigned.ipa`, for sideloading. Last shipped in [v0.8.1](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.8.1) |
 
 macOS and iOS builds are paused, so newer releases have no files for them.
 
-Most phones need `app-arm64-v8a-release.apk`. Release APKs are signed with the project's
+Most phones need the `arm64-v8a` APK. (Up to v0.9.1 the names had no version, such as `app-arm64-v8a-release.apk`.) Release APKs are signed with the project's
 production key, so a new APK installs over the previous one. The APKs are distributed on GitHub
 only, not on Google Play.
 
