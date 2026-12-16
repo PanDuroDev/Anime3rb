@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { itemArtwork, itemSubtitle, itemTitle } from "./music-api";
 import {
   currentItem,
+  cycleRepeat,
   getMusicPlayerState,
   next,
   previous,
@@ -11,6 +12,7 @@ import {
   setExpanded,
   subscribeMusicPlayer,
   togglePlay,
+  toggleShuffle,
   type MusicPlayerState,
 } from "./music-player";
 import {
@@ -26,7 +28,7 @@ import { IS_MOBILE } from "./platform";
  * background (minimized or behind another app), a small pill floats at the
  * top centre of the screen with the song, outside the app. Hovering it opens
  * the controls; clicking the song brings the app back to Now Playing.
- * On iPhone the system's own Dynamic Island shows the song instead (Media
+ * Phones show theirs inside the app (see PhoneIsland). On iPhone the system's own Dynamic Island shows the song instead (Media
  * Session and background audio).
  *
  * Rust owns the island's window (see music/island.rs): this page only tells
@@ -40,7 +42,8 @@ let dismissedFor: string | null = null;
 let sending = false;
 let pending = false;
 
-function snapshot(state: MusicPlayerState): IslandState | null {
+/** What an island shows of the player; nothing while no song is loaded. */
+export function islandState(state: MusicPlayerState): IslandState | null {
   const item = currentItem(state);
   if (!item || state.status === "idle") return null;
   return {
@@ -51,6 +54,8 @@ function snapshot(state: MusicPlayerState): IslandState | null {
     position: state.position,
     duration: state.duration,
     live: item.kind === "station",
+    shuffle: state.shuffle,
+    repeat: state.repeat,
     track: item.kind === "track" ? item.track : null,
     at: Date.now(),
   };
@@ -71,7 +76,7 @@ function update() {
   }
   sending = true;
   const state = getMusicPlayerState();
-  invoke("music_island_set", { state: snapshot(state), show: wanted(state) })
+  invoke("music_island_set", { state: islandState(state), show: wanted(state) })
     .catch((error) => traceIsland(`music_island_set failed: ${String(error)}`))
     .finally(() => {
       sending = false;
@@ -87,7 +92,8 @@ async function bringBack() {
   setExpanded(true);
 }
 
-function run(command: IslandCommand) {
+/** Does what an island's button asks for. */
+export function runIslandCommand(command: IslandCommand) {
   if (typeof command === "object") {
     if (command && typeof command.seek === "number" && Number.isFinite(command.seek)) seek(Math.max(0, command.seek));
     return;
@@ -96,6 +102,8 @@ function run(command: IslandCommand) {
     case "toggle": togglePlay(); break;
     case "next": next(); break;
     case "previous": previous(); break;
+    case "shuffle": toggleShuffle(); break;
+    case "repeat": cycleRepeat(); break;
     case "open": void bringBack(); break;
     case "dismiss": {
       const item = currentItem();
@@ -128,12 +136,12 @@ export function startMusicIsland() {
     const state = getMusicPlayerState();
     const item = currentItem(state);
     // The island follows the song, its state and its time.
-    const key = `${item ? itemTitle(item) : ""}|${state.status}|${Math.floor(state.position)}|${state.index}`;
+    const key = `${item ? itemTitle(item) : ""}|${state.status}|${Math.floor(state.position)}|${state.index}|${state.shuffle}|${state.repeat}`;
     if (key === lastKey) return;
     lastKey = key;
     if (item && dismissedFor && dismissedFor !== (item.kind === "track" ? item.track.id : item.station.id)) dismissedFor = null;
     update();
   });
-  void listen<IslandCommand>(ISLAND_COMMAND_EVENT, ({ payload }) => run(payload));
+  void listen<IslandCommand>(ISLAND_COMMAND_EVENT, ({ payload }) => runIslandCommand(payload));
 
 }

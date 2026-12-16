@@ -13,8 +13,13 @@ import { Icon } from "./Icon";
 import { isLetterboxed, useArtworkAccent, useMusicArt } from "./MusicArt";
 import { SungWords } from "./SungWords";
 
+/** How far a finger moves up before it counts as a swipe. */
+const SWIPE_PX = 18;
+
 /** Buttons go through Rust, which owns this window, to the main window. */
 const send = (command: IslandCommand) => void invoke("music_island_command", { command }).catch(() => {});
+
+const REPEAT_LABELS = { off: "Repeat: off", all: "Repeat: all", one: "Repeat: one song" } as const;
 
 /** How often the island asks Rust for the song. */
 const POLL_MS = 500;
@@ -76,19 +81,6 @@ function useHeldArt(src: string | null): { src: string | null; url: string } | n
  */
 export default function MusicIsland() {
   const [state, setState] = useState<IslandState | null>(null);
-  const [open, setOpen] = useState(false);
-  const [dragAt, setDragAt] = useState<number | null>(null);
-  const closeTimer = useRef<number | undefined>(undefined);
-  const art = useHeldArt(state?.artwork ?? null);
-  const accent = useArtworkAccent(art?.url ?? null);
-  const found = useIslandLyrics(state?.track);
-  // With the song's rests in between, so a line doesn't stay through a solo.
-  const lyrics = useMemo(() => (found?.synced ? { ...found, synced: lyricRows(found.synced) } : found), [found]);
-  // Lyrics need a finer clock than the progress bar.
-  const time = useClock(state, lyrics?.synced?.length ? 200 : 500);
-  const lineIndex = state?.track ? sungLine(lyrics, state.track.id, time, state.duration) : -1;
-  const row: LyricRow | undefined = lyrics?.synced?.[lineIndex];
-  const line = row && !row.rest ? row : null;
 
   useEffect(() => {
     // The song comes from Rust, asked for in a loop: window events between
@@ -106,7 +98,7 @@ export default function MusicIsland() {
           if (!heard) traceIsland(`island got the song: ${next.title}`);
           heard = true;
           // Only a change re-renders (the time moves on its own between).
-          const key = `${next.title}|${next.subtitle}|${next.artwork}|${next.status}|${Math.round(next.position)}|${next.duration}`;
+          const key = `${next.title}|${next.subtitle}|${next.artwork}|${next.status}|${Math.round(next.position)}|${next.duration}|${next.shuffle}|${next.repeat}`;
           if (key === last) return;
           last = key;
           setState(next);
@@ -118,6 +110,49 @@ export default function MusicIsland() {
     const timer = window.setInterval(ask, POLL_MS);
     return () => window.clearInterval(timer);
   }, []);
+
+  // On Windows the window is transparent and the pill grows inside it;
+  // elsewhere the window is the pill and takes its size.
+  const stage = `island-stage${IS_WINDOWS ? "" : " is-fill"}`;
+  if (!state) return <div className={stage} aria-hidden="true" />;
+  return <IslandPill state={state} stage={stage} send={send} onState={setState} />;
+}
+
+/** The pill itself. With `touch` it opens on a tap instead of under the pointer. */
+export function IslandPill({ state, stage, send, onState, touch = false }: {
+  state: IslandState;
+  stage: string;
+  send: (command: IslandCommand) => void;
+  /** Shows a new time at once, before the player's own update. */
+  onState?: (state: IslandState) => void;
+  touch?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [dragAt, setDragAt] = useState<number | null>(null);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const pill = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{ id: number; y: number } | null>(null);
+  const art = useHeldArt(state.artwork);
+  const accent = useArtworkAccent(art?.url ?? null);
+  const found = useIslandLyrics(state.track);
+  // With the song's rests in between, so a line doesn't stay through a solo.
+  const lyrics = useMemo(() => (found?.synced ? { ...found, synced: lyricRows(found.synced) } : found), [found]);
+  // Lyrics need a finer clock than the progress bar.
+  const time = useClock(state, lyrics?.synced?.length ? 200 : 500);
+  const lineIndex = state.track ? sungLine(lyrics, state.track.id, time, state.duration) : -1;
+  const row: LyricRow | undefined = lyrics?.synced?.[lineIndex];
+  const line = row && !row.rest ? row : null;
+
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+  // A tap anywhere else closes it.
+  useEffect(() => {
+    if (!touch || !open) return;
+    const outside = (event: globalThis.PointerEvent) => {
+      if (!pill.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [touch, open]);
 
   // A short pause before opening, so passing over the pill doesn't open it,
   // and a longer one before closing, as macOS does.
@@ -138,10 +173,6 @@ export default function MusicIsland() {
     }, 380);
   };
 
-  // On Windows the window is transparent and the pill grows inside it;
-  // elsewhere the window is the pill and takes its size.
-  const stage = `island-stage${IS_WINDOWS ? "" : " is-fill"}`;
-  if (!state) return <div className={stage} aria-hidden="true" />;
   const playing = state.status === "playing" || state.status === "loading";
   const shift = state.track ? lyricsOffset(state.track.id) ?? 0 : 0;
   const lyricText = (row: LyricRow) => row.words?.length
@@ -165,17 +196,31 @@ export default function MusicIsland() {
   const seekTo = (seconds: number) => {
     send({ seek: seconds });
     // Show the new time at once; the app's update follows.
-    setState({ ...state, position: seconds, at: Date.now() });
+    onState?.({ ...state, position: seconds, at: Date.now() });
   };
-
+  const hover = { onPointerEnter: expand, onPointerLeave: collapse };
+  // Swiped up, the open pill closes and the resting one leaves until the next song.
+  const swiped = {
+    onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      if (!(event.target as HTMLElement).closest("[role='slider']")) swipe.current = { id: event.pointerId, y: event.clientY };
+    },
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+      if (swipe.current?.id !== event.pointerId || swipe.current.y - event.clientY < SWIPE_PX) return;
+      swipe.current = null;
+      if (open) setOpen(false);
+      else send("dismiss");
+    },
+    onPointerUp: () => { swipe.current = null; },
+    onPointerCancel: () => { swipe.current = null; },
+  };
 
   return (
     <div className={stage}>
       <div
+        ref={pill}
         className={`island${open ? " is-open" : ""}${playing ? " is-playing" : ""}`}
-        onPointerEnter={expand}
-        onPointerLeave={collapse}
-        style={(accent ? { "--accent": accent } : {}) as CSSProperties}
+        {...(touch ? swiped : hover)}
+        style={(accent ? { "--cover": accent } : {}) as CSSProperties}
       >
         <span className="island-glow" aria-hidden="true" />
         {/* At rest: the cover and the level bars, like a Live Activity. */}
@@ -185,6 +230,9 @@ export default function MusicIsland() {
             {line ? lyricText(line) : state.title}
           </span>
         </div>
+        {touch && !open && (
+          <button type="button" className="island-tap" aria-expanded={false} aria-label={`Show controls: ${state.title}`} onClick={() => setOpen(true)} />
+        )}
 
         {/* Open: the song, its progress and the controls. */}
         <div className="island-expanded" aria-hidden={!open}>
@@ -239,6 +287,9 @@ export default function MusicIsland() {
             </div>
           )}
           <div className="island-controls">
+            <button type="button" tabIndex={open ? 0 : -1} className="is-mode" aria-label="Shuffle" title="Shuffle" aria-pressed={state.shuffle} disabled={state.live} onClick={() => send("shuffle")}>
+              <Icon name="shuffle" size={16} />
+            </button>
             <button type="button" tabIndex={open ? 0 : -1} aria-label="Previous" disabled={state.live} onClick={() => send("previous")}>
               <Icon name="skip-previous" size={20} />
             </button>
@@ -247,6 +298,9 @@ export default function MusicIsland() {
             </button>
             <button type="button" tabIndex={open ? 0 : -1} aria-label="Next" disabled={state.live} onClick={() => send("next")}>
               <Icon name="skip-next" size={20} />
+            </button>
+            <button type="button" tabIndex={open ? 0 : -1} className="is-mode" aria-label={REPEAT_LABELS[state.repeat]} title={REPEAT_LABELS[state.repeat]} aria-pressed={state.repeat !== "off"} disabled={state.live} onClick={() => send("repeat")}>
+              <span key={state.repeat === "one" ? "one" : "all"} className="island-swap"><Icon name={state.repeat === "one" ? "repeat-one" : "repeat"} size={16} /></span>
             </button>
             <button type="button" tabIndex={open ? 0 : -1} className="island-close" aria-label="Hide until the next song" title="Hide until the next song" onClick={() => send("dismiss")}>
               <Icon name="close" size={12} />

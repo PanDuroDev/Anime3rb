@@ -10,7 +10,7 @@ import MusicSearchBox from "./components/MusicSearchBox";
 import SearchBox from "./components/SearchBox";
 import { cleanSearchText } from "./lib/search-text";
 import { IS_DESKTOP } from "./lib/ambient";
-import { IS_IOS, IS_MACOS } from "./lib/platform";
+import { IS_IOS, IS_MOBILE, IS_MACOS } from "./lib/platform";
 import { animeUrlForEpisode as animeUrlFor, episodeNumber } from "./lib/episode-url";
 import {
   backNavigation,
@@ -36,6 +36,7 @@ import HomeScreen from "./screens/HomeScreen";
 // Home and Who's watching? open first and stay in the main bundle. Every other
 // screen (the watch page brings the player and hls.js) loads on first visit,
 // so startup no longer parses one ~870 KB script.
+const PhoneIsland = lazy(() => import("./components/PhoneIsland"));
 const SearchScreen = lazy(() => import("./screens/SearchScreen"));
 const BrowseScreen = lazy(() => import("./screens/BrowseScreen"));
 const AnimeScreen = lazy(() => import("./screens/AnimeScreen"));
@@ -1555,6 +1556,9 @@ export default function App() {
         </Suspense>
             </main>
             {!isWatchKind(view.kind) && <MiniPlayer />}
+            {IS_MOBILE && musicLoaded && shellMode === "phone" && phonePlace !== "task" && (
+              <Suspense fallback={null}><PhoneIsland /></Suspense>
+            )}
             <NowPlaying />
             <UpdateBanner paused={isWatchKind(view.kind)} />
             <StorageFullNotice />
