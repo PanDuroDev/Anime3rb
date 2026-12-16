@@ -9,9 +9,11 @@ export const WHEEL_DISTANCE = 600;
 export const WHEEL_RELEASE_MS = 220;
 /** Travel before a press becomes a pull. */
 const SLOP = 8;
-/** How far below the top bar the chip sits once the mark is complete. */
-const REST = 18;
-const CHIP = 52;
+/** How far down the page is once the mark is complete, and where it waits while it loads. */
+const REST = 88;
+/** The mark's size, and its distance from the page below it. */
+const MARK = 38;
+const MARK_GAP = 22;
 /** Long enough to see that something happened when the answer is instant. */
 const MIN_LOADING_MS = 900;
 const SETTLE_MS = 320;
@@ -23,17 +25,20 @@ type Options = {
   refresh: () => Promise<unknown>;
 };
 
-/** Past the end the chip follows less and less, like a stretched list. */
-export function chipOffset(progress: number): number {
-  const full = CHIP + REST;
-  return progress <= 1 ? progress * full : full + 34 * (1 - 1 / progress);
+/** How far down the page is. Past the end it follows less and less, like a stretched list. */
+export function pageOffset(progress: number): number {
+  return progress <= 1 ? progress * REST : REST + 60 * (1 - 1 / progress);
 }
 
 /** Things that use the same movement for themselves. */
 const BUSY = "input, textarea, select, [contenteditable='true'], [draggable='true'], [role='slider'], [role='dialog'], [role='menu']";
 
+/** The empty space under a page that is shorter than the window. */
+const EMPTY_SPACE = "html, body, #root, .app, .app-shell, .app-main";
+
 function atTop(target: EventTarget | null): boolean {
-  if (!(target instanceof Element) || !target.closest("#main-content") || target.closest(BUSY)) return false;
+  if (!(target instanceof Element) || target.closest(BUSY)) return false;
+  if (!target.closest("#main-content") && !target.matches(EMPTY_SPACE)) return false;
   const page = pageScroller();
   if (!page || page.scrollTop > 0) return false;
   // A list inside the page that is scrolled down goes back to its own top first.
@@ -52,56 +57,71 @@ function isSelectableText(target: Element): boolean {
 
 /**
  * Pulling a page down from its top loads it again: with a finger, by dragging
- * with the mouse, or by scrolling up with a wheel or trackpad. The KU mark
- * draws itself along with the pull. Returns a function that removes it all.
+ * with the mouse, or by scrolling up with a wheel or trackpad. The page itself
+ * moves down, and the KU mark above it draws itself along with the pull.
+ * Returns a function that removes it all.
  */
 export function startPullRefresh({ canPull, refresh }: Options): () => void {
   const stop = new AbortController();
-  let chip: HTMLElement | null = null;
+  let main: HTMLElement | null = null;
+  let icon: HTMLElement | null = null;
   let progress = 0;
   let loading = false;
   let removeTimer = 0;
 
   const paint = (next: number) => {
     progress = Math.max(0, next);
-    if (!chip) return;
-    chip.style.setProperty("--pull", String(Math.min(1, progress)));
-    chip.style.setProperty("--pull-y", `${chipOffset(progress)}px`);
-    chip.classList.toggle("is-armed", progress >= 1 && !loading);
+    main?.style.setProperty("--pull-y", `${pageOffset(progress)}px`);
+    icon?.style.setProperty("--pull", String(Math.min(1, progress)));
+    icon?.classList.toggle("is-armed", progress >= 1 && !loading);
+  };
+
+  const clear = () => {
+    window.clearTimeout(removeTimer);
+    icon?.remove();
+    main?.classList.remove("is-pulled", "is-settling");
+    main?.style.removeProperty("--pull-y");
+    icon = null;
+    main = null;
+    progress = 0;
   };
 
   const show = () => {
-    window.clearTimeout(removeTimer);
-    // One that is still on its way out is replaced, so each pull starts clean.
-    chip?.remove();
-    chip = document.createElement("div");
-    chip.className = "pull-refresh";
-    chip.setAttribute("role", "status");
-    chip.innerHTML = mark;
-    chip.firstElementChild?.setAttribute("aria-hidden", "true");
-    (document.querySelector(".app-main") ?? document.body).append(chip);
-    const main = document.getElementById("main-content")?.getBoundingClientRect();
-    const bar = document.querySelector(".topbar")?.getBoundingClientRect();
-    if (main) chip.style.left = `${main.left + main.width / 2}px`;
-    chip.style.top = `${Math.max(0, bar ? bar.bottom : 0) - CHIP}px`;
+    // One that is still on its way back is dropped, so each pull starts clean.
+    clear();
+    main = document.getElementById("main-content");
+    if (!main) return;
+    const page = Array.from(main.children).find((child) => child.getBoundingClientRect().height > 0);
+    const top = page ? page.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop : 0;
+    icon = document.createElement("div");
+    icon.className = "pull-refresh";
+    icon.setAttribute("role", "status");
+    icon.innerHTML = mark;
+    icon.firstElementChild?.setAttribute("aria-hidden", "true");
+    icon.style.top = `${top - MARK - MARK_GAP}px`;
+    // Inside <main>, so it moves with the page and scrolls away with it.
+    main.append(icon);
+    main.classList.add("is-pulled");
   };
 
   const hide = () => {
-    if (!chip) return;
-    chip.classList.add("is-settling");
-    chip.classList.remove("is-armed");
-    chip.style.setProperty("--pull-y", "0px");
-    chip.style.opacity = "0";
+    if (!icon) return;
+    main?.classList.add("is-settling");
+    main?.style.setProperty("--pull-y", "0px");
+    icon.classList.remove("is-armed");
+    icon.style.opacity = "0";
     progress = 0;
-    removeTimer = window.setTimeout(() => { chip?.remove(); chip = null; }, SETTLE_MS);
+    window.clearTimeout(removeTimer);
+    removeTimer = window.setTimeout(clear, SETTLE_MS);
   };
 
   const release = () => {
-    if (loading || !chip) return;
+    if (loading || !icon) return;
     if (progress < 1) return hide();
     loading = true;
-    chip.classList.add("is-settling", "is-loading");
-    chip.append(Object.assign(document.createElement("span"), { className: "sr-only", textContent: "Refreshing" }));
+    main?.classList.add("is-settling");
+    icon.classList.add("is-loading");
+    icon.append(Object.assign(document.createElement("span"), { className: "sr-only", textContent: "Refreshing" }));
     paint(1);
     const shown = new Promise((done) => window.setTimeout(done, MIN_LOADING_MS));
     void Promise.allSettled([refresh(), shown]).then(() => {
@@ -229,9 +249,7 @@ export function startPullRefresh({ canPull, refresh }: Options): () => void {
   return () => {
     stop.abort();
     window.clearTimeout(wheel.timer);
-    window.clearTimeout(removeTimer);
     document.documentElement.classList.remove("is-pulling-page");
-    chip?.remove();
-    chip = null;
+    clear();
   };
 }

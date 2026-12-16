@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PULL_DISTANCE, WHEEL_DISTANCE, WHEEL_RELEASE_MS, chipOffset, startPullRefresh } from "./pull-refresh";
+import { PULL_DISTANCE, WHEEL_DISTANCE, WHEEL_RELEASE_MS, pageOffset, startPullRefresh } from "./pull-refresh";
 
-const chip = () => document.querySelector<HTMLElement>(".pull-refresh");
-const pull = () => Number(chip()?.style.getPropertyValue("--pull"));
+const icon = () => document.querySelector<HTMLElement>(".pull-refresh");
+const pull = () => Number(icon()?.style.getPropertyValue("--pull"));
 
 describe("pull to refresh", () => {
   let stop: () => void;
@@ -45,17 +45,23 @@ describe("pull to refresh", () => {
     expect(pull()).toBeCloseTo(0.5);
     touch("touchmove", 100, 120 + PULL_DISTANCE);
     expect(pull()).toBe(1);
-    expect(chip()?.classList.contains("is-armed")).toBe(true);
+    expect(icon()?.classList.contains("is-armed")).toBe(true);
+    // The page itself has moved, with the mark inside it.
+    const main = document.getElementById("main-content")!;
+    expect(icon()?.parentElement).toBe(main);
+    expect(parseFloat(main.style.getPropertyValue("--pull-y"))).toBeGreaterThanOrEqual(pageOffset(1));
     expect(refresh).not.toHaveBeenCalled();
 
     touch("touchend", 0, 0);
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(chip()?.classList.contains("is-loading")).toBe(true);
+    expect(icon()?.classList.contains("is-loading")).toBe(true);
     await vi.advanceTimersByTimeAsync(3000);
-    expect(chip()).not.toBeNull();
+    expect(icon()).not.toBeNull();
     finish();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(chip()).toBeNull();
+    expect(icon()).toBeNull();
+    expect(main.className).toBe("");
+    expect(main.style.getPropertyValue("--pull-y")).toBe("");
   });
 
   it("goes back without refreshing when let go too early", () => {
@@ -64,17 +70,17 @@ describe("pull to refresh", () => {
     touch("touchend", 0, 0);
     vi.advanceTimersByTime(1000);
     expect(refresh).not.toHaveBeenCalled();
-    expect(chip()).toBeNull();
+    expect(icon()).toBeNull();
   });
 
   it("leaves sideways and upward swipes alone", () => {
     touch("touchstart", 100, 100);
     expect(touch("touchmove", 140, 110).defaultPrevented).toBe(false);
     touch("touchmove", 140, 400);
-    expect(chip()).toBeNull();
+    expect(icon()).toBeNull();
     touch("touchstart", 100, 100);
     expect(touch("touchmove", 100, 80).defaultPrevented).toBe(false);
-    expect(chip()).toBeNull();
+    expect(icon()).toBeNull();
   });
 
   it.each([
@@ -88,14 +94,25 @@ describe("pull to refresh", () => {
     mouse("pointerdown", 100, 100);
     mouse("pointermove", 100, 400);
     wheel(-900);
-    expect(chip()).toBeNull();
+    expect(icon()).toBeNull();
+  });
+
+  it("starts from the empty space under a short page, but not from the top bar", () => {
+    const bar = document.querySelector(".topbar")!;
+    touch("touchstart", 100, 100, bar);
+    touch("touchmove", 100, 400, bar);
+    expect(icon()).toBeNull();
+    const space = document.querySelector(".app-main")!;
+    touch("touchstart", 100, 100, space);
+    touch("touchmove", 100, 400, space);
+    expect(icon()).not.toBeNull();
   });
 
   it("does not start from a text field", () => {
     const field = document.querySelector("input")!;
     touch("touchstart", 100, 100, field);
     touch("touchmove", 100, 400, field);
-    expect(chip()).toBeNull();
+    expect(icon()).toBeNull();
   });
 
   it("works by dragging with the mouse, without opening the card under it", () => {
@@ -127,11 +144,11 @@ describe("pull to refresh", () => {
     main.scrollTop = 0;
     for (let i = 0; i < 12; i += 1) wheel(-100);
     vi.advanceTimersByTime(WHEEL_RELEASE_MS);
-    expect(chip()).toBeNull();
+    expect(icon()).toBeNull();
     expect(refresh).not.toHaveBeenCalled();
   });
 
   it("stretches less and less past the end", () => {
-    expect(chipOffset(1.5) - chipOffset(1)).toBeGreaterThan(chipOffset(2) - chipOffset(1.5));
+    expect(pageOffset(1.5) - pageOffset(1)).toBeGreaterThan(pageOffset(2) - pageOffset(1.5));
   });
 });
