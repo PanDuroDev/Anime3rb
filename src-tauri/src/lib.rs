@@ -78,6 +78,10 @@ pub fn run() {
                 if installer_mode {
                     installer::style_window(_app);
                 }
+                use tauri::Manager;
+                if let Ok(folder) = _app.path().app_local_data_dir() {
+                    music::ytdlp::keep_in(&folder);
+                }
                 _app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
                 // Linux has no installer that registers kurogane:// links for
@@ -129,6 +133,12 @@ pub fn run() {
             music::island::music_island_state,
             music::island::music_island_command,
             music::music_search,
+            music::music_youtube_request,
+            music::music_youtube_names,
+            music::music_youtube_audio,
+            music::music_youtube_charts,
+            music::music_ytdlp_list,
+            music::music_ytdlp_tracks,
             music::music_stream,
             music::download::music_download,
             music::music_lyrics,

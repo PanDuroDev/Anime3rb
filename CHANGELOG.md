@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **YouTube music without a daily limit:** search and charts no longer share 100 searches a day between everyone using the app. Songs show their album and cover, followed by videos.
+- **Less waiting between YouTube songs:** the next song is fetched while this one plays, so it usually starts at once. With Data Saver on, it isn't fetched early.
+- **Songs YouTube's player refuses** can now play on Windows, Linux and Android. A few still can't, and are skipped. On computers the first one is skipped while the app downloads yt-dlp (24 to 41 MB, once).
+- **Android:** YouTube songs can go on when you leave the app, like other music. One that can't be fetched is skipped. The app is larger, because it now holds yt-dlp.
+- YouTube music works in countries YouTube Music doesn't cover, such as Syria.
+- A song that fails late no longer disturbs the next one.
+
 ## 1.0.0 — 2026-12-16
 
 - **The app is now called Kurogane.** Anime3rb stays as the name of the provider.

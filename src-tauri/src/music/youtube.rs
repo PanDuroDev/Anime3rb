@@ -1,12 +1,12 @@
-//! YouTube Data API v3: search and charts only. Songs play in YouTube's own
-//! embedded player in the webview, never as a stream pulled out here.
+//! YouTube Data API v3, for search and charts when youtube.js and yt-dlp
+//! can't answer, and the way out for youtube.js's own requests.
 //!
 //! The API key comes from `YOUTUBE_API_KEY`, read when the app runs or, for
 //! release builds, when it is compiled. It travels in a header, so it never
 //! shows in a URL or in an error message.
 //!
-//! The daily quota is small (a search costs 100 of 10,000 units), so answers
-//! are kept for half an hour.
+//! The daily quota is small (100 searches) and shared by everyone using the
+//! app, so answers are kept for half an hour.
 
 use super::*;
 use std::collections::HashMap;
@@ -149,7 +149,7 @@ fn clean_title(title: &str) -> String {
 
 /// The artist and song from a video title such as "LiSA - Gurenge (Official
 /// Video)"; otherwise the channel, without YouTube's "- Topic" and "VEVO".
-fn artist_and_title(video_title: &str, channel: &str) -> (String, String) {
+pub(super) fn artist_and_title(video_title: &str, channel: &str) -> (String, String) {
     let channel = channel
         .trim()
         .trim_end_matches(" - Topic")
@@ -176,7 +176,8 @@ fn artist_and_title(video_title: &str, channel: &str) -> (String, String) {
             return (right, left);
         }
     }
-    for separator in [" - ", " – ", " — ", " | "] {
+    // Not " | ": what follows it is a note far more often than the song.
+    for separator in [" - ", " – ", " — "] {
         if let Some((artist, song)) = title.split_once(separator) {
             let (artist, song) = (artist.trim(), clean_title(song));
             if !artist.is_empty() && !song.is_empty() && artist.chars().count() <= 60 {
@@ -309,6 +310,41 @@ pub async fn search(query: &str, viewer: Option<&str>, limit: usize) -> Result<V
     Ok(tracks)
 }
 
+/// The lists youtube.js reads; nothing that plays or needs an account.
+const PAGE_PATHS: [&str; 3] = ["/youtubei/v1/config", "/youtubei/v1/search", "/youtubei/v1/browse"];
+const PAGE_HEADERS: [&str; 8] = [
+    "accept",
+    "accept-language",
+    "content-type",
+    "user-agent",
+    "x-goog-visitor-id",
+    "x-origin",
+    "x-youtube-client-name",
+    "x-youtube-client-version",
+];
+
+fn page_url(raw: &str) -> Option<Url> {
+    let url = Url::parse(&https_url(raw)?).ok()?;
+    (url.host_str() == Some("www.youtube.com") && url.port().is_none() && PAGE_PATHS.contains(&url.path())).then_some(url)
+}
+
+pub(super) async fn page_request(url: &str, headers: &HashMap<String, String>, body: String) -> Result<(u16, String), String> {
+    let url = page_url(url).ok_or_else(|| "Unsupported YouTube address".to_owned())?;
+    if body.len() > 64 * 1024 {
+        return Err("The request is too large".to_owned());
+    }
+    let mut request = client()?.post(url).header("origin", "https://www.youtube.com").body(body);
+    for (name, value) in headers {
+        if PAGE_HEADERS.contains(&name.to_ascii_lowercase().as_str()) {
+            request = request.header(name, value);
+        }
+    }
+    let response = request.send().await.map_err(|error| format!("www.youtube.com: {}", error.without_url()))?;
+    let status = response.status().as_u16();
+    let body = read_limited(response, MAX_JSON_BYTES).await.map_err(|error| format!("www.youtube.com: {error}"))?;
+    Ok((status, String::from_utf8_lossy(&body).into_owned()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,6 +399,7 @@ mod tests {
             artist_and_title("Rock &amp; Roll [Lyrics]", "SomeVEVO"),
             ("Some".into(), "Rock & Roll".into())
         );
+        assert_eq!(artist_and_title("ABC Song | Learn ABC", "ABC Kids"), ("ABC Kids".into(), "ABC Song | Learn ABC".into()));
         assert_eq!(artist_and_title("عمرو دياب - تملي معاك | Amr Diab", "Amr Diab"), ("عمرو دياب".into(), "تملي معاك | Amr Diab".into()));
     }
 
@@ -399,6 +436,22 @@ mod tests {
         let quota = json!({ "error": { "errors": [{ "reason": "quotaExceeded" }], "message": "x" } });
         assert_eq!(error_reason(&quota).as_deref(), Some("YouTube's daily quota is used up"));
         assert_eq!(error_reason(&json!({})), None);
+    }
+
+    #[test]
+    fn lets_only_youtube_lists_through() {
+        assert!(page_url("https://www.youtube.com/youtubei/v1/search?prettyPrint=false").is_some());
+        for bad in [
+            "http://www.youtube.com/youtubei/v1/search",
+            "https://www.youtube.com.evil.example/youtubei/v1/search",
+            "https://user@www.youtube.com/youtubei/v1/search",
+            "https://www.youtube.com:8443/youtubei/v1/search",
+            "https://www.youtube.com/youtubei/v1/player",
+            "https://www.youtube.com/youtubei/v1/search/../player",
+            "https://example.com/youtubei/v1/search",
+        ] {
+            assert!(page_url(bad).is_none(), "{bad}");
+        }
     }
 
     #[test]

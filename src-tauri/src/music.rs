@@ -1,5 +1,6 @@
-//! Music: tracks, radio stations and lyrics from official public APIs only
-//! (YouTube Data API, Audius, AnimeThemes, Radio Browser, LRCLIB).
+//! Music: tracks, radio stations and lyrics from the public APIs of Audius,
+//! AnimeThemes, Radio Browser and LRCLIB, and from YouTube: youtube.js in the
+//! page (src/lib/youtube-source.ts), yt-dlp on computers, then the Data API.
 //!
 //! Every source fails on its own. A source that answers with an error page,
 //! a browser challenge or a block is reported as unavailable; nothing here
@@ -19,6 +20,7 @@ pub mod island;
 mod lyrics;
 mod radio;
 mod youtube;
+pub mod ytdlp;
 
 /// Descriptive agent, as Radio Browser and LRCLIB ask of API clients.
 const UA: &str = "Kurogane (https://github.com/PanDuroDev/Kurogane)";
@@ -137,17 +139,14 @@ pub struct MusicLyrics {
 
 // ---------------------------------------------------------------- commands
 
+/// Everything on the music page but YouTube's charts, which the page gets
+/// itself. `without_youtube`: it couldn't, so Audius' full songs stand in.
 #[tauri::command]
-pub async fn music_home(country_code: Option<String>) -> Result<MusicHome, String> {
+pub async fn music_home(country_code: Option<String>, without_youtube: Option<bool>) -> Result<MusicHome, String> {
     let country = country_code.as_deref().and_then(normalize_country_code);
-    // YouTube first: full songs. Its regional chart falls back to the US one.
-    let region = country.clone().unwrap_or_else(|| "US".to_owned());
-    let viewer = country.as_deref();
-    let (top, japan, themes, local, popular) = tokio::join!(
-        within(youtube::popular(&region, viewer, 30)),
-        async {
-            if region == "JP" { Ok(Vec::new()) } else { within(youtube::popular("JP", viewer, 20)).await }
-        },
+    let without_youtube = without_youtube.unwrap_or(false);
+    let (audius, themes, local, popular) = tokio::join!(
+        optional(without_youtube, within(audius::trending(20))),
         within(animethemes::seasonal(20)),
         async {
             match &country {
@@ -160,12 +159,9 @@ pub async fn music_home(country_code: Option<String>) -> Result<MusicHome, Strin
     );
 
     let mut home = MusicHome::default();
-    let youtube_failed = top.is_err();
-    push_track_section(&mut home, "top-tracks", "Top songs", SOURCE_YOUTUBE, top);
-    push_track_section(&mut home, "popular-japan", "Popular in Japan", SOURCE_YOUTUBE, japan);
-    // Without YouTube, Audius still has full songs.
-    if youtube_failed {
-        push_track_section(&mut home, "trending-audius", "Trending on Audius", SOURCE_AUDIUS, audius::trending(20).await);
+    if let Some(audius) = audius {
+        home.unavailable.push(SOURCE_YOUTUBE.to_owned());
+        push_track_section(&mut home, "trending-audius", "Trending on Audius", SOURCE_AUDIUS, audius);
     }
     push_track_section(&mut home, "anime-themes", "Anime themes", SOURCE_ANIMETHEMES, themes);
     if let Some(local) = local {
@@ -180,7 +176,10 @@ pub async fn music_search(
     query: String,
     source: Option<String>,
     country_code: Option<String>,
+    skip_youtube: Option<bool>,
 ) -> Result<MusicSearchResult, String> {
+    // The page gets YouTube's songs itself (src/lib/youtube-provider.ts).
+    let skip_youtube = skip_youtube.unwrap_or(false);
     let country = country_code.as_deref().and_then(normalize_country_code);
     let query = query.trim().to_owned();
     if query.chars().count() > 200 {
@@ -201,7 +200,7 @@ pub async fn music_search(
     let only = |name: &str| wanted.as_deref() == Some(name);
 
     let (yt, au, at, ra) = tokio::join!(
-        optional(want(SOURCE_YOUTUBE), within(youtube::search(&query, country.as_deref(), 25))),
+        optional(want(SOURCE_YOUTUBE) && !skip_youtube, within(youtube::search(&query, country.as_deref(), 25))),
         optional(only(SOURCE_AUDIUS), within(audius::search(&query, 20))),
         optional(want(SOURCE_ANIMETHEMES), within(animethemes::search(&query, 12))),
         optional(want(SOURCE_RADIO), within(radio::search(&query, 10))),
@@ -224,6 +223,73 @@ pub async fn music_search(
         None => {}
     }
     Ok(result)
+}
+
+/// YouTube's charts from its Data API.
+#[tauri::command]
+pub async fn music_youtube_charts(country_code: Option<String>) -> Result<MusicHome, String> {
+    let country = country_code.as_deref().and_then(normalize_country_code);
+    let region = country.clone().unwrap_or_else(|| "US".to_owned());
+    let viewer = country.as_deref();
+    let (top, japan) = tokio::join!(within(youtube::popular(&region, viewer, 30)), async {
+        if region == "JP" { Ok(Vec::new()) } else { within(youtube::popular("JP", viewer, 20)).await }
+    });
+    let mut home = MusicHome::default();
+    push_track_section(&mut home, "top-tracks", "Top songs", SOURCE_YOUTUBE, top);
+    push_track_section(&mut home, "popular-japan", "Popular in Japan", SOURCE_YOUTUBE, japan);
+    Ok(home)
+}
+
+/// A search or a playlist read by yt-dlp on a computer.
+#[tauri::command]
+pub async fn music_ytdlp_list(kind: String, value: String) -> Result<Vec<MusicTrack>, String> {
+    let value = value.trim();
+    match kind.as_str() {
+        "search" if !value.is_empty() && value.chars().count() <= 200 => ytdlp::search(value, 25).await,
+        "playlist" => ytdlp::playlist(value, 30).await,
+        _ => Err("Unknown question".to_owned()),
+    }
+}
+
+/// The songs in what yt-dlp listed on Android.
+#[tauri::command]
+pub fn music_ytdlp_tracks(entries: Vec<Value>) -> Vec<MusicTrack> {
+    ytdlp::tracks(entries.iter().take(200))
+}
+
+#[derive(Serialize, Debug)]
+pub struct YouTubeAnswer {
+    status: u16,
+    body: String,
+}
+
+/// One of youtube.js's requests, to the few addresses its lists come from.
+#[tauri::command]
+pub async fn music_youtube_request(
+    url: String,
+    headers: std::collections::HashMap<String, String>,
+    body: String,
+) -> Result<YouTubeAnswer, String> {
+    youtube::page_request(&url, &headers, body).await.map(|(status, body)| YouTubeAnswer { status, body })
+}
+
+/// The artist and song in each video's title, given with its channel.
+#[tauri::command]
+pub fn music_youtube_names(videos: Vec<(String, String)>) -> Vec<(String, String)> {
+    videos.iter().take(200).map(|(title, channel)| youtube::artist_and_title(title, channel)).collect()
+}
+
+/// A YouTube song, framed like cover art. On Android yt-dlp has already found
+/// its address; on a computer it is asked here.
+#[tauri::command]
+pub async fn music_youtube_audio(id: String, url: Option<String>) -> Result<tauri::ipc::Response, String> {
+    let video = id.strip_prefix("youtube:").filter(|id| youtube::valid_video_id(id)).ok_or_else(|| "Invalid track id".to_owned())?;
+    let url = match url {
+        Some(url) => url,
+        None => ytdlp::address(video).await?,
+    };
+    let (mime, bytes) = ytdlp::audio(&url).await?;
+    Ok(tauri::ipc::Response::new(frame_image_bytes(&mime, bytes)))
 }
 
 #[tauri::command]
@@ -781,13 +847,13 @@ mod tests {
     #[tokio::test]
     #[ignore = "hits the live APIs"]
     async fn live_home_and_search() {
-        let home = music_home(Some("EG".into())).await.unwrap();
+        let home = music_home(Some("EG".into()), None).await.unwrap();
         for section in &home.sections {
             println!("home {}: {} tracks, {} stations", section.id, section.tracks.len(), section.stations.len());
         }
         println!("home unavailable: {:?}", home.unavailable);
         for query in ["naruto", "عمرو دياب"] {
-            let result = music_search(query.into(), None, Some("SA".into())).await.unwrap();
+            let result = music_search(query.into(), None, Some("SA".into()), None).await.unwrap();
             let count = |source: &str| result.tracks.iter().filter(|track| track.source == source).count();
             println!(
                 "search {query}: youtube {}, audius {}, animethemes {}, radio {}, unavailable {:?}",

@@ -10,6 +10,7 @@ import {
   cycleRepeat,
   getMusicPlayerState,
   hasNext,
+  needsScreen,
   next,
   pauseMusic,
   previous,
@@ -79,11 +80,11 @@ function sungLines(id: string): MusicNow["lines"] {
   return lyricRows(lyrics.synced).map((row) => ({ at: row.timeMs + (offset ?? 0) - LINE_LEAD_MS, text: row.rest ? "" : row.text }));
 }
 
-/** The song that may go on outside the app; none for YouTube's, which plays only on screen. */
+/** The song that may go on outside the app; none while YouTube's own player has it, which stops there. */
 function playable() {
   const item = currentItem();
   if (!item || getMusicPlayerState().status === "idle") return null;
-  return item.kind === "track" && item.track.source === "youtube" ? null : item;
+  return needsScreen() ? null : item;
 }
 
 const isPlaying = () => ["playing", "loading"].includes(getMusicPlayerState().status);

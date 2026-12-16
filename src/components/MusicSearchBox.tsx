@@ -19,8 +19,8 @@ import MusicArt from "./MusicArt";
 export const MUSIC_SUGGESTION_LIMIT = 6;
 /**
  * Typing pause before songs are looked up. Longer than the anime search's:
- * every YouTube search spends from a small daily quota. The results page
- * reuses the same (cached) answer, so pressing Enter costs nothing more.
+ * several sources are asked each time. The results page reuses the same
+ * (cached) answer, so pressing Enter costs nothing more.
  */
 export const MUSIC_SUGGESTION_DELAY_MS = 450;
 const MOVE_MS = 360;

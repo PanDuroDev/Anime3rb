@@ -181,7 +181,7 @@ on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in
 | Episode stills | Kitsu, then [AniZip](https://api.ani.zip), then [Nogitsu](https://nogitsu.com/developers), whichever first matches the episode number |
 | Skip times | [AniSkip](https://api.aniskip.com), after mapping the title to MAL through [AniList](https://anilist.co) |
 | Filler labels | [AniFillerPedia](https://anifillerpedia.wiki/docs/guide) and [FillerLists](https://fillerlists.com/data) through AniZip's TVDB mapping |
-| Music | YouTube Data API, [AnimeThemes](https://animethemes.moe), [Audius](https://audius.co) and [Radio Browser](https://www.radio-browser.info) |
+| Music | YouTube through [youtube.js](https://github.com/LuanRT/YouTube.js), [yt-dlp](https://github.com/yt-dlp/yt-dlp) and the YouTube Data API, [AnimeThemes](https://animethemes.moe), [Audius](https://audius.co) and [Radio Browser](https://www.radio-browser.info) |
 | Lyrics | [LRCLIB](https://lrclib.net) and other lyrics services |
 
 - **Network:** requests to Anime3rb and the metadata providers run in Rust, which avoids CORS
@@ -189,6 +189,15 @@ on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in
   posters load only when they come near the viewport.
 - **Caching:** catalogue responses are cached for 5 minutes (home, search) or 15 minutes (browse,
   anime details). Provider metadata is cached for 24 hours.
+- **YouTube:** each tool has its own job, and they never work on the same thing at once.
+  - youtube.js gets the lists: search and charts. There is no daily limit shared by everyone.
+  - yt-dlp gets the sound of the next song before its turn, of songs YouTube's own player refuses, and on
+    phones of songs played with the app off the screen. It also gets the lists when youtube.js fails.
+  - The Data API comes last, for lists only. A tool that fails at a job is left out of it for five minutes.
+- **yt-dlp** on computers isn't in the installer. The first time it is needed, the app downloads its official
+  release from GitHub (24 MB on Windows, 41 MB on Linux), checks its SHA-256, and keeps it up to date. On
+  Android it comes with the app, in a Python packed by [Chaquopy](https://chaquo.com/chaquopy/), and newer
+  releases are downloaded the same way (3 MB).
 - **Rate limits:** Nogitsu calls stay under its published limit of 120 requests per minute.
 - **Interface language:** Anime3rb publishes Arabic genre names and episode titles, and the app
   maps them to English before display.
@@ -206,7 +215,7 @@ on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in
 ### Requirements
 - Node.js 22 and npm.
 - Rust stable (edition 2024) with the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
-- For Android: Android SDK and NDK, Java 17, and the Rust Android targets.
+- For Android: Android SDK and NDK, Java 17, Python 3.11, and the Rust Android targets.
 
 ### Run
 
@@ -215,7 +224,7 @@ npm ci
 npm run tauri dev
 ```
 
-YouTube music needs a YouTube Data API key in `YOUTUBE_API_KEY`. Without it the other music sources still work.
+YouTube music works without a key. With a YouTube Data API key in `YOUTUBE_API_KEY`, the Data API is there as the last resort.
 
 The app is single-instance, so close an installed copy before starting the dev build.
 

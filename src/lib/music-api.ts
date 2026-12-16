@@ -1,8 +1,9 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { cachedRequest, expireRequest } from "./request-cache";
 import { cleanSearchText } from "./search-text";
+import { chartsFromYouTube, searchYouTube, wakeYouTube } from "./youtube-provider";
 
-/** Where a song comes from. Only official public APIs and the user's own files. */
+/** Where a song comes from. */
 export type MusicSource = "youtube" | "audius" | "animethemes" | "local";
 /** Every source a saved song can come from; songs from any other are dropped. */
 export const MUSIC_SOURCES: readonly MusicSource[] = ["youtube", "audius", "animethemes", "local"];
@@ -120,9 +121,8 @@ function withPlayable<T extends { unavailable: string[] }>(result: T, tracks: Mu
   return hidden && !result.unavailable.includes(UNSUPPORTED_THEMES) ? [...result.unavailable, UNSUPPORTED_THEMES] : result.unavailable;
 }
 
-/* YouTube's charts from the last time it answered. Its daily quota is shared
-   by everyone using the app; when it runs out, the songs still play, only the
-   lists can't be fetched. */
+/* YouTube's charts from the last time it answered, for when none of the ways
+   to ask it work; the songs may still play. */
 const CHARTS_KEY = "music-youtube-charts";
 const CHARTS_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 const isChart = (section: MusicSection) =>
@@ -152,15 +152,48 @@ export function withSavedCharts(home: MusicHome, country: string, now = Date.now
 /** An answer with a source missing is asked for again soon. */
 const freshFor = (full: number) => (answer: { unavailable: string[] }) => (answer.unavailable.length ? 60 * 1000 : full);
 
+const askSearch = (query: string, source: MusicSearchSource | null, skipYoutube = false) =>
+  invoke<MusicSearchResult>("music_search", { query, source, countryCode: localeCountryCode() ?? null, skipYoutube });
+
+async function fetchHome(country: string | undefined): Promise<MusicHome> {
+  const ask = (withoutYoutube: boolean) => invoke<MusicHome>("music_home", { countryCode: country ?? null, withoutYoutube });
+  const charts = chartsFromYouTube(country).catch(() => null);
+  const home = await ask(false);
+  const sections = await charts;
+  if (sections) return { ...home, sections: [...sections, ...home.sections] };
+  // Without YouTube, Audius still has full songs.
+  return ask(true);
+}
+
+async function fetchSearch(query: string, source: MusicSearchSource | undefined): Promise<MusicSearchResult> {
+  if (!query || (source && source !== "youtube")) return askSearch(query, source ?? null);
+  const none: MusicSearchResult = { tracks: [], stations: [], unavailable: [] };
+  const fromYouTube = async (): Promise<MusicSearchResult> => {
+    try {
+      return { ...none, tracks: await searchYouTube(query, localeCountryCode()) };
+    } catch {
+      const others = source ? none : await askSearch(query, "audius");
+      return { ...others, unavailable: ["youtube", ...others.unavailable] };
+    }
+  };
+  const [songs, rest] = await Promise.all([fromYouTube(), source ? none : askSearch(query, null, true)]);
+  return {
+    tracks: [...songs.tracks, ...rest.tracks],
+    stations: rest.stations,
+    unavailable: [...songs.unavailable, ...rest.unavailable],
+  };
+}
+
 /** Asks every source again, for "Try again". */
 export function refreshMusicHome(countryCode = localeCountryCode()) {
+  wakeYouTube();
   expireRequest(`music:home:${countryCode ?? ""}`);
   return musicHome(countryCode);
 }
 
 export const musicHome = (countryCode = localeCountryCode()) =>
   cachedRequest(`music:home:${countryCode ?? ""}`, freshFor(10 * 60 * 1000), () =>
-    invoke<MusicHome>("music_home", { countryCode: countryCode ?? null }),
+    fetchHome(countryCode),
   ).then((answer): MusicHome => {
     const home = withSavedCharts(answer, countryCode ?? "");
     const sections = home.sections
@@ -172,7 +205,7 @@ export const musicHome = (countryCode = localeCountryCode()) =>
 export const musicSearch = (query: string, source?: MusicSearchSource) => {
   const text = cleanSearchText(query);
   return cachedRequest(`music:search:${source ?? "all"}:${text.toLowerCase()}`, freshFor(30 * 60 * 1000), () =>
-    invoke<MusicSearchResult>("music_search", { query: text, source: source ?? null, countryCode: localeCountryCode() ?? null }),
+    fetchSearch(text, source),
   ).then((result): MusicSearchResult => ({
     tracks: playableTracks(result.tracks),
     stations: playableStations(result.stations),
