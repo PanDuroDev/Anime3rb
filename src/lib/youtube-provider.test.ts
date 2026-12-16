@@ -135,7 +135,7 @@ it("prepares nothing while a song is being fetched, and rests after two failures
 });
 
 it("asks for another address once when YouTube cuts the first short", async () => {
-  const answers = [() => Promise.reject(new Error("YouTube only gives the start of the song at this address")), sound];
+  const answers = [() => Promise.reject(new Error("YouTube refused part of the song at this address")), sound];
   rust.music_youtube_audio = () => answers.shift()!();
   expect((await provider.youTubeSound(track("a"))).size).toBe(2);
   expect(mocks.invoke).toHaveBeenCalledTimes(2);

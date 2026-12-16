@@ -86,12 +86,20 @@ pub async fn audio(address: &str) -> Result<(String, Vec<u8>), String> {
         .map_err(|error| error.to_string())?;
     let ask = async |from: usize, to: usize| {
         let range = format!("bytes={from}-{to}");
-        client.get(&url).header(reqwest::header::RANGE, range).send().await.map_err(|error| error.without_url().to_string())
+        let send = || client.get(&url).header(reqwest::header::RANGE, range.as_str()).send();
+        let response = match send().await {
+            Ok(response) => response,
+            // One lost connection needn't cost the whole song.
+            Err(_) => send().await.map_err(|error| error.without_url().to_string())?,
+        };
+        if response.status() == reqwest::StatusCode::FORBIDDEN {
+            // src/lib/ytdlp.ts looks for these last words.
+            return Err("YouTube refused part of the song at this address".to_owned());
+        }
+        Ok(response)
     };
     // Some addresses only give the first part. Better known before fetching it.
-    if ask(PART, PART + 1).await?.status() == reqwest::StatusCode::FORBIDDEN {
-        return Err("YouTube only gives the start of the song at this address".to_owned());
-    }
+    ask(PART, PART + 1).await?;
     let mut song = Vec::new();
     loop {
         let response = ask(song.len(), song.len() + PART - 1).await?;
