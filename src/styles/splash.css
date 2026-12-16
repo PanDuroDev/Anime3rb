@@ -1,0 +1,98 @@
+/* ---------- Opening splash ----------
+   The KU mark draws itself once over the app, then fades away.
+   src/lib/splash.ts adds it, starts it (.is-playing) and removes it. The
+   styles live here because the CSP blocks <style> inside the SVG. */
+.splash {
+  --splash-ink: #fff;
+  --splash-ring: #8fd8ff;
+  --splash-tone-1: #fff;
+  --splash-tone-2: #d3f0ff;
+  --splash-tone-3: #5fc3ff;
+  --splash-tone-4: #0a5cff;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483001;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  color: var(--splash-ink);
+}
+:root[data-theme="light"] .splash {
+  --splash-ink: #0a1e4a;
+  --splash-ring: #0a84ff;
+  --splash-tone-1: #0a1e4a;
+  --splash-tone-2: #0b4bc4;
+  --splash-tone-3: #1482ff;
+  --splash-tone-4: #4cc8ff;
+}
+
+/* The Windows app draws its own rounded window on a transparent page. The
+   splash is up before .app is, so it carries the same shape itself. */
+html.is-rounded-window:has(#root:empty),
+html.is-rounded-window:has(#root:empty) body,
+html:has(> body > .splash.is-windowed),
+body:has(> .splash.is-windowed) { background: transparent; }
+.splash.is-windowed { border-radius: 12px; }
+body:has(.app[data-maximized="true"]) > .splash.is-windowed { border-radius: 0; }
+.splash svg { display: block; width: min(40vmin, 210px); overflow: visible; }
+
+/* One light across the whole mark, so the stem and the ribbon share colours. */
+.splash-tone-1 { stop-color: var(--splash-tone-1); }
+.splash-tone-2 { stop-color: var(--splash-tone-2); }
+.splash-tone-3 { stop-color: var(--splash-tone-3); }
+.splash-tone-4 { stop-color: var(--splash-tone-4); }
+
+.splash-stem, .splash-ribbon { stroke-dasharray: 1 2; }
+.splash-mark {
+  transform-origin: 512px 542px;
+  animation: splash-kick .7s cubic-bezier(.2, .7, .2, 1) 1.16s both;
+}
+.splash-stem { animation: splash-draw .5s cubic-bezier(.3, 0, .1, 1) .02s both, splash-cap .16s ease-out .02s both; }
+.splash-ribbon { animation: splash-draw 1.02s cubic-bezier(.5, .02, .14, 1) .2s both, splash-cap .14s ease-out .2s both; }
+.splash-head {
+  stroke-dasharray: .06 2;
+  animation: splash-head 1.02s cubic-bezier(.5, .02, .14, 1) .2s both, splash-glow 1.15s linear .2s both;
+}
+/* The ribbon hits the stem: it leans back, and the shared colours spread from there. */
+.splash-lean { transform-origin: 224px 809px; animation: splash-lean .62s ease-out .46s both; }
+.splash-flood { transform-origin: 262px 549px; animation: splash-flood .85s cubic-bezier(.3, .15, .3, 1) .5s both; }
+.splash-play {
+  transform-origin: 573px 546px;
+  /* For WebViews without linear(); the next line replaces it elsewhere. */
+  animation: splash-pop .6s cubic-bezier(.34, 1.56, .64, 1) 1.04s both, splash-appear .06s linear 1.04s both;
+  animation: splash-pop .95s linear() 1.04s both, splash-appear .06s linear 1.04s both;
+}
+.splash-ring {
+  stroke: var(--splash-ring);
+  transform-origin: 573px 546px;
+  animation: splash-ring .75s cubic-bezier(.1, .7, .3, 1) 1.12s both;
+}
+.splash-sheen { animation: splash-sheen .75s cubic-bezier(.45, 0, .35, 1) 1.4s both; }
+.splash:not(.is-playing) * { animation-play-state: paused; }
+
+.splash.is-leaving { animation: splash-leave .28s ease-in both; }
+.splash.is-leaving svg { animation: splash-grow .28s ease-in both; }
+
+@keyframes splash-appear { from { opacity: 0; } }
+@keyframes splash-kick {
+  22% { transform: scale(.955); }
+  60% { transform: scale(1.01); }
+}
+@keyframes splash-lean {
+  26% { transform: rotate(-3.2deg); }
+  60% { transform: rotate(.9deg); }
+}
+@keyframes splash-flood { from { transform: scale(0); } }
+@keyframes splash-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes splash-cap { from { stroke-width: 0; } }
+@keyframes splash-head { from { stroke-dashoffset: .06; } to { stroke-dashoffset: -.94; } }
+@keyframes splash-glow { 0%, 100% { opacity: 0; } 12%, 55% { opacity: .95; } }
+@keyframes splash-pop { from { transform: scale(0) rotate(-40deg); } }
+@keyframes splash-ring {
+  0% { opacity: 0; transform: scale(.6); }
+  15% { opacity: .75; }
+  100% { opacity: 0; stroke-width: 1; transform: scale(2); }
+}
+@keyframes splash-sheen { from { transform: translateX(-420px); } to { transform: translateX(1250px); } }
+@keyframes splash-leave { to { opacity: 0; } }
+@keyframes splash-grow { to { transform: scale(1.06); } }

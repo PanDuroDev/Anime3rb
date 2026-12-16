@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cachedRequest } from "./request-cache";
+import { cachedRequest, expireAllRequests } from "./request-cache";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -108,4 +108,12 @@ it("refreshing a cached key at capacity never evicts another entry", async () =>
     await expect(cachedRequest(key, 60_000, reload)).resolves.toBe(key);
   }
   expect(reload).not.toHaveBeenCalled();
+});
+
+it("asks again for everything after a refresh, and keeps the old answer if that fails", async () => {
+  const load = vi.fn().mockResolvedValueOnce("old").mockRejectedValueOnce(new Error("offline"));
+  await cachedRequest("refresh:all", 60_000, load);
+  expireAllRequests();
+  await expect(cachedRequest("refresh:all", 60_000, load)).resolves.toBe("old");
+  expect(load).toHaveBeenCalledTimes(2);
 });

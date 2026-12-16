@@ -6,6 +6,7 @@ import InstallerScreen from "./screens/InstallerScreen";
 import { installNativeContextMenuGuard } from "./lib/native-context-menu";
 import { lockProfileForNewSession, splitSharedProfileData } from "./lib/accounts";
 import { replayJournal } from "./lib/write-journal";
+import { clearEmptyWindow, showSplash } from "./lib/splash";
 import { startTooltips } from "./lib/tooltips";
 import "./styles.css";
 
@@ -27,6 +28,7 @@ async function waitForE2EHarness(): Promise<void> {
 }
 
 async function start(): Promise<void> {
+  clearEmptyWindow();
   await waitForE2EHarness();
   installNativeContextMenuGuard();
   startTooltips();
@@ -40,11 +42,15 @@ async function start(): Promise<void> {
   const info = await installerInfo();
   const installerMode = info && info.mode !== "app" ? info.mode : null;
 
+  // The installer uses this page too, and the e2e journeys click right away.
+  const playSplash = installerMode || import.meta.env.MODE === "e2e" ? null : showSplash();
+
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
       {installerMode ? <InstallerScreen mode={installerMode} /> : <App />}
     </React.StrictMode>,
   );
+  playSplash?.();
 }
 
 void start().catch((error: unknown) => {

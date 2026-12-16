@@ -1,0 +1,103 @@
+/* ---------- Pull to refresh ----------
+   src/lib/pull-refresh.ts moves the page down by --pull-y and sets --pull
+   from 0 to 1 on the mark above it. The strokes run the opening splash's own
+   animations (splash.css), paused, with --pull choosing the frame. */
+
+/* Not inherited, so a pull does not restyle every card on the page: only
+   <main>'s own children ask for it. */
+@property --pull-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --pull {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+#main-content.is-pulled { position: relative; }
+#main-content.is-pulled > * { --pull-y: inherit; translate: 0 var(--pull-y); }
+/* A wheel moves in notches; this joins them into one movement. */
+#main-content.is-stepped > * { transition: translate .2s ease-out, --pull .2s ease-out; }
+/* Let go: the page moves to where it waits, or back to the top. */
+#main-content.is-settling > * { transition: translate .42s cubic-bezier(.32, .72, 0, 1), --pull .34s ease-out, opacity .22s ease; }
+
+.pull-refresh {
+  --pull: 0;
+  /* Where the splash is. It starts once the mark comes out from under the top
+     bar, and slowly, because the splash's own curves draw most of it early. */
+  --part: clamp(0, (var(--pull) - .2) / .78, 1);
+  --at: calc(var(--part) * (.5 + .5 * var(--part)) * 1.22s);
+  position: absolute;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  margin: 0 0 0 -22px;
+  /* White on the dark theme; white could not be seen on the light one. */
+  color: #fff;
+  opacity: clamp(0, calc((var(--pull) - .08) * 6), 1);
+  pointer-events: none;
+}
+:root[data-theme="light"] .pull-refresh { color: var(--text); }
+.pull-refresh.is-done { opacity: 0; }
+.pull-refresh svg { display: block; width: 100%; height: 100%; overflow: visible; transition: transform .3s ease; }
+.pull-refresh.is-done svg { transform: scale(.8); }
+
+/* The same curves, lengths and starts as .splash-stem, -ribbon and -lean. */
+.pull-stem, .pull-ribbon { stroke-dasharray: 1 2; }
+.pull-stem { animation: splash-draw .5s cubic-bezier(.3, 0, .1, 1) calc(.02s - var(--at)) both paused, splash-cap .16s ease-out calc(.02s - var(--at)) both paused; }
+.pull-ribbon { animation: splash-draw 1.02s cubic-bezier(.5, .02, .14, 1) calc(.2s - var(--at)) both paused, splash-cap .14s ease-out calc(.2s - var(--at)) both paused; }
+.pull-lean { transform-origin: 224px 809px; animation: splash-lean .62s ease-out calc(.46s - var(--at)) both paused; }
+
+/* Far enough: the play button springs in, and letting go now refreshes. */
+.pull-play { transform: scale(0) rotate(-40deg); transform-origin: 573px 546px; transition: transform .16s ease-in; }
+.is-armed .pull-play {
+  transform: none;
+  /* Less spring than the splash: in one colour it must not touch the U. */
+  transition: transform .6s cubic-bezier(.3, 1.35, .6, 1);
+}
+.is-armed svg { animation: pull-kick .55s cubic-bezier(.2, .7, .2, 1); }
+.pull-ring { opacity: 0; transform-origin: 512px 542px; }
+.is-armed .pull-ring { animation: pull-ring .7s cubic-bezier(.1, .7, .3, 1) .04s both; }
+
+/* Loading: the strokes run out of the mark and draw it again. A faint copy
+   stays behind, so it can be read all the way through. */
+.pull-ghost { opacity: 0; transition: opacity .3s ease .2s; }
+.is-loading .pull-ghost { opacity: .2; }
+.is-loading .pull-stem { animation: pull-flow 1.7s .35s infinite; }
+.is-loading .pull-ribbon { animation: pull-flow 1.7s .47s infinite; }
+.is-loading .pull-play { animation: pull-beat 1.7s .55s infinite; }
+
+@keyframes pull-kick {
+  25% { transform: scale(.94); }
+  62% { transform: scale(1.03); }
+}
+@keyframes pull-ring {
+  0% { opacity: 0; transform: scale(.9); }
+  20% { opacity: .5; }
+  100% { opacity: 0; stroke-width: 2; transform: scale(1.75); }
+}
+@keyframes pull-flow {
+  0% { stroke-dashoffset: 0; stroke-width: 108; animation-timing-function: cubic-bezier(.6, 0, .7, .4); }
+  27% { stroke-dashoffset: -.96; stroke-width: 108; animation-timing-function: ease-in; }
+  31% { stroke-dashoffset: -1; stroke-width: 0; animation-timing-function: step-end; }
+  33% { stroke-dashoffset: 1; stroke-width: 0; animation-timing-function: cubic-bezier(.3, .1, .12, 1); }
+  38% { stroke-width: 108; }
+  76%, 100% { stroke-dashoffset: 0; stroke-width: 108; }
+}
+@keyframes pull-beat {
+  0% { transform: none; animation-timing-function: cubic-bezier(.5, 0, .8, .4); }
+  24%, 46% { transform: scale(.5) rotate(-14deg); animation-timing-function: cubic-bezier(.3, 0, .2, 1); }
+  64% { transform: scale(1.08); animation-timing-function: ease-in-out; }
+  76% { transform: scale(.96); animation-timing-function: ease-in-out; }
+  86%, 100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pull-refresh :is(.pull-stem, .pull-ribbon, .pull-lean, .pull-ring), .is-armed svg { animation: none; }
+  .pull-refresh .pull-play { transform: none; animation: none; }
+  .is-loading svg { opacity: .55; }
+}
+
+/* While a mouse pulls the page, it must not select text under it. */
+.is-pulling-page, .is-pulling-page * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }

@@ -646,7 +646,8 @@ html body :is(.rail-card, .card):focus-visible .poster {
    with a faint light line just inside it, in light mode a single soft grey
    line. The frameless window is transparent with rounded corners, so the edge
    is drawn on top of the content and never takes clicks. */
-.app[data-tauri-windows="true"]::after {
+.app[data-tauri-windows="true"]::after,
+.splash.is-windowed::after {
   content: "";
   position: fixed;
   inset: 0;
@@ -657,11 +658,12 @@ html body :is(.rail-card, .card):focus-visible .poster {
     inset 0 0 0 2px rgba(255, 255, 255, .17);
   pointer-events: none;
 }
-:root[data-theme="light"] .app[data-tauri-windows="true"]::after {
+:root[data-theme="light"] :is(.app[data-tauri-windows="true"], .splash.is-windowed)::after {
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2), inset 0 0 0 2px rgba(255, 255, 255, .5);
 }
 /* Maximized and fullscreen windows have no edge on macOS either. */
 .app[data-tauri-windows="true"][data-maximized="true"]::after,
+body:has(.app[data-maximized="true"]) > .splash::after,
 body:has(.player.is-native-fullscreen) .app[data-tauri-windows="true"]::after {
   display: none;
 }
