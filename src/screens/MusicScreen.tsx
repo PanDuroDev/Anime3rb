@@ -170,18 +170,15 @@ function ShelfArrows({ title, edges, page }: { title: string; edges: { start: bo
 /** How many rows a long list shows before "Show all". */
 const ROWS_SHOWN = 8;
 
-export function TrackRows({ items, numbered = false, columns = false, folded = false, onRemove }: {
+export function TrackRows({ items, numbered = false, folded = false, onRemove }: {
   items: PlayableItem[];
   numbered?: boolean;
-  /** Top Songs style: rows flow into columns that scroll sideways. */
-  columns?: boolean;
   /** Shows the first rows with "Show all", so the next section stays in reach. */
   folded?: boolean;
   onRemove?: (item: PlayableItem) => void;
 }) {
   const { id: playingId, playing } = usePlayingId();
   const menu = useItemMenu();
-  const scroller = useContext(ScrollerContext);
   const downloads = useDownloads();
   const [open, setOpen] = useState(false);
   // One or two rows more are simply shown.
@@ -189,15 +186,10 @@ export function TrackRows({ items, numbered = false, columns = false, folded = f
   const shown = folds && !open ? items.slice(0, ROWS_SHOWN) : items;
   return (
     <>
-      <ol
-        className={`music-rows${columns ? " is-columns" : ""}`}
-        ref={columns ? scroller?.ref : undefined}
-        onScroll={columns ? scroller?.onScroll : undefined}
-      >
+      <ol className="music-rows">
         {shown.map((item, index) => {
           const current = itemId(item) === playingId;
           const track = item.kind === "track" ? item.track : null;
-          const place = numbered && <span className="music-row-index">{current && playing ? <Equalizer /> : index + 1}</span>;
           return (
             <li key={itemId(item)}>
               <div
@@ -214,12 +206,11 @@ export function TrackRows({ items, numbered = false, columns = false, folded = f
                 }}
                 onContextMenu={(event) => menu.open(item, event, onRemove ? () => onRemove(item) : undefined)}
               >
-                {!columns && place}
+                {numbered && <span className="music-row-index">{current && playing ? <Equalizer /> : index + 1}</span>}
                 <span className="music-row-art-wrap">
                   <MusicArt src={itemArtwork(item)} icon={item.kind === "station" ? "radio" : "music"} className="music-row-art" round={item.kind === "station"} />
                   <span className="music-row-art-play" aria-hidden="true"><Icon name={current && playing ? "pause" : "play"} size={16} /></span>
                 </span>
-                {columns && place}
                 <span className="music-row-copy">
                   <span className="music-row-title" dir="auto">
                     {itemTitle(item)}
@@ -232,8 +223,8 @@ export function TrackRows({ items, numbered = false, columns = false, folded = f
                     {itemSubtitle(item)}
                   </span>
                 </span>
-                {!columns && <span className="music-row-album" dir="auto">{track?.extra ?? track?.album ?? ""}</span>}
-                {(!columns || track?.durationSeconds) && <span className="music-row-time">{track ? formatTime(track.durationSeconds) : "Live"}</span>}
+                <span className="music-row-album" dir="auto">{track?.extra ?? track?.album ?? ""}</span>
+                <span className="music-row-time">{track ? formatTime(track.durationSeconds) : "Live"}</span>
                 <button type="button" className="music-control is-small music-row-more" aria-label={`More options for ${itemTitle(item)}`} onClick={(event) => menu.open(item, event, onRemove ? () => onRemove(item) : undefined)}>
                   <Icon name="more" size={16} />
                 </button>
@@ -252,7 +243,14 @@ export function TrackRows({ items, numbered = false, columns = false, folded = f
   );
 }
 
-export function Shelf({ items, round = false }: { items: PlayableItem[]; round?: boolean }) {
+/** Home's cards (the same `card` and `poster`), for songs and stations. */
+export function Shelf({ items, round = false, ranked = false }: {
+  items: PlayableItem[];
+  /** Stations: the logo is a circle on the card. */
+  round?: boolean;
+  /** A chart: each card shows its place. */
+  ranked?: boolean;
+}) {
   const { id: playingId, playing } = usePlayingId();
   const menu = useItemMenu();
   const scroller = useContext(ScrollerContext);
@@ -262,22 +260,25 @@ export function Shelf({ items, round = false }: { items: PlayableItem[]; round?:
         {items.map((item, index) => {
           const current = itemId(item) === playingId;
           const track = item.kind === "track" ? item.track : null;
+          const badge = ranked ? `#${index + 1}` : track?.extra?.split(" · ")[0];
           return (
             <div role="listitem" key={itemId(item)} className={`music-tile${current ? " is-current" : ""}${round ? " is-round" : ""}`}>
               <button
                 type="button"
-                className="music-tile-button"
+                className="card"
                 aria-label={`${current && playing ? "Pause" : "Play"} ${itemTitle(item)}`}
                 onClick={() => playOrToggle(items, index, playingId)}
                 onContextMenu={(event) => menu.open(item, event)}
               >
-                <span className="music-tile-art">
+                <span className="poster">
                   <MusicArt src={itemArtwork(item)} icon={item.kind === "station" ? "radio" : "music"} round={round} />
-                  <span className="music-tile-play" aria-hidden="true"><Icon name={current && playing ? "pause" : "play"} size={20} /></span>
-                  {track?.extra && <span className="music-tile-tag">{track.extra.split(" · ")[0]}</span>}
+                  <span className="music-tile-play" aria-hidden="true"><Icon name={current && playing ? "pause" : "play"} size={18} /></span>
+                  <span className="poster-caption">
+                    {badge && <span className="badge">{badge}</span>}
+                    <span className="card-name" dir="auto" title={itemTitle(item)}>{itemTitle(item)}</span>
+                    <span className="music-tile-subtitle" dir="auto">{track?.anime ?? itemSubtitle(item)}</span>
+                  </span>
                 </span>
-                <span className="music-tile-title" dir="auto">{itemTitle(item)}</span>
-                <span className="music-tile-subtitle" dir="auto">{track?.anime ?? itemSubtitle(item)}</span>
               </button>
             </div>
           );
@@ -371,15 +372,6 @@ function SkeletonShelf() {
   );
 }
 
-/** Holds the place of the Top songs columns. */
-function SkeletonRows() {
-  return (
-    <div className="music-rows is-columns is-skeleton" aria-hidden="true">
-      {Array.from({ length: 12 }, (_, index) => <span key={index} className="music-row-skeleton"><span /><span /></span>)}
-    </div>
-  );
-}
-
 function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="music-empty" role="alert">
@@ -441,7 +433,7 @@ function ListenNow({ onOpenLibrary }: { onOpenLibrary: () => void }) {
       )}
       {state.status === "loading" && (
         <>
-          <Section title="Top songs"><SkeletonRows /></Section>
+          <Section title="Top songs"><SkeletonShelf /></Section>
           <Section title="Anime themes"><SkeletonShelf /></Section>
         </>
       )}
@@ -458,9 +450,7 @@ function ListenNow({ onOpenLibrary }: { onOpenLibrary: () => void }) {
               >
                 {section.stations.length > 0
                   ? <Shelf items={stationItems(section.stations)} round />
-                  : section.id === "top-tracks"
-                    ? <TrackRows items={trackItems(section.tracks)} numbered columns />
-                    : <Shelf items={trackItems(section.tracks)} />}
+                  : <Shelf items={trackItems(section.tracks)} ranked={section.id === "top-tracks"} />}
               </Section>
               {/* The person's own songs, between what charts and what to explore. */}
               {index === Math.min(1, sections.length - 1) && likedShelf}
