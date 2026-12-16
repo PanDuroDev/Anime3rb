@@ -25,6 +25,15 @@
   --splash-tone-3: #1482ff;
   --splash-tone-4: #4cc8ff;
 }
+
+/* The Windows app draws its own rounded window on a transparent page. The
+   splash is up before .app is, so it carries the same shape itself. */
+html.is-rounded-window:has(#root:empty),
+html.is-rounded-window:has(#root:empty) body,
+html:has(> body > .splash.is-windowed),
+body:has(> .splash.is-windowed) { background: transparent; }
+.splash.is-windowed { border-radius: 12px; }
+body:has(.app[data-maximized="true"]) > .splash.is-windowed { border-radius: 0; }
 .splash svg { display: block; width: min(40vmin, 210px); overflow: visible; }
 
 /* One light across the whole mark, so the stem and the ribbon share colours. */

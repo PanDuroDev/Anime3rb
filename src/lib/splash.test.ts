@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setPreference } from "./preferences";
 import { SPLASH_LEAVE_MS, SPLASH_MS, showSplash } from "./splash";
@@ -49,6 +50,17 @@ describe("opening splash", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion") }));
     showSplash();
     expect(splash()).toBeNull();
+  });
+
+  it("takes the shape of the rounded window in the Windows app only", () => {
+    showSplash();
+    expect(splash()?.classList.contains("is-windowed")).toBe(false);
+    splash()?.remove();
+    sessionStorage.clear();
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" });
+    showSplash();
+    expect(splash()?.classList.contains("is-windowed")).toBe(true);
   });
 
   it("uses the saved theme before the app renders", () => {

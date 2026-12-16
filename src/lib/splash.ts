@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import mark from "../assets/splash-mark.svg?raw";
 import { applyStoredTheme } from "./use-theme-preference";
 
@@ -23,6 +24,16 @@ function prefersReducedMotion(): boolean {
     && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** The same test App uses: only the Windows app draws its own window shape. */
+function inRoundedWindow(): boolean {
+  return isTauri() && /Windows/i.test(navigator.userAgent);
+}
+
+/** Keeps the page clear until something is drawn, or it shows as a square window first. */
+export function clearEmptyWindow(): void {
+  document.documentElement.classList.toggle("is-rounded-window", inRoundedWindow());
+}
+
 /**
  * Covers the app with the opening splash. Returns the function that starts the
  * drawing: call it after the first render, so mounting the app does not eat
@@ -34,6 +45,7 @@ export function showSplash(): () => void {
 
   const splash = document.createElement("div");
   splash.className = "splash";
+  splash.classList.toggle("is-windowed", inRoundedWindow());
   splash.setAttribute("aria-hidden", "true");
   splash.innerHTML = mark;
   document.body.append(splash);
