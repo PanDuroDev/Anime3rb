@@ -326,11 +326,48 @@ async fn resolve_vidara(embed: &reqwest::Url, code: &str) -> Option<ResolvedStre
     verify(vidara_stream(&body)?, embed).await
 }
 
-/// Fetches an embed page the way the provider's own site loads it and returns
-/// a stream the app's player can play, or `None` to keep the iframe.
-pub async fn resolve(embed: &reqwest::Url, page_referer: &str) -> Option<ResolvedStream> {
+/// Video hosts that closed for good. Their domains still answer now and then,
+/// with an error page that would fill the player.
+const CLOSED_HOSTS: [&str; 6] = [
+    "uptostream.com",
+    "openload.co",
+    "verystream.com",
+    "streamango.com",
+    "rapidvideo.com",
+    "clipwatching.com",
+];
+
+pub(crate) fn closed_host(host: &str) -> bool {
+    CLOSED_HOSTS.contains(&host.trim_start_matches("www."))
+}
+
+/// ok.ru answers 200 for a video it took down, with a notice where the
+/// player's options would be.
+fn video_removed(host: &str, html: &str) -> bool {
+    host == "ok.ru" && html.contains("vp_video_stub_txt") && !html.contains("data-options")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Embed {
+    /// A stream the app's player can play.
+    Stream(ResolvedStream),
+    /// Nothing usable was found in the page: keep the iframe.
+    Iframe,
+    /// The host is closed or says the video is gone.
+    Dead,
+}
+
+async fn inspect(embed: &reqwest::Url, page_referer: &str) -> Embed {
+    if embed.host_str().is_some_and(closed_host) {
+        return Embed::Dead;
+    }
+    resolve(embed, page_referer).await.unwrap_or(Embed::Iframe)
+}
+
+/// Fetches an embed page the way the provider's own site loads it.
+async fn resolve(embed: &reqwest::Url, page_referer: &str) -> Option<Embed> {
     if let Some(code) = vidara_file_code(embed) {
-        return resolve_vidara(embed, &code).await;
+        return resolve_vidara(embed, &code).await.map(Embed::Stream);
     }
     let response = client()
         .ok()?
@@ -347,8 +384,11 @@ pub async fn resolve(embed: &reqwest::Url, page_referer: &str) -> Option<Resolve
     let landed = response.url().clone();
     let body = read_limited(response, PAGE_MAX_BYTES).await.ok()?;
     let html = String::from_utf8_lossy(&body);
+    if video_removed(landed.host_str().unwrap_or_default(), &html) {
+        return Some(Embed::Dead);
+    }
     let stream = extract_stream(&html)?;
-    verify(stream, &landed).await
+    verify(stream, &landed).await.map(Embed::Stream)
 }
 
 // --- Sources ---------------------------------------------------------------
@@ -378,12 +418,20 @@ fn own_player_source(embed: &Source, stream: ResolvedStream) -> Source {
     }
 }
 
+const EMBED_BUDGET: Duration = Duration::from_secs(15);
+const SPARE_EMBED_BUDGET: Duration = Duration::from_secs(4);
+
 /// Resolves every embed source at once, loading each embed page with
 /// `page_referer` (the provider page that hosts the iframe). Sources whose
 /// stream was found come first (direct ones untouched, then HLS, then files)
 /// and play in the app's player; the rest stay as iframes so a title never
-/// loses a server.
+/// loses a server. Servers known to be dead are dropped, so the list can come
+/// back empty.
 pub async fn prefer_own_player(sources: Vec<Source>, page_referer: &str) -> Vec<Source> {
+    // A title with a direct file is ready to play; its other servers are only
+    // spares and must not hold it back.
+    let has_direct = sources.iter().any(|source| matches!(source.target, PlaybackTarget::Direct { .. }));
+    let budget = if has_direct { SPARE_EMBED_BUDGET } else { EMBED_BUDGET };
     let mut tasks = tokio::task::JoinSet::new();
     for (position, source) in sources.iter().enumerate() {
         if !matches!(source.target, PlaybackTarget::Embed { .. }) {
@@ -392,14 +440,13 @@ pub async fn prefer_own_player(sources: Vec<Source>, page_referer: &str) -> Vec<
         let Ok(url) = reqwest::Url::parse(&source.src) else { continue };
         let referer = page_referer.to_owned();
         tasks.spawn(async move {
-            let resolved = tokio::time::timeout(Duration::from_secs(15), resolve(&url, &referer))
+            let resolved = tokio::time::timeout(budget, inspect(&url, &referer))
                 .await
-                .ok()
-                .flatten();
+                .unwrap_or(Embed::Iframe);
             (position, resolved)
         });
     }
-    let mut resolved: Vec<Option<ResolvedStream>> = vec![None; sources.len()];
+    let mut resolved = vec![Embed::Iframe; sources.len()];
     while let Some(joined) = tasks.join_next().await {
         if let Ok((position, stream)) = joined {
             resolved[position] = stream;
@@ -411,10 +458,11 @@ pub async fn prefer_own_player(sources: Vec<Source>, page_referer: &str) -> Vec<
     let mut embeds = Vec::new();
     for (source, stream) in sources.into_iter().zip(resolved) {
         match stream {
-            Some(stream) if stream.hls => hls.push(own_player_source(&source, stream)),
-            Some(stream) => files.push(own_player_source(&source, stream)),
-            None if matches!(source.target, PlaybackTarget::Direct { .. }) => direct.push(source),
-            None => embeds.push(source),
+            Embed::Stream(stream) if stream.hls => hls.push(own_player_source(&source, stream)),
+            Embed::Stream(stream) => files.push(own_player_source(&source, stream)),
+            Embed::Iframe if matches!(source.target, PlaybackTarget::Direct { .. }) => direct.push(source),
+            Embed::Iframe => embeds.push(source),
+            Embed::Dead => {}
         }
     }
     direct.into_iter().chain(hls).chain(files).chain(embeds).collect()
@@ -483,6 +531,38 @@ fn grant_playlist_hosts(base: &reqwest::Url, body: &[u8], referer: &str) {
 /// memory.
 const STREAM_CHUNK: u64 = 4 * 1024 * 1024;
 
+/// The first answer after a start or a seek. The webview sees nothing until a
+/// whole answer is here, and it makes several short hops to find a file's
+/// index before the first picture, so those hops stay small.
+const STREAM_FIRST_CHUNK: u64 = 512 * 1024;
+
+/// Where each file's last answer ended and how large it was allowed to be.
+#[derive(Default)]
+struct StreamWindows(HashMap<String, (u64, u64)>);
+
+impl StreamWindows {
+    /// The most bytes to fetch from `start`: small after a jump, growing
+    /// to [`STREAM_CHUNK`] while the file is read straight on.
+    fn size(&self, url: &str, start: u64) -> u64 {
+        match self.0.get(url) {
+            Some((next, size)) if *next == start && start > 0 => (size * 4).min(STREAM_CHUNK),
+            _ => STREAM_FIRST_CHUNK,
+        }
+    }
+
+    fn served(&mut self, url: &str, next: u64, size: u64) {
+        if self.0.len() >= MAX_GRANTS && !self.0.contains_key(url) {
+            self.0.clear();
+        }
+        self.0.insert(url.to_owned(), (next, size));
+    }
+}
+
+fn stream_windows() -> &'static Mutex<StreamWindows> {
+    static WINDOWS: OnceLock<Mutex<StreamWindows>> = OnceLock::new();
+    WINDOWS.get_or_init(Default::default)
+}
+
 fn stream_error(status: u16, message: &str) -> tauri::http::Response<Vec<u8>> {
     tauri::http::Response::builder()
         .status(status)
@@ -524,99 +604,229 @@ pub async fn stream_protocol_response(request: tauri::http::Request<Vec<u8>>) ->
         .get("range")
         .and_then(|value| value.to_str().ok());
     let (start, end) = chunk_range(range);
+    let window = stream_windows()
+        .lock()
+        .map_or(STREAM_FIRST_CHUNK, |windows| windows.size(url.as_str(), start));
+    let end = end.min(start.saturating_add(window - 1));
     let Ok(client) = client() else {
         return stream_error(500, "Stream client unavailable");
     };
+    // One connection to this CDN is slow, several at once are not.
+    let mut pieces = tokio::task::JoinSet::new();
+    for (index, (from, to)) in split_range(start, end).into_iter().enumerate() {
+        let (url, referer) = (url.clone(), referer.clone());
+        pieces.spawn(async move { (index, fetch_piece(client, &url, &referer, from, to).await) });
+    }
+    let mut answers: Vec<(usize, Result<Piece, String>)> = Vec::new();
+    while let Some(joined) = pieces.join_next().await {
+        if let Ok((index, answer)) = joined {
+            // Nothing can be sent without the first piece.
+            if index == 0 {
+                if let Err(error) = &answer {
+                    return stream_error(502, error);
+                }
+            }
+            answers.push((index, answer));
+        }
+    }
+    answers.sort_by_key(|(index, _)| *index);
+    let Some((content_type, total, body)) = join_pieces(answers, start, end) else {
+        return stream_error(502, "Stream request failed");
+    };
+    let last = start + body.len() as u64 - 1;
+    if let Ok(mut windows) = stream_windows().lock() {
+        windows.served(url.as_str(), last + 1, window);
+    }
+    tauri::http::Response::builder()
+        .status(206)
+        .header("content-type", content_type)
+        .header("accept-ranges", "bytes")
+        .header("access-control-allow-origin", "*")
+        .header("content-length", body.len().to_string())
+        .header("content-range", format!("bytes {start}-{last}/{total}"))
+        .body(body)
+        .unwrap_or_else(|_| stream_error(500, "Stream response failed"))
+}
+
+const STREAM_PIECE: u64 = 1024 * 1024;
+
+/// `start..=end` in pieces of at most [`STREAM_PIECE`].
+fn split_range(start: u64, end: u64) -> Vec<(u64, u64)> {
+    let mut pieces = Vec::new();
+    let mut from = start;
+    while from <= end {
+        let to = end.min(from.saturating_add(STREAM_PIECE - 1));
+        pieces.push((from, to));
+        from = to + 1;
+    }
+    pieces
+}
+
+struct Piece {
+    content_type: String,
+    total: String,
+    body: Vec<u8>,
+}
+
+/// The unbroken run of bytes from `start`: it ends at the first piece that is
+/// missing (past the end of the file, or failed) or came back short.
+fn join_pieces(
+    answers: Vec<(usize, Result<Piece, String>)>,
+    start: u64,
+    end: u64,
+) -> Option<(String, String, Vec<u8>)> {
+    let ranges = split_range(start, end);
+    let mut joined: Option<(String, String, Vec<u8>)> = None;
+    for (expected, (index, answer)) in answers.into_iter().enumerate() {
+        let Ok(piece) = answer else { break };
+        if index != expected {
+            break;
+        }
+        let (from, to) = *ranges.get(index)?;
+        let whole = piece.body.len() as u64 == to - from + 1;
+        match &mut joined {
+            Some((_, _, body)) => body.extend_from_slice(&piece.body),
+            None => joined = Some((piece.content_type, piece.total, piece.body)),
+        }
+        if !whole {
+            break;
+        }
+    }
+    joined.filter(|(_, _, body)| !body.is_empty())
+}
+
+/// Runs `attempt` up to [`STREAM_ATTEMPTS`] times and returns the first
+/// success. A failure starts the next attempt at once; an attempt that is only
+/// slow keeps running while another starts beside it after `wait`.
+async fn first_success<T, F>(wait: Duration, attempt: impl Fn() -> F) -> Result<T, Failure>
+where
+    T: Send + 'static,
+    F: std::future::Future<Output = Result<T, Failure>> + Send + 'static,
+{
+    let mut running = tokio::task::JoinSet::new();
+    let mut last = Failure { message: "Stream request failed".to_owned(), permanent: false };
+    for _ in 0..STREAM_ATTEMPTS {
+        running.spawn(attempt());
+        match tokio::time::timeout(wait, running.join_next()).await {
+            Ok(Some(Ok(Ok(value)))) => return Ok(value),
+            Ok(Some(Ok(Err(failure)))) if failure.permanent => return Err(failure),
+            Ok(Some(Ok(Err(failure)))) => {
+                last = failure;
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
+            _ => {}
+        }
+    }
+    while let Some(joined) = running.join_next().await {
+        match joined {
+            Ok(Ok(value)) => return Ok(value),
+            Ok(Err(failure)) => last = failure,
+            Err(_) => {}
+        }
+    }
+    Err(last)
+}
+
+struct Failure {
+    message: String,
+    /// Asking again would get the same answer.
+    permanent: bool,
+}
+
+/// An answer whose body has begun to arrive.
+struct Opened {
+    content_type: String,
+    total: String,
+    first: Vec<u8>,
+    rest: reqwest::Response,
+}
+
+async fn open_piece(
+    client: &'static reqwest::Client,
+    url: reqwest::Url,
+    referer: String,
+    start: u64,
+    end: u64,
+) -> Result<Opened, Failure> {
+    let retry = |message: String| Failure { message, permanent: false };
+    let mut response = client
+        .get(url)
+        .header("referer", referer)
+        .header("range", format!("bytes={start}-{end}"))
+        .send()
+        .await
+        .map_err(|error| retry(format!("Stream request failed: {error}")))?;
+    let status = response.status().as_u16();
+    if status != 200 && status != 206 {
+        return Err(Failure {
+            message: format!("Stream request failed with HTTP {status}"),
+            permanent: !is_transient(status),
+        });
+    }
+    let headers = response.headers().clone();
+    let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok()).map(str::to_owned);
+    let content_type = header("content-type")
+        .filter(|value| !value.starts_with("application/octet-stream"))
+        .unwrap_or_else(|| "video/mp4".to_owned());
     // ArabSeed's CDN is load balanced and some of its backends ignore Range
     // and start sending the whole file. Such an answer is dropped and asked
     // again; from the start of the file its first chunk is still usable.
-    let mut last_error = String::new();
-    for attempt in 0..STREAM_ATTEMPTS {
-        if attempt > 0 {
-            tokio::time::sleep(Duration::from_millis(150 * attempt as u64)).await;
+    let total = match (status, header("content-range"), response.content_length()) {
+        (206, Some(range), _) => range.rsplit('/').next().unwrap_or("*").to_owned(),
+        (200, _, Some(total)) if start == 0 && total > 0 => total.to_string(),
+        _ => return Err(retry("Stream server ignored the byte range".to_owned())),
+    };
+    // Backends also answer at once and then send nothing for half a minute,
+    // so only the first bytes count as an answer.
+    match response.chunk().await {
+        Ok(Some(first)) if !first.is_empty() => {
+            Ok(Opened { content_type, total, first: first.to_vec(), rest: response })
         }
-        let response = match client
-            .get(url.clone())
-            .header("referer", &referer)
-            .header("range", format!("bytes={start}-{end}"))
-            .send()
-            .await
-        {
-            Ok(response) => response,
-            Err(error) => {
-                last_error = format!("Stream request failed: {error}");
-                continue;
-            }
-        };
-        let status = response.status().as_u16();
-        if is_transient(status) {
-            last_error = format!("Stream request failed with HTTP {status}");
-            continue;
-        }
-        if status != 200 && status != 206 {
-            return stream_error(502, &format!("Stream request failed with HTTP {status}"));
-        }
-        let headers = response.headers().clone();
-        let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok()).map(str::to_owned);
-        let content_type = header("content-type")
-            .filter(|value| !value.starts_with("application/octet-stream"))
-            .unwrap_or_else(|| "video/mp4".to_owned());
-        let total = match (status, header("content-range")) {
-            (206, Some(range)) => range.rsplit('/').next().unwrap_or("*").to_owned(),
-            (200, _) if start == 0 => match response.content_length() {
-                Some(total) if total > 0 => total.to_string(),
-                _ => {
-                    last_error = "Stream server ignored the byte range".to_owned();
-                    continue;
-                }
-            },
-            _ => {
-                last_error = "Stream server ignored the byte range".to_owned();
-                continue;
-            }
-        };
-        let body = match read_prefix(response, (end - start + 1) as usize).await {
-            Ok(body) if !body.is_empty() => body,
-            Ok(_) => {
-                last_error = "Stream response was empty".to_owned();
-                continue;
-            }
-            Err(error) => {
-                last_error = format!("Stream response could not be read: {error}");
-                continue;
-            }
-        };
-        let last = start + body.len() as u64 - 1;
-        return tauri::http::Response::builder()
-            .status(206)
-            .header("content-type", content_type)
-            .header("accept-ranges", "bytes")
-            .header("access-control-allow-origin", "*")
-            .header("content-length", body.len().to_string())
-            .header("content-range", format!("bytes {start}-{last}/{total}"))
-            .body(body)
-            .unwrap_or_else(|_| stream_error(500, "Stream response failed"));
+        Ok(_) => Err(retry("Stream response was empty".to_owned())),
+        Err(error) => Err(retry(format!("Stream response could not be read: {error}"))),
     }
-    stream_error(502, &last_error)
+}
+
+async fn fetch_piece(
+    client: &'static reqwest::Client,
+    url: &reqwest::Url,
+    referer: &str,
+    start: u64,
+    end: u64,
+) -> Result<Piece, String> {
+    let opened = first_success(STREAM_HEDGE, || open_piece(client, url.clone(), referer.to_owned(), start, end))
+        .await
+        .map_err(|failure| failure.message)?;
+    let body = read_rest(opened.first, opened.rest, (end - start + 1) as usize, STREAM_STALL).await;
+    Ok(Piece { content_type: opened.content_type, total: opened.total, body })
 }
 
 const STREAM_ATTEMPTS: usize = 4;
+
+/// Answers normally begin within half a second; after this long another
+/// request is started beside the silent one.
+const STREAM_HEDGE: Duration = Duration::from_millis(1500);
+
+/// A body that stops arriving for this long is cut off there.
+const STREAM_STALL: Duration = Duration::from_secs(3);
 
 /// Answers worth asking again: overloaded or restarting backends.
 fn is_transient(status: u16) -> bool {
     status == 429 || status == 408 || (500..=599).contains(&status)
 }
 
-/// The first `wanted` bytes of a body; the rest is never downloaded.
-async fn read_prefix(mut response: reqwest::Response, wanted: usize) -> Result<Vec<u8>, String> {
-    let mut body = Vec::with_capacity(wanted.min(STREAM_CHUNK as usize));
+/// Reads on until `wanted` bytes are there; the rest is never downloaded. When
+/// the server stops halfway, what did arrive is kept: the webview asks for the
+/// rest from there.
+async fn read_rest(mut body: Vec<u8>, mut response: reqwest::Response, wanted: usize, stall: Duration) -> Vec<u8> {
+    body.truncate(wanted);
     while body.len() < wanted {
-        match response.chunk().await.map_err(|error| error.to_string())? {
-            Some(chunk) => body.extend_from_slice(&chunk[..chunk.len().min(wanted - body.len())]),
-            None => break,
+        match tokio::time::timeout(stall, response.chunk()).await {
+            Ok(Ok(Some(chunk))) => body.extend_from_slice(&chunk[..chunk.len().min(wanted - body.len())]),
+            _ => break,
         }
     }
-    Ok(body)
+    body
 }
 
 /// Plays a resolved embed stream: fetches a playlist, key or segment with the
@@ -715,6 +925,125 @@ mod tests {
         assert_eq!(chunk_range(Some("bytes=100-199")), (100, 199));
         assert_eq!(chunk_range(Some("bytes=10-999999999")), (10, 10 + STREAM_CHUNK - 1));
         assert_eq!(chunk_range(Some("items=1-2")), (0, STREAM_CHUNK - 1));
+    }
+
+    #[test]
+    fn stream_answers_start_small_and_grow_while_reading_on() {
+        let mut windows = StreamWindows::default();
+        let file = "https://cdn.example/a.mp4";
+        assert_eq!(windows.size(file, 0), STREAM_FIRST_CHUNK);
+        let mut next = 0;
+        let mut sizes = Vec::new();
+        for _ in 0..4 {
+            let size = windows.size(file, next);
+            sizes.push(size / 1024);
+            next += size;
+            windows.served(file, next, size);
+        }
+        assert_eq!(sizes, [512, 2048, 4096, 4096]);
+        // A seek, another file and a fresh start are small again.
+        assert_eq!(windows.size(file, next + 1), STREAM_FIRST_CHUNK);
+        assert_eq!(windows.size("https://cdn.example/b.mp4", next), STREAM_FIRST_CHUNK);
+        assert_eq!(windows.size(file, 0), STREAM_FIRST_CHUNK);
+    }
+
+    #[test]
+    fn stream_pieces_join_up_to_the_first_gap() {
+        let mib = STREAM_PIECE;
+        assert_eq!(split_range(5, 5), [(5, 5)]);
+        assert_eq!(split_range(10, 10 + 2 * mib), [(10, 9 + mib), (10 + mib, 9 + 2 * mib), (10 + 2 * mib, 10 + 2 * mib)]);
+        let piece = |byte: u8, length: u64| {
+            Ok(Piece { content_type: "video/mp4".into(), total: "9".into(), body: vec![byte; length as usize] })
+        };
+        let length = |answers| join_pieces(answers, 0, 3 * mib - 1).map(|(_, _, body)| body.len() as u64);
+        assert_eq!(length(vec![(0, piece(1, mib)), (1, piece(2, mib)), (2, piece(3, mib))]), Some(3 * mib));
+        // Past the end of the file, or a failed piece: stop before it.
+        assert_eq!(length(vec![(0, piece(1, mib)), (1, Err("416".into())), (2, piece(3, mib))]), Some(mib));
+        // A short piece is kept, but nothing may follow it.
+        assert_eq!(length(vec![(0, piece(1, mib)), (1, piece(2, 7)), (2, piece(3, mib))]), Some(mib + 7));
+        assert_eq!(length(vec![(0, piece(1, mib)), (2, piece(3, mib))]), Some(mib));
+        assert_eq!(length(vec![(0, Err("x".into()))]), None);
+    }
+
+    /// Answers one request with `sent` of a promised 1000 bytes, then goes
+    /// quiet without closing.
+    async fn stalled_response(sent: usize) -> reqwest::Response {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 1024];
+            let _ = socket.read(&mut request).await;
+            let _ = socket.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 1000\r\n\r\n").await;
+            let _ = socket.write_all(&vec![7u8; sent]).await;
+            let _ = socket.flush().await;
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        });
+        reqwest::Client::builder().no_proxy().build().unwrap().get(format!("http://{address}/")).send().await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_stalled_video_answer_keeps_what_arrived() {
+        let stall = Duration::from_millis(300);
+        let response = stalled_response(400).await;
+        assert_eq!(read_rest(Vec::new(), response, 1000, stall).await.len(), 400);
+        let response = stalled_response(400).await;
+        assert_eq!(read_rest(vec![1; 50], response, 100, stall).await.len(), 100);
+    }
+
+    #[tokio::test]
+    async fn a_silent_backend_is_raced_and_a_final_refusal_is_not_repeated() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        let wait = Duration::from_millis(50);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        let started = Instant::now();
+        let won = first_success(wait, move || {
+            let call = counter.fetch_add(1, Ordering::SeqCst);
+            async move {
+                if call == 0 {
+                    tokio::time::sleep(Duration::from_secs(20)).await;
+                }
+                Ok(call)
+            }
+        })
+        .await;
+        assert!(matches!(won, Ok(1)));
+        assert!(started.elapsed() < Duration::from_secs(5));
+
+        // Slow everywhere: the first attempt is still allowed to finish.
+        let slow = first_success(wait, || async {
+            tokio::time::sleep(Duration::from_millis(600)).await;
+            Ok(7)
+        })
+        .await;
+        assert!(matches!(slow, Ok(7)));
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        let refused: Result<(), Failure> = first_success(wait, move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+            async { Err(Failure { message: "HTTP 404".into(), permanent: true }) }
+        })
+        .await;
+        assert_eq!(refused.err().map(|failure| failure.message).as_deref(), Some("HTTP 404"));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_video_ok_ru_took_down_is_recognised() {
+        let removed = r#"<div class="vp_video_stub_txt">removed</div>"#;
+        assert!(video_removed("ok.ru", removed));
+        assert!(!video_removed("ok.ru", r#"<div data-options="{}"></div><div class="vp_video_stub_txt"></div>"#));
+        assert!(!video_removed("other.example", removed));
+    }
+
+    #[tokio::test]
+    async fn servers_of_closed_hosts_are_dropped() {
+        let url = reqwest::Url::parse("https://uptostream.com/iframe/9f3j8c1cjv6n").unwrap();
+        assert_eq!(inspect(&url, "https://myseed.tv/").await, Embed::Dead);
     }
 
     #[test]
