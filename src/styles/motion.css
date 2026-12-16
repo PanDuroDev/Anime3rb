@@ -155,8 +155,6 @@ html body .sidebar-link.is-active::before {
   background: var(--selection-surface);
   pointer-events: none;
 }
-html body .app[data-shell="rail"] .sidebar-link.is-active { box-shadow: none; }
-html body .app[data-shell="rail"] .sidebar-link.is-active::before { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .sidebar-link svg,
 .bottom-nav-item { transition: color var(--motion-medium) ease; }
 .bottom-nav-item.is-active svg { animation: nav-pop 440ms var(--spring); }

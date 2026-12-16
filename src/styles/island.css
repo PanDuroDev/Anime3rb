@@ -1,9 +1,10 @@
-/* The desktop Dynamic Island window: a black pill, nothing else.
-   --accent is the cover's own colour (set by MusicIsland); registered, so it
+/* The Dynamic Island: a black pill, alone in its own window on computers.
+   Android draws its own (FloatingIsland.kt).
+   --cover is the cover's own colour (set by MusicIsland); registered, so it
    fades from one song's colour to the next. */
-@property --accent { syntax: "<color>"; inherits: true; initial-value: #ff6482; }
+@property --cover { syntax: "<color>"; inherits: true; initial-value: #ff6482; }
 
-html,
+html:has(> body.island-body),
 body.island-body,
 body.island-body #root {
   width: 100%;
@@ -30,6 +31,8 @@ body.island-body {
   --compact-h: 32px;
   --open-w: 360px;
   --open-h: 150px;
+  /* TOP in music/island.rs: room inside the window above the pill. */
+  --gap: 8px;
   --spring: cubic-bezier(.3, 1.28, .48, 1);
   --settle: cubic-bezier(.32, .72, 0, 1);
   position: fixed;
@@ -37,7 +40,10 @@ body.island-body {
   display: flex;
   align-items: flex-start;
   justify-content: center;
+  box-sizing: border-box;
+  padding-top: var(--gap);
 }
+.island-stage.is-fill { padding-top: 0; }
 
 .island {
   position: relative;
@@ -57,19 +63,19 @@ body.island-body {
     height .42s var(--settle),
     border-radius .42s var(--settle),
     box-shadow .42s var(--settle),
-    --accent .7s ease;
+    --cover .7s ease;
 }
 .island.is-open {
   width: var(--open-w);
   height: var(--open-h);
   border-radius: 30px;
-  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--accent) 28%, rgba(255, 255, 255, .12)), 0 8px 22px rgba(0, 0, 0, .38);
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--cover) 28%, rgba(255, 255, 255, .12)), 0 8px 22px rgba(0, 0, 0, .38);
   transition:
     width .62s var(--spring),
     height .62s var(--spring),
     border-radius .62s var(--spring),
     box-shadow .4s ease,
-    --accent .7s ease;
+    --cover .7s ease;
 }
 /* Without a transparent window, the window is the pill and takes its size. */
 .island-stage.is-fill .island,
@@ -93,8 +99,8 @@ body.island-body {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(120% 130% at 8% 0%, color-mix(in srgb, var(--accent) 40%, transparent), transparent 62%),
-    radial-gradient(90% 90% at 100% 100%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
+    radial-gradient(120% 130% at 8% 0%, color-mix(in srgb, var(--cover) 40%, transparent), transparent 62%),
+    radial-gradient(90% 90% at 100% 100%, color-mix(in srgb, var(--cover) 16%, transparent), transparent 70%);
   opacity: 0;
   pointer-events: none;
   transition: opacity .25s ease;
@@ -199,7 +205,7 @@ body.island-body {
   width: 42px;
   height: 42px;
   border-radius: 10px;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--cover) 30%, transparent);
   transition: top .62s var(--spring), left .62s var(--spring), width .62s var(--spring), height .62s var(--spring), border-radius .5s var(--settle), box-shadow .5s ease .1s;
 }
 .island-art > * { grid-area: 1 / 1; animation: island-cover .5s var(--settle); }
@@ -231,7 +237,7 @@ body.island-body {
   width: 2.5px;
   height: 100%;
   border-radius: 2px;
-  background: var(--accent);
+  background: var(--cover);
   animation: island-meter .8s ease-in-out infinite alternate paused;
 }
 .island.is-playing .island-meter span { animation-play-state: running; }
@@ -286,7 +292,7 @@ body.island-body {
   transition: height .15s;
 }
 .island-bar::before { right: 0; background: rgba(255, 255, 255, .2); }
-.island-bar-fill { background: color-mix(in srgb, var(--accent) 86%, #fff); }
+.island-bar-fill { background: color-mix(in srgb, var(--cover) 86%, #fff); }
 .island-bar:hover::before, .island-bar:hover .island-bar-fill,
 .island-bar.is-dragging::before, .island-bar.is-dragging .island-bar-fill { height: 6px; }
 .island-bar-knob {
@@ -305,12 +311,29 @@ body.island-body {
 .island-bar.is-dragging .island-bar-knob { transform: translateY(-50%) scale(1); }
 .island-live { display: flex; align-items: center; justify-content: center; gap: 6px; color: #ff375f; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
 .island-live span { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.island-controls { position: relative; display: flex; align-items: center; justify-content: center; gap: 22px; }
+.island-controls { position: relative; display: flex; align-items: center; justify-content: center; gap: 16px; }
 .island-controls button { width: 32px; height: 32px; border-radius: 50%; transition: background .15s, transform .2s var(--spring); }
 .island-controls button:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
 .island-controls button:active:not(:disabled) { transform: scale(.86); }
 .island-controls button:disabled { opacity: .3; cursor: default; }
 .island-controls .is-main { width: 36px; height: 36px; }
+.island-controls .is-mode { color: rgba(255, 255, 255, .6); }
+.island-controls .is-mode[aria-pressed="true"] { color: var(--cover); }
+/* A dot under the ones that are on, so it isn't told by colour alone. */
+.island-controls .is-mode::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateX(-50%) scale(0);
+  transition: transform .25s var(--spring);
+}
+.island-controls .is-mode { position: relative; }
+.island-controls .is-mode[aria-pressed="true"]::after { transform: translateX(-50%); }
 .island-swap { display: grid; animation: island-swap .32s var(--spring); }
 @keyframes island-swap { from { opacity: 0; transform: scale(.5); filter: blur(2px); } }
 .island-controls .island-close {

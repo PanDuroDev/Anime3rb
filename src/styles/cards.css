@@ -295,7 +295,6 @@
 .episode-skeleton i { display: block; flex: 0 0 54px; width: 54px; height: 81px; border-radius: var(--radius-media); background: var(--soft); }
 .episode-skeleton span { display: block; width: min(120px, 55%); height: 12px; border-radius: var(--radius-pill); background: var(--soft); }
 .watch-player-skeleton { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-md); background: var(--soft); }
-.watch-back-skeleton { width: 160px; height: 18px; }
 .state-error { border-style: solid; border-color: var(--line); }
 
 

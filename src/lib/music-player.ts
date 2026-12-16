@@ -322,7 +322,7 @@ function fail(message: string) {
   }
   emit({ status: "error", error: message });
   // Like Apple Music, a song that can't play is skipped.
-  if (state.index < state.queue.length - 1 || state.repeat === "all") {
+  if (hasNext()) {
     skipTimer = window.setTimeout(() => next(), SKIP_AFTER_ERROR_MS);
   }
 }
@@ -346,6 +346,24 @@ async function onError() {
   fail(item.kind === "station" ? "This station is off the air." : "This song can't be played.");
 }
 
+/**
+ * YouTube's player stops when the app leaves the screen on a phone, and its
+ * terms don't allow playing on there, so songs from it are passed over until
+ * the app is back.
+ */
+const passedOver = (item: PlayableItem) =>
+  typeof document !== "undefined" && document.hidden && Boolean(window.Anime3rbAndroid) && isYouTube(item);
+
+/** The place in the queue of the song after this one, or -1. */
+function followingIndex(): number {
+  const { queue, index, repeat } = state;
+  for (let at = index + 1; at < queue.length; at += 1) if (!passedOver(queue[at])) return at;
+  if (repeat === "all") for (let at = 0; at <= index; at += 1) if (!passedOver(queue[at])) return at;
+  return -1;
+}
+
+export const hasNext = () => followingIndex() >= 0;
+
 function onEnded() {
   if (state.repeat === "one") {
     if (isYouTube(currentItem())) {
@@ -357,8 +375,8 @@ function onEnded() {
     void audio!.play();
     return;
   }
-  if (state.index < state.queue.length - 1) void load(state.index + 1);
-  else if (state.repeat === "all" && state.queue.length) void load(0);
+  const following = followingIndex();
+  if (following >= 0) void load(following);
   else emit({ status: "paused", position: 0 });
 }
 
@@ -449,19 +467,20 @@ export function pauseMusic() {
 const isPlaying = () => state.status === "playing" || state.status === "loading";
 
 export function next() {
-  if (!state.queue.length) return;
-  if (state.index < state.queue.length - 1) void load(state.index + 1);
-  else if (state.repeat === "all") void load(0);
+  const following = followingIndex();
+  if (following >= 0) void load(following);
 }
 
 export function previous() {
   if (!state.queue.length) return;
-  if (currentTime() > PREVIOUS_RESTARTS_AFTER || state.index === 0) {
+  let before = state.index - 1;
+  while (before >= 0 && passedOver(state.queue[before])) before -= 1;
+  if (currentTime() > PREVIOUS_RESTARTS_AFTER || before < 0) {
     seek(0);
     if (!isPlaying()) togglePlay();
     return;
   }
-  void load(state.index - 1);
+  void load(before);
 }
 
 export function jumpTo(index: number) {

@@ -7,6 +7,7 @@
 export const ISLAND_COMMAND_EVENT = "music-island-command";
 
 import type { MusicTrack } from "./music-api";
+import type { RepeatMode } from "./music-player";
 
 export type IslandState = {
   title: string;
@@ -17,6 +18,8 @@ export type IslandState = {
   position: number;
   duration: number;
   live: boolean;
+  shuffle: boolean;
+  repeat: RepeatMode;
   /** The song, so the island can fetch and follow its lyrics; none for radio. */
   track?: MusicTrack | null;
   /** When `position` was read (ms since the epoch), so the island can run the clock. */
@@ -24,7 +27,7 @@ export type IslandState = {
 };
 
 export type IslandCommand =
-  | "toggle" | "next" | "previous" | "open" | "dismiss" | "expand" | "collapse"
+  | "toggle" | "next" | "previous" | "shuffle" | "repeat" | "open" | "dismiss" | "expand" | "collapse"
   /** Jump to this many seconds into the song. */
   | { seek: number };
 

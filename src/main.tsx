@@ -6,6 +6,7 @@ import InstallerScreen from "./screens/InstallerScreen";
 import { installNativeContextMenuGuard } from "./lib/native-context-menu";
 import { lockProfileForNewSession, splitSharedProfileData } from "./lib/accounts";
 import { replayJournal } from "./lib/write-journal";
+import { startTooltips } from "./lib/tooltips";
 import "./styles.css";
 
 async function waitForE2EHarness(): Promise<void> {
@@ -28,6 +29,7 @@ async function waitForE2EHarness(): Promise<void> {
 async function start(): Promise<void> {
   await waitForE2EHarness();
   installNativeContextMenuGuard();
+  startTooltips();
   await replayJournal();
   lockProfileForNewSession();
   splitSharedProfileData();

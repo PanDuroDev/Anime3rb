@@ -26,6 +26,7 @@ import { MiniPlayer, NowPlaying } from "./components/MusicPlayer";
 import { pauseMusic, setExpanded as setMusicExpanded, useMusicPlayer } from "./lib/music-player";
 import { setYouTubeHidden } from "./lib/youtube-player";
 import { startMusicIsland } from "./lib/music-island";
+import { startAndroidMusic } from "./lib/android-music";
 import { mediaIdentityFromUrl } from "./lib/media-identity";
 import {
   enterPage, exits, pageScroller, restorePageScroll, scrollPageToTop, slideHighlight, type PageMove,
@@ -165,12 +166,38 @@ function isLibraryDestination(kind: View["kind"]): boolean {
 }
 
 /**
- * Like an iOS tab bar, the phone navigation stays on browsing screens and on
- * Anime details; only full-screen tasks (Watch, Settings, account) hide it.
+ * What surrounds a page on phones, like an iOS app:
+ * - "tab": a main page, with the logo, the account picture and the tab bar.
+ * - "page": opened from another page, with only a way back at the top.
+ * - "task": takes the whole screen and has its own way out.
  */
-function showsPhoneNav(kind: View["kind"]): boolean {
-  return kind === "home" || kind === "browse" || kind === "schedule" || isLibraryDestination(kind)
-    || kind === "search" || kind === "anime" || kind === "music";
+type PhonePlace = "tab" | "page" | "task";
+
+function phonePlaceOf(kind: View["kind"]): PhonePlace {
+  switch (kind) {
+    case "anime":
+    case "settings":
+    case "account":
+      return "page";
+    case "watch":
+    case "watch-media":
+    case "profiles":
+    case "signin":
+    case "signup":
+      return "task";
+    default:
+      return "tab";
+  }
+}
+
+/**
+ * The search field looks for titles to watch (or songs, on Music). Phones show
+ * it where that is what the page is for; wider windows have room for it
+ * everywhere except full-screen tasks, the account and error pages.
+ */
+function showsSearch(kind: View["kind"], phone: boolean): boolean {
+  if (phone) return kind === "home" || kind === "browse" || kind === "search" || kind === "music";
+  return phonePlaceOf(kind) !== "task" && !["account", "provider-not-found", "not-found"].includes(kind);
 }
 
 /** How long the navigation drawer stays mounted for its closing slide. */
@@ -452,8 +479,17 @@ export default function App() {
     return () => { libraryMenuRef.current = null; leave?.(); };
   }, []);
   const view = currentNavigation(navigation);
-  const shellMode = shellModeFor(viewportSize.width, viewportSize.height);
-  const phoneNavVisible = shellMode === "phone" && showsPhoneNav(view.kind);
+  const fullScreenTask = phonePlaceOf(view.kind) === "task";
+  const windowShell = shellModeFor(viewportSize.width, viewportSize.height);
+  // Watching, signing in and choosing a profile take the whole window: wide
+  // windows drop the sidebar for them, as narrower ones always do.
+  const shellMode = fullScreenTask && windowShell !== "phone" ? "tablet" : windowShell;
+  // Signing in and choosing a profile need only the window buttons.
+  const gate = fullScreenTask && !isWatchKind(view.kind);
+  const phonePlace = shellMode === "phone" ? phonePlaceOf(view.kind) : null;
+  const phoneNavVisible = phonePlace === "tab";
+  // Narrow desktop windows keep the bar: it holds the window buttons and moves the window.
+  const topbarVisible = !(gate || phonePlace === "task") || IS_DESKTOP;
   const mainRef = useRef<HTMLElement>(null);
   const pageMoveRef = useRef<PageMove>("tab");
   const leftScrollRef = useRef(new Map<number, number>());
@@ -556,6 +592,7 @@ export default function App() {
 
   // The desktop Dynamic Island, shown while music plays with the app in the background.
   useEffect(() => startMusicIsland(), []);
+  useEffect(() => startAndroidMusic(), []);
 
   useEffect(() => subscribeAccounts(() => setAccountRevision((value) => value + 1)), []);
 
@@ -803,6 +840,20 @@ export default function App() {
     navigateTo(destination);
   }, [closeNavigationMenu, navigateTo]);
 
+  // The top bar is glass only while page content is under it.
+  useEffect(() => {
+    const root = document.documentElement;
+    const mark = (top: number) => root.toggleAttribute("data-scrolled", top > 4);
+    const onScroll = (event: Event) => {
+      // Shelves, lists and menus scroll too; only the page itself counts.
+      if (event.target === document) mark(document.scrollingElement?.scrollTop ?? 0);
+      else if (event.target === mainRef.current) mark(mainRef.current?.scrollTop ?? 0);
+    };
+    mark(pageScroller()?.scrollTop ?? 0);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => window.removeEventListener("scroll", onScroll, { capture: true });
+  }, [pageKey, shellMode]);
+
   const previousShellModeRef = useRef(shellMode);
   useEffect(() => {
     if (previousShellModeRef.current === shellMode) return;
@@ -814,6 +865,9 @@ export default function App() {
   useEffect(() => {
     if (!phoneNavVisible) setLibraryMenuOpen(false);
   }, [phoneNavVisible]);
+
+  // A page opened from a link has nothing behind it, so Back leads Home.
+  const leavePage = () => { if (!back()) go({ kind: "home" }, "replace"); };
 
   const openAccountRoute = useCallback((kind: "signin" | "signup" | "profiles" | "account", accountId?: string) => {
     setAccountMenuOpen(false);
@@ -986,6 +1040,8 @@ export default function App() {
         const registered = await onBackButtonPress(() => {
           if (back()) return;
           if (exitRequested.current) return;
+          // Music plays on, as in other music apps; closing the app ends it.
+          if (window.Anime3rbAndroid?.leaveWithMusic?.()) return;
 
           exitRequested.current = true;
           void exit(0).catch((error: unknown) => {
@@ -1065,8 +1121,6 @@ export default function App() {
   // macOS keeps its own traffic lights over the top bar (tauri.macos.conf.json).
   const nativeWindowControls = IS_MACOS && isTauri();
   const searchInputValue = view.kind === "search" ? view.draft : query;
-  // Search stays in the top bar everywhere except the player and the
-  // profile and sign-in screens.
   const musicPlayer = useMusicPlayer();
   const musicLoaded = musicPlayer.index >= 0;
   // Music stops for a video, and Now Playing closes when a page opens under it.
@@ -1100,9 +1154,7 @@ export default function App() {
     [openMusic, musicOnResults],
   );
 
-  const showGlobalSearch = ![
-    "watch", "watch-media", "profiles", "signin", "signup", "account", "provider-not-found", "not-found",
-  ].includes(view.kind);
+  const searchVisible = showsSearch(view.kind, shellMode === "phone");
 
   return (
     <>
@@ -1115,6 +1167,8 @@ export default function App() {
         }
         data-maximized={windowMaximized ? "true" : undefined}
         data-phone-nav={phoneNavVisible ? "true" : "false"}
+        data-phone-place={phonePlace ?? undefined}
+        data-topbar={!topbarVisible ? "none" : gate ? "buttons" : undefined}
         data-platform={IS_IOS ? "ios" : nativeWindowControls ? "macos" : undefined}
         data-music={musicLoaded && !isWatchKind(view.kind) ? "on" : undefined}
       >
@@ -1154,13 +1208,19 @@ export default function App() {
 
           <div className="app-main">
             {/* "deep": the whole bar moves the window, except its buttons and fields. */}
-            <header className="topbar" data-tauri-drag-region="deep">
+            {topbarVisible && <header className="topbar" data-tauri-drag-region="deep">
               <div className="topbar-start">
                 {IS_DESKTOP && !nativeWindowControls && <WindowControls />}
-                <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
-                  <img className="brand-logo" src={appLogo} alt="" aria-hidden="true" />
-                  <span className="brand-name">Anime<b>3rb</b></span>
-                </button>
+                {phonePlace === "page" ? (
+                  <button className="topbar-back" type="button" aria-label="Back" onClick={leavePage}>
+                    <Icon name="chevron-left" size={22} />
+                  </button>
+                ) : phonePlace !== "task" && !gate && (
+                  <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
+                    <img className="brand-logo" src={appLogo} alt="" aria-hidden="true" />
+                    <span className="brand-name">Anime<b>3rb</b></span>
+                  </button>
+                )}
               </div>
               {view.kind === "music" ? (
                 <MusicSearchBox
@@ -1168,7 +1228,7 @@ export default function App() {
                   source={view.tab === "search" ? view.source ?? "all" : "all"}
                   onSearch={searchMusic}
                 />
-              ) : showGlobalSearch && (
+              ) : searchVisible && (
                 <SearchBox
                   value={searchInputValue}
                   provider={view.kind === "search" ? view.provider : undefined}
@@ -1177,7 +1237,7 @@ export default function App() {
                   onOpenTitle={openCard}
                 />
               )}
-              <div className="topbar-actions">
+              {(phonePlace === null || phonePlace === "tab") && !gate && <div className="topbar-actions">
                 <button ref={accountMenuToggleRef} className="account-menu-toggle" type="button"
                   aria-label="Account menu" aria-haspopup="menu" aria-expanded={accountMenuOpen}
                   aria-controls="account-menu" onClick={() => setAccountMenuOpen((open) => !open)}>
@@ -1228,14 +1288,15 @@ export default function App() {
                       : <button type="button" role="menuitem" onClick={() => openAccountRoute("signin")}><span className="account-menu-sign-in-icon"><Icon name="sign-out" size={16} /></span><span>Sign in</span></button>}
                   </div>
                 )}
-                <button ref={navigationMenuToggleRef} className="navigation-menu-toggle" type="button"
+                {/* Only where neither the sidebar nor the tab bar is there. */}
+                {shellMode === "tablet" && <button ref={navigationMenuToggleRef} className="navigation-menu-toggle" type="button"
                   aria-label={navigationMenuOpen ? "Close navigation" : "Open navigation"}
                   aria-expanded={navigationMenuOpen} aria-controls="app-navigation"
                   onClick={() => navigationMenuOpen ? closeNavigationMenu(true) : openNavigationMenu()}>
                   <Icon name={navigationMenuOpen ? "close" : "menu"} size={21} />
-                </button>
-              </div>
-            </header>
+                </button>}
+              </div>}
+            </header>}
 
             {(navigationMenuOpen || navigationMenuLeaving) && (
               <div
@@ -1432,7 +1493,8 @@ export default function App() {
         {view.kind === "anime" && (
           <AnimeScreen
             url={view.url}
-            onBack={() => { back(); }}
+            // Phones have Back in the top bar, where it stays while scrolling.
+            onBack={phonePlace ? undefined : leavePage}
             episodeQuery={view.episodeQuery}
             episodePage={view.episodePage}
             onEpisodeQueryChange={(episodeQuery) => go(
@@ -1498,7 +1560,7 @@ export default function App() {
             </main>
             {!isWatchKind(view.kind) && <MiniPlayer />}
             <NowPlaying />
-            <UpdateBanner />
+            <UpdateBanner paused={isWatchKind(view.kind)} />
             <StorageFullNotice />
           </div>
         </div>

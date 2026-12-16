@@ -20,37 +20,6 @@ body {
 
 /* ---------- Vibrancy chrome ---------- */
 
-.app-sidebar {
-  background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
-  backdrop-filter: saturate(180%) blur(24px);
-  border-inline-end-color: var(--line-soft);
-}
-
-.topbar {
-  border-bottom-color: var(--line-soft);
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-}
-
-/* macOS source list: sentence-case section labels, tinted selected icon. */
-.sidebar-group-label {
-  font-size: 0.75rem;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.sidebar-link {
-  min-height: 34px;
-  border-radius: var(--radius-control);
-  color: var(--text);
-}
-
-.sidebar-link svg { color: var(--muted); }
-.sidebar-link.is-active { background: var(--selection-surface); }
-.sidebar-link.is-active svg { color: var(--accent); }
-
 .account-menu-popover,
 .library-menu {
   border-color: var(--line);
@@ -120,10 +89,6 @@ body {
 
 /* ---------- Phone ---------- */
 
-/* The tab bar already holds the primary pages and Settings lives in the
-   account menu, so the duplicate drawer button is removed while it shows. */
-.app[data-shell="phone"][data-phone-nav="true"] .navigation-menu-toggle { display: none; }
-
 /* One-row header: logo, search, account. */
 .app[data-shell="phone"] .topbar:has(.searchbox) {
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -138,6 +103,59 @@ body {
 .app[data-shell="phone"] .topbar:has(.searchbox) .topbar-actions { grid-column: 3; }
 
 .app[data-shell="phone"] .searchbox input { padding-block: 6px; }
+
+/* The bar runs edge to edge, its ends line up with the page below, and logo
+   and picture are the same 36px beside the 40px search field. */
+html body .app[data-shell="phone"] .topbar {
+  column-gap: 10px;
+  margin-inline: calc(-1 * var(--app-gutter));
+  padding-inline-end: var(--app-gutter);
+}
+html body .app[data-shell="phone"]:not([data-tauri-desktop="true"]) .topbar { padding-inline-start: var(--app-gutter); }
+html body .app[data-shell="phone"]:not([data-platform="ios"]) .topbar { padding-block: 8px; }
+.app[data-shell="phone"] .brand { min-height: 40px; padding: 0; }
+.app[data-shell="phone"] .brand-logo { flex-basis: 36px; width: 36px; height: 36px; border-radius: 9px; }
+/* The picture is 36px; the button around it is 44px for the finger and takes
+   its extra from the spacing, so nothing moves. */
+html body .app[data-shell="phone"] .account-menu-toggle {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -2px -4px;
+  padding: 4px;
+}
+html body .app[data-shell="phone"] .account-menu-toggle .account-avatar { flex: none; width: 36px; height: 36px; border: 0; font-size: 13px; }
+.app[data-shell="phone"] .searchbox input { text-overflow: ellipsis; }
+
+/* A page opened from another one has only Back, in the logo's place. */
+.topbar-back {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+}
+.topbar-back:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+.app[data-shell="phone"] .topbar-back { position: relative; margin-block: 2px; }
+.app[data-shell="phone"] .topbar-back::after { content: ""; position: absolute; inset: -6px; }
+
+/* Full-screen tasks have no top bar, so the page itself clears the notch. */
+.app[data-topbar="none"] .app-main { padding-top: 10px; }
+.app[data-platform="ios"][data-topbar="none"] .app-main { padding-top: calc(env(safe-area-inset-top, 0px) + 10px); }
+
+/* Without the tab bar, a notice sits just above the edge or the mini player. */
+html body .app[data-shell="phone"][data-phone-nav="false"] .update-banner { inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+html body .app[data-shell="phone"][data-phone-nav="false"][data-music="on"] .update-banner { inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 76px); }
+
+/* The tab bar does not ride up on the keyboard while typing. */
+@media (pointer: coarse) and (max-height: 520px) {
+  .app[data-shell="phone"]:has(:is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"]), textarea):focus) .bottom-nav { display: none; }
+}
 
 /* iOS tab bar: selection is shown with the tint color, not a filled pill. */
 .app[data-shell="phone"] .bottom-nav {

@@ -265,8 +265,8 @@ assert.match(
 );
 assert.match(
   appTsx,
-  /function showsPhoneNav\([\s\S]*?kind === "home"[\s\S]*?kind === "browse"[\s\S]*?kind === "schedule"[\s\S]*?isLibraryDestination\(kind\)/s,
-  "phone navigation is limited to the primary and library destinations",
+  /function phonePlaceOf\([\s\S]*?case "anime":\s*case "settings":\s*case "account":\s*return "page";\s*case "watch":\s*case "watch-media":\s*case "profiles":\s*case "signin":\s*case "signup":\s*return "task";[\s\S]*?phoneNavVisible = phonePlace === "tab"/s,
+  "phone navigation stays off pages opened from another page and full-screen tasks",
 );
 assert.match(
   appTsx,
@@ -309,6 +309,18 @@ assert.match(
   installerRust,
   /pub fn style_window[\s\S]*?window\.set_shadow\(true\)[\s\S]*?square_corners\(&window\)/,
   "the installer restores its native shadow and square-corner treatment",
+);
+
+// Round icon buttons: every side takes the same size, and rows never squeeze them.
+const iconButtonsCss = readFileSync(new URL("../src/styles/icon-buttons.css", import.meta.url), "utf8");
+for (const side of ["width", "min-width", "height", "min-height"]) {
+  assert.match(iconButtonsCss, new RegExp(`\\n  ${side}: var\\(--icon-button\\);`), `icon buttons set their ${side} from one size`);
+}
+assert.match(iconButtonsCss, /\.music-control,[\s\S]*?\{ flex-shrink: 0; \}/, "icon buttons keep their size beside long titles");
+assert.match(
+  readFileSync(new URL("../src/styles.css", import.meta.url), "utf8").trim(),
+  /icon-buttons\.css";$/,
+  "the icon button sizes load after the older touch rules",
 );
 
 console.log("Window chrome, contained scrolling, and catalogue heading regression checks passed.");
