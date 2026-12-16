@@ -62,8 +62,8 @@ vi.mock("../lib/halo", () => ({
 
 const episode: Episode = {
   number: 1,
-  name: "Volume fixture",
-  url: "https://anime3rb.com/episode/volume-fixture/1",
+  name: "Controls fixture",
+  url: "https://anime3rb.com/episode/controls-fixture/1",
 };
 
 const directSource = {
@@ -75,16 +75,21 @@ const directSource = {
 
 afterEach(() => vi.useRealTimers());
 
+const onNext = vi.fn();
+const nextEpisode: Episode = { number: 2, name: "Second", url: "https://anime3rb.com/episode/controls-fixture/2" };
+
 const setup = () => {
+  onNext.mockClear();
   vi.useFakeTimers();
   media.current = directSource;
   const view = render(
     <Player
       url={episode.url}
-      animeName="Volume fixture"
+      animeName="Controls fixture"
       animeImage=""
       episode={episode}
-      onNext={vi.fn()}
+      next={nextEpisode}
+      onNext={onNext}
       onProgressSaved={vi.fn()}
     />,
   );
@@ -114,7 +119,7 @@ it("shows the level while a swipe changes the volume, then hides it", () => {
   act(() => { vi.advanceTimersByTime(2000); });
   expect(bar.classList.contains("is-shown")).toBe(true);
   fireEvent.pointerUp(surface, touch(290));
-  act(() => { vi.advanceTimersByTime(700); });
+  act(() => { vi.advanceTimersByTime(900); });
   expect(bar.classList.contains("is-shown")).toBe(false);
 });
 
@@ -129,4 +134,57 @@ it("starts from silence when the video is muted, and ignores a tap", () => {
   fireEvent.pointerMove(surface, touch(60));
   expect(bar.textContent).toBe("20%");
   expect(video.muted).toBe(false);
+});
+
+it("changes the volume with the up and down arrows and shows the level", () => {
+  const { video, bar } = setup();
+  video.volume = 0.5;
+  fireEvent.keyDown(window, { key: "ArrowUp" });
+  expect(video.volume).toBeCloseTo(0.55);
+  expect(bar.textContent).toBe("55%");
+  expect(bar.classList.contains("is-shown")).toBe(true);
+  fireEvent.keyDown(window, { key: "ArrowDown" });
+  fireEvent.keyDown(window, { key: "ArrowDown" });
+  expect(bar.textContent).toBe("45%");
+  act(() => { vi.advanceTimersByTime(900); });
+  expect(bar.classList.contains("is-shown")).toBe(false);
+
+  // Lowering a muted video keeps the level it returns to.
+  video.muted = true;
+  fireEvent.keyDown(window, { key: "ArrowDown" });
+  expect(bar.textContent).toBe("0%");
+  expect(video.volume).toBeCloseTo(0.45);
+});
+
+it("leaves the arrows to the page once the video is scrolled away", () => {
+  const { surface, video } = setup();
+  video.volume = 0.5;
+  surface.getBoundingClientRect = () => ({ top: -900, height: 400 }) as DOMRect;
+  expect(fireEvent.keyDown(window, { key: "ArrowUp" })).toBe(true);
+  expect(video.volume).toBeCloseTo(0.5);
+});
+
+it("goes to the next episode from its button and from Shift+N", () => {
+  const { surface } = setup();
+  fireEvent.click(surface.querySelector(".next-toggle")!);
+  fireEvent.keyDown(window, { key: "n" });
+  expect(onNext).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(window, { key: "N", shiftKey: true });
+  expect(onNext).toHaveBeenCalledTimes(2);
+  expect(onNext).toHaveBeenLastCalledWith(nextEpisode);
+});
+
+it("opens fullscreen on a double click, but not from a button or a touch", () => {
+  const { surface, video, touch } = setup();
+  const request = vi.fn(async () => {});
+  surface.requestFullscreen = request;
+  document.documentElement.requestFullscreen = request;
+  fireEvent.doubleClick(surface.querySelector(".seek-forward")!);
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.pointerDown(surface, touch(10));
+  fireEvent.doubleClick(video);
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.pointerDown(surface, { pointerType: "mouse", pointerId: 2 });
+  fireEvent.doubleClick(video);
+  expect(request).toHaveBeenCalledTimes(1);
 });

@@ -237,19 +237,22 @@ html[data-anime3rb-cinema="true"] .watch-details {
   max-width: 38ch;
 }
 
-.player-error-retry {
-  min-height: 38px;
-  padding: 0 14px;
-  border: 1px solid rgba(255, 255, 255, .28);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, .35);
+.player .player-error .player-error-retry {
+  width: auto;
+  height: auto;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .16);
   color: var(--white);
+  font-size: 13px;
+  font-weight: 600;
   pointer-events: auto;
 }
 
-.player-error-retry:hover,
-.player-error-retry:focus-visible {
-  background: rgba(255, 255, 255, .14);
+.player .player-error .player-error-retry:hover,
+.player .player-error .player-error-retry:focus-visible {
+  background: rgba(255, 255, 255, .24);
 }
 
 .player-message {
@@ -417,14 +420,10 @@ html[data-anime3rb-cinema="true"] .watch-details {
   pointer-events: none !important;
 }
 
-/* Match the rounded light pills while keeping their labels readable over the video. */
+/* The pills keep their glass while the rest of the bar is hidden. */
 .player.hide .controls .pills .pill {
-  background: rgba(15, 15, 15, .72) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, .22) !important;
+  background: rgba(30, 30, 32, .62) !important;
   box-shadow: none !important;
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
 }
 
 .player.cursor-hidden,
@@ -448,8 +447,10 @@ html[data-anime3rb-cinema="true"] .watch-details {
   padding: 0 14px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: #f1f1f1;
-  color: #0f0f0f;
+  background: rgba(30, 30, 32, .62);
+  color: var(--white);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
   font: inherit;
   font-size: 12px;
   font-weight: 700;
@@ -459,10 +460,10 @@ html[data-anime3rb-cinema="true"] .watch-details {
 }
 
 .unlock:hover {
-  background: #ffffff;
-  color: #0f0f0f;
+  background: rgba(72, 72, 74, .78);
+  color: var(--white);
 }
-.unlock:active { background: #ffffff; transform: scale(.98); }
+.unlock:active { transform: scale(.98); }
 .unlock:focus-visible { outline: 2px solid #ffffff; outline-offset: 3px; }
 
 .player:fullscreen .unlock,
@@ -493,23 +494,22 @@ html[data-anime3rb-cinema="true"] .watch-details {
   overflow: hidden;
   border: 0;
   border-radius: 10px;
-  background: #f1f1f1;
-  color: #0f0f0f;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: .015em;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  background: rgba(30, 30, 32, .62);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
   transition: background .15s ease;
 }
 
 .player .pill:hover {
   transform: none;
-  background: #ffffff;
+  background: rgba(72, 72, 74, .78);
 }
-.player .pill:active { background: #ffffff; transform: scale(.98); }
-.player .pill:focus-visible { outline: 2px solid #0f0f0f; outline-offset: 2px; }
+.player .pill:active { transform: scale(.98); }
+.player .pill:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
 .player .pill svg { flex: 0 0 auto; fill: currentColor; }
 .player .pill[hidden] { display: none; }
 
@@ -785,7 +785,33 @@ html[data-anime3rb-cinema="true"] .watch-details {
 
 /* With a mouse its buttons simply sit in the row. */
 .player-tools { display: contents; }
+
+/* Full screen: what is playing, shown with the controls. */
 .player-heading { display: none; }
+.player:not(.hide):not(.is-locked) .player-heading {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top, 0px));
+  left: max(22px, env(safe-area-inset-left, 0px));
+  z-index: 4;
+  display: grid;
+  max-width: 58%;
+  color: var(--white);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+  pointer-events: none;
+}
+.player-heading > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-heading > span + span { font-size: 12.5px; font-weight: 500; opacity: .8; }
+
+/* A mouse cannot touch the video by accident, so the lock is for touch only.
+   Another site's player shows its own title. */
+@media (hover: hover) and (pointer: fine) {
+  .player .player-tools .lock-toggle { display: none; }
+  .player.is-embedded .player-heading { display: none !important; }
+  .player-heading { font-size: 17px; }
+}
 
 .settings { position: relative; display: flex; flex: 0 0 auto; }
 
@@ -798,17 +824,27 @@ html[data-anime3rb-cinema="true"] .watch-details {
   width: max-content;
   max-width: min(320px, calc(100vw - 32px));
   max-height: calc(100dvh - 20px);
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
-  box-shadow: var(--shadow-popover);
+  padding: 5px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .18), var(--shadow-popover);
   color: var(--text);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  -webkit-backdrop-filter: blur(28px) saturate(170%);
-  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  /* Grows from the settings button, like the app's other menus. */
+  transform-origin: bottom right;
+  animation: player-menu-in var(--motion-menu) var(--spring);
+}
+@keyframes player-menu-in {
+  from { opacity: 0; transform: scale(.9); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player .panel { animation: none; }
 }
 
 .panel[hidden] { display: none; }
@@ -949,8 +985,8 @@ html[data-anime3rb-cinema="true"] .watch-details {
 }
 
 .player .cinematic-option .toggle-switch {
-  --accent: #ffffff;
-  --accent-contrast: #090909;
+  --accent: #0a84ff;
+  --accent-contrast: #ffffff;
 }
 
 .player .toggle-switch.is-on {
@@ -1000,18 +1036,18 @@ html[data-anime3rb-cinema="true"] .watch-details {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(245, 245, 247, .92);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .3);
-  color: #0f0f0f;
+  background: rgba(30, 30, 32, .62);
+  box-shadow: none;
+  color: var(--white);
   opacity: 1;
   transform: translate(-50%, -50%) scale(.96);
   transition: opacity .18s ease, transform .18s ease;
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
 }
 
 .player .center:hover,
-.player .center:focus-visible { opacity: .88; transform: translate(-50%, -50%) scale(1); }
+.player .center:focus-visible { background: rgba(72, 72, 74, .78); transform: translate(-50%, -50%) scale(1); }
 .player .center:focus-visible { outline: 2px solid #f1f1f1; outline-offset: 3px; }
 .player .center svg { width: 26px; height: 26px; fill: currentColor; margin-inline-start: 2px; }
 
@@ -1184,8 +1220,10 @@ html[data-anime3rb-cinema="true"] .watch-details {
   backdrop-filter: none;
 }
 @media (hover: none), (pointer: coarse) {
+  .unlock,
+  .player .controls .pills .pill,
   .player.hide .controls .pills .pill {
-    background: rgba(15, 15, 15, .86) !important;
+    background: rgba(30, 30, 32, .86) !important;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

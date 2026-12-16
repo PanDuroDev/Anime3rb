@@ -1243,6 +1243,25 @@ export default function Player({
     setFullscreenError("Fullscreen is unavailable in this window.");
   }, [fullscreen, theater]);
 
+  const showVolumeLevel = useCallback((hideLater: boolean) => {
+    const node = video.current;
+    if (!node) return;
+    if (volumeFeedbackTimer.current !== null) window.clearTimeout(volumeFeedbackTimer.current);
+    volumeFeedbackTimer.current = null;
+    setVolumeFeedback({ shown: true, level: node.muted ? 0 : Math.round(node.volume * 100) });
+    if (!hideLater) return;
+    volumeFeedbackTimer.current = window.setTimeout(() => {
+      volumeFeedbackTimer.current = null;
+      setVolumeFeedback((current) => ({ ...current, shown: false }));
+    }, 900);
+  }, []);
+
+  const goToNext = useCallback(() => {
+    if (latestLocked.current || !next) return;
+    armEpisodeAutoplay(next.url);
+    onNext(next);
+  }, [next, onNext]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
@@ -1285,6 +1304,27 @@ export default function Player({
       } else if (event.key === "ArrowRight") {
         event.preventDefault();
         seekBy(5);
+      } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        const node = video.current;
+        const rect = wrap.current?.getBoundingClientRect();
+        if (!node || !rect) return;
+        // Once the page is scrolled past the video, the arrows scroll it.
+        const middle = rect.top + rect.height / 2;
+        if (middle < 0 || middle > window.innerHeight) return;
+        event.preventDefault();
+        const up = event.key === "ArrowUp";
+        // Down on a muted video has nothing to lower and keeps its level.
+        if (up || !node.muted) {
+          const level = (node.muted ? 0 : Math.round(node.volume * 100)) + (up ? 5 : -5);
+          node.volume = Math.min(100, Math.max(0, level)) / 100;
+          node.muted = node.volume === 0;
+          syncVolume();
+        }
+        showVolumeLevel(true);
+      } else if (key === "n" && event.shiftKey) {
+        if (event.repeat || !next) return;
+        event.preventDefault();
+        goToNext();
       } else if (key === "f") {
         if (event.repeat) return;
         event.preventDefault();
@@ -1292,12 +1332,14 @@ export default function Player({
       } else if (key === "m") {
         if (event.repeat) return;
         event.preventDefault();
-        if (video.current) video.current.muted = !video.current.muted;
+        if (!video.current) return;
+        video.current.muted = !video.current.muted;
+        showVolumeLevel(true);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [seekBy, toggle, toggleFullscreen]);
+  }, [goToNext, next, seekBy, showVolumeLevel, syncVolume, toggle, toggleFullscreen]);
 
   useEffect(() => {
     const onFull = () => {
@@ -1544,9 +1586,7 @@ export default function Player({
           node.volume = Math.min(1, Math.max(0, gesture.startVolume + delta / wrap.current.clientHeight));
           node.muted = node.volume === 0;
           syncVolume();
-          if (volumeFeedbackTimer.current !== null) window.clearTimeout(volumeFeedbackTimer.current);
-          volumeFeedbackTimer.current = null;
-          setVolumeFeedback({ shown: true, level: Math.round(node.volume * 100) });
+          showVolumeLevel(false);
         }
         return;
       }
@@ -1558,12 +1598,7 @@ export default function Player({
     const gesture = touchGesture.current;
     if (gesture?.pointerId !== pointerId) return;
     touchGesture.current = null;
-    if (!gesture.active) return;
-    if (volumeFeedbackTimer.current !== null) window.clearTimeout(volumeFeedbackTimer.current);
-    volumeFeedbackTimer.current = window.setTimeout(() => {
-      volumeFeedbackTimer.current = null;
-      setVolumeFeedback((current) => ({ ...current, shown: false }));
-    }, 700);
+    if (gesture.active) showVolumeLevel(true);
   };
 
   const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -1691,6 +1726,14 @@ export default function Player({
         event.preventDefault();
         event.stopPropagation();
       }}
+      onDoubleClick={(event) => {
+        // The first click of the pair paused and the second resumed. On touch a
+        // double tap seeks instead.
+        if (latestLocked.current || pointerType.current === "touch") return;
+        const target = event.target as HTMLElement;
+        if (!target.closest(".center") && target.closest("button, input, .controls, .player-error")) return;
+        void toggleFullscreen();
+      }}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
@@ -1755,7 +1798,7 @@ export default function Player({
           {formatTime(time)} / {formatTime(duration)}
         </div>
       )}
-      {/* Full screen on touch screens hides the page's own title. */}
+      {/* Full screen hides the page's own title. */}
       {fullscreen && (
         <div className="player-heading" dir="auto" aria-hidden="true">
           <span>{animeName}</span>
@@ -1830,12 +1873,7 @@ export default function Player({
             className="pill next"
             type="button"
             hidden={!showNext}
-            onClick={() => {
-              if (!latestLocked.current && next) {
-                armEpisodeAutoplay(next.url);
-                onNext(next);
-              }
-            }}
+            onClick={goToNext}
             title={next?.name}
           >
             {nextCue && (
@@ -1933,13 +1971,25 @@ export default function Player({
             type="button"
             onClick={toggle}
             aria-label={ended ? "Replay" : playing ? "Pause" : "Play"}
+            title={`${ended ? "Replay" : playing ? "Pause" : "Play"} (Space)`}
           >
             <Icon name={playing ? "pause" : ended ? "refresh" : "play"} />
           </button>
-          <button className="btn seek-back" type="button" onClick={() => seekBy(-10)} aria-label="Back 10 seconds">
+          {next && (
+            <button
+              className="btn next-toggle"
+              type="button"
+              onClick={goToNext}
+              aria-label="Next episode"
+              title={`Next: ${next.name || `Episode ${next.number}`} (Shift+N)`}
+            >
+              <Icon name="skip-next" />
+            </button>
+          )}
+          <button className="btn seek-back" type="button" onClick={() => seekBy(-10)} aria-label="Back 10 seconds" title="Back 10 seconds">
             <Icon name="rewind-back-10" />
           </button>
-          <button className="btn seek-forward" type="button" onClick={() => seekBy(10)} aria-label="Forward 10 seconds">
+          <button className="btn seek-forward" type="button" onClick={() => seekBy(10)} aria-label="Forward 10 seconds" title="Forward 10 seconds">
             <Icon name="rewind-forward-10" />
           </button>
           <div className="volume-wrap">
@@ -1953,6 +2003,7 @@ export default function Player({
                 syncVolume();
               }}
               aria-label="Mute"
+              title={`${muted ? "Unmute" : "Mute"} (M)`}
               aria-pressed={muted}
             >
               <Icon name={muted || volume === 0 ? "volume-mute" : "volume"} />
@@ -1989,6 +2040,7 @@ export default function Player({
               type="button"
               onClick={() => { void toggleTheaterMode(); }}
               aria-label="Theater mode"
+              title={theater ? "Exit theater mode" : "Theater mode"}
               aria-pressed={theater}
             >
               <Icon name="cinema" />
@@ -2029,6 +2081,7 @@ export default function Player({
                 setMenu(!menu);
               }}
               aria-label="Settings"
+              title="Settings"
               aria-haspopup="dialog"
               aria-expanded={menu}
               aria-controls="player-settings-panel"
@@ -2099,7 +2152,7 @@ export default function Player({
                     >
                       <span>Playback speed</span>
                       <span className="settings-value">{formatPlaybackRate(playbackRate)}</span>
-                      <Icon name="arrow-right" size={16} />
+                      <Icon name="chevron-right" size={16} />
                     </button>
                   )}
                   {serverOptions.length > 1 && (
@@ -2111,7 +2164,7 @@ export default function Player({
                     >
                       <span>Server</span>
                       <span className="settings-value">{currentServer?.displayName ?? ""}</span>
-                      <Icon name="arrow-right" size={16} />
+                      <Icon name="chevron-right" size={16} />
                     </button>
                   )}
                   {trackControlsAvailable && (
@@ -2122,7 +2175,7 @@ export default function Player({
                       aria-label="Open subtitle and audio track settings"
                     >
                       <span>Subtitles and audio</span>
-                      <Icon name="arrow-right" size={16} />
+                      <Icon name="chevron-right" size={16} />
                     </button>
                   )}
                   {!isEmbeddedSource && transcriptCues.length > 0 && (
@@ -2133,7 +2186,7 @@ export default function Player({
                       aria-label="Open transcript"
                     >
                       <span>Transcript</span>
-                      <Icon name="arrow-right" size={16} />
+                      <Icon name="chevron-right" size={16} />
                     </button>
                   )}
                   <button
@@ -2144,7 +2197,7 @@ export default function Player({
                   >
                     <span>Quality</span>
                     {currentQualityLabel && <span className="settings-value">{currentQualityLabel}</span>}
-                    <Icon name="arrow-right" size={16} />
+                    <Icon name="chevron-right" size={16} />
                   </button>
                 </>
               ) : settingsPage === "speed" ? (
@@ -2156,7 +2209,7 @@ export default function Player({
                       onClick={() => setSettingsPage("main")}
                       aria-label="Back to settings"
                     >
-                      <Icon name="arrow-right" size={16} />
+                      <Icon name="chevron-right" size={16} />
                     </button>
                     <span className="panel-title">Playback speed</span>
                   </div>
@@ -2193,7 +2246,7 @@ export default function Player({
                       onClick={() => setSettingsPage("main")}
                       aria-label="Back to settings"
                     >
-                      <Icon name="arrow-right" size={16} />
+                      <Icon name="chevron-right" size={16} />
                     </button>
                     <span className="panel-title">Server</span>
                   </div>
@@ -2235,7 +2288,7 @@ export default function Player({
                 <>
                   <div className="panel-header">
                     <button className="panel-back" type="button" onClick={() => setSettingsPage("main")} aria-label="Back to settings">
-                      <Icon name="arrow-right" size={16} />
+                      <Icon name="chevron-right" size={16} />
                     </button>
                     <span className="panel-title">Subtitles and audio</span>
                   </div>
@@ -2295,7 +2348,7 @@ export default function Player({
                 <>
                   <div className="panel-header">
                     <button className="panel-back" type="button" onClick={() => setSettingsPage("main")} aria-label="Back to settings">
-                      <Icon name="arrow-right" size={16} />
+                      <Icon name="chevron-right" size={16} />
                     </button>
                     <span className="panel-title">{providerTranscript?.label || "Transcript"}</span>
                   </div>
@@ -2335,7 +2388,7 @@ export default function Player({
                       onClick={() => setSettingsPage("main")}
                       aria-label="Back to settings"
                     >
-                      <Icon name="arrow-right" size={16} />
+                      <Icon name="chevron-right" size={16} />
                     </button>
                     <span className="panel-title">Quality</span>
                   </div>
@@ -2424,6 +2477,7 @@ export default function Player({
             type="button"
             onClick={() => { void toggleFullscreen(); }}
             aria-label="Fullscreen"
+            title={`${fullscreen ? "Exit fullscreen" : "Fullscreen"} (F)`}
           >
             <Icon name={fullscreen ? "fullscreen-exit" : "fullscreen"} />
           </button>

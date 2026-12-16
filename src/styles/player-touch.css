@@ -42,7 +42,7 @@
   }
   .player .controls .seek-wrap { order: 3; }
   .player.hide .controls .row { display: none; }
-  .player .controls :is(.play-toggle, .volume-wrap, .grow),
+  .player .controls :is(.play-toggle, .next-toggle, .volume-wrap, .grow),
   .player .player-mobile-time { display: none; }
   .player .controls .time {
     display: block;
@@ -92,6 +92,7 @@
     right: 4px;
     left: auto;
     max-height: min(70dvh, 440px);
+    transform-origin: top right;
   }
   .player:fullscreen .controls .panel,
   .player:-webkit-full-screen .controls .panel,
@@ -136,24 +137,6 @@
   .player:is(.is-native-fullscreen, .theater) .controls .seek-forward { transform: translateX(120px); }
   .player:fullscreen .controls .seek-back { transform: translateX(-120px); }
   .player:fullscreen .controls .seek-forward { transform: translateX(120px); }
-
-  /* Full screen: what is playing, opposite the settings. */
-  .player:not(.hide):not(.is-locked) .player-heading {
-    position: absolute;
-    top: max(16px, env(safe-area-inset-top, 0px));
-    left: max(22px, env(safe-area-inset-left, 0px));
-    z-index: 4;
-    display: grid;
-    max-width: 58%;
-    color: #fff;
-    font-size: 15px;
-    font-weight: 650;
-    line-height: 1.35;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
-    pointer-events: none;
-  }
-  .player-heading > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .player-heading > span + span { font-size: 12.5px; font-weight: 500; opacity: .8; }
 
   /* Another site's player has its own controls: only settings is ours. */
   .player.is-embedded .controls { background: none; }
