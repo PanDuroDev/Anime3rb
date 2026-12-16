@@ -1,0 +1,66 @@
+import mark from "../assets/splash-mark.svg?raw";
+import { applyStoredTheme } from "./use-theme-preference";
+
+const SHOWN_KEY = "kurogane.splash-shown";
+/** The length of the drawing in splash.css, then its fade. */
+export const SPLASH_MS = 2150;
+export const SPLASH_LEAVE_MS = 280;
+
+/** True once per launch. sessionStorage survives a reload but not a restart. */
+function firstShowing(): boolean {
+  try {
+    if (sessionStorage.getItem(SHOWN_KEY)) return false;
+    sessionStorage.setItem(SHOWN_KEY, "1");
+    return true;
+  } catch {
+    // Without sessionStorage a reload cannot be told from a launch.
+    return false;
+  }
+}
+
+function prefersReducedMotion(): boolean {
+  return typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * Covers the app with the opening splash. Returns the function that starts the
+ * drawing: call it after the first render, so mounting the app does not eat
+ * the first frames. A tap or a key press skips the splash.
+ */
+export function showSplash(): () => void {
+  if (prefersReducedMotion() || !firstShowing()) return () => {};
+  applyStoredTheme();
+
+  const splash = document.createElement("div");
+  splash.className = "splash";
+  splash.setAttribute("aria-hidden", "true");
+  splash.innerHTML = mark;
+  document.body.append(splash);
+
+  let endTimer: number | undefined;
+  let leaving = false;
+  const leave = () => {
+    if (leaving) return;
+    leaving = true;
+    window.clearTimeout(endTimer);
+    window.removeEventListener("keydown", leave, true);
+    splash.classList.add("is-leaving");
+    window.setTimeout(() => splash.remove(), SPLASH_LEAVE_MS);
+  };
+  splash.addEventListener("pointerdown", leave);
+  window.addEventListener("keydown", leave, true);
+
+  let started = false;
+  const start = () => {
+    if (started) return;
+    started = true;
+    splash.classList.add("is-playing");
+    if (!leaving) endTimer = window.setTimeout(leave, SPLASH_MS);
+  };
+  return () => {
+    requestAnimationFrame(() => requestAnimationFrame(start));
+    // A hidden window gets no animation frames; the splash must still end.
+    window.setTimeout(start, 500);
+  };
+}

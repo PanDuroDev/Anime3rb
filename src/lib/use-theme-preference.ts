@@ -17,6 +17,16 @@ function readSystemTheme(): ResolvedTheme {
   }
 }
 
+function applyTheme(theme: ResolvedTheme): void {
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+}
+
+/** Sets the saved theme before React renders, for the opening splash. */
+export function applyStoredTheme(): void {
+  applyTheme(resolveThemePreference(getPreference("theme"), readSystemTheme()));
+}
+
 /** Apply the shared Settings theme globally and keep System in sync with the OS. */
 export function useThemePreference() {
   const [themePreference, setThemePreferenceState] = useState<ThemePreference>(
@@ -50,8 +60,7 @@ export function useThemePreference() {
   }, []);
 
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = resolvedTheme;
-    document.documentElement.style.colorScheme = resolvedTheme;
+    applyTheme(resolvedTheme);
   }, [resolvedTheme]);
 
   const setThemePreference = useCallback((preference: ThemePreference) => {

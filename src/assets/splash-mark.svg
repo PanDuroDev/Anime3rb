@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="92 122.5 840 840">
+<defs>
+<linearGradient id="splash-blue" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="840"><stop stop-color="#64D2FF"/><stop offset="1" stop-color="#0A6CFF"/></linearGradient>
+<linearGradient id="splash-sg"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<mask id="splash-mk" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1124">
+<path d="M262 542L474.48 754.48A186 186 0 0 0 792 622.96V276" fill="none" stroke="#fff" stroke-width="108" stroke-linecap="round"/></mask>
+<mask id="splash-mh" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1124">
+<path class="splash-u" pathLength="1" d="M262 542L474.48 754.48A186 186 0 0 0 792 622.96V276" fill="none" stroke="#fff" stroke-width="108" stroke-linecap="round" stroke-linejoin="round"/></mask>
+<filter id="splash-bl" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1124"><feGaussianBlur stdDeviation="20"/></filter></defs>
+<g class="splash-mark">
+<path class="splash-u" pathLength="1" d="M262 542L474.48 754.48A186 186 0 0 0 792 622.96V276" fill="none" stroke="url(#splash-blue)" stroke-width="108" stroke-linecap="round" stroke-linejoin="round"/>
+<g mask="url(#splash-mh)">
+<g filter="url(#splash-bl)">
+<path class="splash-head" pathLength="1" d="M262 542L474.48 754.48A186 186 0 0 0 792 622.96V276" fill="none" stroke="#E6F8FF" stroke-width="108" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+<g mask="url(#splash-mk)">
+<g class="splash-sheen">
+<rect x="0" y="100" width="260" height="900" transform="skewX(-18)" fill="url(#splash-sg)"/></g></g>
+<path class="splash-arm" pathLength="1" d="M232 512L468 276" fill="none" stroke="currentColor" stroke-width="108" stroke-linecap="round" stroke-linejoin="round"/>
+<path class="splash-stem" pathLength="1" d="M232 276V809" fill="none" stroke="currentColor" stroke-width="108" stroke-linecap="round" stroke-linejoin="round"/></g>
+<circle class="splash-ring" cx="560" cy="512" r="112" fill="none" stroke-width="12"/>
+<g class="splash-play">
+<path d="M510.3 420L659.4 512L510.3 604Z" fill="currentColor" stroke="currentColor" stroke-width="44" stroke-linejoin="round"/></g></svg>
