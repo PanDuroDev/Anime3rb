@@ -341,9 +341,13 @@ pub(crate) fn closed_host(host: &str) -> bool {
     CLOSED_HOSTS.contains(&host.trim_start_matches("www."))
 }
 
-/// ok.ru answers 200 for a video it took down, with a notice where the
-/// player's options would be.
+/// Hosts answer 200 for a video they took down. ok.ru puts a notice where the
+/// player's options would be; uqload, vidspeed, 1vid and their kind send one
+/// sentence instead of the player.
 fn video_removed(host: &str, html: &str) -> bool {
+    if html.len() < 2048 && html.contains("File is no longer available as it expired or has been deleted") {
+        return true;
+    }
     host == "ok.ru" && html.contains("vp_video_stub_txt") && !html.contains("data-options")
 }
 
@@ -1033,11 +1037,14 @@ mod tests {
     }
 
     #[test]
-    fn a_video_ok_ru_took_down_is_recognised() {
+    fn a_video_the_host_took_down_is_recognised() {
         let removed = r#"<div class="vp_video_stub_txt">removed</div>"#;
         assert!(video_removed("ok.ru", removed));
         assert!(!video_removed("ok.ru", r#"<div data-options="{}"></div><div class="vp_video_stub_txt"></div>"#));
         assert!(!video_removed("other.example", removed));
+        let deleted = "<div>File is no longer available as it expired or has been deleted.</div>";
+        assert!(video_removed("uqload.vc", deleted));
+        assert!(!video_removed("uqload.vc", &format!("{deleted}{}", "x".repeat(4096))));
     }
 
     #[tokio::test]
