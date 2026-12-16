@@ -34,51 +34,31 @@ function readRule(css, selector) {
   return declarations;
 }
 
-// Contract copied from the pre-redesign foundation.css. The player must keep
-// these exact effective tokens in both themes even as app-wide tokens evolve.
-const darkTokens = {
-  "--accent": "#2563eb",
-  "--accent-contrast": "#dbeafe",
-  "--accent-tint": "rgba(37, 99, 235, .16)",
-  "--accent-tint-strong": "rgba(37, 99, 235, .28)",
-  "--bg": "#0f0f0f",
-  "--black": "#000000",
-  "--line": "#2c2c2c",
-  "--line-strong": "#3b3b3b",
-  "--focus-ring": "#93c5fd",
-  "--muted": "#a3a3a3",
-  "--radius-md": "12px",
-  "--radius-pill": "999px",
-  "--radius-xs": "6px",
-  "--scrollbar-thumb": "#454545",
-  "--scrollbar-thumb-hover": "#666666",
-  "--shadow-popover": "0 8px 24px rgba(0, 0, 0, .35)",
-  "--soft": "#272727",
-  "--text": "#f1f1f1",
-  "--white": "#ffffff",
-};
-
-const lightTokens = {
-  "--accent": "#2563eb",
+// The player sits on a video, so it keeps the app's dark macOS colours in both
+// themes. These exact tokens must hold even as app-wide tokens evolve.
+const playerTokens = {
+  "--accent": "#0a84ff",
   "--accent-contrast": "#ffffff",
-  "--accent-tint": "rgba(37, 99, 235, .09)",
-  "--accent-tint-strong": "rgba(37, 99, 235, .16)",
-  "--bg": "#f4f6fa",
+  "--accent-tint": "rgba(10, 132, 255, .16)",
+  "--accent-tint-strong": "rgba(10, 132, 255, .28)",
+  "--bg": "#2c2c2e",
   "--black": "#000000",
-  "--line": "#d8e0ea",
-  "--line-strong": "#b8c4d3",
-  "--focus-ring": "#2563eb",
-  "--muted": "#5d687b",
+  "--line": "rgba(255, 255, 255, .12)",
+  "--line-strong": "#8e8e93",
+  "--focus-ring": "#409cff",
+  "--muted": "#bdbdc1",
   "--radius-md": "12px",
   "--radius-pill": "999px",
   "--radius-xs": "6px",
-  "--scrollbar-thumb": "#c2cbd7",
-  "--scrollbar-thumb-hover": "#9eabba",
-  "--shadow-popover": "0 8px 24px rgba(15, 23, 42, .14)",
-  "--soft": "#e9edf3",
-  "--text": "#172033",
+  "--scrollbar-thumb": "#555557",
+  "--scrollbar-thumb-hover": "#6e6e70",
+  "--shadow-popover": "0 12px 32px rgba(0, 0, 0, .35), 0 2px 6px rgba(0, 0, 0, .2)",
+  "--soft": "rgba(255, 255, 255, .12)",
+  "--text": "#f5f5f7",
   "--white": "#ffffff",
 };
+const darkTokens = playerTokens;
+const lightTokens = playerTokens;
 
 const playerVariables = new Set(
   [...playerCss.matchAll(/var\(\s*(--[\w-]+)/g)].map((match) => match[1]),
@@ -90,8 +70,13 @@ assert.equal(volumeRule["--volume-progress"], "100%");
 playerVariables.delete("--volume-progress");
 // Shared motion token used by both the Settings screen and player switch.
 playerVariables.delete("--transition-fast");
+// Shared menu motion, used by every menu in the app.
+playerVariables.delete("--motion-menu");
+playerVariables.delete("--spring");
 // Each loading-indicator spoke sets its own index inline; not a theme token.
 playerVariables.delete("--spoke");
+// The volume swipe bar sets its level inline; not a theme token.
+playerVariables.delete("--level");
 // The window's corner radius clips the Cinematic light glow; window shape, not a theme token.
 playerVariables.delete("--window-overlay-radius");
 
@@ -113,14 +98,14 @@ for (const [variable, expected] of Object.entries(darkTokens)) {
   assert.equal(
     darkRule[variable],
     expected,
-    "Dark player token drifted from its pre-redesign value: " + variable,
+    "Dark player token drifted: " + variable,
   );
 }
 for (const [variable, expected] of Object.entries(lightTokens)) {
   assert.equal(
     lightRule[variable],
     expected,
-    "Light player token drifted from its pre-redesign value: " + variable,
+    "Light player token drifted: " + variable,
   );
 }
 
@@ -143,8 +128,8 @@ assert.ok(
   !playerComponent.includes("linear-gradient(to right, #2563eb"),
   "The progress fill must not retain the old blue accent.",
 );
-assert.equal(settingsPanelRule["border-radius"], "14px");
-assert.equal(settingsPanelRule["box-shadow"], "var(--shadow-popover)");
+assert.equal(settingsPanelRule["border-radius"], "12px");
+assert.ok(settingsPanelRule["box-shadow"].endsWith("var(--shadow-popover)"));
 assert.ok(settingsPanelRule["backdrop-filter"].startsWith("blur("), "The settings menu must be translucent.");
 assert.equal(settingsBackRule["border-radius"], "var(--radius-xs)");
 assert.equal(settingsOptionRule["border-radius"], "var(--radius-xs)");
@@ -169,7 +154,8 @@ assert.ok(playerCss.includes(".player .btn:focus-visible:not(:disabled)"));
 assert.ok(playerCss.includes(".player .btn:active:not(:disabled)"));
 assert.equal(pillRule["border-radius"], "10px");
 assert.equal(pillHoverRule.transform, "none", "Next and Skip must not lift on hover.");
-assert.equal(pillHoverRule.background, "#ffffff");
+assert.equal(pillRule.background, "rgba(30, 30, 32, .62)", "Next and Skip are dark glass.");
+assert.equal(centerButtonRule.background, pillRule.background, "The centre button shares the pills' glass.");
 assert.equal(nextHoverLabelRule["border-radius"], "0");
 assert.equal(nextHoverLabelRule.padding, "0");
 assert.equal(nextHoverLabelRule.border, "0");
@@ -179,12 +165,14 @@ assert.equal(nextLabelRule.padding, "2px 0");
 assert.equal(nextHoverLabelContainerRule.color, "#ffffff");
 assert.equal(nextHoverLabelContainerRule.background, "rgba(15, 15, 15, .4)");
 assert.ok(playerCss.includes(".player .pill:focus-visible"));
+const hiddenRowRule = readRule(playerCss, ".player.hide .row");
+assert.equal(hiddenRowRule.visibility, "hidden");
+assert.ok(!Object.hasOwn(hiddenRowRule, "display"), "Skip and Next must stay in place when the controls hide.");
 assert.equal(unlockRule["border-radius"], "var(--radius-pill)");
 assert.equal(unlockRule["min-height"], "36px");
-assert.equal(unlockRule.background, "#f1f1f1");
-assert.equal(unlockRule.color, "#0f0f0f");
-assert.equal(unlockHoverRule.background, "#ffffff");
-assert.equal(unlockHoverRule.color, "#0f0f0f");
+assert.equal(unlockRule.background, pillRule.background);
+assert.equal(unlockRule.color, "var(--white)");
+assert.equal(unlockHoverRule.color, "var(--white)");
 assert.ok(
   playerComponent.includes('<Icon name="unlock" size={18} />'),
   "Unlock icon should match the 18px Next and Skip action icons.",
@@ -275,8 +263,8 @@ const playerSwitchOnRule = readRule(playerCss, ".player .toggle-switch.is-on");
 const playerSwitchThumbRule = readRule(playerCss, ".player .toggle-switch-thumb");
 const playerSwitchOnThumbRule = readRule(playerCss, ".player .toggle-switch.is-on .toggle-switch-thumb");
 
-assert.equal(cinematicSwitchTokens["--accent"], "#ffffff");
-assert.equal(cinematicSwitchTokens["--accent-contrast"], "#090909");
+assert.equal(cinematicSwitchTokens["--accent"], "#0a84ff");
+assert.equal(cinematicSwitchTokens["--accent-contrast"], "#ffffff");
 
 for (const property of ["display", "width", "height", "padding", "border", "background", "transition"]) {
   assert.equal(
@@ -334,7 +322,7 @@ assert.ok(
 assert.equal(darkRule.color, "var(--text)");
 assert.equal(
   darkRule["font-family"],
-  '"Segoe UI", Tahoma, system-ui, sans-serif',
+  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "IBM Plex Sans Arabic", Tahoma, Arial, sans-serif',
 );
 
 console.log(

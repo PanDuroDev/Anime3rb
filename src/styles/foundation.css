@@ -321,51 +321,32 @@ input { font: inherit; }
  * Player.css and Player.tsx remain unchanged; scope the compatibility layer
  * here so future global token changes cannot restyle the playback surface.
  */
-.player {
-  --accent: #2563eb;
-  --accent-contrast: #dbeafe;
-  --accent-tint: rgba(37, 99, 235, .16);
-  --accent-tint-strong: rgba(37, 99, 235, .28);
-  --bg: #0f0f0f;
+/* Controls over a video stay dark in both themes, like Apple's player. These
+   are the app's dark colours, pinned so the light theme cannot reach them. */
+.player,
+:root[data-theme="light"] .player {
+  --accent: #0a84ff;
+  --accent-contrast: #ffffff;
+  --accent-tint: rgba(10, 132, 255, .16);
+  --accent-tint-strong: rgba(10, 132, 255, .28);
+  --bg: #2c2c2e;
   --black: #000000;
-  --line: #2c2c2c;
-  --line-strong: #3b3b3b;
-  --focus-ring: #93c5fd;
-  --muted: #a3a3a3;
+  --line: rgba(255, 255, 255, .12);
+  --line-strong: #8e8e93;
+  --focus-ring: #409cff;
+  --muted: #bdbdc1;
   --radius-md: 12px;
   --radius-pill: 999px;
   --radius-xs: 6px;
-  --scrollbar-thumb: #454545;
-  --scrollbar-thumb-hover: #666666;
-  --shadow-popover: 0 8px 24px rgba(0, 0, 0, .35);
-  --soft: #272727;
-  --text: #f1f1f1;
+  --scrollbar-thumb: #555557;
+  --scrollbar-thumb-hover: #6e6e70;
+  --shadow-popover: 0 12px 32px rgba(0, 0, 0, .35), 0 2px 6px rgba(0, 0, 0, .2);
+  --soft: rgba(255, 255, 255, .12);
+  --text: #f5f5f7;
   --white: #ffffff;
 
   /* Body typography and color are inherited as computed values, so pin them
      on the player instead of relying on child custom-property overrides. */
   color: var(--text);
-  font-family: "Segoe UI", Tahoma, system-ui, sans-serif;
-}
-
-:root[data-theme="light"] .player {
-  --accent: #2563eb;
-  --accent-contrast: #ffffff;
-  --accent-tint: rgba(37, 99, 235, .09);
-  --accent-tint-strong: rgba(37, 99, 235, .16);
-  --bg: #f4f6fa;
-  --black: #000000;
-  --line: #d8e0ea;
-  --line-strong: #b8c4d3;
-  --focus-ring: #2563eb;
-  --muted: #5d687b;
-  --radius-md: 12px;
-  --radius-pill: 999px;
-  --radius-xs: 6px;
-  --scrollbar-thumb: #c2cbd7;
-  --scrollbar-thumb-hover: #9eabba;
-  --shadow-popover: 0 8px 24px rgba(15, 23, 42, .14);
-  --soft: #e9edf3;
-  --text: #172033;
-  --white: #ffffff;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "IBM Plex Sans Arabic", Tahoma, Arial, sans-serif;
 }
