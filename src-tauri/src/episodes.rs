@@ -322,7 +322,7 @@ mod desktop {
         let taken = AtomicBool::new(false);
         let events = signals.clone();
         let window = WebviewWindowBuilder::new(&app, label, WebviewUrl::External(url))
-            .title("Anime3rb - Download")
+            .title("Kurogane - Download")
             .inner_size(560.0, 640.0)
             .center()
             .on_navigation(|url| url.as_str() == "about:blank" || valid_video_source_url(url.as_str()))

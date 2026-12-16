@@ -4,7 +4,7 @@ import { expectedAndroidApkNames } from "./verify-android-apks.mjs";
 
 const asset = (name) => ({
   name,
-  browser_download_url: `https://github.com/PanDuroDev/Anime3rb/releases/download/v1.0.0/${name}`,
+  browser_download_url: `https://github.com/PanDuroDev/Kurogane/releases/download/v1.0.0/${name}`,
 });
 
 const fixtures = [
@@ -68,7 +68,7 @@ assert.equal(
 // APK with this same matcher, so a name it cannot read would end their updates.
 const versionedFixtures = expectedAndroidApkNames("0.9.2").map(asset);
 for (const abi of ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]) {
-  assert.equal(selectCompatibleApk(versionedFixtures, [abi])?.name, `Anime3rb_0.9.2_${abi}.apk`);
+  assert.equal(selectCompatibleApk(versionedFixtures, [abi])?.name, `Kurogane_0.9.2_${abi}.apk`);
 }
 
 console.log("Android updater ABI selection tests passed.");

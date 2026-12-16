@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Anime3rb",
+  "productName": "Kurogane",
   "version": "0.9.1",
-  "identifier": "app.anime3rb.player",
+  "identifier": "app.kurogane.player",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Anime3rb",
+        "title": "Kurogane",
         "width": 1280,
         "height": 820,
         "minWidth": 360,
@@ -56,7 +56,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY5QTRDMThDNUVDMUIwOTMKUldTVHNNRmVqTUdrYWNPek9EeUJST3FjVGtkTXlYSUdxcWlEZm1FSlNqSXpZN1EvRnJWbCtDaTMK",
       "endpoints": [
-        "https://github.com/PanDuroDev/Anime3rb/releases/latest/download/latest.json"
+        "https://github.com/PanDuroDev/Kurogane/releases/latest/download/latest.json"
       ],
       "requireSignedVersion": true,
       "windows": {
@@ -66,13 +66,13 @@
     "deep-link": {
       "desktop": {
         "schemes": [
-          "anime3rb"
+          "kurogane"
         ]
       },
       "mobile": [
         {
           "scheme": [
-            "anime3rb"
+            "kurogane"
           ],
           "appLink": false
         }
@@ -91,6 +91,9 @@
       "icons/icon.ico"
     ],
     "windows": {
+      "wix": {
+        "upgradeCode": "b54c380f-07a8-59c8-92df-ba6930c4fa4d"
+      },
       "nsis": {
         "template": "nsis/installer.nsi",
         "headerImage": "nsis/header.bmp",
@@ -103,12 +106,19 @@
     "linux": {
       "deb": {
         "section": "video",
+        "provides": ["anime3rb"],
+        "conflicts": ["anime3rb"],
+        "replaces": ["anime3rb"],
         "depends": [
           "gstreamer1.0-plugins-base",
           "gstreamer1.0-plugins-good",
           "gstreamer1.0-plugins-bad",
           "gstreamer1.0-libav"
         ]
+      },
+      "rpm": {
+        "provides": ["anime3rb"],
+        "obsoletes": ["anime3rb"]
       },
       "appimage": {
         "bundleMediaFramework": true

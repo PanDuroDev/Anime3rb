@@ -89,7 +89,7 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
                 <h2 id="update-window-title">
                   {phase === "current" ? "You're up to date" : phase === "check-failed" ? "Couldn't check for updates" : "Checking for updates…"}
                 </h2>
-                {phase === "check-failed" ? <p>{error}</p> : <p>Anime3rb {appVersion}</p>}
+                {phase === "check-failed" ? <p>{error}</p> : <p>Kurogane {appVersion}</p>}
               </div>
             </div>
             {settled ? (

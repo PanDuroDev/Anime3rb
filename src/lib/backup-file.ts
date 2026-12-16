@@ -12,14 +12,14 @@ import { open, save } from "@tauri-apps/plugin-dialog";
  */
 function backupFilters() {
   const android = typeof window !== "undefined" && Boolean((window as Window & { Anime3rbAndroid?: unknown }).Anime3rbAndroid);
-  return android ? undefined : [{ name: "Anime3rb backup", extensions: ["json"] }];
+  return android ? undefined : [{ name: "Kurogane backup", extensions: ["json"] }];
 }
 
 export async function pickBackupFile(): Promise<string | null> {
   const path = await open({
     multiple: false,
     directory: false,
-    title: "Import Anime3rb backup",
+    title: "Import Kurogane backup",
     filters: backupFilters(),
   });
   return typeof path === "string" ? path : null;
@@ -27,8 +27,8 @@ export async function pickBackupFile(): Promise<string | null> {
 
 export async function writeBackupFile(contents: string): Promise<boolean> {
   const path = await save({
-    title: "Export Anime3rb backup",
-    defaultPath: "anime3rb-backup.json",
+    title: "Export Kurogane backup",
+    defaultPath: "kurogane-backup.json",
     filters: backupFilters(),
   });
   if (!path) return false;

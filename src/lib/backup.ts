@@ -17,6 +17,7 @@ import {
   type PersonalLibraryRecord,
 } from "./personal-library";
 
+/** The app's first name, kept so backups made under it can still be imported. */
 export const BACKUP_FORMAT = "anime3rb-backup";
 export const BACKUP_VERSION = 3;
 /** Room for a full history: 2000 episodes with Arabic addresses take about 4 MB. */
@@ -192,24 +193,24 @@ function sanitizeRecords<T>(
 /** Validate the envelope, normalize v1 identities and skip corrupt rows. */
 export function parseBackup(text: string): ParsedBackupFile {
   if (new TextEncoder().encode(text).length > BACKUP_MAX_BYTES) {
-    throw new Error("That backup is too large to be an Anime3rb backup.");
+    throw new Error("That backup is too large to be a Kurogane backup.");
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error("That file is not a valid Anime3rb backup.");
+    throw new Error("That file is not a valid Kurogane backup.");
   }
 
   if (!isRecord(parsed) || parsed.format !== BACKUP_FORMAT) {
-    throw new Error("That file is not an Anime3rb backup.");
+    throw new Error("That file is not a Kurogane backup.");
   }
   if (typeof parsed.version !== "number" || !Number.isInteger(parsed.version) || parsed.version < 1) {
     throw new Error("That backup has an invalid version.");
   }
   if (parsed.version > BACKUP_VERSION) {
-    throw new Error("That backup was created by a newer Anime3rb version.");
+    throw new Error("That backup was created by a newer Kurogane version.");
   }
   if (parsed.version >= 3 &&
       (!isRecord(parsed.profile) || parsed.profile.scope !== "active-profile")) {

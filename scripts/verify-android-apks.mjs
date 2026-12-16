@@ -11,7 +11,7 @@ export function normalizeSha256Fingerprint(value) {
 }
 
 export function expectedAndroidApkNames(version) {
-  return expectedAbis.map((abi) => "Anime3rb_" + version + "_" + abi + ".apk");
+  return expectedAbis.map((abi) => "Kurogane_" + version + "_" + abi + ".apk");
 }
 
 export function parseAndroidPackageMetadata(output) {

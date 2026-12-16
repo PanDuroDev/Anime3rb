@@ -91,9 +91,9 @@ describe("parseBackup", () => {
     expect(parsed.volume).toBe(data.volume);
   });
 
-  it("rejects a file that is not an Anime3rb backup", () => {
-    expect(() => parseBackup("not json")).toThrow(/not a valid Anime3rb backup/);
-    expect(() => parseBackup(JSON.stringify({ format: "other" }))).toThrow(/not an Anime3rb backup/);
+  it("rejects a file that is not a Kurogane backup", () => {
+    expect(() => parseBackup("not json")).toThrow(/not a valid Kurogane backup/);
+    expect(() => parseBackup(JSON.stringify({ format: "other" }))).toThrow(/not a Kurogane backup/);
   });
 
   it("exports provider-aware v3 profile-scoped identities without account credentials", () => {
@@ -146,7 +146,7 @@ describe("parseBackup", () => {
 
   it("rejects a backup from a newer app version", () => {
     const file = createBackup(data);
-    expect(() => parseBackup(JSON.stringify({ ...file, version: 4 }))).toThrow(/newer Anime3rb version/);
+    expect(() => parseBackup(JSON.stringify({ ...file, version: 4 }))).toThrow(/newer Kurogane version/);
   });
 
   it("imports v1 rows and upgrades their inferred provider identities", () => {

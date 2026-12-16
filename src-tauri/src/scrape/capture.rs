@@ -611,9 +611,9 @@ async fn browser_sources_once(
         // Keep the capture hook confined to the approved Vid3rb player origin and route.
         .on_navigation(move |url| validate_player_url(url.as_str()))
         .title(if visible {
-            "Anime3rb - Checking source"
+            "Kurogane - Checking source"
         } else {
-            "Anime3rb - Source capture"
+            "Kurogane - Source capture"
         })
         .inner_size(
             if visible { 720.0 } else { 1280.0 },

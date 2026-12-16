@@ -57,8 +57,8 @@ function wording({ phase, update }: UpdateState): [title: string, detail: string
   const version = update?.version ?? "";
   switch (phase) {
     case "downloading": return [`Downloading ${version}`, "You can keep using the app."];
-    case "ready": return [`Version ${version} is ready to install`, "Anime3rb closes and opens again."];
-    case "installing": return [`Installing ${version}`, "Anime3rb opens again when it's done."];
+    case "ready": return [`Version ${version} is ready to install`, "Kurogane closes and opens again."];
+    case "installing": return [`Installing ${version}`, "Kurogane opens again when it's done."];
     case "opened": return [
       `Downloading ${version}`,
       IOS

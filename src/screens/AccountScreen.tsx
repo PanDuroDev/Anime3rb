@@ -49,7 +49,7 @@ function downloadCorruptData(rawData: string | null): void {
   const url = URL.createObjectURL(new Blob([rawData], { type: "application/json" }));
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = "anime3rb-accounts-repair.json";
+  anchor.download = "kurogane-accounts-repair.json";
   anchor.click();
   URL.revokeObjectURL(url);
 }

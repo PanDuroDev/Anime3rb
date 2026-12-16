@@ -31,9 +31,9 @@ fn read_capped(reader: impl Read) -> Result<String, String> {
         .read_to_end(&mut bytes)
         .map_err(|error| format!("Could not read that file: {error}"))?;
     if bytes.len() as u64 > MAX_BACKUP_BYTES {
-        return Err("That file is too large to be an Anime3rb backup.".into());
+        return Err("That file is too large to be a Kurogane backup.".into());
     }
-    String::from_utf8(bytes).map_err(|_| "That file is not an Anime3rb backup.".into())
+    String::from_utf8(bytes).map_err(|_| "That file is not a Kurogane backup.".into())
 }
 
 #[tauri::command]
@@ -80,6 +80,6 @@ mod tests {
         assert_eq!(read_capped(&b"{\"version\":1}"[..]).unwrap(), "{\"version\":1}");
         let oversized = vec![b' '; MAX_BACKUP_BYTES as usize + 1];
         assert!(read_capped(&oversized[..]).unwrap_err().contains("too large"));
-        assert!(read_capped(&[0xff, 0xfe][..]).unwrap_err().contains("not an Anime3rb backup"));
+        assert!(read_capped(&[0xff, 0xfe][..]).unwrap_err().contains("not a Kurogane backup"));
     }
 }

@@ -1,10 +1,10 @@
 # Screen Hierarchy and Implementation Ownership Plan
 
 **Status:** Planning proposal submitted for review; not approval to implement  
-**Issue:** [#245 — Audit screen hierarchy and define implementation boundaries](https://github.com/PanDuroDev/Anime3rb/issues/245)  
-**Parent product brief:** [#242 — Plan an adaptive macOS-inspired redesign](https://github.com/PanDuroDev/Anime3rb/issues/242)  
-**Adaptive layout prerequisite:** [#243](https://github.com/PanDuroDev/Anime3rb/issues/243), delivered by [PR #247](https://github.com/PanDuroDev/Anime3rb/pull/247)  
-**Visual/accessibility prerequisite:** [#244](https://github.com/PanDuroDev/Anime3rb/issues/244), delivered by [PR #246](https://github.com/PanDuroDev/Anime3rb/pull/246)  
+**Issue:** [#245 — Audit screen hierarchy and define implementation boundaries](https://github.com/PanDuroDev/Kurogane/issues/245)  
+**Parent product brief:** [#242 — Plan an adaptive macOS-inspired redesign](https://github.com/PanDuroDev/Kurogane/issues/242)  
+**Adaptive layout prerequisite:** [#243](https://github.com/PanDuroDev/Kurogane/issues/243), delivered by [PR #247](https://github.com/PanDuroDev/Kurogane/pull/247)  
+**Visual/accessibility prerequisite:** [#244](https://github.com/PanDuroDev/Kurogane/issues/244), delivered by [PR #246](https://github.com/PanDuroDev/Kurogane/pull/246)  
 **Audit baseline:** release 0.6.4, main at ee2003270debc041e48a457a3fd2dff937f3e7f4  
 **Planning branch baseline:** main at 222744e7df819a2ca0e866f9a81499610a2fde51  
 **Prepared:** 2026-12-10

@@ -1,4 +1,4 @@
-package app.anime3rb.player
+package app.kurogane.player
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
@@ -121,7 +121,7 @@ class FloatingIsland(private val context: Context, private val send: (String, Lo
   ).apply {
     gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
     y = dp(4)
-    setTitle("Anime3rb island")
+    setTitle("Kurogane island")
   }
 
   private val tick = object : Runnable {
@@ -286,7 +286,7 @@ class FloatingIsland(private val context: Context, private val send: (String, Lo
       gravity = Gravity.CENTER_VERTICAL
       // Room for the cover and the meter, which lie over both sizes.
       setPadding(dp(74), 0, dp(50), 0)
-      contentDescription = "Open in Anime3rb"
+      contentDescription = "Open in Kurogane"
       addView(name)
       addView(artist)
       setOnClickListener {

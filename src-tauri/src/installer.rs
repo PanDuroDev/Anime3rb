@@ -10,9 +10,15 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
-const APP_NAME: &str = "Anime3rb";
+const APP_NAME: &str = "Kurogane";
 
-// The bundled binary keeps the crate name (anime3rb-app.exe), not the product
+// The app's first name. Setup replaces an installation under it.
+const OLD_NAME: &str = "Anime3rb";
+const OLD_EXE: &str = "anime3rb-app.exe";
+const OLD_UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Anime3rb";
+const OLD_DEEP_LINK_KEY: &str = r"HKCU\Software\Classes\anime3rb";
+
+// The bundled binary keeps the crate name (kurogane-app.exe), not the product
 // name, so always resolve the payload from the running executable.
 fn exe_name() -> String {
     env::current_exe()
@@ -20,8 +26,8 @@ fn exe_name() -> String {
         .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()))
         .unwrap_or_else(|| format!("{APP_NAME}.exe"))
 }
-const UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Anime3rb";
-const DEEP_LINK_KEY: &str = r"HKCU\Software\Classes\anime3rb";
+const UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Kurogane";
+const DEEP_LINK_KEY: &str = r"HKCU\Software\Classes\kurogane";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const DETACHED_PROCESS: u32 = 0x0000_0008;
 
@@ -82,6 +88,12 @@ fn default_install_dir() -> PathBuf {
     local.join(APP_NAME)
 }
 
+/// The folder an installation under the old name moves to.
+fn renamed_dir(dir: PathBuf) -> PathBuf {
+    let old = dir.file_name().is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(OLD_NAME));
+    if old { dir.with_file_name(APP_NAME) } else { dir }
+}
+
 fn normalize_install_dir(value: &str) -> Result<PathBuf, String> {
     let trimmed = value.trim().trim_matches('"');
     if trimmed.is_empty() {
@@ -95,7 +107,7 @@ fn normalize_install_dir(value: &str) -> Result<PathBuf, String> {
         return Err("Choose a folder other than the drive root.".into());
     }
 
-    let mut dir = path.to_path_buf();
+    let mut dir = renamed_dir(path.to_path_buf());
     if dir
         .file_name()
         .map(|name| name.to_string_lossy().eq_ignore_ascii_case(APP_NAME))
@@ -155,15 +167,19 @@ fn no_window(command: &mut Command) {
 }
 
 fn installed_dir() -> Option<PathBuf> {
+    registered_dir(UNINSTALL_KEY, &exe_name()).or_else(|| registered_dir(OLD_UNINSTALL_KEY, OLD_EXE))
+}
+
+fn registered_dir(key: &str, exe: &str) -> Option<PathBuf> {
     let mut command = Command::new("reg");
-    command.args(["query", UNINSTALL_KEY, "/v", "InstallLocation"]);
+    command.args(["query", key, "/v", "InstallLocation"]);
     no_window(&mut command);
     let output = command.output().ok()?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let line = stdout.lines().find(|line| line.contains("InstallLocation"))?;
     let value = line.split("REG_SZ").nth(1)?.trim().trim_matches('"');
     let dir = PathBuf::from(value);
-    dir.join(exe_name()).is_file().then_some(dir)
+    dir.join(exe).is_file().then_some(dir)
 }
 
 /// Turns the config window into a frameless setup or uninstall window.
@@ -179,9 +195,9 @@ pub fn style_window(app: &tauri::App) {
     let _ = window.set_resizable(false);
     let _ = window.set_maximizable(false);
     let _ = window.set_title(if uninstall {
-        "Anime3rb Uninstall"
+        "Kurogane Uninstall"
     } else {
-        "Anime3rb Setup"
+        "Kurogane Setup"
     });
     let _ = window.set_min_size(Some(tauri::LogicalSize::new(420.0, 380.0)));
     let _ = window.set_size(tauri::LogicalSize::new(
@@ -242,7 +258,7 @@ pub fn installer_info() -> InstallerInfo {
         version: env!("CARGO_PKG_VERSION").into(),
         default_dir: installed
             .clone()
-            .unwrap_or_else(default_install_dir)
+            .map_or_else(default_install_dir, renamed_dir)
             .to_string_lossy()
             .into_owned(),
         installed_dir: installed.map(|path| path.to_string_lossy().into_owned()),
@@ -300,7 +316,7 @@ pub fn run_silent_mode() -> Option<i32> {
     match result {
         Ok(()) => Some(0),
         Err(error) => {
-            let path = env::temp_dir().join("anime3rb-installer.log");
+            let path = env::temp_dir().join("kurogane-installer.log");
             let _ = fs::write(&path, format!("{error}\n"));
             Some(1)
         }
@@ -364,17 +380,18 @@ fn install(app: Option<&AppHandle>, options: InstallOptions) -> Result<(), Strin
     emit(app, "shortcuts", 88, "Creating shortcuts…");
     create_shortcuts(&dir, options.desktop_shortcut)?;
 
-    emit(app, "finish", 95, "Registering Anime3rb…");
+    emit(app, "finish", 95, "Registering Kurogane…");
     register_uninstall(&dir)?;
     register_deep_link(&dir)?;
 
     if let Some(previous) = previous {
+        remove_old_name(&previous);
         if previous != dir && !is_same_or_nested(&previous, &dir) {
             fs::remove_dir_all(&previous).ok();
         }
     }
 
-    emit(app, "finish", 100, "Anime3rb is ready.");
+    emit(app, "finish", 100, "Kurogane is ready.");
     if options.launch {
         let _ = Command::new(dir.join(exe_name())).spawn();
     }
@@ -391,18 +408,18 @@ fn uninstall(app: Option<&AppHandle>, remove_data: bool) -> Result<(), String> {
     // folder our setup registered. (The old check also accepted any folder
     // holding the running exe, which is every folder it can run from.)
     if !may_uninstall_from(installed_dir().as_deref(), &dir) {
-        return Err("Anime3rb is not installed in this folder.".into());
+        return Err("Kurogane is not installed in this folder.".into());
     }
 
     emit(app, "prepare", 5, "Preparing to uninstall…");
-    remove_shortcuts(&dir);
+    remove_shortcuts(&dir.join(exe_name()), APP_NAME);
     emit(app, "registry", 45, "Removing app registration…");
     run_reg(&["delete", UNINSTALL_KEY, "/f"]).ok();
     run_reg(&["delete", DEEP_LINK_KEY, "/f"]).ok();
     emit(app, "finish", 80, "Removing application files…");
 
     let script = uninstall_script(&dir, remove_data);
-    let script_path = env::temp_dir().join(format!("anime3rb-uninstall-{}.ps1", std::process::id()));
+    let script_path = env::temp_dir().join(format!("kurogane-uninstall-{}.ps1", std::process::id()));
     fs::write(&script_path, script).map_err(|error| format!("Could not prepare cleanup: {error}"))?;
     spawn_detached(
         "powershell.exe",
@@ -417,7 +434,7 @@ fn uninstall(app: Option<&AppHandle>, remove_data: bool) -> Result<(), String> {
         ],
     )?;
 
-    emit(app, "finish", 100, "Anime3rb was removed.");
+    emit(app, "finish", 100, "Kurogane was removed.");
     Ok(())
 }
 
@@ -522,10 +539,10 @@ fn clean_stale_dirs(target: &Path) {
 }
 
 fn stop_running_app(dir: &Path) {
-    let exe = dir.join(exe_name());
     let script = format!(
-        "$exe = {}; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {{ $_.ExecutablePath -eq $exe }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}",
-        ps_quote(&exe.to_string_lossy())
+        "$exes = {}, {}; Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {{ $_.ExecutablePath -in $exes }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}",
+        ps_quote(&dir.join(exe_name()).to_string_lossy()),
+        ps_quote(&dir.join(OLD_EXE).to_string_lossy())
     );
     run_powershell(&script).ok();
 }
@@ -545,10 +562,19 @@ fn create_shortcuts(dir: &Path, desktop: bool) -> Result<(), String> {
     run_powershell(&script).map(|_| ()).map_err(|error| format!("Could not create shortcuts: {error}"))
 }
 
-fn remove_shortcuts(dir: &Path) {
-    let exe = dir.join(exe_name());
+/// What an installation under the old name registered outside its folder.
+fn remove_old_name(previous: &Path) {
+    remove_shortcuts(&previous.join(OLD_EXE), OLD_NAME);
+    if registered_dir(OLD_UNINSTALL_KEY, OLD_EXE).is_some_and(|dir| same_dir(&dir, previous)) {
+        run_reg(&["delete", OLD_UNINSTALL_KEY, "/f"]).ok();
+        run_reg(&["delete", OLD_DEEP_LINK_KEY, "/f"]).ok();
+    }
+}
+
+/// Removes the Start menu and desktop shortcuts called `name` that open `exe`.
+fn remove_shortcuts(exe: &Path, name: &str) {
     let script = format!(
-        "$exe = {}; $links = @((Join-Path ([Environment]::GetFolderPath('Programs')) '{APP_NAME}.lnk'), (Join-Path ([Environment]::GetFolderPath('Desktop')) '{APP_NAME}.lnk')); foreach ($link in $links) {{ try {{ $ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($link); if ($s.TargetPath -eq $exe) {{ Remove-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue }} }} catch {{ }} }}",
+        "$exe = {}; $links = @((Join-Path ([Environment]::GetFolderPath('Programs')) '{name}.lnk'), (Join-Path ([Environment]::GetFolderPath('Desktop')) '{name}.lnk')); foreach ($link in $links) {{ try {{ $ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut($link); if ($s.TargetPath -eq $exe) {{ Remove-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue }} }} catch {{ }} }}",
         ps_quote(&exe.to_string_lossy())
     );
     run_powershell(&script).ok();
@@ -563,7 +589,7 @@ fn register_uninstall(dir: &Path) -> Result<(), String> {
         ("DisplayIcon", "REG_SZ", format!("{},0", exe.display())),
         ("InstallLocation", "REG_SZ", dir.to_string_lossy().into_owned()),
         ("Publisher", "REG_SZ", "PanDuroDev".into()),
-        ("URLInfoAbout", "REG_SZ", "https://github.com/PanDuroDev/Anime3rb".into()),
+        ("URLInfoAbout", "REG_SZ", "https://github.com/PanDuroDev/Kurogane".into()),
         (
             "UninstallString",
             "REG_SZ",
@@ -597,7 +623,7 @@ fn register_deep_link(dir: &Path) -> Result<(), String> {
     let exe = dir.join(exe_name());
     let command = format!("\"{}\" \"%1\"", exe.display());
     let icon = format!("{},0", exe.display());
-    run_reg(&["add", DEEP_LINK_KEY, "/ve", "/d", "URL:Anime3rb protocol", "/f"])?;
+    run_reg(&["add", DEEP_LINK_KEY, "/ve", "/d", "URL:Kurogane protocol", "/f"])?;
     run_reg(&["add", DEEP_LINK_KEY, "/v", "URL Protocol", "/t", "REG_SZ", "/f"])?;
     run_reg(&["add", &format!("{DEEP_LINK_KEY}\\DefaultIcon"), "/ve", "/d", &icon, "/f"])?;
     run_reg(&["add", &format!("{DEEP_LINK_KEY}\\shell\\open\\command"), "/ve", "/d", &command, "/f"])?;
@@ -619,11 +645,13 @@ fn uninstall_script(dir: &Path, remove_data: bool) -> String {
     if remove_data {
         for key in ["APPDATA", "LOCALAPPDATA"] {
             if let Ok(base) = env::var(key) {
-                let path = PathBuf::from(base).join("app.anime3rb.player");
-                lines.push(format!(
-                    "Remove-Item -LiteralPath {} -Recurse -Force -ErrorAction SilentlyContinue",
-                    ps_quote(&path.to_string_lossy())
-                ));
+                for identifier in [crate::old_data::IDENTIFIER, crate::old_data::OLD_IDENTIFIER] {
+                    let path = PathBuf::from(&base).join(identifier);
+                    lines.push(format!(
+                        "Remove-Item -LiteralPath {} -Recurse -Force -ErrorAction SilentlyContinue",
+                        ps_quote(&path.to_string_lossy())
+                    ));
+                }
             }
         }
     }
@@ -683,8 +711,11 @@ mod tests {
     fn normalizes_install_folder_names() {
         let dir = normalize_install_dir(r"C:\Users\test\Programs").unwrap();
         assert_eq!(dir.file_name().unwrap(), APP_NAME);
-        let named = normalize_install_dir(r"C:\Users\test\Programs\Anime3rb").unwrap();
-        assert_eq!(named.file_name().unwrap(), APP_NAME);
+        let named = normalize_install_dir(r"C:\Users\test\Programs\Kurogane").unwrap();
+        assert_eq!(named, Path::new(r"C:\Users\test\Programs\Kurogane"));
+        // An installation under the old name moves beside itself, not inside.
+        let old = normalize_install_dir(r"C:\Users\test\Programs\Anime3rb").unwrap();
+        assert_eq!(old, named);
     }
 
     #[test]

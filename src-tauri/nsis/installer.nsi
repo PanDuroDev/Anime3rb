@@ -1,7 +1,7 @@
-; Anime3rb bootstrapper.
+; Kurogane bootstrapper.
 ;
 ; This installer shows no UI of its own: it extracts the app payload to a temp
-; folder and starts `Anime3rb.exe --setup` (or the updater's silent setup), which
+; folder and starts `kurogane-app.exe --setup` (or the updater's silent setup), which
 ; renders the setup window with the app's own design. The installed app owns the
 ; uninstall entry, so no NSIS uninstaller is generated.
 Target {{installer_target}}

@@ -143,7 +143,7 @@ it("keeps the app menu as the only page navigation in the shared header", async 
   render(<App />);
 
   const header = document.querySelector(".topbar") as HTMLElement;
-  expect(within(header).getByRole("button", { name: "Anime3rb home" })).toBeTruthy();
+  expect(within(header).getByRole("button", { name: "Kurogane home" })).toBeTruthy();
   expect(within(header).getByRole("button", { name: "Open navigation" })).toBeTruthy();
   expect(header.querySelector(".topnav")).toBeNull();
 });
@@ -676,7 +676,7 @@ it("preserves the current route and focus while resizing across shell thresholds
   expect(await screen.findByRole("heading", { name: "All anime" })).toBeTruthy();
   expect(window.location.pathname).toBe("/browse");
 
-  const brand = screen.getByRole("button", { name: "Anime3rb home" });
+  const brand = screen.getByRole("button", { name: "Kurogane home" });
   brand.focus();
   expect(document.activeElement).toBe(brand);
 
@@ -743,7 +743,7 @@ it("keeps Settings reachable from the phone account menu", async () => {
   // Opened from another page: only Back, without tab bar, search or account.
   expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
   expect((document.querySelector(".app") as HTMLElement).dataset.phoneNav).toBe("false");
-  for (const name of ["Open navigation", "Account menu", "Anime3rb home"]) {
+  for (const name of ["Open navigation", "Account menu", "Kurogane home"]) {
     expect(screen.queryByRole("button", { name })).toBeNull();
   }
   expect(screen.queryByRole("search")).toBeNull();

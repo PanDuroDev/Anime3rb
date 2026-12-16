@@ -5,13 +5,13 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import InstallerScreen from "./InstallerScreen";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({
-  open: vi.fn().mockResolvedValue("D:\\Apps\\Anime3rb"),
+  open: vi.fn().mockResolvedValue("D:\\Apps\\Kurogane"),
 }));
 
 const info = {
   mode: "setup",
   version: "0.5.6",
-  defaultDir: "C:\\Users\\test\\AppData\\Local\\Anime3rb",
+  defaultDir: "C:\\Users\\test\\AppData\\Local\\Kurogane",
   installedDir: null,
   payloadDir: null,
   silent: false,
@@ -43,7 +43,7 @@ describe("InstallerScreen", () => {
         },
       }),
     );
-    await screen.findByText("Anime3rb is installed.");
+    await screen.findByText("Kurogane is installed.");
   });
 
   it("asks before deleting watch data when uninstalling", async () => {
@@ -56,12 +56,12 @@ describe("InstallerScreen", () => {
 
     await user.click(await screen.findByLabelText("Also delete watch history and settings"));
     // Uninstalling is destructive, so its main action is styled as such.
-    expect(screen.getByRole("button", { name: "Remove Anime3rb" }).classList.contains("is-destructive")).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Remove Anime3rb" }));
+    expect(screen.getByRole("button", { name: "Remove Kurogane" }).classList.contains("is-destructive")).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Remove Kurogane" }));
 
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("installer_uninstall", { removeData: true }),
     );
-    await screen.findByText("Anime3rb was removed.");
+    await screen.findByText("Kurogane was removed.");
   });
 });

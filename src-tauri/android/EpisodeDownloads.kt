@@ -1,4 +1,4 @@
-package app.anime3rb.player
+package app.kurogane.player
 
 import android.annotation.SuppressLint
 import android.app.Activity

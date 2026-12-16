@@ -222,8 +222,8 @@ export function Img({
     }
     return (
       <span className={`image-fallback${className ? ` ${className}` : ""}`} aria-hidden="true">
-        <span className="image-fallback-mark">A3</span>
-        <span className="image-fallback-label">ANIME3RB</span>
+        <span className="image-fallback-mark">K</span>
+        <span className="image-fallback-label">KUROGANE</span>
       </span>
     );
   }

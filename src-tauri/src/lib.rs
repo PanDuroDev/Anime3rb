@@ -5,6 +5,7 @@ mod navigation_guard;
 pub mod installer;
 // Music tab: YouTube, Audius, AnimeThemes, Radio Browser and LRCLIB.
 mod music;
+mod old_data;
 // Provider-neutral contracts and registry used by the content command dispatch.
 mod provider_downloads;
 mod providers;
@@ -14,7 +15,17 @@ mod skips;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
     let installer_mode = installer::launch_mode() != "app";
+    if installer_mode {
+        // The setup window must not make the app's data folder: the first
+        // start moves the old one there.
+        // SAFETY: the process has no other threads yet.
+        #[cfg(windows)]
+        unsafe { std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", std::env::temp_dir().join("kurogane-setup")) };
+    } else {
+        old_data::take_over(&context.config().identifier);
+    }
     let mut builder = tauri::Builder::default();
 
     // Register single-instance first so Windows forwards protocol launches to
@@ -24,7 +35,7 @@ pub fn run() {
     {
         if !installer_mode {
             builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-                // A second launch (an anime3rb:// link, the Start menu) should
+                // A second launch (an kurogane:// link, the Start menu) should
                 // bring the running window forward, not just navigate behind.
                 use tauri::Manager;
                 if let Some(window) = app.get_webview_window("main") {
@@ -69,13 +80,13 @@ pub fn run() {
                 }
                 _app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
-                // Linux has no installer that registers anime3rb:// links for
+                // Linux has no installer that registers kurogane:// links for
                 // an AppImage, so the app registers itself when it starts.
                 #[cfg(target_os = "linux")]
                 {
                     use tauri_plugin_deep_link::DeepLinkExt;
                     if let Err(error) = _app.deep_link().register_all() {
-                        eprintln!("Unable to register anime3rb:// links: {error}");
+                        eprintln!("Unable to register kurogane:// links: {error}");
                     }
                 }
                 _app.handle().plugin(tauri_plugin_process::init())?;
@@ -130,6 +141,6 @@ pub fn run() {
             installer::installer_install,
             installer::installer_uninstall
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

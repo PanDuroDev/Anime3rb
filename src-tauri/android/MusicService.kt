@@ -1,4 +1,4 @@
-package app.anime3rb.player
+package app.kurogane.player
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -98,7 +98,7 @@ class MusicService : Service() {
 
   override fun onCreate() {
     super.onCreate()
-    session = MediaSession(this, "Anime3rb").apply {
+    session = MediaSession(this, "Kurogane").apply {
       setCallback(object : MediaSession.Callback() {
         override fun onPlay() = send("play")
         override fun onPause() = send("pause")
@@ -110,7 +110,7 @@ class MusicService : Service() {
       isActive = true
     }
     val power = getSystemService(Context.POWER_SERVICE) as PowerManager
-    awake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "anime3rb:music")
+    awake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kurogane:music")
     awake.setReferenceCounted(false)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val channel = NotificationChannel(CHANNEL, "Music", NotificationManager.IMPORTANCE_LOW)

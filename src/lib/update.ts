@@ -4,7 +4,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import { parseSupportedAbis, selectCompatibleApk } from "./android-updater-abi.js";
 
-const RELEASE_API = "https://api.github.com/repos/PanDuroDev/Anime3rb/releases/latest";
+const RELEASE_API = "https://api.github.com/repos/PanDuroDev/Kurogane/releases/latest";
 const ANDROID = /Android/i.test(navigator.userAgent);
 const WINDOWS = /Windows/i.test(navigator.userAgent);
 const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
@@ -62,7 +62,7 @@ export const isSignatureError = (message: string) => /signature|\b(?:un)?signed\
 export function updateErrorText(cause: unknown): string {
   const message = (cause instanceof Error ? cause.message : String(cause ?? "")).trim();
   if (isSignatureError(message)) {
-    return "This update isn't signed by Anime3rb, so it was not installed.";
+    return "This update isn't signed by Kurogane, so it was not installed.";
   }
   if (/\b(?:403|429)\b|rate limit/i.test(message)) {
     return "GitHub is limiting requests from this network. Try again later.";

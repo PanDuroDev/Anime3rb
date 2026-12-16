@@ -3,7 +3,7 @@
 use super::*;
 
 const API: &str = "https://api.audius.co/v1";
-const APP_NAME: &str = "Anime3rb";
+const APP_NAME: &str = "Kurogane";
 
 /// Free, public and streamable: no stream gate, conditions or denied access.
 fn openly_streamable(value: &Value) -> bool {

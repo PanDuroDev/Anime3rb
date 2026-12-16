@@ -51,5 +51,5 @@ void start().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
   const root = document.getElementById("root");
   if (root) root.textContent = message;
-  console.error("Anime3rb failed to start:", error);
+  console.error("Kurogane failed to start:", error);
 });

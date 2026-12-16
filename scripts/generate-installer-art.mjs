@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// NSIS header/sidebar art in Anime3rb's monochrome square design.
+// NSIS header/sidebar art in Kurogane's monochrome square design.
 const OUT = join("src-tauri", "nsis");
 const BG = [0x09, 0x09, 0x09];
 const LINE = [0x30, 0x30, 0x30];
@@ -11,12 +11,12 @@ const TEXT = [0xf5, 0xf5, 0xf5];
 const FONT = {
   A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
   N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
-  I: ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
-  M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+  K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+  O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+  G: ["01110", "10001", "10000", "10111", "10001", "10001", "01110"],
   E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
-  3: ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
   R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
-  B: ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
 };
 
 function canvas(width, height) {
@@ -93,7 +93,7 @@ function bmp(image) {
 
 const header = canvas(150, 57);
 fill(header, 0, 0, header.width, header.height, BG);
-text(header, "ANIME3RB", 12, 21, 2, TEXT);
+text(header, "KUROGANE", 12, 21, 2, TEXT);
 stroke(header, 118, 18, 20, 20, STRONG);
 play(header, 124, 22, 7, 12, TEXT);
 fill(header, 0, header.height - 3, header.width, 3, TEXT);
@@ -103,7 +103,7 @@ fill(sidebar, 0, 0, sidebar.width, sidebar.height, BG);
 stroke(sidebar, 6, 6, 152, 302, LINE);
 stroke(sidebar, 50, 52, 64, 64, STRONG);
 play(sidebar, 73, 68, 18, 32, TEXT);
-text(sidebar, "ANIME3RB", 35, 150, 2, TEXT);
+text(sidebar, "KUROGANE", 35, 150, 2, TEXT);
 fill(sidebar, 35, 196, 94, 2, LINE);
 fill(sidebar, 35, 206, 70, 2, LINE);
 fill(sidebar, 35, 216, 50, 2, LINE);

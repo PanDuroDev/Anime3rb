@@ -58,7 +58,7 @@ describe("parseRoute", () => {
       url: "https://anime3rb.com/titles/one-piece",
       number: 24,
     }],
-    ["anime3rb://anime/one-piece", {
+    ["kurogane://anime/one-piece", {
       kind: "anime",
       url: "https://anime3rb.com/titles/one-piece",
     }],

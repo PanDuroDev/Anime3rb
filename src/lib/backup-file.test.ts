@@ -17,8 +17,8 @@ it("filters the desktop pickers to JSON backups", async () => {
   dialog.save.mockResolvedValue(null);
   await pickBackupFile();
   await writeBackupFile("{}");
-  expect(dialog.open.mock.calls[0][0].filters).toEqual([{ name: "Anime3rb backup", extensions: ["json"] }]);
-  expect(dialog.save.mock.calls[0][0].filters).toEqual([{ name: "Anime3rb backup", extensions: ["json"] }]);
+  expect(dialog.open.mock.calls[0][0].filters).toEqual([{ name: "Kurogane backup", extensions: ["json"] }]);
+  expect(dialog.save.mock.calls[0][0].filters).toEqual([{ name: "Kurogane backup", extensions: ["json"] }]);
 });
 
 it("does not grey out backups on Android, where the filter becomes a MIME type", async () => {

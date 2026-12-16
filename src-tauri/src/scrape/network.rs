@@ -253,7 +253,7 @@ pub(super) async fn livewire_catalog_update(
 fn kitsu_client() -> Result<&'static reqwest::Client, ProviderError> {
     cached_client(&KITSU_CLIENT, "Kitsu", || {
         reqwest::Client::builder()
-            .user_agent("Anime3rb/0.1.5")
+            .user_agent("Kurogane/0.1.5")
             // No default timeout in reqwest: a stalled connection hung artwork and
             // metadata loads forever.
             .connect_timeout(Duration::from_secs(8))
@@ -320,7 +320,7 @@ pub(super) async fn kitsu_json(url: &str) -> Result<Value, String> {
 fn filler_client() -> Result<&'static reqwest::Client, ProviderError> {
     cached_client(&FILLER_CLIENT, "filler metadata", || {
         reqwest::Client::builder()
-            .user_agent("Anime3rb/0.1.8 (episode filler metadata)")
+            .user_agent("Kurogane/0.1.8 (episode filler metadata)")
             .timeout(Duration::from_secs(5))
             .build()
     })
@@ -346,7 +346,7 @@ pub(super) async fn anizip_json(anilist_id: &str) -> Result<Option<Value>, Strin
     let endpoint = format!("{ANIZIP_API}/mappings?anilist_id={anilist_id}");
     let response = cached_client(&ANIZIP_CLIENT, "AniZip", || {
         reqwest::Client::builder()
-            .user_agent("Anime3rb/0.1.5")
+            .user_agent("Kurogane/0.1.5")
             // No default timeout in reqwest: a stalled connection hung artwork and
             // metadata loads forever.
             .connect_timeout(Duration::from_secs(8))
@@ -397,7 +397,7 @@ async fn wait_for_nogitsu_slot() {
 pub(super) async fn nogitsu_json(url: &str) -> Result<Value, String> {
     let client = cached_client(&NOGITSU_CLIENT, "Nogitsu", || {
         reqwest::Client::builder()
-            .user_agent("Anime3rb/0.1.5 (episode artwork)")
+            .user_agent("Kurogane/0.1.5 (episode artwork)")
             // No default timeout in reqwest: a stalled connection hung artwork and
             // metadata loads forever.
             .connect_timeout(Duration::from_secs(8))

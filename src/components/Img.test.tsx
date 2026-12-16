@@ -55,7 +55,7 @@ it("falls back to the data-URL command for images other providers serve", async 
 it("shows the decorative fallback when no source is provided", () => {
   render(<Img />);
 
-  expect(screen.getByText("ANIME3RB")).toBeTruthy();
+  expect(screen.getByText("KUROGANE")).toBeTruthy();
   expect(mockInvoke).not.toHaveBeenCalled();
 });
 
@@ -80,5 +80,5 @@ it("shows the Kitsu poster when the provider has no cover", () => {
 it("ignores a fallback poster from a host outside Kitsu", () => {
   render(<Img fallbackSrc="https://evil.test/poster.jpg" alt="Anime poster" />);
   expect(screen.queryByRole("img", { name: "Anime poster" })).toBeNull();
-  expect(screen.getByText("ANIME3RB")).toBeTruthy();
+  expect(screen.getByText("KUROGANE")).toBeTruthy();
 });
