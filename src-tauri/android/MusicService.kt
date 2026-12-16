@@ -10,8 +10,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.media.MediaMetadata
@@ -24,12 +26,16 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Base64
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import org.json.JSONObject
 
 /** What the app's player says about the song; read from the page by MainActivity. */
 class MusicNow(json: JSONObject) {
+  private val at = SystemClock.elapsedRealtime()
+  val id: String = json.optString("id")
   val title: String = json.optString("title")
   val artist: String = json.optString("artist")
   val album: String = json.optString("album")
@@ -38,7 +44,31 @@ class MusicNow(json: JSONObject) {
   val hasNext: Boolean = json.optBoolean("hasNext")
   val position: Long = json.optLong("position")
   val duration: Long = json.optLong("duration")
+  val shuffle: Boolean = json.optBoolean("shuffle")
+  val repeat: String = json.optString("repeat", "off")
+  /** Whether Settings asks for the island over other apps. */
+  val island: Boolean = json.optBoolean("island")
+  val accent: Int = colour(json.optString("accent"))
+  private val lines: List<Pair<Long, String>> = json.optJSONArray("lines")?.let { all ->
+    (0 until all.length()).map { all.getJSONObject(it).run { optLong("at") to optString("text") } }
+  } ?: emptyList()
   val art: Bitmap? = if (json.isNull("art")) null else decode(json.optString("art"))
+
+  /** Where the song is now, in milliseconds. */
+  fun time(): Long {
+    val moved = if (playing) position + SystemClock.elapsedRealtime() - at else position
+    return if (duration > 0) moved.coerceAtMost(duration) else moved
+  }
+
+  /** The line sung at a time: empty in a rest, null without lyrics. */
+  fun lineAt(time: Long): String? = lines.lastOrNull { it.first <= time }?.second
+
+  /** The page gives the cover's colour as "hsl(210 80% 66%)". */
+  private fun colour(text: String): Int {
+    val parts = Regex("[0-9.]+").findAll(text).mapNotNull { it.value.toFloatOrNull() }.toList()
+    if (parts.size < 3) return Color.WHITE
+    return ColorUtils.HSLToColor(floatArrayOf(parts[0] % 360, parts[1] / 100, parts[2] / 100))
+  }
 
   private fun decode(text: String): Bitmap? = try {
     val bytes = Base64.decode(text, Base64.DEFAULT)
@@ -57,6 +87,7 @@ class MusicNow(json: JSONObject) {
 class MusicService : Service() {
   private lateinit var session: MediaSession
   private lateinit var awake: PowerManager.WakeLock
+  private var island: FloatingIsland? = null
 
   /** Headphones unplugged: pause instead of playing out loud. */
   private val unplugged = object : BroadcastReceiver() {
@@ -112,6 +143,7 @@ class MusicService : Service() {
     } else {
       startForeground(NOTIFICATION, notification)
     }
+    showIsland()
     return START_NOT_STICKY
   }
 
@@ -121,8 +153,14 @@ class MusicService : Service() {
     Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 300)
   }
 
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    showIsland()
+  }
+
   override fun onDestroy() {
     instance = null
+    island?.hide()
     unregisterReceiver(unplugged)
     if (awake.isHeld) awake.release()
     session.isActive = false
@@ -141,7 +179,27 @@ class MusicService : Service() {
 
   private fun notifications() = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-  private fun update(song: MusicNow) = notifications().notify(NOTIFICATION, show(song))
+  private fun update(song: MusicNow) {
+    notifications().notify(NOTIFICATION, show(song))
+    showIsland()
+  }
+
+  /**
+   * The island is for other apps: it shows while this one is off the screen,
+   * and not in landscape, where it would lie over videos and games. Music
+   * that is paused doesn't bring it up, but leaves it where it is.
+   */
+  private fun showIsland() {
+    val song = now
+    val upright = resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+    if (song == null || !away || !upright || !song.island || !Settings.canDrawOverlays(this)) {
+      island?.hide()
+      return
+    }
+    if (!song.playing && island?.shown != true) return
+    val pill = island ?: FloatingIsland(this) { action, position -> send(action, position) }.also { island = it }
+    pill.show(song)
+  }
 
   /** Tells the system about the song and builds its notification. */
   @Suppress("DEPRECATION")
@@ -179,23 +237,23 @@ class MusicService : Service() {
     }
     var shown = 0
     if (!song.live) {
-      builder.addAction(button("previous", "Previous", android.R.drawable.ic_media_previous))
+      builder.addAction(button("previous", "Previous", R.drawable.ic_music_skip_previous))
       shown += 1
     }
     builder.addAction(
-      if (song.playing) button("pause", "Pause", android.R.drawable.ic_media_pause)
-      else button("play", "Play", android.R.drawable.ic_media_play)
+      if (song.playing) button("pause", "Pause", R.drawable.ic_music_pause)
+      else button("play", "Play", R.drawable.ic_music_play)
     )
     shown += 1
     if (song.hasNext) {
-      builder.addAction(button("next", "Next", android.R.drawable.ic_media_next))
+      builder.addAction(button("next", "Next", R.drawable.ic_music_skip_next))
       shown += 1
     }
     packageManager.getLaunchIntentForPackage(packageName)?.let {
       builder.setContentIntent(PendingIntent.getActivity(this, 0, it, PENDING))
     }
     return builder
-      .setSmallIcon(android.R.drawable.ic_media_play)
+      .setSmallIcon(R.drawable.ic_music_music)
       .setLargeIcon(song.art)
       .setContentTitle(song.title)
       .setContentText(song.artist)
@@ -228,6 +286,14 @@ class MusicService : Service() {
 
     /** The activity whose page plays the music. */
     var host: MainActivity? = null
+
+    /** Whether the app is off the screen. */
+    private var away = false
+
+    fun setAway(value: Boolean) {
+      away = value
+      instance?.showIsland()
+    }
 
     private fun send(action: String, position: Long = 0) {
       host?.musicCommand(action, position)

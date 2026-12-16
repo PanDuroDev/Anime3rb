@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const sources = ["MainActivity.kt", "EpisodeDownloads.kt", "MusicService.kt"];
+const sources = ["MainActivity.kt", "EpisodeDownloads.kt", "MusicService.kt", "FloatingIsland.kt"];
 const configPath = resolve(root, "src-tauri/tauri.conf.json");
 const androidMain = resolve(root, "src-tauri/gen/android/app/src/main");
 
@@ -39,7 +39,7 @@ manifest = manifest
   .replace(/<application\b/, '<application android:allowBackup="false"');
 
 // Music that plays on with the app off the screen (MusicService.kt).
-const permissions = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK"]
+const permissions = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK", "SYSTEM_ALERT_WINDOW"]
   .map((name) => `android.permission.${name}`)
   .filter((name) => !manifest.includes(`"${name}"`))
   .map((name) => `    <uses-permission android:name="${name}" />\n`)
@@ -57,6 +57,23 @@ await writeFile(manifestPath, manifest);
 const iconsSource = resolve(root, "src-tauri/icons/android");
 const resources = resolve(androidMain, "res");
 await cp(iconsSource, resources, { recursive: true, force: true });
+
+// The app's own icons for the island and the media controls.
+const icons = await readFile(resolve(root, "src/lib/icons.ts"), "utf8");
+await mkdir(resolve(resources, "drawable"), { recursive: true });
+for (const name of ["music", "play", "pause", "skip-previous", "skip-next", "shuffle", "repeat", "repeat-one"]) {
+  const line = icons.split(/\r?\n/).find((text) => text.trim().startsWith(`"${name}":`));
+  const body = line ? JSON.parse(`{${line.trim().replace(/,$/, "")}}`)[name] : "";
+  const paths = [...body.matchAll(/ d="([^"]+)"/g)].map(([, path]) => path);
+  if (!paths.length || paths.length !== body.split("<path").length - 1) throw new Error(`The ${name} icon has no usable path.`);
+  await writeFile(resolve(resources, "drawable", `ic_music_${name.replaceAll("-", "_")}.xml`), [
+    '<vector xmlns:android="http://schemas.android.com/apk/res/android"',
+    '    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">',
+    ...paths.map((path) => `    <path android:fillColor="#FFFFFFFF" android:pathData="${path}" />`),
+    "</vector>",
+    "",
+  ].join("\n"));
+}
 
 console.log(`Applied Android activity, episode downloads and music service to ${destination}`);
 console.log(`Applied Android launcher icons to ${resources}`);

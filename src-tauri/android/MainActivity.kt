@@ -1,9 +1,13 @@
 package app.anime3rb.player
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.view.View
@@ -96,6 +100,32 @@ class MainActivity : TauriActivity() {
     super.onPause()
     // The base class has just paused the page; music needs it to go on.
     if (musicPlaying) page?.onResume()
+  }
+
+  override fun onStart() {
+    super.onStart()
+    MusicService.setAway(false)
+  }
+
+  override fun onStop() {
+    super.onStop()
+    MusicService.setAway(true)
+  }
+
+  internal fun canShowIsland(): Boolean = Settings.canDrawOverlays(this)
+
+  /** Opens Android's own switch for it, if the app's page asked (see readMusic). */
+  internal fun askForIsland() {
+    runOnUiThread {
+      page?.evaluateJavascript("Boolean(window.__anime3rbMusic && window.__anime3rbMusic.wantsIsland())") { answer ->
+        if (answer != "true" || canShowIsland()) return@evaluateJavascript
+        try {
+          startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        } catch (_: ActivityNotFoundException) {
+          // Some devices have no such screen.
+        }
+      }
+    }
   }
 
   override fun onDestroy() {
@@ -227,6 +257,12 @@ class PlayerUiBridge(private val activity: MainActivity) {
 
   @JavascriptInterface
   fun musicChanged() = activity.readMusic()
+
+  @JavascriptInterface
+  fun canShowIsland(): Boolean = activity.canShowIsland()
+
+  @JavascriptInterface
+  fun askForIsland() = activity.askForIsland()
 
   @JavascriptInterface
   fun leaveWithMusic(): Boolean = activity.leaveWithMusic()

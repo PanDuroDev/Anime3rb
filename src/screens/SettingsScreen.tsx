@@ -13,6 +13,7 @@ import {
 } from "../lib/ambient";
 import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
 import { IS_IOS, IS_WINDOWS } from "../lib/platform";
+import { floatingIslandAvailable, setFloatingIsland, useFloatingIsland } from "../lib/floating-island";
 import { providerHealth, readProgress } from "../lib/api";
 import type { ProviderHealth } from "../lib/providers";
 import {
@@ -111,6 +112,7 @@ export default function SettingsScreen({
   onOpenAccount,
 }: SettingsScreenProps) {
   const [cinematicLight, setCinematicLight] = useState(readAmbientPreference);
+  const floatingIsland = useFloatingIsland();
   const [desktopHalo, setDesktopHalo] = useState(readDesktopHaloPreference);
   const [autoNext, setAutoNext] = useState(readAutoNextPreference);
   const [autoSkipOpening, setAutoSkipOpening] = useState(readAutoSkipOpeningPreference);
@@ -413,6 +415,16 @@ export default function SettingsScreen({
           <SwitchRow title="Auto-skip openings" description="Skips known openings." on={autoSkipOpening} onToggle={toggleAutoSkipOpening} />
           <SwitchRow title="Auto-skip endings" description="Skips known endings." on={autoSkipEnding} onToggle={toggleAutoSkipEnding} />
           <SwitchRow title="Cinematic light" description="A soft glow that matches the video." on={cinematicLight} onToggle={toggleCinematicLight} />
+          {floatingIslandAvailable() && (
+            <SwitchRow
+              title="Island over other apps"
+              description={floatingIsland.blocked
+                ? "Android hasn't allowed it yet. Turn it on and allow “Display over other apps”."
+                : "Shows the song under the front camera after you leave the app."}
+              on={floatingIsland.on}
+              onToggle={() => setFloatingIsland(!floatingIsland.on)}
+            />
+          )}
           {IS_DESKTOP && IS_WINDOWS && (
             <SwitchRow title="Desktop window halo" description="Extends the glow outside the window." on={desktopHalo} onToggle={toggleDesktopHalo} />
           )}

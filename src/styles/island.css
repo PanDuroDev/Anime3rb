@@ -1,5 +1,5 @@
-/* The Dynamic Island: a black pill, alone in its own window on computers and
-   at the top of the app on phones.
+/* The Dynamic Island: a black pill, alone in its own window on computers.
+   Android draws its own (FloatingIsland.kt).
    --cover is the cover's own colour (set by MusicIsland); registered, so it
    fades from one song's colour to the next. */
 @property --cover { syntax: "<color>"; inherits: true; initial-value: #ff6482; }
@@ -345,26 +345,6 @@ body.island-body {
 }
 .island-controls .island-close:hover { color: #fff; }
 .island svg { fill: currentColor; }
-
-/* On a phone: under the front camera, over the app. The status bar is the
-   system's, so the pill starts right below it. */
-.island-stage.is-phone {
-  --compact-w: min(230px, 100vw - 148px);
-  --open-w: min(360px, 100vw - 20px);
-  --gap: calc(env(safe-area-inset-top, 0px) + 6px);
-  z-index: 120;
-  pointer-events: none;
-  color: #fff;
-  font: 13px/1.25 -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, system-ui, sans-serif;
-}
-.island-stage.is-phone .island { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-/* Bigger buttons for a finger. */
-.island-stage.is-phone { --open-h: 160px; }
-.island-stage.is-phone .island-controls { gap: 10px; }
-.island-stage.is-phone .island-controls button:not(.island-close) { width: 40px; height: 40px; }
-.island-stage.is-phone .island-controls .is-main.is-main { width: 44px; height: 44px; }
-.island-stage.is-phone .island-controls .island-close { width: 32px; height: 32px; }
-.island .island-tap { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; min-height: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .island.island, .island *, .island-stage .island.is-open .island-expanded > * { transition-duration: .01s !important; transition-delay: 0s !important; animation: none !important; }

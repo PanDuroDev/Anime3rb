@@ -72,6 +72,10 @@ declare global {
       musicChanged?: () => void;
       /** Leaves the screen with the music playing on; false when none is loaded. */
       leaveWithMusic?: () => boolean;
+      /** Whether Android lets the app draw over other apps. */
+      canShowIsland?: () => boolean;
+      /** Opens Android's own switch for that. */
+      askForIsland?: () => void;
     };
   }
 }

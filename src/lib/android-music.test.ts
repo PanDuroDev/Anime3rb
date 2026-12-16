@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MusicTrack, PlayableItem } from "./music-api";
 import { startAndroidMusic } from "./android-music";
+import { setFloatingIsland } from "./floating-island";
 import * as player from "./music-player";
 
 vi.mock("./music-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./music-api")>()),
   musicStream: vi.fn(async () => ({ url: "https://cdn.example/a.mp3", fullLength: true })),
+  musicLyrics: vi.fn(async () => ({
+    synced: [{ timeMs: 1000, text: "First" }, { timeMs: 3000, text: "Second" }],
+    plain: null,
+    instrumental: false,
+  })),
 }));
 
 const song = (id: string, source: MusicTrack["source"] = "audius"): PlayableItem => ({
@@ -71,4 +77,25 @@ it("passes over YouTube songs only while the app is off the screen", async () =>
   expect(player.currentItem()).toMatchObject({ track: { source: "youtube" } });
   // YouTube's songs never ask Android to keep them going.
   expect(window.__anime3rbMusic!.state()).toBeNull();
+});
+
+it("sends the island the lines with their times, and asks for the permission once", async () => {
+  const askForIsland = vi.fn();
+  window.Anime3rbAndroid!.canShowIsland = () => false;
+  window.Anime3rbAndroid!.askForIsland = askForIsland;
+  expect(window.__anime3rbMusic!.wantsIsland()).toBe(false);
+  setFloatingIsland(true);
+  expect(askForIsland).toHaveBeenCalledOnce();
+  expect(window.__anime3rbMusic!.wantsIsland()).toBe(true);
+  expect(window.__anime3rbMusic!.wantsIsland()).toBe(false);
+  player.playQueue([song("sung")]);
+  await settle();
+  await settle();
+  expect(window.__anime3rbMusic!.state()).toMatchObject({
+    id: "sung",
+    island: true,
+    lines: [{ at: 750, text: "First" }, { at: 2750, text: "Second" }],
+  });
+  setFloatingIsland(false);
+  expect(window.__anime3rbMusic!.state()!.island).toBe(false);
 });

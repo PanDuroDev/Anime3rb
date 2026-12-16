@@ -13,9 +13,6 @@ import { Icon } from "./Icon";
 import { isLetterboxed, useArtworkAccent, useMusicArt } from "./MusicArt";
 import { SungWords } from "./SungWords";
 
-/** How far a finger moves up before it counts as a swipe. */
-const SWIPE_PX = 18;
-
 /** Buttons go through Rust, which owns this window, to the main window. */
 const send = (command: IslandCommand) => void invoke("music_island_command", { command }).catch(() => {});
 
@@ -118,20 +115,17 @@ export default function MusicIsland() {
   return <IslandPill state={state} stage={stage} send={send} onState={setState} />;
 }
 
-/** The pill itself. With `touch` it opens on a tap instead of under the pointer. */
-export function IslandPill({ state, stage, send, onState, touch = false }: {
+/** The pill itself; it opens under the pointer. */
+function IslandPill({ state, stage, send, onState }: {
   state: IslandState;
   stage: string;
   send: (command: IslandCommand) => void;
   /** Shows a new time at once, before the player's own update. */
-  onState?: (state: IslandState) => void;
-  touch?: boolean;
+  onState: (state: IslandState) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [dragAt, setDragAt] = useState<number | null>(null);
   const closeTimer = useRef<number | undefined>(undefined);
-  const pill = useRef<HTMLDivElement>(null);
-  const swipe = useRef<{ id: number; y: number } | null>(null);
   const art = useHeldArt(state.artwork);
   const accent = useArtworkAccent(art?.url ?? null);
   const found = useIslandLyrics(state.track);
@@ -144,15 +138,6 @@ export function IslandPill({ state, stage, send, onState, touch = false }: {
   const line = row && !row.rest ? row : null;
 
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
-  // A tap anywhere else closes it.
-  useEffect(() => {
-    if (!touch || !open) return;
-    const outside = (event: globalThis.PointerEvent) => {
-      if (!pill.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", outside, true);
-    return () => document.removeEventListener("pointerdown", outside, true);
-  }, [touch, open]);
 
   // A short pause before opening, so passing over the pill doesn't open it,
   // and a longer one before closing, as macOS does.
@@ -196,30 +181,15 @@ export function IslandPill({ state, stage, send, onState, touch = false }: {
   const seekTo = (seconds: number) => {
     send({ seek: seconds });
     // Show the new time at once; the app's update follows.
-    onState?.({ ...state, position: seconds, at: Date.now() });
-  };
-  const hover = { onPointerEnter: expand, onPointerLeave: collapse };
-  // Swiped up, the open pill closes and the resting one leaves until the next song.
-  const swiped = {
-    onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
-      if (!(event.target as HTMLElement).closest("[role='slider']")) swipe.current = { id: event.pointerId, y: event.clientY };
-    },
-    onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
-      if (swipe.current?.id !== event.pointerId || swipe.current.y - event.clientY < SWIPE_PX) return;
-      swipe.current = null;
-      if (open) setOpen(false);
-      else send("dismiss");
-    },
-    onPointerUp: () => { swipe.current = null; },
-    onPointerCancel: () => { swipe.current = null; },
+    onState({ ...state, position: seconds, at: Date.now() });
   };
 
   return (
     <div className={stage}>
       <div
-        ref={pill}
         className={`island${open ? " is-open" : ""}${playing ? " is-playing" : ""}`}
-        {...(touch ? swiped : hover)}
+        onPointerEnter={expand}
+        onPointerLeave={collapse}
         style={(accent ? { "--cover": accent } : {}) as CSSProperties}
       >
         <span className="island-glow" aria-hidden="true" />
@@ -230,9 +200,6 @@ export function IslandPill({ state, stage, send, onState, touch = false }: {
             {line ? lyricText(line) : state.title}
           </span>
         </div>
-        {touch && !open && (
-          <button type="button" className="island-tap" aria-expanded={false} aria-label={`Show controls: ${state.title}`} onClick={() => setOpen(true)} />
-        )}
 
         {/* Open: the song, its progress and the controls. */}
         <div className="island-expanded" aria-hidden={!open}>

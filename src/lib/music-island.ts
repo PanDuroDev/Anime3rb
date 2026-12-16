@@ -28,7 +28,7 @@ import { IS_MOBILE } from "./platform";
  * background (minimized or behind another app), a small pill floats at the
  * top centre of the screen with the song, outside the app. Hovering it opens
  * the controls; clicking the song brings the app back to Now Playing.
- * Phones show theirs inside the app (see PhoneIsland). On iPhone the system's own Dynamic Island shows the song instead (Media
+ * Android draws its own (src-tauri/android/FloatingIsland.kt). On iPhone the system's own Dynamic Island shows the song instead (Media
  * Session and background audio).
  *
  * Rust owns the island's window (see music/island.rs): this page only tells
@@ -42,8 +42,7 @@ let dismissedFor: string | null = null;
 let sending = false;
 let pending = false;
 
-/** What an island shows of the player; nothing while no song is loaded. */
-export function islandState(state: MusicPlayerState): IslandState | null {
+function snapshot(state: MusicPlayerState): IslandState | null {
   const item = currentItem(state);
   if (!item || state.status === "idle") return null;
   return {
@@ -76,7 +75,7 @@ function update() {
   }
   sending = true;
   const state = getMusicPlayerState();
-  invoke("music_island_set", { state: islandState(state), show: wanted(state) })
+  invoke("music_island_set", { state: snapshot(state), show: wanted(state) })
     .catch((error) => traceIsland(`music_island_set failed: ${String(error)}`))
     .finally(() => {
       sending = false;
@@ -92,8 +91,7 @@ async function bringBack() {
   setExpanded(true);
 }
 
-/** Does what an island's button asks for. */
-export function runIslandCommand(command: IslandCommand) {
+function run(command: IslandCommand) {
   if (typeof command === "object") {
     if (command && typeof command.seek === "number" && Number.isFinite(command.seek)) seek(Math.max(0, command.seek));
     return;
@@ -142,6 +140,6 @@ export function startMusicIsland() {
     if (item && dismissedFor && dismissedFor !== (item.kind === "track" ? item.track.id : item.station.id)) dismissedFor = null;
     update();
   });
-  void listen<IslandCommand>(ISLAND_COMMAND_EVENT, ({ payload }) => runIslandCommand(payload));
+  void listen<IslandCommand>(ISLAND_COMMAND_EVENT, ({ payload }) => run(payload));
 
 }
