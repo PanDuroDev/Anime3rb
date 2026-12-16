@@ -1,4 +1,4 @@
-/* ---------- Player on touch screens ----------
+/* ---------- Player on touch screens and in narrow windows ----------
    The order phone players share (YouTube, Netflix): settings in the top
    corner, play and the 10-second jumps in the middle, time and full screen
    along the bottom with the progress line under them. Volume is left to the
@@ -6,7 +6,7 @@
 
    The controls cover the whole video here, so each group can sit at its own
    edge; only the groups themselves take touches. */
-@media (hover: none), (pointer: coarse) {
+@media (hover: none), (pointer: coarse), (max-width: 600px) {
   .player .controls {
     --edge: 6px;
     inset: 0;
@@ -139,4 +139,40 @@
 
   /* Another site's player has its own controls: only settings is ours. */
   .player.is-embedded .controls { background: none; }
+}
+
+/* A narrow window with a mouse: no swipe or volume keys to lean on, so the
+   volume and the next episode stay in the row, in mouse-size buttons. */
+@media (max-width: 600px) and (hover: hover) and (pointer: fine) {
+  .player .controls .row { justify-content: flex-start; min-height: 36px; }
+  .player .controls .next-toggle { display: grid; }
+  .player .controls .volume-wrap { display: flex; }
+  .player .controls .row > .btn,
+  .player .controls .volume-wrap .btn,
+  .player .controls .player-tools .btn {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+  .player .controls .row > .btn:not(.seek-back, .seek-forward) svg,
+  .player .controls .volume-wrap .btn svg,
+  .player .controls .player-tools .btn svg { width: 20px; height: 20px; }
+  .player .controls .volume-wrap:not(:hover, :focus-within) .volume {
+    flex-basis: 0;
+    width: 0;
+    opacity: 0;
+  }
+  .player .controls .volume-wrap:is(:hover, :focus-within) .volume {
+    display: block;
+    flex-basis: 64px;
+    width: 64px;
+    margin-inline-start: 4px;
+  }
+  .player .controls .fullscreen-toggle { margin-inline-start: auto; }
+}
+
+/* On the smallest players Skip and Next reach the 10-second jumps, so the
+   middle buttons sit a little higher, clear of them. */
+@media (max-width: 420px) {
+  .player:not(:fullscreen, .theater, .is-native-fullscreen) :is(.center, .spinner, .seek-back, .seek-forward) { top: 40% !important; }
 }
