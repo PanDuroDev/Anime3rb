@@ -20,37 +20,6 @@ body {
 
 /* ---------- Vibrancy chrome ---------- */
 
-.app-sidebar {
-  background: color-mix(in srgb, var(--bg-deep) 82%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(24px);
-  backdrop-filter: saturate(180%) blur(24px);
-  border-inline-end-color: var(--line-soft);
-}
-
-.topbar {
-  border-bottom-color: var(--line-soft);
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-}
-
-/* macOS source list: sentence-case section labels, tinted selected icon. */
-.sidebar-group-label {
-  font-size: 0.75rem;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.sidebar-link {
-  min-height: 34px;
-  border-radius: var(--radius-control);
-  color: var(--text);
-}
-
-.sidebar-link svg { color: var(--muted); }
-.sidebar-link.is-active { background: var(--selection-surface); }
-.sidebar-link.is-active svg { color: var(--accent); }
-
 .account-menu-popover,
 .library-menu {
   border-color: var(--line);

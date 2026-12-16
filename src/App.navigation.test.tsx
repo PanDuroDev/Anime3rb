@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { isTauri, invoke } from "@tauri-apps/api/core";
@@ -799,6 +800,31 @@ it.each([
   // The drawer button stands in for a missing sidebar, never beside one.
   expect(screen.queryByRole("button", { name: "Open navigation" }) !== null).toBe(!sidebar && account);
   expect(document.querySelector(".topbar .window-controls")).not.toBeNull();
+});
+
+it("turns the top bar to glass only while the page is scrolled", async () => {
+  configureRequests();
+  window.history.replaceState(null, "", "/settings");
+  render(<App />);
+  await act(async () => { await Promise.resolve(); });
+  const main = document.getElementById("main-content")!;
+  const root = document.documentElement;
+  expect(root.hasAttribute("data-scrolled")).toBe(false);
+
+  main.scrollTop = 120;
+  fireEvent.scroll(main);
+  expect(root.hasAttribute("data-scrolled")).toBe(true);
+
+  main.scrollTop = 0;
+  fireEvent.scroll(main);
+  expect(root.hasAttribute("data-scrolled")).toBe(false);
+
+  // A list inside the page that scrolls by itself is not the page.
+  const list = main.appendChild(document.createElement("div"));
+  list.scrollTop = 80;
+  fireEvent.scroll(list);
+  expect(root.hasAttribute("data-scrolled")).toBe(false);
+  list.remove();
 });
 
 it("leads Home from a page that was opened directly", async () => {

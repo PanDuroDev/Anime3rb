@@ -838,6 +838,20 @@ export default function App() {
     navigateTo(destination);
   }, [closeNavigationMenu, navigateTo]);
 
+  // The top bar is glass only while page content is under it.
+  useEffect(() => {
+    const root = document.documentElement;
+    const mark = (top: number) => root.toggleAttribute("data-scrolled", top > 4);
+    const onScroll = (event: Event) => {
+      // Shelves, lists and menus scroll too; only the page itself counts.
+      if (event.target === document) mark(document.scrollingElement?.scrollTop ?? 0);
+      else if (event.target === mainRef.current) mark(mainRef.current?.scrollTop ?? 0);
+    };
+    mark(pageScroller()?.scrollTop ?? 0);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => window.removeEventListener("scroll", onScroll, { capture: true });
+  }, [pageKey, shellMode]);
+
   const previousShellModeRef = useRef(shellMode);
   useEffect(() => {
     if (previousShellModeRef.current === shellMode) return;

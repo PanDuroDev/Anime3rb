@@ -1,0 +1,140 @@
+/* ---------- The window's own surfaces: top bar and sidebar ----------
+   Loaded last. layout.css places them; this file decides how they look. */
+
+/* ---------- Top bar ----------
+   Like a macOS toolbar it belongs to the page: no fill and no line while the
+   page is at its top. Once content moves under it, it turns to glass with a
+   hairline (App sets data-scrolled). */
+.app { --bar-height: var(--topbar-height); }
+.app[data-shell="phone"] { --bar-height: 56px; }
+html body .topbar {
+  isolation: isolate;
+  border-bottom: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* The glass is behind the content on its own layer: a filter on the bar would
+   stop the account menu inside it from blurring the page. */
+html body .topbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--bg) 74%, transparent);
+  -webkit-backdrop-filter: saturate(190%) blur(30px);
+  backdrop-filter: saturate(190%) blur(30px);
+  box-shadow: 0 .5px 0 color-mix(in srgb, var(--text) 16%, transparent);
+  opacity: 0;
+  transition: opacity var(--motion-medium) ease;
+  pointer-events: none;
+}
+html[data-scrolled] body .topbar::before { opacity: 1; }
+
+html body .app:not([data-shell="phone"]) .topbar {
+  height: var(--bar-height);
+  min-height: var(--bar-height);
+  padding-block: 0;
+}
+
+/* Windows scrolls the page inside its own region. Let that region start at the
+   window's top edge, so the page passes under the glass, and keep the
+   scrollbar below the bar. */
+html:not([data-anime3rb-cinema="true"]) body .app[data-tauri-windows="true"]:not([data-topbar="none"]) #main-content {
+  margin-top: calc(-1 * var(--bar-height));
+  padding-top: var(--bar-height);
+  scroll-padding-top: var(--bar-height);
+}
+html:not([data-anime3rb-cinema="true"]) body .app[data-tauri-windows="true"][data-shell="rail"] #main-content {
+  grid-row: 1 / -1;
+  margin-top: 0;
+}
+.app[data-tauri-windows="true"] #main-content::-webkit-scrollbar-track { margin-top: calc(var(--bar-height) + 2px); }
+
+/* What is in it, outside phones: one quiet row, 30px tall. */
+.app:not([data-shell="phone"]) .brand { gap: 8px; min-height: 36px; font-size: 15px; font-weight: 600; }
+.app:not([data-shell="phone"]) .brand b { font-weight: inherit; }
+.app:not([data-shell="phone"]) .brand-logo { flex-basis: 26px; width: 26px; height: 26px; border-radius: 7px; }
+html body .app:not([data-shell="phone"]) .account-menu-toggle {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  margin-inline-end: -3px;
+  padding: 3px;
+}
+html body .app .account-menu-toggle .account-avatar {
+  border: 0;
+  box-shadow: 0 0 0 .5px color-mix(in srgb, var(--text) 22%, transparent);
+}
+html body .app:not([data-shell="phone"]) .account-menu-toggle .account-avatar { flex: none; width: 30px; height: 30px; font-size: 11px; }
+html body .navigation-menu-toggle {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+}
+html body .navigation-menu-toggle:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+@media (hover: none), (pointer: coarse) {
+  html body .app:not([data-shell="phone"]) .account-menu-toggle,
+  html body .navigation-menu-toggle { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+  html body .app:not([data-shell="phone"]) .account-menu-toggle { padding: 5px; }
+  html body .app:not([data-shell="phone"]) .account-menu-toggle .account-avatar { width: 34px; height: 34px; }
+}
+
+/* ---------- Sidebar: a macOS source list ----------
+   Tinted icons, quiet section names, a soft fill for the open page, and
+   Settings on its own at the bottom. */
+html body .app-sidebar {
+  padding-inline: 10px;
+  border-inline-end: 0;
+  background: var(--bg-deep);
+  box-shadow: inset -.5px 0 0 color-mix(in srgb, var(--text) 14%, transparent);
+}
+:root[data-theme="light"] .app-sidebar { background: color-mix(in srgb, var(--text) 3.5%, var(--bg)); }
+html body .app[data-tauri-desktop="true"][data-shell="desktop"] .app-sidebar { padding-top: calc(var(--topbar-height) + 6px); }
+html body .app-sidebar .sidebar-groups { grid-template-rows: auto auto 1fr; gap: 18px; min-height: 100%; }
+.sidebar-group:last-child { align-self: end; }
+.sidebar-group:last-child .sidebar-group-label { display: none; }
+html body .sidebar-group-label {
+  padding: 0 10px 2px;
+  color: color-mix(in srgb, var(--text) 62%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+html body .sidebar-links { gap: 1px; }
+html body .sidebar-link {
+  gap: 9px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+html body .sidebar-link svg { width: 18px; height: 18px; color: var(--accent); }
+html body .sidebar-link:hover:not(.is-active) { background: color-mix(in srgb, var(--text) 5%, transparent); }
+/* The fill is on ::before so it can slide between links (motion.css). */
+html body .sidebar-link.is-active { font-weight: 600; }
+html body .sidebar-link.is-active::before {
+  inset: 0;
+  border: 0;
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+}
+
+/* Narrow windows keep only the icons, each in a 40px square. */
+html body .app[data-shell="rail"] .app-sidebar { padding-inline: 12px; }
+html body .app[data-shell="rail"] .sidebar-link { min-height: 40px; padding: 0; }
+html body .app[data-shell="rail"] .sidebar-link svg { width: 20px; height: 20px; }
+html body .app[data-shell="rail"] .sidebar-link.is-active,
+html body .app[data-shell="rail"] .sidebar-link.is-active::before { box-shadow: none; }
+@media (hover: none), (pointer: coarse) {
+  html body .app .sidebar-link { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { html body .topbar::before { transition: none; } }

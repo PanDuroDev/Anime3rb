@@ -1133,26 +1133,6 @@ html body .search-provider-menu {
 @keyframes card-menu-layer-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .card-menu-layer::before { animation: none; } }
 
-/* ---------- Glass inside the top bar ----------
-   An element with backdrop-filter stops everything inside it from blurring
-   the page, so the account menu inside the top bar showed no blur. The bar's
-   glass now lives on a pseudo-element behind its content instead. */
-html body .topbar {
-  isolation: isolate;
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-html body .topbar::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  pointer-events: none;
-}
 /* The page behind the open account menu blurs and dims, like the card menu.
    A press on it closes the menu and never reaches the page. */
 .account-menu-scrim {
