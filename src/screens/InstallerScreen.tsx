@@ -109,7 +109,7 @@ export default function InstallerScreen({ mode }: InstallerScreenProps) {
             <Icon name="play" size={12} />
           </span>
           <span className="brand-name">
-            Anime<b>3rb</b>
+            Kuro<b>gane</b>
           </span>
         </span>
         <span className="installer-titlebar-label">{title}</span>
@@ -120,7 +120,7 @@ export default function InstallerScreen({ mode }: InstallerScreenProps) {
           <span className="installer-mark" aria-hidden="true">
             <Icon name="check" size={28} />
           </span>
-          <h1>{setup ? "Anime3rb is installed." : "Anime3rb was removed."}</h1>
+          <h1>{setup ? "Kurogane is installed." : "Kurogane was removed."}</h1>
           <p className="installer-copy">
             {setup
               ? "Your shortcuts are ready. The app opens on launch."
@@ -136,8 +136,8 @@ export default function InstallerScreen({ mode }: InstallerScreenProps) {
         </main>
       ) : (
         <main className="installer-body">
-          <p className="installer-eyebrow">Anime3rb {setup ? "setup" : "uninstall"}</p>
-          <h1>{setup ? "Install Anime3rb" : "Remove Anime3rb"}</h1>
+          <p className="installer-eyebrow">Kurogane {setup ? "setup" : "uninstall"}</p>
+          <h1>{setup ? "Install Kurogane" : "Remove Kurogane"}</h1>
           <p className="installer-copy">
             {setup
               ? `Version ${version || "…"} installs for your Windows account. No admin rights needed.`
@@ -179,7 +179,7 @@ export default function InstallerScreen({ mode }: InstallerScreenProps) {
                   onChange={(event) => setLaunch(event.target.checked)}
                   disabled={busy}
                 />
-                <span>Launch Anime3rb after setup</span>
+                <span>Launch Kurogane after setup</span>
               </label>
             </>
           ) : (
@@ -232,7 +232,7 @@ export default function InstallerScreen({ mode }: InstallerScreenProps) {
                   : "Removing…"
                 : setup
                   ? "Install"
-                  : "Remove Anime3rb"}
+                  : "Remove Kurogane"}
             </button>
             <button className="update-later" type="button" onClick={close} disabled={busy}>
               Cancel

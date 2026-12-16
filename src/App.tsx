@@ -1157,9 +1157,9 @@ export default function App() {
             <header className="topbar" data-tauri-drag-region="deep">
               <div className="topbar-start">
                 {IS_DESKTOP && !nativeWindowControls && <WindowControls />}
-                <button className="brand" type="button" aria-label="Anime3rb home" onClick={() => go({ kind: "home" })}>
+                <button className="brand" type="button" aria-label="Kurogane home" onClick={() => go({ kind: "home" })}>
                   <img className="brand-logo" src={appLogo} alt="" aria-hidden="true" />
-                  <span className="brand-name">Anime<b>3rb</b></span>
+                  <span className="brand-name">Kuro<b>gane</b></span>
                 </button>
               </div>
               {view.kind === "music" ? (
@@ -1299,7 +1299,7 @@ export default function App() {
             <span className="empty-state-mark" aria-hidden="true"><Icon name="warning" size={22} /></span>
             <h1>Provider unavailable</h1>
             <p>
-              This link uses the provider "{view.providerId}", which is not registered in this version of Anime3rb.
+              This link uses the provider "{view.providerId}", which is not registered in this version of Kurogane.
             </p>
             <button className="primary" type="button" onClick={() => go({ kind: "home" })}>
               Go home
@@ -1310,7 +1310,7 @@ export default function App() {
           <section className="empty-state state-error" role="alert">
             <span className="empty-state-mark" aria-hidden="true"><Icon name="search" size={22} /></span>
             <h1>Page not found</h1>
-            <p>This URL is invalid or is not supported by Anime3rb.</p>
+            <p>This URL is invalid or is not supported by Kurogane.</p>
             <button className="primary" type="button" onClick={() => go({ kind: "home" })}>
               Go home
             </button>

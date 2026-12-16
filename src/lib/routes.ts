@@ -393,9 +393,10 @@ function isLocalAppUrl(url: URL): boolean {
 
 /**
  * Parse in-app routes, canonical Anime3rb page URLs, and the registered
- * anime3rb:// custom scheme. Custom URIs use anime3rb://anime/<slug>,
- * anime3rb://watch/<slug>/<episode>, anime3rb://movie/<slug>/watch,
- * anime3rb://search?q=..., or anime3rb://browse?page=....
+ * kurogane:// custom scheme. Custom URIs use kurogane://anime/<slug>,
+ * kurogane://watch/<slug>/<episode>, kurogane://movie/<slug>/watch,
+ * kurogane://search?q=..., or kurogane://browse?page=.... Links with the app's
+ * first name, anime3rb://, still work.
  */
 export function parseRoute(input: string | URL): AppRoute {
   let url: URL;
@@ -409,7 +410,7 @@ export function parseRoute(input: string | URL): AppRoute {
     return notFound(url.pathname);
   }
 
-  if (url.protocol === "anime3rb:") {
+  if (url.protocol === "kurogane:" || url.protocol === "anime3rb:") {
     if (url.port) return notFound(url.pathname);
     const customPath = url.hostname
       ? "/" + url.hostname + (url.pathname === "/" ? "" : url.pathname)

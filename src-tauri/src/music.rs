@@ -21,7 +21,7 @@ mod radio;
 mod youtube;
 
 /// Descriptive agent, as Radio Browser and LRCLIB ask of API clients.
-const UA: &str = "Anime3rb (https://github.com/PanDuroDev/Anime3rb)";
+const UA: &str = "Kurogane (https://github.com/PanDuroDev/Kurogane)";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
 const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;

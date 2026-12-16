@@ -3,7 +3,7 @@ import { parseSupportedAbis, selectCompatibleApk } from "../src/lib/android-upda
 
 const asset = (name) => ({
   name,
-  browser_download_url: `https://github.com/PanDuroDev/Anime3rb/releases/download/v1.0.0/${name}`,
+  browser_download_url: `https://github.com/PanDuroDev/Kurogane/releases/download/v1.0.0/${name}`,
 });
 
 const fixtures = [

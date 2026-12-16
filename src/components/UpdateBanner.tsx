@@ -109,7 +109,7 @@ export default function UpdateBanner() {
         {activeError && (
           <span className="update-error">
             {signatureVerificationFailed
-              ? "The update signature could not be verified. Installation was blocked for security. Anime3rb checks signatures automatically; no separate signature file is needed."
+              ? "The update signature could not be verified. Installation was blocked for security. Kurogane checks signatures automatically; no separate signature file is needed."
               : activeError}
           </span>
         )}

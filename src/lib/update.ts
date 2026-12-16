@@ -4,7 +4,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import { parseSupportedAbis, selectCompatibleApk } from "./android-updater-abi.js";
 
-const RELEASE_API = "https://api.github.com/repos/PanDuroDev/Anime3rb/releases/latest";
+const RELEASE_API = "https://api.github.com/repos/PanDuroDev/Kurogane/releases/latest";
 const ANDROID = /Android/i.test(navigator.userAgent);
 const WINDOWS = /Windows/i.test(navigator.userAgent);
 const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) ||

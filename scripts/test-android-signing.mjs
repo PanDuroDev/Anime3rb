@@ -45,9 +45,9 @@ assert.deepEqual(expectedAndroidApkNames(), [
 ]);
 assert.deepEqual(
   parseAndroidPackageMetadata(
-    "package: name='app.anime3rb.player' versionCode='37' versionName='0.3.7' platformBuildVersionName='15'",
+    "package: name='app.kurogane.player' versionCode='37' versionName='0.3.7' platformBuildVersionName='15'",
   ),
-  { packageName: "app.anime3rb.player", versionCode: "37", versionName: "0.3.7" },
+  { packageName: "app.kurogane.player", versionCode: "37", versionName: "0.3.7" },
 );
 assert.deepEqual(
   parseSignerFingerprints("Signer #1 certificate SHA-256 digest: " + "aa:".repeat(31) + "aa"),

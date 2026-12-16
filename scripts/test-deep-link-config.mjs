@@ -20,9 +20,9 @@ assert.match(cargo, /tauri\s*=\s*\{\s*version\s*=\s*"2\.13\.0"/);
 assert.match(cargo, /tauri-build\s*=\s*\{\s*version\s*=\s*"2\.8\.0"/);
 assert.match(cargo, /^tauri-plugin-deep-link\s*=\s*"2\.6\.3"$/m);
 assert.match(cargo, /^tauri-plugin-single-instance\s*=\s*\{\s*version\s*=\s*"2\.5\.5",\s*features\s*=\s*\["deep-link"\]\s*\}$/m);
-assert.deepEqual(tauriConfig.plugins["deep-link"].desktop.schemes, ["anime3rb"]);
+assert.deepEqual(tauriConfig.plugins["deep-link"].desktop.schemes, ["kurogane"]);
 assert.deepEqual(tauriConfig.plugins["deep-link"].mobile, [
-  { scheme: ["anime3rb"], appLink: false },
+  { scheme: ["kurogane"], appLink: false },
 ]);
 assert.ok(capability.permissions.includes("core:event:default"));
 assert.ok(capability.permissions.includes("deep-link:default"));

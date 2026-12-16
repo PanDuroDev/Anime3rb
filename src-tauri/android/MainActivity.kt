@@ -1,4 +1,4 @@
-package app.anime3rb.player
+package app.kurogane.player
 
 import android.content.pm.ActivityInfo
 import android.graphics.Color

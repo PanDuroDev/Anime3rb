@@ -1,9 +1,9 @@
 # Visual Foundations and Accessibility Specification
 
 **Status:** Review proposal; not approved for implementation  
-**Issue:** [#244 — Specify visual foundations, control sizing, and accessibility](https://github.com/PanDuroDev/Anime3rb/issues/244)  
-**Parent product brief:** [#242 — Plan an adaptive macOS-inspired redesign](https://github.com/PanDuroDev/Anime3rb/issues/242)  
-**Related layout boundary:** [#243 — Define adaptive desktop, tablet, and phone layouts](https://github.com/PanDuroDev/Anime3rb/issues/243)  
+**Issue:** [#244 — Specify visual foundations, control sizing, and accessibility](https://github.com/PanDuroDev/Kurogane/issues/244)  
+**Parent product brief:** [#242 — Plan an adaptive macOS-inspired redesign](https://github.com/PanDuroDev/Kurogane/issues/242)  
+**Related layout boundary:** [#243 — Define adaptive desktop, tablet, and phone layouts](https://github.com/PanDuroDev/Kurogane/issues/243)  
 **Audit baseline:** `main` at `ee2003270debc041e48a457a3fd2dff937f3e7f4` (release 0.6.4)  
 **Prepared:** 2026-12-10
 
@@ -416,9 +416,9 @@ The following items are intentionally not claimed as passed by this planning PR.
 
 ### Product and repository authority
 
-- [#242 — Plan an adaptive macOS-inspired redesign across desktop and mobile](https://github.com/PanDuroDev/Anime3rb/issues/242)
-- [#243 — Define adaptive desktop, tablet, and phone layouts](https://github.com/PanDuroDev/Anime3rb/issues/243)
-- [#244 — Specify visual foundations, control sizing, and accessibility](https://github.com/PanDuroDev/Anime3rb/issues/244)
+- [#242 — Plan an adaptive macOS-inspired redesign across desktop and mobile](https://github.com/PanDuroDev/Kurogane/issues/242)
+- [#243 — Define adaptive desktop, tablet, and phone layouts](https://github.com/PanDuroDev/Kurogane/issues/243)
+- [#244 — Specify visual foundations, control sizing, and accessibility](https://github.com/PanDuroDev/Kurogane/issues/244)
 
 ### Accessibility and platform guidance
 

@@ -1,6 +1,6 @@
-name: Build Anime3rb
+name: Build Kurogane
 
-run-name: "Anime3rb build | ${{ github.head_ref || github.ref_name }}"
+run-name: "Kurogane build | ${{ github.head_ref || github.ref_name }}"
 
 on:
   push:
@@ -189,7 +189,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Anime3rb-browser-e2e-diagnostics
+          name: Kurogane-browser-e2e-diagnostics
           path: artifacts/e2e/
           if-no-files-found: ignore
           retention-days: 14
@@ -285,10 +285,49 @@ jobs:
           VERSION: ${{ steps.app-version.outputs.version }}
         run: node scripts/verify-updater-signatures.mjs src-tauri/target/release/bundle
 
+      # Up to 0.9.1 the app was called Anime3rb, with another identifier.
+      - name: Check the upgrade from Anime3rb
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Assert($ok, $what) { if (-not $ok) { throw "Failed: $what" }; "ok: $what" }
+          $uninstall = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
+          $menu = [Environment]::GetFolderPath("Programs")
+          $desktop = [Environment]::GetFolderPath("Desktop")
+          $new = "$env:LOCALAPPDATA\Kurogane"
+
+          gh release download v0.9.1 --repo $env:GITHUB_REPOSITORY --pattern "*-setup.exe" --dir old
+          Start-Process (Get-Item old/*-setup.exe).FullName -ArgumentList "/S" -Wait
+          $old = (Get-ItemProperty "$uninstall\Anime3rb").InstallLocation
+          Assert (Test-Path "$old\anime3rb-app.exe") "0.9.1 is installed"
+          $data = "$env:LOCALAPPDATA\app.anime3rb.player"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content "$data\probe.txt" "kept"
+
+          Start-Process (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe).FullName -ArgumentList "/S" -Wait
+          Assert (Test-Path "$new\kurogane-app.exe") "Kurogane is installed"
+          Assert ((Get-ItemProperty "$uninstall\Kurogane").InstallLocation -eq $new) "Kurogane is registered"
+          Assert (-not (Test-Path $old)) "the old folder is gone"
+          Assert (-not (Test-Path "$uninstall\Anime3rb")) "the old registration is gone"
+          Assert (-not (Test-Path "HKCU:\Software\Classes\anime3rb")) "the old link scheme is gone"
+          Assert (Test-Path "HKCU:\Software\Classes\kurogane") "the new link scheme is registered"
+          foreach ($folder in $menu, $desktop) {
+            Assert (Test-Path "$folder\Kurogane.lnk") "new shortcut in $folder"
+            Assert (-not (Test-Path "$folder\Anime3rb.lnk")) "no old shortcut in $folder"
+          }
+
+          $app = Start-Process "$new\kurogane-app.exe" -PassThru
+          Start-Sleep 10
+          Assert (Test-Path "$env:LOCALAPPDATA\app.kurogane.player\probe.txt") "the data moved"
+          Assert (-not (Test-Path $data)) "the old data folder is gone"
+          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+
       - name: Upload Windows installers
         uses: actions/upload-artifact@v4
         with:
-          name: Anime3rb-v${{ steps.app-version.outputs.version }}-Windows
+          name: Kurogane-v${{ steps.app-version.outputs.version }}-Windows
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/nsis/*.sig
@@ -478,7 +517,7 @@ jobs:
       - name: Upload Android APKs
         uses: actions/upload-artifact@v4
         with:
-          name: Anime3rb-v${{ steps.app-version.outputs.version }}-Android-${{ env.ANDROID_RELEASE_BUILD == 'true' && 'Release' || 'Debug' }}
+          name: Kurogane-v${{ steps.app-version.outputs.version }}-Android-${{ env.ANDROID_RELEASE_BUILD == 'true' && 'Release' || 'Debug' }}
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -529,8 +568,8 @@ jobs:
         run: |
           set -euo pipefail
           dir=src-tauri/target/universal-apple-darwin/release/bundle/macos
-          mv "$dir/Anime3rb.app.tar.gz" "$dir/Anime3rb_${VERSION}_universal.app.tar.gz"
-          mv "$dir/Anime3rb.app.tar.gz.sig" "$dir/Anime3rb_${VERSION}_universal.app.tar.gz.sig"
+          mv "$dir/Kurogane.app.tar.gz" "$dir/Kurogane_${VERSION}_universal.app.tar.gz"
+          mv "$dir/Kurogane.app.tar.gz.sig" "$dir/Kurogane_${VERSION}_universal.app.tar.gz.sig"
 
       - name: Verify generated updater signatures
         env:
@@ -541,7 +580,7 @@ jobs:
       - name: Upload macOS app
         uses: actions/upload-artifact@v4
         with:
-          name: Anime3rb-v${{ steps.app-version.outputs.version }}-macOS
+          name: Kurogane-v${{ steps.app-version.outputs.version }}-macOS
           path: |
             src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
             src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
@@ -604,7 +643,7 @@ jobs:
       - name: Upload Linux packages
         uses: actions/upload-artifact@v4
         with:
-          name: Anime3rb-v${{ steps.app-version.outputs.version }}-Linux
+          name: Kurogane-v${{ steps.app-version.outputs.version }}-Linux
           path: |
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/appimage/*.AppImage.sig
@@ -707,13 +746,13 @@ jobs:
           staging="$RUNNER_TEMP/ipa"
           mkdir -p "$staging/Payload" dist-ios
           cp -R "$app" "$staging/Payload/"
-          (cd "$staging" && zip -qry "$GITHUB_WORKSPACE/dist-ios/Anime3rb_${VERSION}_unsigned.ipa" Payload)
+          (cd "$staging" && zip -qry "$GITHUB_WORKSPACE/dist-ios/Kurogane_${VERSION}_unsigned.ipa" Payload)
           ls -l dist-ios
 
       - name: Upload iOS app
         uses: actions/upload-artifact@v4
         with:
-          name: Anime3rb-v${{ steps.app-version.outputs.version }}-iOS
+          name: Kurogane-v${{ steps.app-version.outputs.version }}-iOS
           path: dist-ios/*.ipa
           if-no-files-found: error
           retention-days: 30
@@ -749,7 +788,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: Anime3rb-v${{ steps.v.outputs.version }}-*
+          pattern: Kurogane-v${{ steps.v.outputs.version }}-*
           path: dist
           merge-multiple: true
 

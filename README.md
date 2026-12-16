@@ -2,15 +2,15 @@
   <img src="src-tauri/icons/128x128@2x.png" alt="" width="112">
 </p>
 
-<h1 align="center">Anime3rb</h1>
+<h1 align="center">Kurogane</h1>
 
 <p align="center">
   Anime, movies, series and music in one app, for Windows, Linux and Android.
 </p>
 
 <p align="center">
-  <a href="https://github.com/PanDuroDev/Anime3rb/releases/latest"><img src="https://img.shields.io/github/v/release/PanDuroDev/Anime3rb?label=latest" alt="Latest release"></a>
-  <a href="https://github.com/PanDuroDev/Anime3rb/releases">All releases</a> ·
+  <a href="https://github.com/PanDuroDev/Kurogane/releases/latest"><img src="https://img.shields.io/github/v/release/PanDuroDev/Kurogane?label=latest" alt="Latest release"></a>
+  <a href="https://github.com/PanDuroDev/Kurogane/releases">All releases</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="LICENSE.md">License</a>
 </p>
@@ -19,6 +19,8 @@ An unofficial client for [anime3rb.com](https://anime3rb.com) and five more prov
 **Tauri 2, React 19 and TypeScript** and a Rust backend. The interface is in English and styled
 after macOS and iOS.
 
+The app was called Anime3rb up to version 0.9.1. See [Moving from Anime3rb](#moving-from-anime3rb).
+
 - **Watch** from six providers, with search across all of them at once.
 - **Download** episodes, movies and songs, and play them without a connection.
 - **Listen** to full songs, radio and anime themes, with synced lyrics.
@@ -26,15 +28,15 @@ after macOS and iOS.
 
 ## Download
 
-Get the files from the [latest release](https://github.com/PanDuroDev/Anime3rb/releases/latest):
+Get the files from the [latest release](https://github.com/PanDuroDev/Kurogane/releases/latest):
 
 | Platform | Files |
 | --- | --- |
-| Windows x64 | `Anime3rb_<version>_x64-setup.exe` (NSIS installer) and `Anime3rb_<version>_x64_en-US.msi`, each with an updater `.sig` file |
+| Windows x64 | `Kurogane_<version>_x64-setup.exe` (NSIS installer) and `Kurogane_<version>_x64_en-US.msi`, each with an updater `.sig` file |
 | Android | Release-signed APKs, one per ABI: `app-arm64-v8a-release.apk`, `app-armeabi-v7a-release.apk`, `app-x86_64-release.apk` and `app-x86-release.apk` |
-| Linux x64 | `Anime3rb_<version>_amd64.AppImage`, `Anime3rb_<version>_amd64.deb` and `Anime3rb-<version>-1.x86_64.rpm`, with updater `.sig` files |
-| macOS 11+ | `Anime3rb_<version>_universal.dmg` (Apple silicon and Intel). Last shipped in [v0.8.1](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.8.1) |
-| iOS / iPadOS 15+ | `Anime3rb_<version>_unsigned.ipa`, for sideloading. Last shipped in [v0.8.1](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.8.1) |
+| Linux x64 | `Kurogane_<version>_amd64.AppImage`, `Kurogane_<version>_amd64.deb` and `Kurogane-<version>-1.x86_64.rpm`, with updater `.sig` files |
+| macOS 11+ | `Kurogane_<version>_universal.dmg` (Apple silicon and Intel). Last shipped in [v0.8.1](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.8.1) |
+| iOS / iPadOS 15+ | `Kurogane_<version>_unsigned.ipa`, for sideloading. Last shipped in [v0.8.1](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.8.1) |
 
 macOS and iOS builds are paused, so newer releases have no files for them.
 
@@ -43,7 +45,7 @@ production key, so a new APK installs over the previous one. The APKs are distri
 only, not on Google Play.
 
 **macOS:** the app is ad-hoc signed but not notarized (there is no Apple developer account), so
-the first launch needs **right-click → Open**, or `xattr -dr com.apple.quarantine /Applications/Anime3rb.app`.
+the first launch needs **right-click → Open**, or `xattr -dr com.apple.quarantine /Applications/Kurogane.app`.
 
 **Linux:** the AppImage runs on most distributions and carries its own GStreamer for video. The
 `.deb` depends on the distribution's GStreamer plugins.
@@ -51,6 +53,14 @@ the first launch needs **right-click → Open**, or `xattr -dr com.apple.quarant
 **iOS and iPadOS:** the IPA is unsigned. Install it with a sideloading app such as AltStore or
 Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app re-signed every
 7 days.
+
+### Moving from Anime3rb
+
+- **Windows and Linux:** the update replaces the old app and takes its data over. Pin Kurogane to the
+  taskbar again if the old app was pinned.
+- **Android:** Kurogane is a new app to the system, so it installs beside the old one and starts empty.
+  Export a backup in the old app's Settings, import it in Kurogane, then remove the old app. A backup
+  holds one profile's history, lists and settings. Downloads have to be made again.
 
 ## Features
 
@@ -123,6 +133,9 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 - Up to 8 **local profiles** on the *Who's watching?* screen, each with its own avatar, history,
   Watchlist, Favorites and settings. A profile can have an optional password, stored as a salted
   PBKDF2 hash and asked for each time the app starts. Everything stays on the device: there is no server account.
+  Deleting a profile deletes its downloads and music files too.
+- Progress, lists and settings are on disk at once, so a power cut doesn't lose them. On Android they are
+  kept out of the Google account's backup.
 - **Watch history**, **Watchlist** and **Favorites** screens.
 - **Backup**: export the active profile's history, Watchlist, Favorites and settings to a JSON
   file, and import it again by merging or replacing.
@@ -132,7 +145,7 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 ### Desktop
 - A frameless window with macOS-style traffic-light buttons, draggable from the top bar and sidebar.
 - Right-click a card (long-press on phones) for Favorites, Watchlist and, where it opens a video, Download.
-- An `anime3rb://` deep link scheme on desktop and Android.
+- A `kurogane://` deep link scheme on desktop and Android.
 - A custom Windows installer and uninstaller UI.
 
 ## Data sources
@@ -244,7 +257,7 @@ npm run tauri android dev
 
 ## Releases and updates
 
-- **Releasing:** a maintainer comments on [issue #15](https://github.com/PanDuroDev/Anime3rb/issues/15):
+- **Releasing:** a maintainer comments on [issue #15](https://github.com/PanDuroDev/Kurogane/issues/15):
 
   ```
   /release 1.2.3
@@ -253,7 +266,7 @@ npm run tauri android dev
 
   `/release patch`, `/release minor` and `/release major` also work. The **Release command**
   workflow bumps the version files, tags `v<version>`, builds Windows, Android and Linux, and publishes the
-  GitHub Release with `latest.json`. A release can also be started from **Actions → Build Anime3rb
+  GitHub Release with `latest.json`. A release can also be started from **Actions → Build Kurogane
   → Run workflow** by entering a version.
 - **macOS and iOS** builds run only when the repository variable `BUILD_APPLE` is `true`.
 - **Pull requests** to `main` run the frontend and regression checks and build the same platforms.

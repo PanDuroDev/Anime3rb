@@ -25,7 +25,7 @@ async function create(): Promise<WebviewWindow | null> {
   // A transparent 1×1 bootstrap avoids exposing the unpositioned halo.
   const window = new WebviewWindow(LABEL, {
     url: "ambient.html",
-    title: "Anime3rb ambient",
+    title: "Kurogane ambient",
     width: 1,
     height: 1,
     transparent: true,

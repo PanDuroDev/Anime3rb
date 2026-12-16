@@ -189,7 +189,7 @@ export default function MusicIsland() {
         {/* Open: the song, its progress and the controls. */}
         <div className="island-expanded" aria-hidden={!open}>
           <div className="island-head">
-            <button type="button" className="island-song" tabIndex={open ? 0 : -1} onClick={() => send("open")} title="Open in Anime3rb">
+            <button type="button" className="island-song" tabIndex={open ? 0 : -1} onClick={() => send("open")} title="Open in Kurogane">
               <span key={state.title} className="island-titles">
                 <span className="island-title" dir="auto">{state.title}</span>
                 <span className="island-subtitle" dir="auto">{state.subtitle}</span>

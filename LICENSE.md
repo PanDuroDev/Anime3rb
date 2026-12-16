@@ -1,4 +1,4 @@
-Required Notice: Copyright 2026 PanDuroDev (https://github.com/PanDuroDev/Anime3rb)
+Required Notice: Copyright 2026 PanDuroDev (https://github.com/PanDuroDev/Kurogane)
 
 # PolyForm Noncommercial License 1.0.0
 

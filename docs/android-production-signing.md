@@ -1,6 +1,6 @@
 # Android production APK signing
 
-Anime3rb's Android application ID is \`app.anime3rb.player\`. Android treats the signing certificate as part of the app's update identity: every production APK intended to update an existing production installation must use the same certificate.
+Kurogane's Android application ID is \`app.kurogane.player\`. Android treats the signing certificate as part of the app's update identity: every production APK intended to update an existing production installation must use the same certificate.
 
 ## GitHub Actions configuration
 

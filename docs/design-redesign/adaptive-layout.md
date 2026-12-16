@@ -2,11 +2,11 @@
 
 > **Status:** Planning proposal for review. These are product-layout decisions to validate during implementation, not verified device results or an approval to implement.
 >
-> **Parent authority:** [#242 — Plan an adaptive macOS-inspired redesign across desktop and mobile](https://github.com/PanDuroDev/Anime3rb/issues/242)
+> **Parent authority:** [#242 — Plan an adaptive macOS-inspired redesign across desktop and mobile](https://github.com/PanDuroDev/Kurogane/issues/242)
 >
-> **Owner:** [#243 — Define adaptive desktop, tablet, and phone layouts](https://github.com/PanDuroDev/Anime3rb/issues/243)
+> **Owner:** [#243 — Define adaptive desktop, tablet, and phone layouts](https://github.com/PanDuroDev/Kurogane/issues/243)
 >
-> **Related planning work:** [#244 — Visual foundations, control sizing, and accessibility](https://github.com/PanDuroDev/Anime3rb/issues/244) · [#245 — Screen hierarchy and implementation boundaries](https://github.com/PanDuroDev/Anime3rb/issues/245)
+> **Related planning work:** [#244 — Visual foundations, control sizing, and accessibility](https://github.com/PanDuroDev/Kurogane/issues/244) · [#245 — Screen hierarchy and implementation boundaries](https://github.com/PanDuroDev/Kurogane/issues/245)
 
 ## 1. Scope and audit baseline
 

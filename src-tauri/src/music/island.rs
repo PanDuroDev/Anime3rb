@@ -83,7 +83,7 @@ fn window(app: &AppHandle) -> Result<WebviewWindow, String> {
     }
     let (width, height) = window_size(false);
     let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("island.html".into()))
-        .title("Anime3rb Now Playing")
+        .title("Kurogane Now Playing")
         .inner_size(width, height)
         .decorations(false)
         .shadow(false)

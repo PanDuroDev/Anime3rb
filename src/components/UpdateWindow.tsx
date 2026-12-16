@@ -99,7 +99,7 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
           ? (/iPhone|iPad|iPod/i.test(navigator.userAgent)
             ? "The new IPA opened in your browser. Install it with your sideloading app."
             : "The download opened in your browser. Android will ask you to confirm the installation.")
-          : "The installer is starting. Anime3rb restarts when it finishes.",
+          : "The installer is starting. Kurogane restarts when it finishes.",
       );
     } catch (cause) {
       setInstallError(cause instanceof Error ? cause.message : String(cause));
@@ -132,7 +132,7 @@ export default function UpdateWindow({ onClose }: UpdateWindowProps) {
       >
         <header className="update-window-head">
           <div>
-            <p className="update-window-eyebrow">Anime3rb updater</p>
+            <p className="update-window-eyebrow">Kurogane updater</p>
             <h2 id="update-window-title">Updates</h2>
           </div>
           <button

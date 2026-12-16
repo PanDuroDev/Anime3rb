@@ -141,7 +141,7 @@ it("keeps the app menu as the only page navigation in the shared header", async 
   render(<App />);
 
   const header = document.querySelector(".topbar") as HTMLElement;
-  expect(within(header).getByRole("button", { name: "Anime3rb home" })).toBeTruthy();
+  expect(within(header).getByRole("button", { name: "Kurogane home" })).toBeTruthy();
   expect(within(header).getByRole("button", { name: "Open navigation" })).toBeTruthy();
   expect(header.querySelector(".topnav")).toBeNull();
 });
@@ -674,7 +674,7 @@ it("preserves the current route and focus while resizing across shell thresholds
   expect(await screen.findByRole("heading", { name: "All anime" })).toBeTruthy();
   expect(window.location.pathname).toBe("/browse");
 
-  const brand = screen.getByRole("button", { name: "Anime3rb home" });
+  const brand = screen.getByRole("button", { name: "Kurogane home" });
   brand.focus();
   expect(document.activeElement).toBe(brand);
 

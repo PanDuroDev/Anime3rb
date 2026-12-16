@@ -29,7 +29,7 @@ if (!version || !nsisInstaller || !nsisSignature || !msiInstaller || !msiSignatu
   process.exit(1);
 }
 
-const expectedInstallerPrefix = `Anime3rb_${version}_`;
+const expectedInstallerPrefix = `Kurogane_${version}_`;
 const mismatchedInstallers = [nsisInstaller, msiInstaller].filter(
   (installer) => !basename(installer).startsWith(expectedInstallerPrefix),
 );
@@ -41,7 +41,7 @@ if (mismatchedInstallers.length > 0) {
   process.exit(1);
 }
 
-const base = `https://github.com/PanDuroDev/Anime3rb/releases/download/v${version}`;
+const base = `https://github.com/PanDuroDev/Kurogane/releases/download/v${version}`;
 const entry = (artifact) => ({
   signature: readFileSync(siblingSignature(artifact), "utf8").trim(),
   url: `${base}/${basename(artifact)}`,

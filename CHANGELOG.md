@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — 2026-12-16
 
+- **The app is now called Kurogane.** Anime3rb stays as the name of the provider.
+  - Windows and Linux: the update replaces the old app and takes its data over. A taskbar pin has to be made again.
+  - Android: Kurogane installs as a new app beside the old one and starts empty. First use Settings, Backup in the old app, import that file in the new one, then remove the old app. A backup holds one profile's history, lists and settings, not downloads.
+  - Links start with `kurogane://`.
 - **Continue watching:** a card you remove stays removed after the app or the device restarts.
 - **Saving:** watch progress, lists and settings are on disk at once, so a power cut or a closed app no longer loses the last minutes. The notice about full storage shows again.
 - **Downloads:** an episode cancelled as it finishes is no longer kept. On Android, a download cut off by closing the app stops instead of carrying on unseen.
@@ -10,6 +14,7 @@
   - Liked and recent music and the server chosen for each title belong to one profile. Every profile keeps the likes it had; with several profiles, recently played songs and chosen servers start empty.
   - Android no longer copies the app's data to the Google account. Use Settings, Backup to move to another phone.
 - Backups of long histories can be imported again (up to 8 MB).
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v1.0.0)
 
 ## 0.9.1 — 2026-12-16
 
@@ -20,7 +25,7 @@
   - Desktop: Up and Down change the volume, Shift+N and a button beside Play open the next episode, and a double click opens full screen, which now shows the title.
   - A bar shows the volume level as you change it, on phones too.
   - Skip and Next stay in place when the other controls hide.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.9.1)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.9.1)
 
 ## 0.9.0 — 2026-12-16
 
@@ -32,7 +37,7 @@
 - Smoother movement in pages, menus and shelves, and Back returns to where you left the page.
 - Continue watching cards have the menu with Download, Favorites and Watchlist.
 - macOS and iOS builds are paused from this release.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.9.0)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.9.0)
 
 ## 0.8.1 — 2026-12-15
 
@@ -42,21 +47,21 @@
 - Account, Who's watching?, sign-in and Settings share one design. Watch history is grouped by day, and Upcoming releases shows posters.
 - Slim scroll bars that match the app, and every icon from one library.
 - Create an account no longer opens filled with the signed-in profile's details.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.8.1)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.8.1)
 
 ## 0.8.0 — 2026-12-15
 
 - **New Music tab:** Listen Now, Search across YouTube, anime themes, Audius and radio, and a Library with your own music files.
 - A mini player and a full Now Playing view with a queue, shuffle, repeat and synced lyrics.
 - **Dynamic Island on the desktop:** shows the song and the line being sung while the app is in the background.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.8.0)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.8.0)
 
 ## 0.7.9 — 2026-12-14
 
 - **New platforms:** macOS 11+, Linux (AppImage, .deb and .rpm), and iPhone and iPad as an unsigned IPA.
 - **New search:** the field suggests titles with posters as you type, and can search another provider without changing the one in Settings.
 - Full Arabic search: diacritics, hamza and ta-marbuta spellings, and Arabic-Indic digits.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.9)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.7.9)
 
 ## 0.7.8 — 2026-12-14
 
@@ -64,7 +69,7 @@
 - More TopCinema servers play in the app's player instead of the host's page.
 - A stream that drops reconnects at the same moment before another server is tried.
 - CNo and TopCinema work fully in Browse, Watchlist, Favorites and Continue watching.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.8)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.7.8)
 
 ## 0.7.7 — 2026-12-14
 
@@ -73,12 +78,12 @@
   - A playing video skips the effects that are only needed while paused or loading.
   - Cinematic light updates only when needed.
   - On phones, the buttons and the settings panel over the video use solid backgrounds instead of glass.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.7)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.7.7)
 
 ## 0.7.6 — 2026-12-14
 
 - Fixes the watch page feeling heavy on phones, with taps lagging. On phones, Cinematic light now looks the same but costs almost nothing to draw.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.6)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.7.6)
 
 ## 0.7.5 — 2026-12-14
 
@@ -93,7 +98,7 @@
   - All movement uses the same timing.
 - Icons all come from the app's own icon set. Text symbols used as icons (check marks, the Schedule marks, the backup import "+") and the window button glyphs were replaced.
 - Your account picture stays sharp when its menu is open.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.5)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.7.5)
 
 ## 0.7.4 — 2026-12-14
 
@@ -112,7 +117,7 @@
   - History keeps its play button on the row.
   - Home's spotlight buttons share one row.
 - Fixes the sign-in saved-accounts card and the page outline after searching with Enter.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.4)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.7.4)
 
 ## 0.7.3 — 2026-12-14
 
@@ -130,7 +135,7 @@
 - Shows Home faster on later launches. Desktop window halo is off by default and stops while the window is maximized or minimized.
 - Reports a vid3rb outage at once. Adds timeouts to Kitsu, AniZip and Nogitsu requests, and fixes TopCinema season and episode numbers.
 - Merging a backup keeps this profile's settings. A failed Android update check shows an error. Opening an `anime3rb://` link brings the app forward. The uninstaller removes only its own install folder.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.3)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.7.3)
 
 ## 0.7.2 — 2026-12-14
 
@@ -140,7 +145,7 @@
 - Shows the player loading indicator as an Apple-style spinner.
 - Restyles the season picker, Watchlist cards, the Favorites heart, History rows, the theme picker and the image file pickers.
 - Fixes window dragging, rounds window-wide overlays to the window corners on Windows, and stops Who's watching? from scrolling.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.2)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.7.2)
 
 ## 0.7.1 — 2026-12-13
 
@@ -151,7 +156,7 @@
 - Restyles the search field, the Browse filters and menus, the Content provider picker, the update notice, and the setup and uninstall windows.
 - Matches the tablet and phone menus to the desktop sidebar, and adds a macOS-style edge to the Windows app window.
 - Makes Who's watching? fill the window and cuts wordy helper text across the app.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.1)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.7.1)
 
 ## 0.7.0 — 2026-12-13
 
@@ -161,11 +166,11 @@
 - Rounds the player frame, menus and pause overlay, shows the current quality in the settings menu, hides unavailable buttons and makes the first tap on hidden phone controls only reveal them.
 - Restyles Who's watching?, Watch history and Settings for macOS and iOS, and makes the desktop window buttons behave like macOS traffic lights.
 - Makes the interface English only.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.0)
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.7.0)
 
 ## 0.3.7 – 0.6.9
 
-These releases are documented in their [GitHub release notes](https://github.com/PanDuroDev/Anime3rb/releases).
+These releases are documented in their [GitHub release notes](https://github.com/PanDuroDev/Kurogane/releases).
 
 ## 0.3.6 — 2026-11-30
 
@@ -174,7 +179,7 @@ These releases are documented in their [GitHub release notes](https://github.com
 - Uses the application's shared icon component and icon library for the Quality page back button.
 - Preserves existing quality selection, retry, Premium, and Failed behavior.
 - Publishes Windows x64 NSIS/MSI installers and per-ABI Android debug APKs for arm, arm64, x86, and x86_64.
-- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.3.6) — includes the updater manifest and Windows updater signature files.
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v0.3.6) — includes the updater manifest and Windows updater signature files.
 
 ## 0.1.4
 

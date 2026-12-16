@@ -22,7 +22,7 @@ import {
 import { IS_MOBILE } from "./platform";
 
 /*
- * A Dynamic Island for the desktop: while music plays and Anime3rb is in the
+ * A Dynamic Island for the desktop: while music plays and Kurogane is in the
  * background (minimized or behind another app), a small pill floats at the
  * top centre of the screen with the song, outside the app. Hovering it opens
  * the controls; clicking the song brings the app back to Now Playing.
