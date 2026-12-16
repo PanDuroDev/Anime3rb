@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { parseSupportedAbis, selectCompatibleApk } from "../src/lib/android-updater-abi.js";
+import { expectedAndroidApkNames } from "./verify-android-apks.mjs";
 
 const asset = (name) => ({
   name,
@@ -62,5 +63,12 @@ assert.equal(
   selectCompatibleApk(releaseFixtures, ["x86_64"])?.name,
   "app-x86_64-release.apk",
 );
+
+// The published names carry the version. Versions already installed pick their
+// APK with this same matcher, so a name it cannot read would end their updates.
+const versionedFixtures = expectedAndroidApkNames("0.9.2").map(asset);
+for (const abi of ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]) {
+  assert.equal(selectCompatibleApk(versionedFixtures, [abi])?.name, `Kurogane_0.9.2_${abi}.apk`);
+}
 
 console.log("Android updater ABI selection tests passed.");

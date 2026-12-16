@@ -10,8 +10,8 @@ export function normalizeSha256Fingerprint(value) {
   return String(value ?? "").replace(/[^a-f0-9]/gi, "").toUpperCase();
 }
 
-export function expectedAndroidApkNames() {
-  return expectedAbis.map((abi) => "app-" + abi + "-release.apk");
+export function expectedAndroidApkNames(version) {
+  return expectedAbis.map((abi) => "Kurogane_" + version + "_" + abi + ".apk");
 }
 
 export function parseAndroidPackageMetadata(output) {
@@ -82,7 +82,7 @@ async function main() {
   if (!aaptPath || !apksignerPath) throw new Error("Android build-tools aapt and apksigner binaries were not found.");
 
   const apks = await collectApks(artifactRoot);
-  const expectedNames = expectedAndroidApkNames();
+  const expectedNames = expectedAndroidApkNames(version);
   const byName = new Map(apks.map((path) => [basename(path), path]));
   const missing = expectedNames.filter((name) => !byName.has(name));
   const unexpected = apks.map((path) => basename(path)).filter((name) => !expectedNames.includes(name));

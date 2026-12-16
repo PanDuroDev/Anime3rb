@@ -38,7 +38,10 @@ const EXPANDED: (f64, f64) = (360.0, 150.0);
 /// The transparent window holding the pill, with room for its spring and for
 /// its shadow to fade out entirely (the window's edge would cut it).
 #[cfg(desktop)]
-const FRAME: (f64, f64) = (460.0, 200.0);
+const FRAME: (f64, f64) = (460.0, 208.0);
+/// The gap above the pill. On Windows it is inside the window, which starts
+/// at the screen's edge: with the pill against the window's own top edge, its
+/// outline and round corners lost their first rows of pixels.
 #[cfg(desktop)]
 const TOP: f64 = 8.0;
 #[cfg(desktop)]
@@ -120,13 +123,14 @@ fn place(app: &AppHandle, window: &WebviewWindow, expanded: bool) {
     if let Some(monitor) = monitor {
         let scale = monitor.scale_factor();
         let x = monitor.position().x + ((monitor.size().width as f64 - width * scale) / 2.0).round() as i32;
-        let y = monitor.position().y + (TOP * scale).round() as i32;
+        let gap = if TRANSPARENT { 0.0 } else { TOP };
+        let y = monitor.position().y + (gap * scale).round() as i32;
         let _ = window.set_position(PhysicalPosition::new(x, y));
     }
 }
 
-/// Whether a point (physical, on screen) is over the pill: centred at the top
-/// of the window, at rest or open. A little slack keeps an open pill from
+/// Whether a point (physical, on screen) is over the pill: centred in the
+/// window, TOP below its upper edge, at rest or open. A little slack keeps an open pill from
 /// closing at its very edge.
 #[cfg(desktop)]
 pub(crate) fn over_pill(window: (f64, f64), scale: f64, expanded: bool, point: (f64, f64)) -> bool {
@@ -134,8 +138,10 @@ pub(crate) fn over_pill(window: (f64, f64), scale: f64, expanded: bool, point: (
     let slack = if expanded { 6.0 } else { 2.0 };
     let half = (width / 2.0 + slack) * scale;
     let centre = window.0 + FRAME.0 * scale / 2.0;
+    let top = window.1 + TOP * scale;
     let (x, y) = point;
-    (centre - half..=centre + half).contains(&x) && (window.1..=window.1 + (height + slack) * scale).contains(&y)
+    (centre - half..=centre + half).contains(&x)
+        && (top - slack * scale..=top + (height + slack) * scale).contains(&y)
 }
 
 /// While the island is shown, lets the window take the mouse only over the pill.
@@ -265,15 +271,16 @@ mod tests {
 
     #[test]
     fn the_pill_takes_the_mouse_only_over_itself() {
-        // The window at x=100, y=8, at 1× and 2×.
-        let origin = (100.0, 8.0);
+        // The window at x=100 on the screen's top edge, at 1× and 2×.
+        let origin = (100.0, 0.0);
         let centre = 100.0 + FRAME.0 / 2.0;
         assert!(over_pill(origin, 1.0, false, (centre, 20.0)));
+        assert!(!over_pill(origin, 1.0, false, (centre, 2.0)), "above the resting pill");
         assert!(!over_pill(origin, 1.0, false, (centre, 60.0)), "below the resting pill");
         assert!(!over_pill(origin, 1.0, false, (centre + 150.0, 20.0)), "beside the resting pill");
         assert!(over_pill(origin, 1.0, true, (centre + 150.0, 100.0)), "inside the open pill");
         assert!(!over_pill(origin, 1.0, true, (centre, 175.0)), "below the open pill");
-        let origin = (200.0, 16.0);
+        let origin = (200.0, 0.0);
         let centre = 200.0 + FRAME.0;
         assert!(over_pill(origin, 2.0, false, (centre, 16.0 + 60.0)));
         assert!(!over_pill(origin, 2.0, false, (centre, 16.0 + 80.0)));

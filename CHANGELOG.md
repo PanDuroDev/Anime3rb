@@ -6,6 +6,11 @@
   - Windows and Linux: the update replaces the old app and takes its data over. A taskbar pin has to be made again.
   - Android: Kurogane installs as a new app beside the old one and starts empty. First use Settings, Backup in the old app, import that file in the new one, then remove the old app. A backup holds one profile's history, lists and settings, not downloads.
   - Links start with `kurogane://`.
+- **Music outside the app (Android):** songs play on after you leave the app, with Android's media controls. YouTube songs play only while the app is open. A switch in Settings shows the island over other apps, with the line being sung.
+- **Music:** shelves and Top songs use the same cards as Home. Now Playing shows the next song, and the desktop island has repeat and shuffle.
+- **Updates:** one panel with formatted notes. It stays away from videos, Later hides a version for a day, and a failed check is retried quietly.
+- **Cleaner layout:** phones show each bar only where it helps, the top bar turns to glass as you scroll, and the sidebar is calmer. Buttons have the app's own tooltips.
+- Android files are named `Kurogane_<version>_<abi>.apk`.
 - **Continue watching:** a card you remove stays removed after the app or the device restarts.
 - **Saving:** watch progress, lists and settings are on disk at once, so a power cut or a closed app no longer loses the last minutes. The notice about full storage shows again.
 - **Downloads:** an episode cancelled as it finishes is no longer kept. On Android, a download cut off by closing the app stops instead of carrying on unseen.

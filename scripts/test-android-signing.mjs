@@ -37,11 +37,11 @@ assert.equal(
   "a\\ b\\:c\\=d\\#e\\!\\\\f",
 );
 assert.equal(normalizeSha256Fingerprint("aa:bb:01:23"), "AABB0123");
-assert.deepEqual(expectedAndroidApkNames(), [
-  "app-arm64-v8a-release.apk",
-  "app-armeabi-v7a-release.apk",
-  "app-x86-release.apk",
-  "app-x86_64-release.apk",
+assert.deepEqual(expectedAndroidApkNames("0.9.2"), [
+  "Kurogane_0.9.2_arm64-v8a.apk",
+  "Kurogane_0.9.2_armeabi-v7a.apk",
+  "Kurogane_0.9.2_x86.apk",
+  "Kurogane_0.9.2_x86_64.apk",
 ]);
 assert.deepEqual(
   parseAndroidPackageMetadata(

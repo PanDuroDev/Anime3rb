@@ -37,7 +37,7 @@ import { useBarGestures } from "../lib/use-bar-gestures";
 import { isTauri } from "@tauri-apps/api/core";
 import { IS_MACOS } from "../lib/platform";
 import { Icon, type IconName } from "./Icon";
-import MusicArt, { useArtworkPalette, useMusicArt } from "./MusicArt";
+import MusicArt, { useArtworkAccent, useArtworkPalette, useMusicArt } from "./MusicArt";
 import { SungWords } from "./SungWords";
 
 /* ── Shared pieces ─────────────────────────────────────────────────────── */
@@ -265,6 +265,7 @@ const PULLED_SHEET = { grab: (y: number) => grabSheet(y, true), move: moveSheet,
 export function MiniPlayer() {
   const player = useMusicPlayer();
   const item = currentItem(player);
+  const accent = useArtworkAccent(useMusicArt(item ? itemArtwork(item) : null));
   const gestures = useBarGestures({ onDismiss: stopMusic, sheet: PULLED_SHEET });
   const { held } = useMusicSheet();
   // Under the sheet while a finger moves it, so it is there when it goes down.
@@ -275,7 +276,12 @@ export function MiniPlayer() {
   };
 
   return (
-    <section className={`music-mini is-${player.status}`} aria-label="Now playing" {...gestures}>
+    <section
+      className={`music-mini is-${player.status}`}
+      aria-label="Now playing"
+      style={(accent ? { "--song-tint": accent } : {}) as CSSProperties}
+      {...gestures}
+    >
       <Scrubber player={player} compact />
       <button type="button" className="music-mini-now" onClick={() => open()} aria-label={`Open Now Playing: ${itemTitle(item)}`}>
         <MusicArt src={itemArtwork(item)} icon={item.kind === "station" ? "radio" : "music"} className="music-mini-art" />
@@ -302,6 +308,9 @@ export function MiniPlayer() {
         </button>
       </div>
       <div className="music-mini-extra">
+        {item.kind === "track" && player.duration > 0 && (
+          <span className="music-mini-time">{formatTime(player.position)} / {formatTime(player.duration)}</span>
+        )}
         <LikeButton item={item} />
         <button type="button" className="music-control is-small" aria-label="Lyrics" onClick={() => open("lyrics")} disabled={item.kind === "station"}>
           <Icon name="lyrics" size={16} />
@@ -490,6 +499,13 @@ function Queue({ player }: { player: MusicPlayerState }) {
   );
 }
 
+/** The song that comes after this one, if there is one. */
+function upNext(player: MusicPlayerState): PlayableItem | null {
+  if (player.repeat === "one") return null;
+  const following = player.queue[player.index + 1] ?? (player.repeat === "all" && player.queue.length > 1 ? player.queue[0] : undefined);
+  return following ?? null;
+}
+
 /* ── Now Playing ───────────────────────────────────────────────────────── */
 
 /**
@@ -542,6 +558,7 @@ export function NowPlaying() {
 
   if (!item || !shown) return null;
   const playing = player.status === "playing" || player.status === "loading";
+  const following = upNext(player);
 
   return createPortal(
     <div
@@ -608,6 +625,16 @@ export function NowPlaying() {
             </button>
           </div>
           <VolumeControl player={player} />
+          {!panel && following && (
+            <button type="button" className="now-playing-next" onClick={() => setPanel("queue")} aria-label={`Up next: ${itemTitle(following)}. Show the queue`}>
+              <MusicArt src={itemArtwork(following)} icon={following.kind === "station" ? "radio" : "music"} className="now-playing-next-art" />
+              <span className="now-playing-next-copy">
+                <span>Up next</span>
+                <span dir="auto">{itemTitle(following)}</span>
+              </span>
+              <Icon name="queue" size={16} />
+            </button>
+          )}
         </div>
         {panel && (
           <aside key={panel} className={`now-playing-panel is-${panel}`} aria-label={panel === "lyrics" ? "Lyrics" : "Up next"}>

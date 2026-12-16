@@ -1,0 +1,53 @@
+/* ---------- Round icon buttons ----------
+   A button that holds only an icon is always a circle. Older touch rules gave
+   some of them a 48px minimum on one side only, and tight rows squeezed others,
+   so they came out as ovals. Loaded last: one size sets every side here, and
+   the finger gets its larger target from ::after, outside the drawn circle. */
+html body :is(.home-page, .catalog-page, .music-page, .app) .rail-controls .rail-arrow,
+html body .app .episode-page-arrow.episode-page-arrow {
+  --icon-button: 32px;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--icon-button);
+  min-width: var(--icon-button);
+  height: var(--icon-button);
+  min-height: var(--icon-button);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+}
+html body .app .episode-page-arrow.episode-page-arrow {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+}
+html body .app .episode-page-arrow.episode-page-arrow:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 16%, transparent); }
+html body .app .episode-page-arrow.episode-page-arrow:disabled { opacity: .3; }
+
+/* In a row with a long title the title gives way, never the button. */
+.music-control,
+.topbar-back,
+.account-menu-toggle,
+.navigation-menu-toggle,
+.navigation-menu-close,
+.update-window-close,
+.storage-full-close,
+.island-controls button,
+.island-close,
+.ep-status-toggle,
+.history-play,
+.anime-back,
+.watch-bar .back,
+.player .btn,
+.player .panel-back,
+.music-pill.is-icon { flex-shrink: 0; }
+
+@media (hover: none), (pointer: coarse) {
+  html body :is(.home-page, .catalog-page, .music-page, .app) .rail-controls .rail-arrow,
+  html body .app .episode-page-arrow.episode-page-arrow { --icon-button: 36px; }
+  .rail-arrow::after,
+  .episode-page-arrow::after { content: ""; position: absolute; inset: -6px -4px; }
+}
+
+html body .music-pill.is-icon { --icon-button: 32px; align-self: center; width: var(--icon-button); height: var(--icon-button); min-height: var(--icon-button); }

@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { isTauri, invoke } from "@tauri-apps/api/core";
@@ -112,7 +113,8 @@ function setViewport(width: number, height: number) {
 beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, "", "/");
-  setViewport(1024, 768);
+  // The width where the page menu is a drawer, without sidebar or tab bar.
+  setViewport(800, 768);
   mockGetCurrent.mockResolvedValue(null);
   mockOnOpenUrl.mockResolvedValue(vi.fn());
 });
@@ -738,6 +740,102 @@ it("keeps Settings reachable from the phone account menu", async () => {
 
   expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
   expect(window.location.pathname).toBe("/settings");
+  // Opened from another page: only Back, without tab bar, search or account.
   expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
   expect((document.querySelector(".app") as HTMLElement).dataset.phoneNav).toBe("false");
+  for (const name of ["Open navigation", "Account menu", "Kurogane home"]) {
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  }
+  expect(screen.queryByRole("search")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+  expect(screen.getByRole("navigation", { name: "Primary" })).toBeTruthy();
+});
+
+it.each([
+  ["/", true, true],
+  ["/browse", true, true],
+  ["/schedule", true, false],
+  ["/history", true, false],
+  ["/favorites", true, false],
+  ["/watchlist", true, false],
+  ["/downloads", true, false],
+  ["/settings", false, false],
+  ["/account", false, false],
+  ["/signin", false, false],
+])("shows the right bars on phones at %s", async (path, tabBar, search) => {
+  configureRequests();
+  setViewport(390, 844);
+  window.history.replaceState(null, "", path);
+  render(<App />);
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.queryByRole("navigation", { name: "Primary" }) !== null).toBe(tabBar);
+  expect(screen.queryByRole("search", { name: "Anime search" }) !== null).toBe(search);
+});
+
+it("keeps a way back on phones when an episode cannot be loaded", async () => {
+  configureRequests();
+  setViewport(390, 844);
+  window.history.replaceState(null, "", "/watch/navigation-fixture/999");
+  render(<App />);
+  expect(await screen.findByText("Episode not found.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+});
+
+it.each([
+  ["/", true, true],
+  ["/settings", true, true],
+  ["/watch/navigation-fixture/1", false, true],
+  ["/signin", false, false],
+  ["/profiles", false, false],
+])("shows the sidebar on wide windows except for full-screen tasks at %s", async (path, sidebar, account) => {
+  configureRequests();
+  setViewport(1440, 900);
+  window.history.replaceState(null, "", path);
+  render(<App />);
+  await act(async () => { await Promise.resolve(); });
+  expect(document.querySelector(".app-sidebar") !== null).toBe(sidebar);
+  expect(screen.queryByRole("button", { name: "Account menu" }) !== null).toBe(account);
+  // The drawer button stands in for a missing sidebar, never beside one.
+  expect(screen.queryByRole("button", { name: "Open navigation" }) !== null).toBe(!sidebar && account);
+  expect(document.querySelector(".topbar .window-controls")).not.toBeNull();
+  // Pages with nothing but the window buttons have no bar behind them.
+  expect(document.querySelector(".app")!.getAttribute("data-topbar")).toBe(account ? null : "buttons");
+});
+
+it("turns the top bar to glass only while the page is scrolled", async () => {
+  configureRequests();
+  window.history.replaceState(null, "", "/settings");
+  render(<App />);
+  await act(async () => { await Promise.resolve(); });
+  const main = document.getElementById("main-content")!;
+  const root = document.documentElement;
+  expect(root.hasAttribute("data-scrolled")).toBe(false);
+
+  main.scrollTop = 120;
+  fireEvent.scroll(main);
+  expect(root.hasAttribute("data-scrolled")).toBe(true);
+
+  main.scrollTop = 0;
+  fireEvent.scroll(main);
+  expect(root.hasAttribute("data-scrolled")).toBe(false);
+
+  // A list inside the page that scrolls by itself is not the page.
+  const list = main.appendChild(document.createElement("div"));
+  list.scrollTop = 80;
+  fireEvent.scroll(list);
+  expect(root.hasAttribute("data-scrolled")).toBe(false);
+  list.remove();
+});
+
+it("leads Home from a page that was opened directly", async () => {
+  configureRequests();
+  setViewport(390, 844);
+  window.history.replaceState(null, "", "/settings");
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Back" }));
+  expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/");
 });

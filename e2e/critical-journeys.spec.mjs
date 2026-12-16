@@ -217,10 +217,16 @@ describe("critical Anime3rb renderer journeys", () => {
     await runStep("open Browse and select an anime result", async () => {
       await $(".brand").click();
       await waitForText(".rail h2", "Trending");
-      await $('button[aria-label="Open navigation"]').click();
-      const navigationMenu = $('[role="dialog"][aria-label="App navigation"]');
-      await navigationMenu.waitForDisplayed();
-      await navigationMenu.$('.navigation-menu-links button:nth-of-type(2)').click();
+      // The menu button is only there when the window has no sidebar.
+      const sidebarBrowse = $('.app-sidebar button[title="Browse"]');
+      if (await sidebarBrowse.isExisting()) {
+        await sidebarBrowse.click();
+      } else {
+        await $('button[aria-label="Open navigation"]').click();
+        const navigationMenu = $('[role="dialog"][aria-label="App navigation"]');
+        await navigationMenu.waitForDisplayed();
+        await navigationMenu.$('.navigation-menu-links button:nth-of-type(2)').click();
+      }
       await waitForText(".results .section-head #browse-heading", "All anime");
       await $(".results button.card").waitForDisplayed();
       await $(".results button.card").click();
