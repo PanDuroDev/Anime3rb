@@ -267,13 +267,12 @@ npm run tauri android dev
 
 ## License
 
-Copyright © 2026 PanDuroDev. The source is public to read, but this is not open source. It is under the
-[PolyForm Strict License 1.0.0](LICENSE.md):
+Copyright © 2026 PanDuroDev. The source is public, but this is not open source. It is under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md):
 
-- You may use the app for personal and other noncommercial purposes.
+- You may use, change and share the app for personal and other noncommercial purposes.
 - You may not sell it or use it commercially.
-- You may not change it, build new works on it, or distribute it. The only official place to get it is
-  [this repository](https://github.com/PanDuroDev/Anime3rb).
+- Anyone you give a copy to, changed or not, must also get the license and its copyright notice.
 
 This summary does not replace the license. The license covers the app's own code. Third-party libraries,
 artwork, data and videos stay under their owners' terms.
