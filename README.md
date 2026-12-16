@@ -1,23 +1,42 @@
-# Anime3rb
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" alt="" width="112">
+</p>
 
-An unofficial desktop and Android client for [anime3rb.com](https://anime3rb.com), built with
-**Tauri 2, React 19 and TypeScript**, with a Rust backend for scraping and metadata. The
-interface is English only and styled after macOS and iOS.
+<h1 align="center">Anime3rb</h1>
 
-**Current release: [v0.7.7](https://github.com/PanDuroDev/Anime3rb/releases/latest)** ·
-[All releases](https://github.com/PanDuroDev/Anime3rb/releases) · [Changelog](CHANGELOG.md)
+<p align="center">
+  Anime, movies, series and music in one app, for Windows, Linux and Android.
+</p>
+
+<p align="center">
+  <a href="https://github.com/PanDuroDev/Anime3rb/releases/latest"><img src="https://img.shields.io/github/v/release/PanDuroDev/Anime3rb?label=latest" alt="Latest release"></a>
+  <a href="https://github.com/PanDuroDev/Anime3rb/releases">All releases</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="LICENSE.md">License</a>
+</p>
+
+An unofficial client for [anime3rb.com](https://anime3rb.com) and five more providers, built with
+**Tauri 2, React 19 and TypeScript** and a Rust backend. The interface is in English and styled
+after macOS and iOS.
+
+- **Watch** from six providers, with search across all of them at once.
+- **Download** episodes, movies and songs, and play them without a connection.
+- **Listen** to full songs, radio and anime themes, with synced lyrics.
+- **Keep it yours**: local profiles, history and lists stay on your device, with no account to create online.
 
 ## Download
 
-Every release ships these files:
+Get the files from the [latest release](https://github.com/PanDuroDev/Anime3rb/releases/latest):
 
 | Platform | Files |
 | --- | --- |
 | Windows x64 | `Anime3rb_<version>_x64-setup.exe` (NSIS installer) and `Anime3rb_<version>_x64_en-US.msi`, each with an updater `.sig` file |
 | Android | Release-signed APKs, one per ABI: `app-arm64-v8a-release.apk`, `app-armeabi-v7a-release.apk`, `app-x86_64-release.apk` and `app-x86-release.apk` |
-| macOS 11+ | `Anime3rb_<version>_universal.dmg` (Apple silicon and Intel) and the updater bundle `Anime3rb_<version>_universal.app.tar.gz` with its `.sig` |
 | Linux x64 | `Anime3rb_<version>_amd64.AppImage`, `Anime3rb_<version>_amd64.deb` and `Anime3rb-<version>-1.x86_64.rpm`, with updater `.sig` files |
-| iOS / iPadOS 15+ | `Anime3rb_<version>_unsigned.ipa`, for sideloading |
+| macOS 11+ | `Anime3rb_<version>_universal.dmg` (Apple silicon and Intel). Last shipped in [v0.8.1](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.8.1) |
+| iOS / iPadOS 15+ | `Anime3rb_<version>_unsigned.ipa`, for sideloading. Last shipped in [v0.8.1](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.8.1) |
+
+macOS and iOS builds are paused, so newer releases have no files for them.
 
 Most phones need `app-arm64-v8a-release.apk`. Release APKs are signed with the project's
 production key, so a new APK installs over the previous one. The APKs are distributed on GitHub
@@ -46,9 +65,10 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 - Genre and Movies shelves have **See all**, which opens Browse with that filter.
 
 ### Browse, Search and Schedule
-- **Browse** the whole catalogue by genre or type (TV, Movie, OVA, ONA, Special…), sorted by date
-  added, release date or rating, ascending or descending.
-- **Search** uses the site's own search.
+- **Browse** the chosen provider's catalogue by genre or type, sorted where the provider allows it.
+- **Search** suggests titles with posters as you type, and looks in every provider at once. The same
+  title from several providers is one result, with a button for each. Settings can leave a provider out.
+- Arabic searches ignore diacritics and match different hamza and ta-marbuta spellings.
 - **Schedule** lists upcoming episodes for the titles in your Watchlist.
 
 ### Anime page
@@ -58,7 +78,7 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 - Related anime.
 
 ### Player
-- HLS and MP4 playback (hls.js), with several servers and qualities per episode, including Auto quality.
+- HLS and MP4 playback, with several servers and qualities per episode, including Auto quality.
 - Subtitle and audio track selection, and a transcript panel when the source provides one.
 - Playback speed from 0.5× to 2×, theater mode (desktop), fullscreen and picture-in-picture.
 - **Skip opening / ending** using AniSkip times, optionally automatic, plus a **Next** pill with a
@@ -67,9 +87,37 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 - **Cinematic light**: a glow from the video around the player.
 - Hover previews on the seek bar, and an app-styled right-click menu on the video.
 - Each episode resumes where you left it.
-- Keyboard shortcuts: `Space`/`K` to play or pause, `←`/`→` to seek 5 s, `M` to mute,
-  `F` for fullscreen, and `Esc` to close the settings menu. The on-screen buttons skip 10 s.
-- Phone layout with compact controls, a control lock, and a first tap that only reveals hidden controls.
+- Keyboard shortcuts:
+
+  | Key | Action |
+  | --- | --- |
+  | `Space` or `K` | Play or pause |
+  | `←` / `→` | Back or forward 5 seconds |
+  | `↑` / `↓` | Volume up or down 5% |
+  | `M` | Mute |
+  | `Shift` + `N` | Next episode |
+  | `F` | Full screen |
+
+- On phones: a tap shows or hides the controls, a double tap jumps 10 seconds, and a swipe on the right
+  half changes the volume. The controls can be locked.
+
+### Downloads
+- Download an episode or movie from the watch page, or from the menu of a Home card that opens the
+  video, in the qualities its provider offers. Anime3rb, TopCinema, Akwam, ArabSeed and Ahwak TV have
+  downloads; CNo doesn't, because it only offers embedded players.
+- Songs can be kept with their cover and lyrics where the source allows it. YouTube songs can't.
+- The **Downloads** page lists both, and plays them without a connection.
+- Anime3rb may ask you to pass its check in a window first. On Android, keep the app open while an
+  episode from another provider downloads. Episode downloads are not available on iOS.
+
+### Music
+- **Listen Now**: top songs, this season's anime openings and endings, and live radio.
+- **Search** YouTube, anime themes, Audius and radio together, or one at a time.
+- **Library**: liked songs, recently played, and your own music files.
+- A mini player and a full Now Playing view with a queue, shuffle and repeat.
+- **Synced lyrics**, filled in word by word for songs that have word timing. The timing can be adjusted for each song.
+- **Dynamic Island** (desktop): while the app is in the background, a small pill at the top of the
+  screen shows the song and the line being sung.
 
 ### Profiles, library and data
 - Up to 8 **local profiles** on the *Who's watching?* screen, each with its own avatar, history,
@@ -83,14 +131,33 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 
 ### Desktop
 - A frameless window with macOS-style traffic-light buttons, draggable from the top bar and sidebar.
-- Right-click or long-press an anime card to add it to Favorites or the Watchlist.
+- Right-click a card (long-press on phones) for Favorites, Watchlist and, where it opens a video, Download.
 - An `anime3rb://` deep link scheme on desktop and Android.
 - A custom Windows installer and uninstaller UI.
 
 ## Data sources
 
-The app shows only what Anime3rb itself offers. It does not bypass any paywall: episodes are downloaded
-for offline only in the free qualities a provider offers, and servers that encrypt their video are left out.
+The app shows what its providers offer for free and does not bypass any paywall. Episodes are
+downloaded only in the free qualities a provider offers, and servers that encrypt their video are left out.
+
+### Providers
+
+| Provider | Content | Playback |
+| --- | --- | --- |
+| Anime3rb | Anime | App player |
+| CNo | Movies and series | Embedded players |
+| TopCinema | Movies and series | App player where the server allows it, otherwise its embedded player |
+| Akwam | Movies and series | App player |
+| ArabSeed | Movies and series | App player |
+| Ahwak TV | Series, movies and anime | App player where the server allows it, otherwise its embedded player |
+
+Setting `ANIME3RB_ENABLE_<CNO|TOPCINEMA|AKWAM|ARABSEED|WYN>_PROVIDER=0` hides one (`WYN` is Ahwak TV).
+
+Adding a provider takes one Rust module in `src-tauri/src/providers/` (website providers build
+on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in
+`src/lib/provider-definitions.ts`.
+
+### Where the data comes from
 
 | Data | Source |
 | --- | --- |
@@ -101,6 +168,8 @@ for offline only in the free qualities a provider offers, and servers that encry
 | Episode stills | Kitsu, then [AniZip](https://api.ani.zip), then [Nogitsu](https://nogitsu.com/developers), whichever first matches the episode number |
 | Skip times | [AniSkip](https://api.aniskip.com), after mapping the title to MAL through [AniList](https://anilist.co) |
 | Filler labels | [AniFillerPedia](https://anifillerpedia.wiki/docs/guide) and [FillerLists](https://fillerlists.com/data) through AniZip's TVDB mapping |
+| Music | YouTube Data API, [AnimeThemes](https://animethemes.moe), [Audius](https://audius.co) and [Radio Browser](https://www.radio-browser.info) |
+| Lyrics | [LRCLIB](https://lrclib.net) and other lyrics services |
 
 - **Network:** requests to Anime3rb and the metadata providers run in Rust, which avoids CORS
   limits. Anime3rb posters are proxied through Rust because its image CDN rejects foreign referers;
@@ -119,15 +188,6 @@ for offline only in the free qualities a provider offers, and servers that encry
 - When the two filler sources disagree, the episode is labelled **Disputed**. Filler labels are fan
   references, not canon rulings.
 
-**More providers.** CNo, TopCinema, Akwam, ArabSeed and Ahwak TV ship next to Anime3rb on
-every platform. Akwam and ArabSeed serve their own video files, so they play in the app's player;
-TopCinema and Ahwak TV servers are unpacked to their video where possible. Setting
-`ANIME3RB_ENABLE_<CNO|TOPCINEMA|AKWAM|ARABSEED|WYN>_PROVIDER=0` hides one.
-
-Adding a provider takes one Rust module in `src-tauri/src/providers/` (website providers build
-on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in
-`src/lib/provider-definitions.ts`.
-
 ## Development
 
 ### Requirements
@@ -141,6 +201,8 @@ on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in
 npm ci
 npm run tauri dev
 ```
+
+YouTube music needs a YouTube Data API key in `YOUTUBE_API_KEY`. Without it the other music sources still work.
 
 The app is single-instance, so close an installed copy before starting the dev build.
 
@@ -185,16 +247,16 @@ npm run tauri android dev
 - **Releasing:** a maintainer comments on [issue #15](https://github.com/PanDuroDev/Anime3rb/issues/15):
 
   ```
-  /release 0.7.7
+  /release 1.2.3
   Release notes…
   ```
 
   `/release patch`, `/release minor` and `/release major` also work. The **Release command**
-  workflow bumps the version files, tags `v<version>`, builds Windows, Android, macOS, Linux and iOS, and publishes the
+  workflow bumps the version files, tags `v<version>`, builds Windows, Android and Linux, and publishes the
   GitHub Release with `latest.json`. A release can also be started from **Actions → Build Anime3rb
   → Run workflow** by entering a version.
-- **Pull requests** to `main` run the frontend and regression checks and build every platform. A failed
-  iOS build does not hold back a release of the other platforms.
+- **macOS and iOS** builds run only when the repository variable `BUILD_APPLE` is `true`.
+- **Pull requests** to `main` run the frontend and regression checks and build the same platforms.
 - **Scheduled checks:** a daily live-provider smoke test confirms that the scrapers still work
   against the real sites.
 - **Windows, macOS and Linux updates** use the signed Tauri updater manifest (`latest.json`) from the latest release.
@@ -203,7 +265,19 @@ npm run tauri android dev
   package installer, where you confirm the update.
 - **iOS updates:** the app checks the latest release and opens the new IPA for your sideloading app.
 
+## License
+
+Copyright © 2026 PanDuroDev. The source is public, but this is not open source. It is under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md):
+
+- You may use, change and share the app for personal and other noncommercial purposes.
+- You may not sell it or use it commercially.
+- Anyone you give a copy to, changed or not, must also get the license and its copyright notice.
+
+This summary does not replace the license. The license covers the app's own code. Third-party libraries,
+artwork, data and videos stay under their owners' terms.
+
 ## Notes
 
-- A personal, unofficial project, not affiliated with Anime3rb.
+- A personal, unofficial project, not affiliated with Anime3rb or any other provider.
 - Skip times are community-contributed, so some episodes have none.

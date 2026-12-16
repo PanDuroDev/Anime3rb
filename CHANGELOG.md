@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.9.1 — 2026-12-16
+
+- **Downloads from more providers:** episodes and movies from TopCinema, Akwam, ArabSeed and Ahwak TV can be kept for offline too. Continue watching cards that open one have Download in their menu.
+- The size shown for a download is measured from the video, so it no longer grows past its total.
+- **Video player:**
+  - It uses the app's colours, font and menus in both themes.
+  - Desktop: Up and Down change the volume, Shift+N and a button beside Play open the next episode, and a double click opens full screen, which now shows the title.
+  - A bar shows the volume level as you change it, on phones too.
+  - Skip and Next stay in place when the other controls hide.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.9.1)
+
+## 0.9.0 — 2026-12-16
+
+- **New provider, Ahwak TV:** Arabic, Turkish and foreign series, movies and anime, subtitled and dubbed.
+- **ArabSeed plays better:** episodes start faster, a server that stops answering no longer stops the video, and servers that lost the video are left out.
+- **Episode downloads (Anime3rb):** keep an episode or movie for offline from the watch page or a card's menu, in the free qualities the site offers. Not available on iOS.
+- **Music downloads:** keep songs with their cover and lyrics where the source allows it. The new Downloads page lists songs and episodes.
+- On phones, a tap shows or hides the player's controls instead of pausing, and Now Playing follows your finger.
+- Smoother movement in pages, menus and shelves, and Back returns to where you left the page.
+- Continue watching cards have the menu with Download, Favorites and Watchlist.
+- macOS and iOS builds are paused from this release.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.9.0)
+
+## 0.8.1 — 2026-12-15
+
+- **Word-by-word lyrics** in Now Playing and on the desktop island, for songs that have word timing. Remixes and live versions no longer follow the original's timing.
+- **Search every provider at once:** the same title from several providers is one result, and a slow or failing provider no longer blocks the rest.
+- On phones, the mini player no longer covers the menu bar. Swipe it sideways to close it, or up to open Now Playing.
+- Account, Who's watching?, sign-in and Settings share one design. Watch history is grouped by day, and Upcoming releases shows posters.
+- Slim scroll bars that match the app, and every icon from one library.
+- Create an account no longer opens filled with the signed-in profile's details.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.8.1)
+
+## 0.8.0 — 2026-12-15
+
+- **New Music tab:** Listen Now, Search across YouTube, anime themes, Audius and radio, and a Library with your own music files.
+- A mini player and a full Now Playing view with a queue, shuffle, repeat and synced lyrics.
+- **Dynamic Island on the desktop:** shows the song and the line being sung while the app is in the background.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.8.0)
+
+## 0.7.9 — 2026-12-14
+
+- **New platforms:** macOS 11+, Linux (AppImage, .deb and .rpm), and iPhone and iPad as an unsigned IPA.
+- **New search:** the field suggests titles with posters as you type, and can search another provider without changing the one in Settings.
+- Full Arabic search: diacritics, hamza and ta-marbuta spellings, and Arabic-Indic digits.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.9)
+
+## 0.7.8 — 2026-12-14
+
+- **Two new providers, Akwam and ArabSeed:** movies and series that play in the app's own player.
+- More TopCinema servers play in the app's player instead of the host's page.
+- A stream that drops reconnects at the same moment before another server is tried.
+- CNo and TopCinema work fully in Browse, Watchlist, Favorites and Continue watching.
+- [GitHub release](https://github.com/PanDuroDev/Anime3rb/releases/tag/v0.7.8)
+
 ## 0.7.7 — 2026-12-14
 
 - The watch page episode list shows 10 episodes per page again, with the same arrows as the anime page, and opens on the page of the episode you are watching. Showing a whole series at once made phones lag.
