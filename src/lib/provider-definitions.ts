@@ -181,6 +181,10 @@ const arabseed: ProviderDefinition = {
   },
 };
 
+// The letters `serie_name` accepts in src-tauri/src/providers/wyn.rs; most
+// series are named in Arabic.
+const WYN_SERIES_NAME = /^[A-Za-z0-9_\-\u00C0-\u024F\u0600-\u06FF\u0750-\u077F]{1,160}$/;
+
 const wyn: ProviderDefinition = {
   id: "wyn",
   name: "Ahwak TV",
@@ -200,8 +204,8 @@ const wyn: ProviderDefinition = {
     }
     if (url.pathname !== "/view-serie.php") return null;
     if (key === "name") {
-      return /^[A-Za-z0-9_-]{1,160}$/.test(value)
-        ? { mediaId: `wyn:series:${value}` }
+      return WYN_SERIES_NAME.test(value)
+        ? { mediaId: `wyn:series:${encodeURIComponent(value)}` }
         : null;
     }
     if (key === "id" && /^[0-9]{1,10}$/.test(value)) {
@@ -214,8 +218,16 @@ const wyn: ProviderDefinition = {
     if (video) return `https://wyn.ahwaktv.net/watch.php?vid=${video[1]}`;
     const id = mediaId.match(/^wyn:series:id-([0-9]{1,10})$/);
     if (id) return `https://wyn.ahwaktv.net/view-serie.php?id=${id[1]}`;
-    const name = mediaId.match(/^wyn:series:([A-Za-z0-9_-]{1,160})$/);
-    return name ? `https://wyn.ahwaktv.net/view-serie.php?name=${name[1]}` : null;
+    const encoded = mediaId.match(/^wyn:series:([A-Za-z0-9_%-]+)$/);
+    if (!encoded) return null;
+    try {
+      const name = decodeURIComponent(encoded[1]);
+      return WYN_SERIES_NAME.test(name)
+        ? `https://wyn.ahwaktv.net/view-serie.php?name=${encodeURIComponent(name)}`
+        : null;
+    } catch {
+      return null;
+    }
   },
 };
 

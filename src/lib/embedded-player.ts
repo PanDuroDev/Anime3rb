@@ -23,6 +23,7 @@ export const EMBEDDED_PLAYER_HOSTS = {
     "vidmoly.net",
     "vidoba.org",
     "vidspeed.org",
+    "vidspeeds.org",
     "voe.sx",
     // topcineema.com servers (December 2026).
     "byseqekaho.com",

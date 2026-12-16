@@ -379,7 +379,7 @@ async fn get_page(value: &str) -> Result<(reqwest::Url, String), String> {
 
 /// Runs `tasks` a few at a time and returns their results in order; a task
 /// that panicked yields `None`.
-async fn parallel<T, F>(tasks: Vec<F>) -> Vec<Option<T>>
+pub(crate) async fn parallel<T, F>(tasks: Vec<F>) -> Vec<Option<T>>
 where
     T: Send + 'static,
     F: Future<Output = T> + Send + 'static,
@@ -1254,6 +1254,7 @@ enum ServerLink {
 }
 
 fn classify_link(raw: &str, base: &reqwest::Url) -> Option<ServerLink> {
+    use crate::scrape::parsing::urls::without_www;
     let joined = base.join(raw.trim()).ok()?;
     let host = host_of(&joined);
     if SITE.hosts.contains(&host.as_str()) || ALIAS_HOSTS.contains(&host.as_str()) {
@@ -1263,18 +1264,9 @@ fn classify_link(raw: &str, base: &reqwest::Url) -> Option<ServerLink> {
     }
     let url = public_https(joined.as_str())?;
     if EMBED_WRAPPERS.contains(&host.as_str()) {
-        return unwrap_embed(&url).map(|url| ServerLink::Embed(reviewed_host(url)));
+        return unwrap_embed(&url).map(|url| ServerLink::Embed(without_www(url)));
     }
-    Some(ServerLink::Embed(reviewed_host(url)))
-}
-
-/// Older episodes link ok.ru as `www.ok.ru`, the same player under a name that
-/// is not on the iframe allowlist.
-fn reviewed_host(mut url: reqwest::Url) -> reqwest::Url {
-    if url.host_str() == Some("www.ok.ru") {
-        let _ = url.set_host(Some("ok.ru"));
-    }
-    url
+    Some(ServerLink::Embed(without_www(url)))
 }
 
 /// `vids.php` answers with one iframe: the player gateway on d.myseed.tv.

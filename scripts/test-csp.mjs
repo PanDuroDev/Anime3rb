@@ -43,6 +43,7 @@ const embeddedPlayerOrigins = [
   "https://vidmoly.net",
   "https://vidoba.org",
   "https://vidspeed.org",
+  "https://vidspeeds.org",
   "https://voe.sx",
   "https://byseqekaho.com",
   "https://d0o0d.com",

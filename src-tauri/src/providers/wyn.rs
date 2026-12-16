@@ -27,7 +27,9 @@ use crate::providers::{
 use crate::scrape::parsing::sources::{PlaybackTarget, Source};
 use crate::scrape::{Anime, Card, Episode, EpisodeData, Home, Rail, Season};
 use dom_query::{Document, Selection};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 use tauri::AppHandle;
 
 pub const WYN_PROVIDER_ID: &str = "wyn";
@@ -145,14 +147,14 @@ enum SerieKey {
 impl SerieKey {
     fn work_id(&self) -> String {
         match self {
-            Self::Name(name) => format!("{WYN_PROVIDER_ID}:series:{name}"),
+            Self::Name(name) => format!("{WYN_PROVIDER_ID}:series:{}", urlencoding::encode(name)),
             Self::Id(id) => format!("{WYN_PROVIDER_ID}:series:id-{id}"),
         }
     }
 
     fn url(&self) -> String {
         match self {
-            Self::Name(name) => format!("{BASE}/view-serie.php?name={name}"),
+            Self::Name(name) => format!("{BASE}/view-serie.php?name={}", urlencoding::encode(name)),
             Self::Id(id) => format!("{BASE}/view-serie.php?id={id}"),
         }
     }
@@ -164,12 +166,20 @@ enum Page {
     Watch(String),
 }
 
+/// Most series are named in Arabic. The same letters are accepted by
+/// `WYN_SERIES_NAME` in src/lib/provider-definitions.ts.
 fn serie_name(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 160
-        && value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
+    (1..=160).contains(&value.chars().count())
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric()
+                || matches!(
+                    character,
+                    '-' | '_'
+                        | '\u{00C0}'..='\u{024F}'
+                        | '\u{0600}'..='\u{06FF}'
+                        | '\u{0750}'..='\u{077F}'
+                )
+        })
 }
 
 fn video_id(value: &str) -> bool {
@@ -270,8 +280,13 @@ fn card_image(item: &Selection<'_>) -> String {
                 .find_map(|img| img.attr("src").map(|value| value.to_string()))
                 .filter(|src| !src.contains("echo-lzld"))
         })
-        .and_then(|value| absolute_site_url(value.trim()))
+        .and_then(|value| picture(value.trim()))
         .unwrap_or_default()
+}
+
+/// A picture of the title itself; the theme's "no thumbnail" file is none.
+fn picture(value: &str) -> Option<String> {
+    absolute_site_url(value).filter(|url| !url.contains("/templates/"))
 }
 
 fn card_from_item(item: &Selection<'_>) -> Option<Card> {
@@ -475,8 +490,16 @@ fn parse_series(
     let title = first_text(&document, &[".pm-series-meta h1.title", "h1.title"])
         .ok_or_else(|| layout_changed("series", "a series title in h1.title"))?;
     let image = first_attr(&document, ".pm-poster-img img", "src")
-        .or_else(|| first_attr(&document, "meta[property='og:image']", "content"))
-        .and_then(|value| absolute_site_url(&value))
+        .and_then(|value| picture(&value))
+        .or_else(|| first_attr(&document, "meta[property='og:image']", "content").and_then(|value| picture(&value)))
+        .or_else(|| {
+            // A series without a poster borrows its first episode's picture.
+            document
+                .select(".SeasonsEpisodesMains li")
+                .iter()
+                .map(|item| card_image(&item))
+                .find(|image| !image.is_empty())
+        })
         .unwrap_or_default();
     let description = first_text(
         &document,
@@ -500,34 +523,62 @@ fn parse_series(
     Ok((work, episodes, seasons))
 }
 
-fn sources_from_servers(document: &Document) -> Result<Vec<Source>, String> {
-    let mut sources = Vec::new();
-    let mut skipped = Vec::new();
+/// The servers of a `see.php` page as (label, URL). An episode with a single
+/// server has no tabs, only the player itself.
+fn server_links(document: &Document) -> Vec<(String, String)> {
+    let mut links: Vec<(String, String)> = Vec::new();
     for item in document.select("li[data-embed-url]").iter() {
         let Some(value) = item.attr("data-embed-url") else {
             continue;
         };
-        let value = value.trim().to_string();
-        let label = item
-            .select("a strong")
+        let label = ["a strong", "a"]
             .iter()
-            .map(|node| clean_text(&node.text().to_string()))
-            .find(|label| !label.is_empty())
-            .or_else(|| {
-                item.select("a")
+            .find_map(|selector| {
+                item.select(selector)
                     .iter()
                     .map(|node| clean_text(&node.text().to_string()))
                     .find(|label| !label.is_empty())
             })
-            .unwrap_or_else(|| "Server".to_owned());
-        let Some(provider) = crate::scrape::parsing::urls::embedded_player_provider(&value) else {
+            .unwrap_or_default();
+        links.push((label, value.trim().to_owned()));
+    }
+    if links.is_empty() {
+        if let Some(value) = first_attr(document, "#Playerholder iframe[src], .embedded-video iframe[src]", "src") {
+            links.push((String::new(), value));
+        }
+    }
+    links
+}
+
+fn embed_url(value: &str) -> Option<reqwest::Url> {
+    let value = if value.starts_with("//") { format!("https:{value}") } else { value.to_owned() };
+    reqwest::Url::parse(&value)
+        .ok()
+        .map(crate::scrape::parsing::urls::without_www)
+}
+
+/// "vidspeed.org" -> "Vidspeed".
+fn host_label(host: &str) -> String {
+    let name = host.split('.').next().unwrap_or(host);
+    let mut letters = name.chars();
+    letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect())
+        .unwrap_or_else(|| "Server".to_owned())
+}
+
+fn sources_from_servers(document: &Document) -> Result<Vec<Source>, String> {
+    let mut sources = Vec::new();
+    let mut skipped = Vec::new();
+    for (label, value) in server_links(document) {
+        let Some(url) = embed_url(&value) else {
             skipped.push(label);
             continue;
         };
-        let Some(host) = reqwest::Url::parse(&value)
-            .ok()
-            .and_then(|url| url.host_str().map(str::to_owned))
-        else {
+        let host = url.host_str().unwrap_or_default().to_owned();
+        let label = if label.is_empty() { host_label(&host) } else { label };
+        let value = url.to_string();
+        let Some(provider) = crate::scrape::parsing::urls::embedded_player_provider(&value) else {
             skipped.push(label);
             continue;
         };
@@ -599,6 +650,91 @@ fn site_page(file: &str, params: &[(&str, String)]) -> Result<reqwest::Url, Stri
     Ok(url)
 }
 
+/// What the episodes of one series share in a listing: the title before the
+/// episode marker, without its season, dubbed and subtitled apart.
+fn series_group(name: &str) -> Option<String> {
+    let (before, _) = name.split_once("الحلقة")?;
+    let base = clean_text(before.split("الموسم").next().unwrap_or(before));
+    if base.is_empty() {
+        return None;
+    }
+    Some(if name.contains("مدبلج") { format!("{base} مدبلج") } else { base })
+}
+
+/// The series an episode's watch page names, as a card.
+fn series_card(watch_html: &str, episode: &Card) -> Option<Card> {
+    let document = Document::from(watch_html);
+    let (_, url) = series_of(&document)?;
+    let name = first_text(&document, &[".pm-series-meta h1.title"])?;
+    let image = first_attr(&document, ".pm-poster-img img", "src")
+        .and_then(|value| picture(&value))
+        .unwrap_or_else(|| episode.image.clone());
+    Some(Card { name, url: url.to_string(), image, episode: None })
+}
+
+/// Puts each series where its first episode was. Episodes whose series is not
+/// known stay, so nothing the site found gets lost.
+fn group_episodes(cards: Vec<Card>, series: &HashMap<String, Card>) -> Vec<Card> {
+    dedupe(
+        cards
+            .into_iter()
+            .map(|card| match series_group(&card.name).and_then(|group| series.get(&group)) {
+                Some(found) => found.clone(),
+                None => card,
+            })
+            .collect(),
+    )
+}
+
+/// Series looked up by earlier searches; typing a title asks again and again.
+fn known_series() -> &'static Mutex<HashMap<String, Card>> {
+    static KNOWN: OnceLock<Mutex<HashMap<String, Card>>> = OnceLock::new();
+    KNOWN.get_or_init(Default::default)
+}
+
+const MAX_KNOWN_SERIES: usize = 512;
+const MAX_SERIES_LOOKUPS: usize = 12;
+const SERIES_LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The site's search lists single episodes, fifty a page, so one series fills
+/// the results. Each group's first episode says which series it belongs to.
+async fn series_of_episodes(cards: &[Card]) -> HashMap<String, Card> {
+    let mut found = HashMap::new();
+    let mut wanted: Vec<(String, Card)> = Vec::new();
+    for card in cards {
+        let Some(group) = series_group(&card.name) else { continue };
+        if found.contains_key(&group) || wanted.iter().any(|(name, _)| *name == group) {
+            continue;
+        }
+        match known_series().lock().ok().and_then(|known| known.get(&group).cloned()) {
+            Some(series) => {
+                found.insert(group, series);
+            }
+            None if wanted.len() < MAX_SERIES_LOOKUPS => wanted.push((group, card.clone())),
+            None => {}
+        }
+    }
+    let lookups = wanted
+        .into_iter()
+        .map(|(group, card)| async move {
+            let (_, url) = page(&card.url)?;
+            let html = tokio::time::timeout(SERIES_LOOKUP_TIMEOUT, SITE.get(&url)).await.ok()?.ok()?;
+            series_card(&html, &card).map(|series| (group, series))
+        })
+        .collect();
+    let looked_up = crate::providers::arabseed::parallel(lookups).await;
+    for (group, series) in looked_up.into_iter().flatten().flatten() {
+        if let Ok(mut known) = known_series().lock() {
+            if known.len() >= MAX_KNOWN_SERIES {
+                known.clear();
+            }
+            known.insert(group.clone(), series.clone());
+        }
+        found.insert(group, series);
+    }
+    found
+}
+
 async fn fetch_search(query: &str) -> Result<Vec<Card>, String> {
     let query = query.trim();
     if query.is_empty() {
@@ -607,9 +743,15 @@ async fn fetch_search(query: &str) -> Result<Vec<Card>, String> {
     if query.chars().count() > 200 {
         return Err("Ahwak TV search query is too long".to_owned());
     }
-    let url = site_page("search.php", &[("keywords", query.to_owned())])?;
-    let html = SITE.get(&url).await?;
-    listing_cards(&html, "search")
+    let first = site_page("search.php", &[("keywords", query.to_owned())])?;
+    let second = site_page("search.php", &[("keywords", query.to_owned()), ("page", "2".to_owned())])?;
+    let (first, second) = tokio::join!(SITE.get(&first), SITE.get(&second));
+    let mut cards = listing_cards(&first?, "search")?;
+    // The second page is a bonus: a title with many episodes fills the first.
+    cards.extend(second.ok().and_then(|html| listing_cards(&html, "search").ok()).unwrap_or_default());
+    let cards = dedupe(cards);
+    let series = series_of_episodes(&cards).await;
+    Ok(group_episodes(cards, &series))
 }
 
 async fn fetch_browse(
@@ -825,6 +967,9 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
         sources_from_servers(&see_document)?
     };
     let sources = crate::providers::embeds::prefer_own_player(sources, watch.as_str()).await;
+    if sources.is_empty() {
+        return Err("Ahwak TV no longer has a working video for this title. Try another provider.".to_owned());
+    }
     Ok(EpisodeData {
         sources,
         poster,
@@ -1086,6 +1231,72 @@ mod tests {
     }
 
     #[test]
+    fn arabic_series_names_are_accepted_and_encoded() {
+        let (found, url) = page("https://wyn.ahwaktv.net/view-serie.php?name=%d8%b2%d9%87%d8%b1%d8%a9-%d9%85%d8%af%d8%a8%d9%84%d8%ac")
+            .expect("an Arabic series URL");
+        assert_eq!(found, Page::Serie(SerieKey::Name("زهرة-مدبلج".to_owned())));
+        assert_eq!(url.as_str(), "https://wyn.ahwaktv.net/view-serie.php?name=%D8%B2%D9%87%D8%B1%D8%A9-%D9%85%D8%AF%D8%A8%D9%84%D8%AC");
+        let Page::Serie(key) = found else { unreachable!() };
+        assert_eq!(key.work_id(), "wyn:series:%D8%B2%D9%87%D8%B1%D8%A9-%D9%85%D8%AF%D8%A8%D9%84%D8%AC");
+        assert!(page("https://wyn.ahwaktv.net/view-serie.php?name=a%20b").is_none());
+        assert!(page("https://wyn.ahwaktv.net/view-serie.php?name=a%2Fb").is_none());
+    }
+
+    #[test]
+    fn search_results_collapse_into_their_series() {
+        let card = |name: &str, id: &str| Card {
+            name: name.to_owned(),
+            url: format!("{BASE}/watch.php?vid={id}"),
+            image: String::new(),
+            episode: episode_number(name),
+        };
+        assert_eq!(series_group("مسلسل العهد الموسم الثالث الحلقة 3 مترجمة").as_deref(), Some("مسلسل العهد"));
+        assert_eq!(series_group("مسلسل العهد الحلقة 307 مدبلجة").as_deref(), Some("مسلسل العهد مدبلج"));
+        assert_eq!(series_group("فيلم برشامة 2026 كامل HD"), None);
+
+        let found = series_card(WATCH, &card("مسلسل خمسين خمسين الحلقة 1", "3E1d157ef")).expect("a series");
+        assert_eq!(found.name, "مسلسل خمسين خمسين");
+        assert_eq!(found.url, "https://wyn.ahwaktv.net/view-serie.php?name=khamsin-khamsin-series");
+        assert_eq!(found.episode, None);
+
+        let series = HashMap::from([("مسلسل خمسين خمسين".to_owned(), found)]);
+        let names: Vec<String> = group_episodes(
+            vec![
+                card("مسلسل خمسين خمسين الحلقة 2", "aaaa2"),
+                card("فيلم برشامة 2026 كامل HD", "bbbb1"),
+                card("مسلسل خمسين خمسين الحلقة 1", "aaaa1"),
+                card("مسلسل بلا صفحة الحلقة 4", "cccc4"),
+                card("مسلسل بلا صفحة الحلقة 5", "cccc5"),
+            ],
+            &series,
+        )
+        .into_iter()
+        .map(|card| card.name)
+        .collect();
+        assert_eq!(
+            names,
+            ["مسلسل خمسين خمسين", "فيلم برشامة 2026 كامل HD", "مسلسل بلا صفحة الحلقة 4", "مسلسل بلا صفحة الحلقة 5"]
+        );
+    }
+
+    #[test]
+    fn a_single_server_page_plays_its_iframe() {
+        let document = Document::from(
+            r#"<div id="Playerholder" class="embedded-video"><iframe src="https://www.vidspeed.org/embed-vvpro8xvof9e.html"></iframe></div>"#,
+        );
+        let sources = sources_from_servers(&document).expect("one server");
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0].label, "Vidspeed");
+        assert_eq!(sources[0].src, "https://vidspeed.org/embed-vvpro8xvof9e.html");
+    }
+
+    #[test]
+    fn the_theme_placeholder_is_not_a_poster() {
+        assert_eq!(picture("https://wyn.ahwaktv.net/templates/ahwak/img/no-thumbnail.jpg"), None);
+        assert!(picture("https://wyn.ahwaktv.net/uploads/thumbs/a-1.jpg").is_some());
+    }
+
+    #[test]
     fn see_page_keeps_only_allowlisted_servers() {
         let document = Document::from(SEE);
         let sources = sources_from_servers(&document).expect("servers");
@@ -1134,5 +1345,9 @@ mod tests {
 
         let search = fetch_search("ناروتو").await.expect("live search parses");
         assert!(!search.is_empty());
+        // A series named in Arabic, found through its episodes.
+        let search = fetch_search("زهرة الثالوث").await.expect("live search parses");
+        let card = search.iter().find(|card| card.url.contains("view-serie.php")).expect("a series card");
+        assert!(fetch_anime(&card.url).await.expect("live Arabic series parses").episodes.len() > 20);
     }
 }

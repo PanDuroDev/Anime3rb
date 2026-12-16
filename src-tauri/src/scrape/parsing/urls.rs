@@ -196,6 +196,7 @@ pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
         | "vidmoly.net"
         | "vidoba.org"
         | "vidspeed.org"
+        | "vidspeeds.org"
         | "voe.sx"
         // topcineema.com servers (December 2026), from Ajaxat/Single/Server.php.
         | "byseqekaho.com"
@@ -229,9 +230,32 @@ pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
     }
 }
 
+/// Sites also link reviewed players as `www.<host>`, the same player under a
+/// name the allowlist does not carry. Only a host whose bare form is reviewed
+/// is rewritten.
+pub(crate) fn without_www(url: reqwest::Url) -> reqwest::Url {
+    let Some(bare) = url.host_str().and_then(|host| host.strip_prefix("www.")).map(str::to_owned) else {
+        return url;
+    };
+    let mut rewritten = url.clone();
+    if rewritten.set_host(Some(&bare)).is_ok() && embedded_player_provider(rewritten.as_str()).is_some() {
+        return rewritten;
+    }
+    url
+}
+
 #[cfg(test)]
 mod embedded_player_tests {
-    use super::{embedded_player_provider, FILEHOST_EMBEDS};
+    use super::{embedded_player_provider, without_www, FILEHOST_EMBEDS};
+
+    #[test]
+    fn www_is_dropped_only_for_reviewed_hosts() {
+        let bare = |value: &str| without_www(reqwest::Url::parse(value).unwrap()).to_string();
+        assert_eq!(bare("https://www.vidspeed.org/embed-a.html"), "https://vidspeed.org/embed-a.html");
+        assert_eq!(bare("https://www.ok.ru/videoembed/1"), "https://ok.ru/videoembed/1");
+        assert_eq!(bare("https://www.unknown.example/e/1"), "https://www.unknown.example/e/1");
+        assert_eq!(bare("https://ok.ru/videoembed/1"), "https://ok.ru/videoembed/1");
+    }
 
     #[test]
     fn accepts_only_the_approved_https_embedded_hosts() {

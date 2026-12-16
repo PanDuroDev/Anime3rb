@@ -27,6 +27,7 @@ The current allowlist contains only these HTTPS hosts:
 - vidmoly.net
 - vidoba.org
 - vidspeed.org
+- vidspeeds.org
 - voe.sx
 
 The last group is the set of third-party hosts TopCinema uses for its
