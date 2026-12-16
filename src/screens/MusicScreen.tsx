@@ -197,6 +197,7 @@ export function TrackRows({ items, numbered = false, columns = false, folded = f
         {shown.map((item, index) => {
           const current = itemId(item) === playingId;
           const track = item.kind === "track" ? item.track : null;
+          const place = numbered && <span className="music-row-index">{current && playing ? <Equalizer /> : index + 1}</span>;
           return (
             <li key={itemId(item)}>
               <div
@@ -213,11 +214,12 @@ export function TrackRows({ items, numbered = false, columns = false, folded = f
                 }}
                 onContextMenu={(event) => menu.open(item, event, onRemove ? () => onRemove(item) : undefined)}
               >
-                {numbered && <span className="music-row-index">{current && playing ? <Equalizer /> : index + 1}</span>}
+                {!columns && place}
                 <span className="music-row-art-wrap">
                   <MusicArt src={itemArtwork(item)} icon={item.kind === "station" ? "radio" : "music"} className="music-row-art" round={item.kind === "station"} />
                   <span className="music-row-art-play" aria-hidden="true"><Icon name={current && playing ? "pause" : "play"} size={16} /></span>
                 </span>
+                {columns && place}
                 <span className="music-row-copy">
                   <span className="music-row-title" dir="auto">
                     {itemTitle(item)}
@@ -231,7 +233,7 @@ export function TrackRows({ items, numbered = false, columns = false, folded = f
                   </span>
                 </span>
                 {!columns && <span className="music-row-album" dir="auto">{track?.extra ?? track?.album ?? ""}</span>}
-                {!columns && <span className="music-row-time">{track ? formatTime(track.durationSeconds) : "Live"}</span>}
+                {(!columns || track?.durationSeconds) && <span className="music-row-time">{track ? formatTime(track.durationSeconds) : "Live"}</span>}
                 <button type="button" className="music-control is-small music-row-more" aria-label={`More options for ${itemTitle(item)}`} onClick={(event) => menu.open(item, event, onRemove ? () => onRemove(item) : undefined)}>
                   <Icon name="more" size={16} />
                 </button>
