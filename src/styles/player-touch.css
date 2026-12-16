@@ -41,7 +41,6 @@
     min-height: 40px;
   }
   .player .controls .seek-wrap { order: 3; }
-  .player.hide .controls .row { display: none; }
   .player .controls :is(.play-toggle, .next-toggle, .volume-wrap, .grow),
   .player .player-mobile-time { display: none; }
   .player .controls .time {
