@@ -92,6 +92,8 @@ playerVariables.delete("--volume-progress");
 playerVariables.delete("--transition-fast");
 // Each loading-indicator spoke sets its own index inline; not a theme token.
 playerVariables.delete("--spoke");
+// The volume swipe bar sets its level inline; not a theme token.
+playerVariables.delete("--level");
 // The window's corner radius clips the Cinematic light glow; window shape, not a theme token.
 playerVariables.delete("--window-overlay-radius");
 

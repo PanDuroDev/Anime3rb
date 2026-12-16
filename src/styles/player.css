@@ -288,6 +288,49 @@ html[data-anime3rb-cinema="true"] .watch-details {
   100% { opacity: 0; transform: translateY(-50%) scale(.94); }
 }
 
+/* The level while a swipe on the right half changes the volume. It sits on the
+   left so the finger never covers it, and clear of the time below. */
+.volume-feedback {
+  position: absolute;
+  top: calc(50% - 12px);
+  left: max(20px, env(safe-area-inset-left, 0px));
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 48px;
+  padding: 8px 0;
+  border-radius: var(--radius-md);
+  background: rgba(30, 30, 32, .62);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  backdrop-filter: blur(20px) saturate(160%);
+  opacity: 0;
+  transform: translateY(-50%) scale(.94);
+  transition: opacity .2s ease, transform .2s ease;
+}
+.volume-feedback.is-shown { opacity: 1; transform: translateY(-50%); }
+.volume-feedback i {
+  position: relative;
+  width: 5px;
+  height: clamp(52px, min(24vh, 15vw), 120px);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, .28);
+}
+.volume-feedback i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--white);
+  transform: scaleY(var(--level));
+  transform-origin: bottom;
+}
+
 .player .player-embed {
   position: relative;
   z-index: 1;

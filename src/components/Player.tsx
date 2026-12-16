@@ -158,6 +158,7 @@ export default function Player({
   const tapCandidate = useRef<{ pointerId: number; startX: number; startY: number; side: "left" | "right"; moved: boolean; revealOnly: boolean } | null>(null);
   const touchGesture = useRef<{ pointerId: number; startY: number; startVolume: number; active: boolean } | null>(null);
   const seekFeedbackTimer = useRef<number | null>(null);
+  const volumeFeedbackTimer = useRef<number | null>(null);
   const seekDrag = useRef(false);
   const tapTimer = useRef<number | null>(null);
   const pointerType = useRef("");
@@ -193,6 +194,8 @@ export default function Player({
   const closeContextMenu = useCallback(() => setContextMenuAt(null), []);
   const [fullscreenError, setFullscreenError] = useState("");
   const [seekFeedback, setSeekFeedback] = useState<"left" | "right" | null>(null);
+  // The level stays after the swipe so the bar can fade out with it.
+  const [volumeFeedback, setVolumeFeedback] = useState({ shown: false, level: 0 });
   const [cues, setCues] = useState<Cue[]>([]);
   const [seekPreview, setSeekPreview] = useState<number | null>(null);
   const [hover, setHover] = useState<{ x: number; time: number } | null>(null);
@@ -1517,7 +1520,7 @@ export default function Player({
       revealOnly: wasHidden,
     };
     touchGesture.current = side === "right"
-      ? { pointerId: event.pointerId, startY: event.clientY, startVolume: video.current?.volume ?? volume, active: false }
+      ? { pointerId: event.pointerId, startY: event.clientY, startVolume: video.current?.muted ? 0 : video.current?.volume ?? volume, active: false }
       : null;
   };
 
@@ -1541,6 +1544,9 @@ export default function Player({
           node.volume = Math.min(1, Math.max(0, gesture.startVolume + delta / wrap.current.clientHeight));
           node.muted = node.volume === 0;
           syncVolume();
+          if (volumeFeedbackTimer.current !== null) window.clearTimeout(volumeFeedbackTimer.current);
+          volumeFeedbackTimer.current = null;
+          setVolumeFeedback({ shown: true, level: Math.round(node.volume * 100) });
         }
         return;
       }
@@ -1548,9 +1554,20 @@ export default function Player({
     wake();
   };
 
-  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+  const endVolumeSwipe = (pointerId: number) => {
     const gesture = touchGesture.current;
-    if (gesture?.pointerId === event.pointerId) touchGesture.current = null;
+    if (gesture?.pointerId !== pointerId) return;
+    touchGesture.current = null;
+    if (!gesture.active) return;
+    if (volumeFeedbackTimer.current !== null) window.clearTimeout(volumeFeedbackTimer.current);
+    volumeFeedbackTimer.current = window.setTimeout(() => {
+      volumeFeedbackTimer.current = null;
+      setVolumeFeedback((current) => ({ ...current, shown: false }));
+    }, 700);
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    endVolumeSwipe(event.pointerId);
 
     const tap = tapCandidate.current;
     if (!tap || tap.pointerId !== event.pointerId) return;
@@ -1589,7 +1606,7 @@ export default function Player({
   };
 
   const handlePointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (touchGesture.current?.pointerId === event.pointerId) touchGesture.current = null;
+    endVolumeSwipe(event.pointerId);
     if (tapCandidate.current?.pointerId === event.pointerId) tapCandidate.current = null;
     if (tapTimer.current !== null) {
       window.clearTimeout(tapTimer.current);
@@ -1600,6 +1617,7 @@ export default function Player({
 
   useEffect(() => () => {
     if (seekFeedbackTimer.current !== null) window.clearTimeout(seekFeedbackTimer.current);
+    if (volumeFeedbackTimer.current !== null) window.clearTimeout(volumeFeedbackTimer.current);
     if (tapTimer.current !== null) window.clearTimeout(tapTimer.current);
   }, []);
 
@@ -1774,6 +1792,15 @@ export default function Player({
           <span>{seekFeedback === "left" ? "−10s" : "+10s"}</span>
         </div>
       )}
+      <div
+        className={`volume-feedback${volumeFeedback.shown ? " is-shown" : ""}`}
+        style={{ "--level": volumeFeedback.level / 100 } as React.CSSProperties}
+        aria-hidden="true"
+      >
+        <span>{volumeFeedback.level}%</span>
+        <i />
+        <Icon name={volumeFeedback.level === 0 ? "volume-mute" : "volume"} size={20} />
+      </div>
 
       <button
         className="center"
