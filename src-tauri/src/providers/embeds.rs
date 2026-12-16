@@ -47,7 +47,7 @@ fn public_host(host: &str) -> bool {
 }
 
 /// HTTPS on the default port, a public DNS name, no credentials.
-fn safe_url(value: &str) -> Option<reqwest::Url> {
+pub(crate) fn safe_url(value: &str) -> Option<reqwest::Url> {
     let value = value.trim().replace("\\/", "/");
     let value = if value.starts_with("//") { format!("https:{value}") } else { value };
     let url = reqwest::Url::parse(&value).ok()?;
@@ -497,7 +497,7 @@ pub(crate) fn grant(url: &reqwest::Url, referer: &str) {
     grants.insert(host, Grant { referer: referer.to_owned(), expires: now + GRANT_TTL });
 }
 
-fn granted_referer(url: &reqwest::Url) -> Option<String> {
+pub(crate) fn granted_referer(url: &reqwest::Url) -> Option<String> {
     let host = url.host_str()?.to_ascii_lowercase();
     let grants = grants().lock().ok()?;
     grants
@@ -612,14 +612,11 @@ pub async fn stream_protocol_response(request: tauri::http::Request<Vec<u8>>) ->
         .lock()
         .map_or(STREAM_FIRST_CHUNK, |windows| windows.size(url.as_str(), start));
     let end = end.min(start.saturating_add(window - 1));
-    let Ok(client) = client() else {
-        return stream_error(500, "Stream client unavailable");
-    };
     // One connection to this CDN is slow, several at once are not.
     let mut pieces = tokio::task::JoinSet::new();
     for (index, (from, to)) in split_range(start, end).into_iter().enumerate() {
         let (url, referer) = (url.clone(), referer.clone());
-        pieces.spawn(async move { (index, fetch_piece(client, &url, &referer, from, to).await) });
+        pieces.spawn(async move { (index, fetch_piece(&url, &referer, from, to).await) });
     }
     let mut answers: Vec<(usize, Result<Piece, String>)> = Vec::new();
     while let Some(joined) = pieces.join_next().await {
@@ -666,10 +663,11 @@ fn split_range(start: u64, end: u64) -> Vec<(u64, u64)> {
     pieces
 }
 
-struct Piece {
+pub(crate) struct Piece {
     content_type: String,
-    total: String,
-    body: Vec<u8>,
+    /// The size of the whole file, or `*`.
+    pub(crate) total: String,
+    pub(crate) body: Vec<u8>,
 }
 
 /// The unbroken run of bytes from `start`: it ends at the first piece that is
@@ -753,10 +751,11 @@ async fn open_piece(
     end: u64,
 ) -> Result<Opened, Failure> {
     let retry = |message: String| Failure { message, permanent: false };
-    let mut response = client
-        .get(url)
-        .header("referer", referer)
-        .header("range", format!("bytes={start}-{end}"))
+    let mut request = client.get(url).header("range", format!("bytes={start}-{end}"));
+    if !referer.is_empty() {
+        request = request.header("referer", referer);
+    }
+    let mut response = request
         .send()
         .await
         .map_err(|error| retry(format!("Stream request failed: {error}")))?;
@@ -791,13 +790,15 @@ async fn open_piece(
     }
 }
 
-async fn fetch_piece(
-    client: &'static reqwest::Client,
+/// `start..=end` of a video file, or the part of it that arrived. An empty
+/// `referer` sends none.
+pub(crate) async fn fetch_piece(
     url: &reqwest::Url,
     referer: &str,
     start: u64,
     end: u64,
 ) -> Result<Piece, String> {
+    let client = client()?;
     let opened = first_success(STREAM_HEDGE, || open_piece(client, url.clone(), referer.to_owned(), start, end))
         .await
         .map_err(|failure| failure.message)?;
@@ -840,7 +841,6 @@ async fn read_rest(mut body: Vec<u8>, mut response: reqwest::Response, wanted: u
 pub async fn stream_media(url: String, range: Option<String>) -> Result<tauri::ipc::Response, String> {
     let url = safe_url(&url).ok_or_else(|| "Unsupported stream URL".to_owned())?;
     let referer = granted_referer(&url).ok_or_else(|| "This stream host was not resolved by the app".to_owned())?;
-    let origin = referer.trim_end_matches('/').to_owned();
     if let Some(range) = &range {
         let valid = range
             .strip_prefix("bytes=")
@@ -850,6 +850,12 @@ pub async fn stream_media(url: String, range: Option<String>) -> Result<tauri::i
             return Err("Unsupported range header".to_owned());
         }
     }
+    fetch_media(&url, &referer, range.as_deref()).await.map(tauri::ipc::Response::new)
+}
+
+/// A playlist, key or segment, asked for again after a transient failure.
+pub(crate) async fn fetch_media(url: &reqwest::Url, referer: &str, range: Option<&str>) -> Result<Vec<u8>, String> {
+    let origin = referer.trim_end_matches('/');
     let client = client()?;
     // Segment hosts reset connections and answer 5xx/429 now and then; hls.js
     // would give up on the whole level, so a transient failure is retried here.
@@ -861,10 +867,10 @@ pub async fn stream_media(url: String, range: Option<String>) -> Result<tauri::i
         }
         let mut request = client
             .get(url.clone())
-            .header("referer", &referer)
-            .header("origin", &origin)
+            .header("referer", referer)
+            .header("origin", origin)
             .header("accept", "*/*");
-        if let Some(range) = &range {
+        if let Some(range) = range {
             request = request.header("range", range);
         }
         let response = match request.send().await {
@@ -892,9 +898,9 @@ pub async fn stream_media(url: String, range: Option<String>) -> Result<tauri::i
     }
     let body = body.ok_or(last_error)?;
     if body.trim_ascii_start().starts_with(b"#EXTM3U") {
-        grant_playlist_hosts(&url, &body, &referer);
+        grant_playlist_hosts(url, &body, referer);
     }
-    Ok(tauri::ipc::Response::new(body))
+    Ok(body)
 }
 
 #[cfg(test)]

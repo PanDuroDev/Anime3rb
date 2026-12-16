@@ -20,6 +20,7 @@ const anime: Anime = {
 /** The files "on disk". */
 let files: Set<string>;
 let download: (id: string, progress: (received: number) => void) => Promise<number>;
+let save: (id: string, progress: (value: { received: number; total: number | null }) => void) => Promise<{ size: number; kind: "mp4" | "stream" }>;
 let downloads: typeof import("./episode-downloads");
 
 const restart = async () => {
@@ -35,12 +36,20 @@ beforeEach(async () => {
     files.add(id);
     return 100;
   };
+  save = async (id) => {
+    files.add(id);
+    return { size: 42, kind: "mp4" };
+  };
   invoke.mockReset().mockImplementation(async (command: string, args: Record<string, never>) => {
     switch (command) {
       case "episode_download_options":
         return [{ res: 1080, size: 200, link: "l1080" }, { res: 720, size: 100, link: "l720" }];
       case "episode_download":
         return download(args.id, (received) => (args.onProgress as { onmessage(value: number): void }).onmessage(received));
+      case "episode_save":
+        return save(args.id, (value) => (args.onProgress as { onmessage(value: unknown): void }).onmessage(value));
+      case "episode_save_cancel":
+        return undefined;
       case "episode_file_check":
         return 100;
       case "episode_file_remove":
@@ -64,9 +73,52 @@ afterEach(() => {
   delete window.Anime3rbAndroid;
 });
 
-it("offers Anime3rb's episodes only", () => {
-  expect(downloads.canDownloadEpisode(episode(1).url)).toBe(true);
+it("offers the providers that give a file or a stream", () => {
+  for (const url of [episode(1).url, AKWAM, "https://topcineema.com/a/", "https://myseed.tv/a/", "https://wyn.ahwaktv.net/watch.php?vid=abcd1"]) {
+    expect(downloads.canDownloadEpisode(url), url).toBe(true);
+  }
+  expect(downloads.canDownloadEpisode("https://cno.to/tv/1396/1/1")).toBe(false);
   expect(downloads.canDownloadEpisode("https://akwam.com.co/episode/1/a")).toBe(false);
+});
+
+const AKWAM = "https://akwam.ss/episode/7/a/b";
+const series: Anime = { ...anime, name: "Series", url: "https://akwam.ss/series/3/series-name", episodes: [] };
+const akwamEpisode: Episode = { number: 1, name: "Episode 1", url: AKWAM };
+
+it("keeps a stream through Rust, and plays it with its playlist after a restart", async () => {
+  save = async (id, progress) => {
+    progress({ received: 10, total: 40 });
+    files.add(id);
+    return { size: 42, kind: "stream" };
+  };
+  await downloads.downloadEpisode(series, akwamEpisode, 720);
+  expect(invoke).toHaveBeenCalledWith("episode_save", expect.objectContaining({ url: AKWAM, provider: "akwam", res: 720 }));
+  expect(invoke).not.toHaveBeenCalledWith("episode_download", expect.anything());
+  await restart();
+  const [file] = files;
+  expect((await downloads.downloadedEpisode(AKWAM))?.sources).toEqual([expect.objectContaining({
+    src: `https://episode.invalid/${file}/index.m3u8`, mime: "application/vnd.apple.mpegurl", providerId: "akwam", serverId: "downloads",
+  })]);
+  // The same title under its shorter address.
+  expect((await downloads.downloadedAnime("https://akwam.ss/series/3"))?.name).toBe("Series");
+});
+
+it("keeps a file of unnamed quality", async () => {
+  await downloads.downloadEpisode(series, akwamEpisode, 0);
+  expect((await downloads.downloadedEpisode(AKWAM))?.sources[0]).toMatchObject({ label: "Original quality", res: null, mime: "video/mp4" });
+});
+
+it("stops a download from a server", async () => {
+  let stop = () => {};
+  save = (id) => new Promise((_, reject) => { stop = () => reject("The download was cancelled"); files.add(id); });
+  const going = downloads.downloadEpisode(series, akwamEpisode, 720);
+  await vi.waitFor(() => expect(files.size).toBe(1));
+  const [file] = files;
+  downloads.cancelEpisode(file);
+  expect(invoke).toHaveBeenCalledWith("episode_save_cancel", { id: file });
+  stop();
+  await going;
+  expect(await downloads.downloadedEpisode(AKWAM)).toBeNull();
 });
 
 it("plays a kept episode from the device after a restart", async () => {

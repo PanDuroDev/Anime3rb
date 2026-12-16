@@ -4,6 +4,7 @@ import {
   canDownloadEpisode,
   downloadEpisode,
   episodeDownloadOptions,
+  qualityLabel,
   useEpisodeDownloads,
   type EpisodeDownloadOption,
 } from "../lib/episode-downloads";
@@ -14,7 +15,7 @@ import { Icon } from "./Icon";
 /** A menu line for each quality the episode can be kept in. */
 export const qualityItems = (options: EpisodeDownloadOption[], choose: (res: number) => void): ContextMenuItem[] =>
   options.map((option) => ({
-    label: option.size ? `${option.res}p · ${formatBytes(option.size)}` : `${option.res}p`,
+    label: option.size ? `${qualityLabel(option.res)} · ${formatBytes(option.size)}` : qualityLabel(option.res),
     icon: "download",
     onSelect: () => choose(option.res),
   }));
@@ -44,6 +45,7 @@ export default function EpisodeDownloadButton({ anime, episode }: { anime: Anime
   const label = isSaved ? "Downloaded"
     : asking ? "Loading qualities"
     : job?.status === "checking" ? "Complete the site's check in the window that opens"
+    : job?.status === "finding" ? "Looking for a server"
     : busy ? "Downloading"
     : problem ? "Download failed. Try again" : "Download episode";
 

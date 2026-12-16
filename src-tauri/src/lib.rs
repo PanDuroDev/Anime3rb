@@ -6,6 +6,7 @@ pub mod installer;
 // Music tab: YouTube, Audius, AnimeThemes, Radio Browser and LRCLIB.
 mod music;
 // Provider-neutral contracts and registry used by the content command dispatch.
+mod provider_downloads;
 mod providers;
 mod provider_reliability;
 pub(crate) mod scrape;
@@ -98,6 +99,9 @@ pub fn run() {
             episodes::episode_file_check,
             episodes::episode_file_remove,
             episodes::episode_files_sweep,
+            episodes::episode_stream,
+            provider_downloads::episode_save,
+            provider_downloads::episode_save_cancel,
             scrape::thumbnail_info,
             scrape::thumbnail_vtt,
             scrape::subtitle_track,

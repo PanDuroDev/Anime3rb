@@ -9,6 +9,10 @@ import {
   StreamPlaylistLoader,
   StreamFragmentLoader,
   CnoPlaylistLoader,
+  isKeptStream,
+  KeptFragmentLoader,
+  KeptMediaLoader,
+  KeptPlaylistLoader,
   needsCnoMediaProxy,
 } from "./cno-media-loader";
 import {
@@ -845,7 +849,13 @@ export function usePlayerMediaLifecycle({
         const activeHls = new Hls({
           workerPath: hlsWorkerUrl,
           progressive: true,
-          ...(proxyStream
+          ...(isKeptStream(sourceData.src)
+            ? {
+                loader: KeptMediaLoader,
+                pLoader: KeptPlaylistLoader,
+                fLoader: KeptFragmentLoader,
+              }
+            : proxyStream
             ? {
                 loader: StreamMediaLoader,
                 pLoader: StreamPlaylistLoader,

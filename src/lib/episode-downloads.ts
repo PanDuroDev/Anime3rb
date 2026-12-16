@@ -3,16 +3,22 @@ import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { ACCOUNT_CHANGE_EVENT, getAccountsStatus, getCurrentAccountId } from "./accounts";
 import type { Anime, Episode, EpisodeData } from "./api";
 import { deviceStore } from "./device-store";
-import { providerIdFromUrl } from "./media-identity";
+import { mediaIdentityFromUrl, providerIdFromUrl, sameMediaIdentity } from "./media-identity";
 import { unframe } from "./music-api";
+import { keptStreamUrl } from "./cno-media-loader";
 import { IS_IOS } from "./platform";
 
-/* Episodes kept on this device to watch offline. Anime3rb is the one provider
-   that offers its files as downloads; its free qualities only. The video is a
-   file Rust (or Android's download manager) writes; what it is, and the cover,
-   is kept here. Per profile. */
+/* Episodes kept on this device to watch offline. Anime3rb has download links of
+   its own, behind its browser check; only its free qualities are offered. The
+   other providers' episodes come from the servers the player uses, through
+   Rust. The video is a file Rust (or Android's download manager) writes; what
+   it is, and the cover, is kept here. Per profile. */
 
+/** `res` is 0 when no server names its quality. Only Anime3rb has a `link`. */
 export type EpisodeDownloadOption = { res: number; size: number | null; link: string };
+
+/** A whole MP4 file, or a stream kept with a playlist of its segments. */
+type FileKind = "mp4" | "stream";
 
 type Saved = {
   key: string;
@@ -24,18 +30,20 @@ type Saved = {
   episode: Episode;
   res: number;
   size: number;
+  /** Missing on episodes kept before streams were. */
+  kind?: FileKind;
   cover?: Blob;
   addedAt: number;
 };
 
-export type SavedEpisode = Pick<Saved, "file" | "anime" | "episode" | "res" | "size" | "addedAt">;
+export type SavedEpisode = Pick<Saved, "file" | "anime" | "episode" | "res" | "size" | "kind" | "addedAt">;
 export type EpisodeJob = {
   file: string;
   anime: Anime;
   episode: Episode;
   res: number;
-  /** "checking" is the site's own page, open for the person to pass its check. */
-  status: "waiting" | "checking" | "downloading" | "failed";
+  /** "checking" is the site's own page, open for the person to pass its check; "finding" looks for a server. */
+  status: "waiting" | "checking" | "finding" | "downloading" | "failed";
   received: number;
   total: number | null;
   error?: string;
@@ -95,7 +103,7 @@ function ready(): Promise<void> {
         // The sweep only knows the files from before this session.
         .filter((entry) => !present || present.has(entry.file) || entry.addedAt >= SESSION_START)
         .sort((a, b) => b.addedAt - a.addedAt)
-        .map(({ file, anime, episode, res, size, addedAt }) => ({ file, anime, episode, res, size, addedAt }));
+        .map(({ file, anime, episode, res, size, kind, addedAt }) => ({ file, anime, episode, res, size, kind, addedAt }));
       emit({ saved, ready: true });
     } catch (error) {
       if (account === current) emit({ ready: true, error: message(error) });
@@ -104,11 +112,16 @@ function ready(): Promise<void> {
   return loading;
 }
 
-/** Only Anime3rb offers episodes as files. */
-export const canDownloadEpisode = (url: string) => !IS_IOS && providerIdFromUrl(url) === "anime3rb";
+/** CNo is missing: it only has other sites' players, which give no file. */
+const DOWNLOAD_PROVIDERS = new Set(["anime3rb", "topcinema", "akwam", "arabseed", "wyn"]);
+
+export const canDownloadEpisode = (url: string) => !IS_IOS && DOWNLOAD_PROVIDERS.has(providerIdFromUrl(url) ?? "");
 
 export const episodeDownloadOptions = (url: string) =>
-  invoke<EpisodeDownloadOption[]>("episode_download_options", { url });
+  invoke<EpisodeDownloadOption[]>("episode_download_options", { url, provider: providerIdFromUrl(url) });
+
+/** "720p", or a name for a file whose quality no one says. */
+export const qualityLabel = (res: number) => (res ? `${res}p` : "Original quality");
 
 /** A kept episode as the player's only source, or null when it isn't on the device. */
 export async function downloadedEpisode(url: string): Promise<EpisodeData | null> {
@@ -116,16 +129,17 @@ export async function downloadedEpisode(url: string): Promise<EpisodeData | null
   await ready();
   const kept = state.saved.find((entry) => entry.episode.url === url);
   if (!kept) return null;
-  const src = convertFileSrc(`episode/${kept.file}`, "stream");
+  const isStream = kept.kind === "stream";
+  const src = isStream ? keptStreamUrl(kept.file) : convertFileSrc(`episode/${kept.file}`, "stream");
   return {
     sources: [{
-      label: `${kept.res}p`,
-      res: kept.res,
+      label: qualityLabel(kept.res),
+      res: kept.res || null,
       premium: false,
       src,
       target: { type: "direct", url: src },
-      mime: "video/mp4",
-      providerId: "anime3rb",
+      mime: isStream ? "application/vnd.apple.mpegurl" : "video/mp4",
+      providerId: providerIdFromUrl(url) ?? "anime3rb",
       serverId: "downloads",
       serverName: "On this device",
     }],
@@ -143,7 +157,10 @@ export const inWatchingOrder = (a: Episode, b: Episode) =>
 export async function downloadedAnime(url: string): Promise<Anime | null> {
   if (!canDownloadEpisode(url)) return null;
   await ready();
-  const kept = state.saved.filter((entry) => entry.anime.url === url);
+  // Providers write one title's address in more than one way.
+  const wanted = mediaIdentityFromUrl(url);
+  const kept = state.saved.filter((entry) =>
+    entry.anime.url === url || sameMediaIdentity(mediaIdentityFromUrl(entry.anime.url), wanted));
   if (!kept.length) return null;
   return { ...kept[0].anime, episodes: kept.map((entry) => entry.episode).sort(inWatchingOrder) };
 }
@@ -169,6 +186,25 @@ type AndroidStatus = { state: "checking" | "downloading" | "done" | "failed"; re
 
 const wait = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+type Fetched = { size: number; kind: FileKind };
+
+/** Every provider but Anime3rb: Rust finds a server with the quality and keeps its video. */
+function fetchFromServers(job: EpisodeJob, progress: (received: number, total?: number) => void): Promise<Fetched> {
+  const onProgress = new Channel<{ received: number; total: number | null }>();
+  onProgress.onmessage = ({ received, total }) => progress(received, total ?? undefined);
+  const { url } = job.episode;
+  return invoke<Fetched>("episode_save", { url, provider: providerIdFromUrl(url), res: job.res, id: job.file, onProgress });
+}
+
+async function fetchFromAnime3rb(job: EpisodeJob, progress: (received: number, total?: number) => void, onSize: (size: number | null) => void): Promise<Fetched> {
+  // Links are signed for a few hours, so a fresh one is asked for each time.
+  const option = (await episodeDownloadOptions(job.episode.url)).find((entry) => entry.res === job.res);
+  if (!option) throw new Error(`Anime3rb no longer offers ${job.res}p for this episode.`);
+  if (cancelled.has(job.file)) throw new Error("Cancelled");
+  onSize(option.size);
+  return { size: await fetchFile(job, option.link, progress), kind: "mp4" };
+}
+
 /** Brings the file to the device and returns its size. The site's check opens in a window of its own. */
 async function fetchFile(job: EpisodeJob, link: string, progress: (received: number, total?: number) => void): Promise<number> {
   const android = window.Anime3rbAndroid;
@@ -187,23 +223,23 @@ async function fetchFile(job: EpisodeJob, link: string, progress: (received: num
   }
 }
 
+const isAnime3rb = (url: string) => providerIdFromUrl(url) === "anime3rb";
+
 async function keep(job: EpisodeJob, accountId: string) {
   const { file, anime, episode, res } = job;
   const mine = () => account === accountId;
-  // Links are signed for a few hours, so a fresh one is asked for each time.
-  const option = (await episodeDownloadOptions(episode.url)).find((entry) => entry.res === res);
-  if (!option) throw new Error(`Anime3rb no longer offers ${res}p for this episode.`);
-  if (cancelled.has(file)) throw new Error("Cancelled");
-  if (mine()) patchJob(file, { total: option.size });
-  const size = await fetchFile(job, option.link, (received, total) => {
+  const progress = (received: number, total?: number) => {
     if (mine()) patchJob(file, { status: "downloading", received, ...(total ? { total } : {}) });
-  });
+  };
+  const { size, kind } = isAnime3rb(episode.url)
+    ? await fetchFromAnime3rb(job, progress, (total) => { if (mine()) patchJob(file, { total }); })
+    : await fetchFromServers(job, progress);
   // The video matters; a missing cover doesn't fail it.
   const cover = anime.image
     ? await invoke<ArrayBuffer>("image_bytes", { url: anime.image }).then((bytes) => unframe(bytes, "image")).catch(() => undefined)
     : undefined;
   const addedAt = Date.now();
-  const record: Saved = { key: keyOf(episode.url, accountId), accountId, file, anime, episode, res, size, cover, addedAt };
+  const record: Saved = { key: keyOf(episode.url, accountId), accountId, file, anime, episode, res, size, kind, cover, addedAt };
   try {
     await transaction("readwrite", (store) => store.put(record));
   } catch (error) {
@@ -213,12 +249,12 @@ async function keep(job: EpisodeJob, accountId: string) {
   if (mine()) {
     emit({
       jobs: state.jobs.filter((entry) => entry.file !== file),
-      saved: [{ file, anime, episode, res, size, addedAt }, ...state.saved.filter((entry) => entry.episode.url !== episode.url)],
+      saved: [{ file, anime, episode, res, size, kind, addedAt }, ...state.saved.filter((entry) => entry.episode.url !== episode.url)],
     });
   }
 }
 
-/** One at a time: each may open the site's check, and the files are large. */
+/** One at a time: Anime3rb may open its check, and the files are large. */
 async function work() {
   if (running) return;
   running = true;
@@ -227,7 +263,7 @@ async function work() {
       const job = state.jobs.find((entry) => entry.status === "waiting");
       if (!job || !account) return;
       const accountId = account;
-      patchJob(job.file, { status: "checking", received: 0, total: null, error: undefined });
+      patchJob(job.file, { status: isAnime3rb(job.episode.url) ? "checking" : "finding", received: 0, total: null, error: undefined });
       try {
         await keep(job, accountId);
       } catch (error) {
@@ -244,7 +280,7 @@ async function work() {
   }
 }
 
-/** Downloads an episode in one of the free qualities, or tries a failed one again. */
+/** Downloads an episode in one of the offered qualities, or tries a failed one again. */
 export async function downloadEpisode(anime: Anime, episode: Episode, res: number) {
   if (!canDownloadEpisode(episode.url)) return;
   await ready();
@@ -275,7 +311,8 @@ export function cancelEpisode(file: string) {
     return;
   }
   cancelled.add(file);
-  if (window.Anime3rbAndroid?.cancelEpisodeDownload) window.Anime3rbAndroid.cancelEpisodeDownload(file);
+  if (!isAnime3rb(job.episode.url)) void invoke("episode_save_cancel", { id: file }).catch(() => undefined);
+  else if (window.Anime3rbAndroid?.cancelEpisodeDownload) window.Anime3rbAndroid.cancelEpisodeDownload(file);
   else void invoke("episode_download_cancel", { id: file }).catch(() => undefined);
 }
 
