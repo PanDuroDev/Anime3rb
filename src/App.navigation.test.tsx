@@ -112,7 +112,8 @@ function setViewport(width: number, height: number) {
 beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, "", "/");
-  setViewport(1024, 768);
+  // The width where the page menu is a drawer, without sidebar or tab bar.
+  setViewport(800, 768);
   mockGetCurrent.mockResolvedValue(null);
   mockOnOpenUrl.mockResolvedValue(vi.fn());
 });
@@ -738,8 +739,75 @@ it("keeps Settings reachable from the phone account menu", async () => {
 
   expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
   expect(window.location.pathname).toBe("/settings");
-  // The tab bar is the way out of Settings; there is no second menu button.
+  // Opened from another page: only Back, without tab bar, search or account.
+  expect(screen.queryByRole("navigation", { name: "Primary" })).toBeNull();
+  expect((document.querySelector(".app") as HTMLElement).dataset.phoneNav).toBe("false");
+  for (const name of ["Open navigation", "Account menu", "Anime3rb home"]) {
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  }
+  expect(screen.queryByRole("search")).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
   expect(screen.getByRole("navigation", { name: "Primary" })).toBeTruthy();
-  expect((document.querySelector(".app") as HTMLElement).dataset.phoneNav).toBe("true");
-  expect(screen.queryByRole("button", { name: "Open navigation" })).toBeNull();
+});
+
+it.each([
+  ["/", true, true],
+  ["/browse", true, true],
+  ["/schedule", true, false],
+  ["/history", true, false],
+  ["/favorites", true, false],
+  ["/watchlist", true, false],
+  ["/downloads", true, false],
+  ["/settings", false, false],
+  ["/account", false, false],
+  ["/signin", false, false],
+])("shows the right bars on phones at %s", async (path, tabBar, search) => {
+  configureRequests();
+  setViewport(390, 844);
+  window.history.replaceState(null, "", path);
+  render(<App />);
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.queryByRole("navigation", { name: "Primary" }) !== null).toBe(tabBar);
+  expect(screen.queryByRole("search", { name: "Anime search" }) !== null).toBe(search);
+});
+
+it("keeps a way back on phones when an episode cannot be loaded", async () => {
+  configureRequests();
+  setViewport(390, 844);
+  window.history.replaceState(null, "", "/watch/navigation-fixture/999");
+  render(<App />);
+  expect(await screen.findByText("Episode not found.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+});
+
+it.each([
+  ["/", true, true],
+  ["/settings", true, true],
+  ["/watch/navigation-fixture/1", false, true],
+  ["/signin", false, false],
+  ["/profiles", false, false],
+])("shows the sidebar on wide windows except for full-screen tasks at %s", async (path, sidebar, account) => {
+  configureRequests();
+  setViewport(1440, 900);
+  window.history.replaceState(null, "", path);
+  render(<App />);
+  await act(async () => { await Promise.resolve(); });
+  expect(document.querySelector(".app-sidebar") !== null).toBe(sidebar);
+  expect(screen.queryByRole("button", { name: "Account menu" }) !== null).toBe(account);
+  // The drawer button stands in for a missing sidebar, never beside one.
+  expect(screen.queryByRole("button", { name: "Open navigation" }) !== null).toBe(!sidebar && account);
+  expect(document.querySelector(".topbar .window-controls")).not.toBeNull();
+});
+
+it("leads Home from a page that was opened directly", async () => {
+  configureRequests();
+  setViewport(390, 844);
+  window.history.replaceState(null, "", "/settings");
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Back" }));
+  expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/");
 });

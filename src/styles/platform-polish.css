@@ -159,6 +159,35 @@ html body .app[data-shell="phone"] .account-menu-toggle {
 html body .app[data-shell="phone"] .account-menu-toggle .account-avatar { flex: none; width: 36px; height: 36px; border: 0; font-size: 13px; }
 .app[data-shell="phone"] .searchbox input { text-overflow: ellipsis; }
 
+/* A page opened from another one has only Back, in the logo's place. */
+.topbar-back {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+}
+.topbar-back:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+.app[data-shell="phone"] .topbar-back { position: relative; margin-block: 2px; }
+.app[data-shell="phone"] .topbar-back::after { content: ""; position: absolute; inset: -6px; }
+
+/* Full-screen tasks have no top bar, so the page itself clears the notch. */
+.app[data-topbar="none"] .app-main { padding-top: 10px; }
+.app[data-platform="ios"][data-topbar="none"] .app-main { padding-top: calc(env(safe-area-inset-top, 0px) + 10px); }
+
+/* Without the tab bar, a notice sits just above the edge or the mini player. */
+html body .app[data-shell="phone"][data-phone-nav="false"] .update-banner { inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+html body .app[data-shell="phone"][data-phone-nav="false"][data-music="on"] .update-banner { inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 76px); }
+
+/* The tab bar does not ride up on the keyboard while typing. */
+@media (pointer: coarse) and (max-height: 520px) {
+  .app[data-shell="phone"]:has(:is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"]), textarea):focus) .bottom-nav { display: none; }
+}
+
 /* iOS tab bar: selection is shown with the tint color, not a filled pill. */
 .app[data-shell="phone"] .bottom-nav {
   border-color: var(--line);

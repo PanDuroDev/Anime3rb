@@ -126,15 +126,23 @@ export default function WatchScreen({
     [data, episodeNumber, progressRevision]
   );
 
+  // Phones have no top bar here, so every state needs its own way back.
+  const backBar = (
+    <div className="watch-bar">
+      <button className="ghost back" type="button" onClick={onBack} aria-label="Back" title="Back">
+        <Icon name="chevron-right" size={18} />
+      </button>
+    </div>
+  );
   if (state.status === "error") {
-    return <ErrorState message={state.message} onRetry={retry} />;
+    return <div className="watch-page">{backBar}<ErrorState message={state.message} onRetry={retry} /></div>;
   }
-  if (!data) return <WatchSkeleton />;
+  if (!data) return <WatchSkeleton onBack={onBack} />;
 
   if (mediaId) {
     const movie = data.kind === "movie" && data.id === mediaId ? data.playbackItem : null;
     if (!movie) {
-      return <p className="notice" role="status">Movie playback is unavailable.</p>;
+      return <div className="watch-page">{backBar}<p className="notice" role="status">Movie playback is unavailable.</p></div>;
     }
     const playbackEpisode: Episode = {
       id: movie.id,
@@ -175,7 +183,7 @@ export default function WatchScreen({
 
   const index = seasonEpisodes.findIndex((item) => item.number === episodeNumber);
   const current = seasonEpisodes[index];
-  if (!current) return <p className="notice" role="status">Episode not found.</p>;
+  if (!current) return <div className="watch-page">{backBar}<p className="notice" role="status">Episode not found.</p></div>;
 
   const selectEpisode = (number: number, itemSeasonNumber?: number | null) => {
     const targetSeasonNumber = itemSeasonNumber ?? seasonNumber;

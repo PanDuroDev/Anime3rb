@@ -265,8 +265,8 @@ assert.match(
 );
 assert.match(
   appTsx,
-  /function showsPhoneNav\([\s\S]*?kind === "home"[\s\S]*?kind === "browse"[\s\S]*?kind === "schedule"[\s\S]*?isLibraryDestination\(kind\)/s,
-  "phone navigation is limited to the primary and library destinations",
+  /function phonePlaceOf\([\s\S]*?case "anime":\s*case "settings":\s*case "account":\s*return "page";\s*case "watch":\s*case "watch-media":\s*case "profiles":\s*case "signin":\s*case "signup":\s*return "task";[\s\S]*?phoneNavVisible = phonePlace === "tab"/s,
+  "phone navigation stays off pages opened from another page and full-screen tasks",
 );
 assert.match(
   appTsx,
