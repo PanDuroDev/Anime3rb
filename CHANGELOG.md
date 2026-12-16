@@ -1,13 +1,19 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — 2026-12-16
 
-- **YouTube music without a daily limit:** search and charts no longer share 100 searches a day between everyone using the app. Songs show their album and cover, followed by videos.
+- **New app icon** on every platform. On Android it also follows themed icons.
+- **Opening animation:** the new mark draws itself for about two seconds when the app starts. A tap or a key skips it, and it stays off when the system asks for reduced motion.
+- **Pull to refresh:** pull a page down from its top to load it again, with a finger, the mouse, or a wheel or trackpad. Music keeps playing. It works on every page with content, but not in the player, Settings or account pages.
+- **YouTube music without a shared daily limit:** search and charts no longer share 100 searches a day between everyone using the app. Songs show their album and cover, followed by videos.
 - **Less waiting between YouTube songs:** the next song is fetched while this one plays, so it usually starts at once. With Data Saver on, it isn't fetched early.
-- **Songs YouTube's player refuses** can now play on Windows, Linux and Android. A few still can't, and are skipped. On computers the first one is skipped while the app downloads yt-dlp (24 to 41 MB, once).
-- **Android:** YouTube songs can go on when you leave the app, like other music. One that can't be fetched is skipped. The app is larger, because it now holds yt-dlp.
+- **Songs YouTube's player refuses** can now play on Windows, Linux and Android. YouTube still refuses some, and those are skipped. On computers the first one is skipped while the app downloads yt-dlp (24 MB on Windows, 41 MB on Linux, once).
+- **Android:**
+  - A YouTube song that was fetched can go on when you leave the app. One that wasn't stops or is skipped.
+  - The app is larger, because it now holds yt-dlp.
 - YouTube music works in countries YouTube Music doesn't cover, such as Syria.
 - A song that fails late no longer disturbs the next one.
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v1.1.0)
 
 ## 1.0.0 — 2026-12-16
 

@@ -80,6 +80,8 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
   title from several providers is one result, with a button for each. Settings can leave a provider out.
 - Arabic searches ignore diacritics and match different hamza and ta-marbuta spellings.
 - **Schedule** lists upcoming episodes for the titles in your Watchlist.
+- **Pull to refresh**: pull any page with content down from its top to load it again, with a finger, the mouse,
+  or a wheel or trackpad. Music keeps playing.
 
 ### Anime page
 - A Spotlight-style header with the cover, genres, synopsis, Play, Watchlist and Favorites.
@@ -125,6 +127,9 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 - **Search** YouTube, anime themes, Audius and radio together, or one at a time.
 - **Library**: liked songs, recently played, and your own music files.
 - A mini player and a full Now Playing view with a queue, shuffle and repeat.
+- **Outside the app** (Android): songs go on after you leave the app, with Android's media controls. A YouTube
+  song can too once the app has fetched it, though YouTube refuses some. A switch in Settings shows the
+  island with the lyrics over other apps.
 - **Synced lyrics**, filled in word by word for songs that have word timing. The timing can be adjusted for each song.
 - **Dynamic Island** (desktop): while the app is in the background, a small pill at the top of the
   screen shows the song and the line being sung.
