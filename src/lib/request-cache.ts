@@ -21,6 +21,16 @@ export function expireRequest(key: string) {
   if (cached) cached.expiresAt = 0;
 }
 
+/** The same for every request, when a page is refreshed. */
+export function expireAllRequests() {
+  for (const cached of requestCache.values()) cached.expiresAt = 0;
+}
+
+/** Resolves once the requests running right now have finished, well or badly. */
+export async function runningRequests(): Promise<void> {
+  await Promise.allSettled(requestInflight.values());
+}
+
 /** `ttl` can depend on the answer, e.g. shorter for an incomplete one. */
 export function cachedRequest<T>(key: string, ttl: number | ((value: T) => number), load: () => Promise<T>): Promise<T> {
   const now = Date.now();

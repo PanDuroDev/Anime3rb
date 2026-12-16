@@ -48,6 +48,8 @@ const SettingsScreen = lazy(() => import("./screens/SettingsScreen"));
 const FavoritesScreen = lazy(() => import("./screens/FavoritesScreen"));
 const DownloadsScreen = lazy(() => import("./screens/DownloadsScreen"));
 const MusicScreen = lazy(() => import("./screens/MusicScreen"));
+import { startPullRefresh } from "./lib/pull-refresh";
+import { expireAllRequests, runningRequests } from "./lib/request-cache";
 import { useThemePreference } from "./lib/use-theme-preference";
 import { reconcileProviderSelection } from "./lib/api";
 import AccountScreen from "./screens/AccountScreen";
@@ -430,6 +432,13 @@ function stateWithNavigationId(state: unknown, id: number): Record<string, unkno
   return { ...existing, [ROUTE_HISTORY_STATE_KEY]: id };
 }
 
+/** Pages with content to load again. Not the player, Settings or sign-in, which would lose what the person is doing. */
+const REFRESHABLE_PAGES: ReadonlySet<View["kind"]> = new Set([
+  "home", "browse", "search", "anime", "music", "schedule", "history", "favorites", "watchlist", "downloads",
+] as const);
+/** A provider that never answers must not keep the refresh mark on screen. */
+const REFRESH_LIMIT_MS = 12_000;
+
 export default function App() {
   const { themePreference, resolvedTheme, setThemePreference } = useThemePreference();
   const initialNavigationId = readNavigationId(window.history.state) ?? 0;
@@ -510,6 +519,21 @@ export default function App() {
     if (top !== null) return restorePageScroll(top);
   }, [navigation]);
   useEffect(() => startPressFeedback(), []);
+  // Pulling down from the top of a page builds it again with fresh answers.
+  // Only the page: the window stays, so music and downloads carry on.
+  const [pageRevision, setPageRevision] = useState(0);
+  const canRefreshRef = useRef(false);
+  canRefreshRef.current = REFRESHABLE_PAGES.has(view.kind) && !accountMenuOpen && !libraryMenuOpen && !navigationMenuOpen;
+  useEffect(() => startPullRefresh({
+    canPull: () => canRefreshRef.current,
+    refresh: async () => {
+      expireAllRequests();
+      setPageRevision((revision) => revision + 1);
+      // The new page asks for its content once it is on screen.
+      await new Promise((resolve) => window.setTimeout(resolve, 60));
+      await Promise.race([runningRequests(), new Promise((resolve) => window.setTimeout(resolve, REFRESH_LIMIT_MS))]);
+    },
+  }), []);
   // The highlight slides from the last selected page to the new one.
   const lastSidebarLinkRef = useRef<Element | null>(null);
   useLayoutEffect(() => {
@@ -1354,7 +1378,7 @@ export default function App() {
             )}
 
       <main id="main-content" ref={mainRef} tabIndex={-1} key={accountStatus.corrupt ? "corrupt" : currentAccount?.id ?? "guest"} data-account-revision={accountRevision}>
-        <Suspense fallback={<div className="screen-loading" aria-busy="true" />}>
+        <Suspense key={pageRevision} fallback={<div className="screen-loading" aria-busy="true" />}>
         {view.kind === "provider-not-found" && (
           <section className="empty-state state-error" role="alert">
             <span className="empty-state-mark" aria-hidden="true"><Icon name="warning" size={22} /></span>
