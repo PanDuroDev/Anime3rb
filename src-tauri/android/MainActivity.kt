@@ -11,14 +11,21 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONException
+import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
   private var playerFullscreen = false
   private var playerPlaybackActive = false
   private var orientationBeforePlayerFullscreen: Int? = null
+  private var page: WebView? = null
+  /** A song that may go on with the app off the screen is loaded, and playing. */
+  @Volatile private var musicLoaded = false
+  private var musicPlaying = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    MusicService.host = this
 
     // Android can retain a runtime orientation request across Activity process
     // recreation. Restore only the pre-player policy, never the old fullscreen state.
@@ -73,6 +80,7 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    page = webView
     // The app WebView loads the bundled local UI; video media is embedded as <video> sources.
     webView.addJavascriptInterface(PlayerUiBridge(this), "Anime3rbAndroid")
   }
@@ -82,6 +90,57 @@ class MainActivity : TauriActivity() {
       outState.putInt(STATE_ORIENTATION_BEFORE_PLAYER_FULLSCREEN, it)
     }
     super.onSaveInstanceState(outState)
+  }
+
+  override fun onPause() {
+    super.onPause()
+    // The base class has just paused the page; music needs it to go on.
+    if (musicPlaying) page?.onResume()
+  }
+
+  override fun onDestroy() {
+    if (MusicService.host === this) {
+      MusicService.host = null
+      MusicService.set(applicationContext, null)
+    }
+    page = null
+    super.onDestroy()
+  }
+
+  /**
+   * Asks the app's own page for the song. Pages inside embedded players can
+   * call the bridge too, but this runs in the app's page only, so they can't
+   * put anything in the notification.
+   */
+  internal fun readMusic() {
+    runOnUiThread {
+      page?.evaluateJavascript("window.__anime3rbMusic ? window.__anime3rbMusic.state() : null") { answer ->
+        val song = try {
+          if (answer == null || answer == "null") null else MusicNow(JSONObject(answer))
+        } catch (_: JSONException) {
+          null
+        }
+        musicLoaded = song != null
+        musicPlaying = song?.playing == true
+        MusicService.set(applicationContext, song)
+      }
+    }
+  }
+
+  /** A button outside the app was pressed. The actions are MusicService's own. */
+  internal fun musicCommand(action: String, position: Long) {
+    runOnUiThread {
+      // Paused in the background, the page sleeps until it is needed.
+      page?.onResume()
+      page?.evaluateJavascript("window.__anime3rbMusic && window.__anime3rbMusic.run('$action', $position)", null)
+    }
+  }
+
+  /** Back on the first page: with music loaded the app only leaves the screen. */
+  internal fun leaveWithMusic(): Boolean {
+    if (!musicLoaded) return false
+    runOnUiThread { moveTaskToBack(true) }
+    return true
   }
 
   override fun onResume() {
@@ -165,6 +224,12 @@ class PlayerUiBridge(private val activity: MainActivity) {
   fun setPlayerPlaybackActive(active: Boolean) {
     activity.setPlayerPlaybackActive(active)
   }
+
+  @JavascriptInterface
+  fun musicChanged() = activity.readMusic()
+
+  @JavascriptInterface
+  fun leaveWithMusic(): Boolean = activity.leaveWithMusic()
 
   @JavascriptInterface
   fun getSupportedAbis(): String {

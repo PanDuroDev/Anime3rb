@@ -26,6 +26,7 @@ import { MiniPlayer, NowPlaying } from "./components/MusicPlayer";
 import { pauseMusic, setExpanded as setMusicExpanded, useMusicPlayer } from "./lib/music-player";
 import { setYouTubeHidden } from "./lib/youtube-player";
 import { startMusicIsland } from "./lib/music-island";
+import { startAndroidMusic } from "./lib/android-music";
 import { mediaIdentityFromUrl } from "./lib/media-identity";
 import {
   enterPage, exits, pageScroller, restorePageScroll, scrollPageToTop, slideHighlight, type PageMove,
@@ -592,6 +593,7 @@ export default function App() {
 
   // The desktop Dynamic Island, shown while music plays with the app in the background.
   useEffect(() => startMusicIsland(), []);
+  useEffect(() => startAndroidMusic(), []);
 
   useEffect(() => subscribeAccounts(() => setAccountRevision((value) => value + 1)), []);
 
@@ -1039,6 +1041,8 @@ export default function App() {
         const registered = await onBackButtonPress(() => {
           if (back()) return;
           if (exitRequested.current) return;
+          // Music plays on, as in other music apps; closing the app ends it.
+          if (window.Anime3rbAndroid?.leaveWithMusic?.()) return;
 
           exitRequested.current = true;
           void exit(0).catch((error: unknown) => {

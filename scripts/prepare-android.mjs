@@ -1,9 +1,9 @@
-import { access, copyFile, cp, mkdir, readFile } from "node:fs/promises";
+import { access, copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const sources = ["MainActivity.kt", "EpisodeDownloads.kt"];
+const sources = ["MainActivity.kt", "EpisodeDownloads.kt", "MusicService.kt"];
 const configPath = resolve(root, "src-tauri/tauri.conf.json");
 const androidMain = resolve(root, "src-tauri/gen/android/app/src/main");
 
@@ -27,9 +27,27 @@ for (const name of sources) {
   await copyFile(resolve(root, "src-tauri/android", name), resolve(destination, name));
 }
 
+// Music that plays on with the app off the screen (MusicService.kt).
+const manifestPath = resolve(androidMain, "AndroidManifest.xml");
+let manifest = await readFile(manifestPath, "utf8");
+const permissions = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK"]
+  .map((name) => `android.permission.${name}`)
+  .filter((name) => !manifest.includes(`"${name}"`))
+  .map((name) => `    <uses-permission android:name="${name}" />\n`)
+  .join("");
+manifest = manifest.replace(/^[ \t]*<application\b/m, (tag) => permissions + tag);
+if (!manifest.includes('".MusicService"') && !manifest.includes(`"${identifier}.MusicService"`)) {
+  manifest = manifest.replace(/^[ \t]*<\/application>/m, (tag) =>
+    `        <service android:name="${identifier}.MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n${tag}`);
+}
+if (!manifest.includes("FOREGROUND_SERVICE_MEDIA_PLAYBACK") || !manifest.includes(".MusicService")) {
+  throw new Error("The music service could not be added to AndroidManifest.xml.");
+}
+await writeFile(manifestPath, manifest);
+
 const iconsSource = resolve(root, "src-tauri/icons/android");
 const resources = resolve(androidMain, "res");
 await cp(iconsSource, resources, { recursive: true, force: true });
 
-console.log(`Applied Android activity and episode downloads to ${destination}`);
+console.log(`Applied Android activity, episode downloads and music service to ${destination}`);
 console.log(`Applied Android launcher icons to ${resources}`);

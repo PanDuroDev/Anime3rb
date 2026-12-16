@@ -68,6 +68,10 @@ declare global {
       startEpisodeDownload?: (link: string, id: string, title: string) => boolean;
       episodeDownloadStatus?: (id: string) => string;
       cancelEpisodeDownload?: (id: string) => void;
+      /** Tells Android to read the song again (lib/android-music.ts). */
+      musicChanged?: () => void;
+      /** Leaves the screen with the music playing on; false when none is loaded. */
+      leaveWithMusic?: () => boolean;
     };
   }
 }

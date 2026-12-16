@@ -5,6 +5,7 @@ import { installerInfo } from "./lib/installer";
 import InstallerScreen from "./screens/InstallerScreen";
 import { installNativeContextMenuGuard } from "./lib/native-context-menu";
 import { lockProfileForNewSession } from "./lib/accounts";
+import { startTooltips } from "./lib/tooltips";
 import "./styles.css";
 
 async function waitForE2EHarness(): Promise<void> {
@@ -27,6 +28,7 @@ async function waitForE2EHarness(): Promise<void> {
 async function start(): Promise<void> {
   await waitForE2EHarness();
   installNativeContextMenuGuard();
+  startTooltips();
   lockProfileForNewSession();
 
   const root = document.getElementById("root");
