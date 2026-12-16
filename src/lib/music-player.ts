@@ -5,6 +5,7 @@ import {
   itemSubtitle,
   itemTitle,
   musicStream,
+  musicYouTubeAudio,
   type PlayableItem,
 } from "./music-api";
 import { downloadedFile } from "./music-downloads";
@@ -134,8 +135,12 @@ export function useMusicPlayer(): MusicPlayerState {
 
 export const currentItem = (value = state): PlayableItem | null => value.queue[value.index] ?? null;
 
+/** The YouTube song playing as plain audio because YouTube's player refused it. */
+let directId: string | null = null;
+
+/** Whether YouTube's own player plays this. */
 const isYouTube = (item: PlayableItem | null | undefined): boolean =>
-  item?.kind === "track" && item.track.source === "youtube";
+  item?.kind === "track" && item.track.source === "youtube" && item.track.id !== directId;
 const youTubeId = (item: PlayableItem) => (item.kind === "track" ? item.track.id.slice("youtube:".length) : "");
 
 /* YouTube reports its time a few times a second; between reports the time
@@ -187,7 +192,9 @@ function releaseObjectUrl() {
 
 async function sourceFor(item: PlayableItem): Promise<string> {
   if (item.kind === "station") return item.station.url;
-  const file = item.track.source === "local" ? await localTrackFile(item.track.id) : await downloadedFile(item.track.id);
+  const file = item.track.source === "local" ? await localTrackFile(item.track.id)
+    : item.track.source === "youtube" ? await musicYouTubeAudio(item.track)
+    : await downloadedFile(item.track.id);
   if (file) {
     releaseObjectUrl();
     objectUrl = URL.createObjectURL(file);
@@ -201,6 +208,38 @@ async function sourceFor(item: PlayableItem): Promise<string> {
 /** How long YouTube's player may take to start before something is wrong. */
 const YOUTUBE_START_MS = 12_000;
 let startTimer: number | undefined;
+
+/**
+ * A song YouTube's player can't play, as audio found by yt-dlp. Computers
+ * only, and only once yt-dlp is there; otherwise the song fails as before.
+ */
+async function loadDirectly(item: PlayableItem, token: number, reason: string) {
+  closeYouTube();
+  if (navigator.onLine === false) {
+    fail(reason);
+    return;
+  }
+  const at = youTubeClock.time;
+  emit({ status: "loading", error: null });
+  try {
+    const src = await sourceFor(item);
+    if (token !== loadToken) return;
+    directId = itemId(item);
+    const media = element();
+    media.src = src;
+    media.currentTime = at;
+    if (!wanted) {
+      emit({ status: "paused" });
+      return;
+    }
+    await media.play();
+    rememberPlayed(item);
+  } catch (error) {
+    if (token !== loadToken) return;
+    if (error instanceof DOMException && error.name === "NotAllowedError") emit({ status: "paused" });
+    else fail(reason);
+  }
+}
 
 function loadFromYouTube(item: PlayableItem, token: number, start = 0, retried = false) {
   let remembered = false;
@@ -220,10 +259,7 @@ function loadFromYouTube(item: PlayableItem, token: number, start = 0, retried =
     if (token !== loadToken || started || !wanted) return;
     // Loaded but not started: the system wants a press first.
     if (youTubeReady()) emit({ status: "paused" });
-    else if (!retry()) {
-      closeYouTube();
-      fail("YouTube isn't answering. Check your connection.");
-    }
+    else if (!retry()) void loadDirectly(item, token, "YouTube isn't answering. Check your connection.");
   }, YOUTUBE_START_MS);
   youTubeClock = { time: start, at: performance.now() };
   loadYouTube(youTubeId(item), {
@@ -267,9 +303,10 @@ function loadFromYouTube(item: PlayableItem, token: number, start = 0, retried =
       // 5: the player itself tripped, which a new one usually gets past.
       if (code === 5 && retry()) return;
       // 101 and 150: the owner doesn't allow playback in other apps.
-      fail(code === 101 || code === 150
+      if (code === 100) fail("This video was removed from YouTube.");
+      else void loadDirectly(item, token, code === 101 || code === 150
         ? "The owner of this video doesn't allow it to play outside YouTube."
-        : code === 100 ? "This video was removed from YouTube." : "YouTube couldn't play this song.");
+        : "YouTube couldn't play this song.");
     },
   }, { volume: state.volume, muted: state.muted, start });
 }
@@ -280,6 +317,7 @@ async function load(index: number, autoplay = true) {
   const item = state.queue[index];
   if (!item) return;
   const token = ++loadToken;
+  directId = null;
   wanted = autoplay;
   const media = element();
   media.pause();
@@ -329,13 +367,17 @@ function fail(message: string) {
 
 async function onError() {
   const item = currentItem();
-  if (!item || !audio?.src) return;
+  // A song from yt-dlp is already whole; loadDirectly says what went wrong.
+  if (!item || !audio?.src || itemId(item) === directId || isYouTube(item)) return;
+  const token = loadToken;
   // Signed stream links expire; one fresh link is tried before giving up.
   if (item.kind === "track" && item.track.source !== "local" && retriedId !== item.track.id) {
     retriedId = item.track.id;
     const at = audio.currentTime;
     try {
-      audio.src = await sourceFor(item);
+      const src = await sourceFor(item);
+      if (token !== loadToken) return;
+      audio.src = src;
       audio.currentTime = at;
       if (wanted) await audio.play();
       return;

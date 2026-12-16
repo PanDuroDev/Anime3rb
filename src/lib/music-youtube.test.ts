@@ -6,7 +6,9 @@ const tube = vi.hoisted(() => ({
   ready: false,
   loadYouTube: vi.fn(),
   closeYouTube: vi.fn(),
+  invoke: vi.fn(),
 }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: tube.invoke, Channel: class {} }));
 vi.mock("./youtube-player", () => ({
   loadYouTube: tube.loadYouTube,
   closeYouTube: tube.closeYouTube,
@@ -30,6 +32,7 @@ beforeEach(async () => {
   localStorage.clear();
   tube.ready = false;
   tube.loadYouTube.mockClear();
+  tube.invoke.mockReset().mockRejectedValue(new Error("not in the app"));
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => undefined);
   player = await import("./music-player");
 });
@@ -39,15 +42,36 @@ afterEach(() => {
 });
 const state = () => player.getMusicPlayerState();
 
-it("tries a YouTube player that never loads once more, then says so", () => {
+it("tries a YouTube player that never loads once more, then says so", async () => {
   player.playItem(song("a"));
   vi.advanceTimersByTime(12_100);
   expect(tube.loadYouTube).toHaveBeenCalledTimes(2);
   expect(state().status).toBe("loading");
-  vi.advanceTimersByTime(12_100);
+  await vi.advanceTimersByTimeAsync(12_100);
   expect(tube.loadYouTube).toHaveBeenCalledTimes(2);
   expect(state().status).toBe("error");
   expect(state().error).toContain("isn't answering");
+});
+
+it("plays a song the owner keeps off other players as plain audio, where yt-dlp finds it", async () => {
+  const type = new TextEncoder().encode("audio/mp4");
+  tube.invoke.mockResolvedValue(new Uint8Array([type.length, ...type, 1, 2, 3]).buffer);
+  URL.createObjectURL = vi.fn(() => "blob:song");
+  URL.revokeObjectURL = vi.fn();
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  player.playQueue([song("a"), song("b")]);
+  events().onError(150);
+  await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(tube.invoke).toHaveBeenCalledWith("music_youtube_audio", { id: "youtube:a" });
+  expect(play).toHaveBeenCalledTimes(1);
+  expect(state()).toMatchObject({ index: 0, error: null });
+
+  // Where it isn't found, the song is passed over as before.
+  tube.invoke.mockRejectedValue(new Error("no yt-dlp"));
+  player.playQueue([song("c"), song("d")]);
+  events().onError(150);
+  await vi.waitFor(() => expect(state().status).toBe("error"));
+  expect(state().error).toContain("doesn't allow it");
 });
 
 it("waits for a press when YouTube loaded but may not start by itself", () => {

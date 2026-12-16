@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **YouTube music without a daily limit:** search and charts no longer share 100 searches a day between everyone using the app. Songs show their album and cover, followed by videos.
+- **Songs YouTube's player refuses** now play on Windows and Linux. The first one is skipped while the app downloads yt-dlp (24 to 41 MB, once).
+- YouTube music works in countries YouTube Music doesn't cover, such as Syria.
+- A song that fails late no longer disturbs the next one.
+
 ## 1.0.0 — 2026-12-16
 
 - **The app is now called Kurogane.** Anime3rb stays as the name of the provider.

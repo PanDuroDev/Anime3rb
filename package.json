@@ -40,7 +40,8 @@
     "@tauri-apps/plugin-updater": "^2.14.1",
     "hls.js": "1.7.4",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "youtubei.js": "18.3.0"
   },
   "devDependencies": {
     "@iconify-json/mingcute": "1.2.10",
