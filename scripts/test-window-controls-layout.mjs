@@ -311,4 +311,16 @@ assert.match(
   "the installer restores its native shadow and square-corner treatment",
 );
 
+// Round icon buttons: every side takes the same size, and rows never squeeze them.
+const iconButtonsCss = readFileSync(new URL("../src/styles/icon-buttons.css", import.meta.url), "utf8");
+for (const side of ["width", "min-width", "height", "min-height"]) {
+  assert.match(iconButtonsCss, new RegExp(`\\n  ${side}: var\\(--icon-button\\);`), `icon buttons set their ${side} from one size`);
+}
+assert.match(iconButtonsCss, /\.music-control,[\s\S]*?\{ flex-shrink: 0; \}/, "icon buttons keep their size beside long titles");
+assert.match(
+  readFileSync(new URL("../src/styles.css", import.meta.url), "utf8").trim(),
+  /icon-buttons\.css";$/,
+  "the icon button sizes load after the older touch rules",
+);
+
 console.log("Window chrome, contained scrolling, and catalogue heading regression checks passed.");
