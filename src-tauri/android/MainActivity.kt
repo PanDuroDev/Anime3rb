@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.view.View
+import android.view.WindowManager
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -212,6 +213,16 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  /** Sleep mode dims this window only; null gives the phone's own brightness back. */
+  internal fun setPlayerScreenBrightness(value: Float?) {
+    runOnUiThread {
+      val attributes = window.attributes
+      attributes.screenBrightness = value?.coerceIn(0.01f, 1f)
+        ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+      window.attributes = attributes
+    }
+  }
+
   private fun applyPlayerSystemUi() {
     val controller = WindowInsetsControllerCompat(window, window.decorView)
     controller.systemBarsBehavior =
@@ -265,6 +276,14 @@ class PlayerUiBridge(private val activity: MainActivity) {
   fun setPlayerPlaybackActive(active: Boolean) {
     activity.setPlayerPlaybackActive(active)
   }
+
+  @JavascriptInterface
+  fun setPlayerScreenBrightness(value: Double) {
+    if (value.isFinite()) activity.setPlayerScreenBrightness(value.toFloat())
+  }
+
+  @JavascriptInterface
+  fun clearPlayerScreenBrightness() = activity.setPlayerScreenBrightness(null)
 
   @JavascriptInterface
   fun musicChanged() = activity.readMusic()

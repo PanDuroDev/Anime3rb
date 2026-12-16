@@ -51,8 +51,10 @@ beforeEach(() => {
   window.Anime3rbAndroid = { setPlayerUiState: () => {}, setPlayerPlaybackActive: () => {}, musicChanged: changed };
   stop = startAndroidMusic();
 });
-afterEach(() => {
+afterEach(async () => {
   player.stopMusic();
+  // The stopped song fades out first.
+  await new Promise((resolve) => setTimeout(resolve, 450));
   stop?.();
   delete window.Anime3rbAndroid;
   vi.restoreAllMocks();

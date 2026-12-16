@@ -29,7 +29,9 @@ import { hasBufferAdvanced, shouldFailStalledSource, MEDIA_STALL_TIMEOUT_MS } fr
 import { shouldResumeEpisode } from "./episode-progress.js";
 import { consumeEpisodeAutoplay } from "./episode-autoplay";
 import type { ProgressIdentityFields } from "./media-identity";
+import { createFade, type Fade } from "./fade";
 import { ProgressCheckpoint } from "./progress-checkpoint";
+import { getSleepState, keepSleepVolume, sleepVolume, useSleep } from "./sleep-mode";
 import {
   ANIME3RB_PROVIDER_ID,
   playbackServerIdentity,
@@ -76,6 +78,11 @@ type PlayerMediaLifecycleOptions = {
   onProgressSaved: () => void;
 };
 
+const PAUSE_FADE_MS = 140;
+const PLAY_FADE_MS = 180;
+const SLEEP_FADE_MS = 3000;
+const SLEEP_FADE_STEP_MS = 100;
+
 export type PlayerAudioTrack = {
   id: string;
   label: string;
@@ -116,6 +123,7 @@ export type PlayerMediaLifecycle = {
   volume: number;
   muted: boolean;
   toggle: () => void;
+  setWanted: (play: boolean) => void;
   seekBy: (delta: number) => void;
   syncVolume: () => void;
   selectSource: (index: number, preferredFallbackIndices?: readonly number[]) => void;
@@ -238,6 +246,70 @@ export function usePlayerMediaLifecycle({
   const playingRef = useRef(playing);
   playingRef.current = playing;
   const current = data?.sources[source];
+
+  const sleep = useSleep();
+  // What is heard: the user's own volume, or less while Sleep mode lowers it.
+  // A volume set by hand counts from the same render as the new value; the
+  // session hears of it right after.
+  const [kept, setKept] = useState(false);
+  const output = kept ? volume : sleepVolume(volume, sleep);
+  const written = useRef<{ node: HTMLVideoElement; value: number; base: number; target: number } | null>(null);
+  const fadeTimer = useRef<number | null>(null);
+
+  const stopFade = useCallback(() => {
+    if (fadeTimer.current !== null) window.clearInterval(fadeTimer.current);
+    fadeTimer.current = null;
+  }, []);
+
+  // Play and pause move the sound under its volume for an instant, so that
+  // neither cuts in or out with a click.
+  const swell = useRef<Fade | null>(null);
+  swell.current ??= createFade((level) => {
+    const last = written.current;
+    if (last) last.node.volume = last.value * level;
+  });
+  /** The pause that waits for its short fade. */
+  const pausing = useRef<HTMLVideoElement | null>(null);
+
+  const writeVolume = useCallback((node: HTMLVideoElement, value: number, base: number, target = value) => {
+    written.current = { node, value, base, target };
+    node.volume = value * swell.current!.level;
+  }, []);
+
+  const pauseSoftly = useCallback((node: HTMLVideoElement) => {
+    pausing.current = node;
+    const finish = () => {
+      if (pausing.current !== node) return;
+      pausing.current = null;
+      node.pause();
+      swell.current!.set(1);
+    };
+    if (written.current?.node !== node || node.muted || node.volume === 0) finish();
+    else void swell.current!.to(0, PAUSE_FADE_MS).then(finish);
+  }, []);
+
+  /** Takes over a volume or mute that the user set on the video. */
+  const syncVolume = useCallback(() => {
+    const node = video.current;
+    if (!node) return;
+    setMuted(node.muted);
+    const last = written.current;
+    // The app's own writes are not a choice: Sleep mode must never save its
+    // level as the user's.
+    if (last?.node === node && Math.abs(node.volume - last.value * swell.current!.level) < 0.0005) return;
+    const chosen = node.volume;
+    written.current = null;
+    swell.current!.set(1);
+    node.volume = chosen;
+    stopFade();
+    if (getSleepState().fading) setKept(true);
+    setVolume(node.volume);
+    try {
+      getAccountStorage(accountIdRef.current).setItem("a3:volume", String(node.volume));
+    } catch {
+      // Storage can be unavailable in restricted WebView contexts.
+    }
+  }, [stopFade, video]);
 
   const clearStalledTimer = useCallback(() => {
     if (stalledTimerRef.current !== null) {
@@ -1183,13 +1255,7 @@ export function usePlayerMediaLifecycle({
     };
     const onVolume = () => {
       if (!isCurrentSource()) return;
-      setVolume(node.volume);
-      setMuted(node.muted);
-      try {
-        getAccountStorage(accountIdRef.current).setItem("a3:volume", String(node.volume));
-      } catch {
-        // Storage can be unavailable in restricted WebView contexts.
-      }
+      syncVolume();
     };
     node.addEventListener("loadedmetadata", onMeta);
     node.addEventListener("durationchange", onDuration);
@@ -1240,6 +1306,11 @@ export function usePlayerMediaLifecycle({
     if (node.ended) {
       node.currentTime = 0;
       requestPlay(node);
+    } else if (pausing.current === node) {
+      // Pressed again within the fade: it never stopped.
+      pausing.current = null;
+      playbackIntentRef.current = true;
+      void swell.current!.to(1, PLAY_FADE_MS);
     } else if (node.paused) {
       if (sourceRefreshNeededRef.current) {
         void refreshEpisodeSources(true);
@@ -1258,13 +1329,21 @@ export function usePlayerMediaLifecycle({
         setBuffering(true);
         setSourceRetryKey((key) => key + 1);
       } else {
+        swell.current!.set(0);
+        void swell.current!.to(1, PLAY_FADE_MS);
         requestPlay(node);
       }
     } else {
       playbackIntentRef.current = false;
-      node.pause();
+      pauseSoftly(node);
     }
-  }, [requestPlay, refreshEpisodeSources]);
+  }, [requestPlay, refreshEpisodeSources, pauseSoftly]);
+
+  /** For a key that says play or pause, rather than one that does both. */
+  const setWanted = useCallback((play: boolean) => {
+    const node = video.current;
+    if (node && play === (node.paused || pausing.current === node)) toggle();
+  }, [toggle, video]);
 
   const selectSource = useCallback((index: number, preferredFallbackIndices: readonly number[] = []) => {
     if (!data?.sources[index]) return;
@@ -1317,25 +1396,48 @@ export function usePlayerMediaLifecycle({
     node.currentTime = Math.min(Math.max(0, node.currentTime + delta), node.duration);
   }, []);
 
-  const syncVolume = useCallback(() => {
-    const node = video.current;
-    if (!node) return;
-    setVolume(node.volume);
-    setMuted(node.muted);
-    try {
-      getAccountStorage(accountIdRef.current).setItem("a3:volume", String(node.volume));
-    } catch {
-      // Storage can be unavailable in restricted WebView contexts.
-    }
-  }, []);
-
   useEffect(() => {
     const node = video.current;
     if (!node) return;
-    node.volume = volume;
     node.muted = muted;
+    const last = written.current;
     // Each episode mounts a new <video>, which starts at full volume.
-  }, [url, source, sourceRetryKey, volume, muted, video]);
+    if (last?.node !== node || last.base !== volume) {
+      stopFade();
+      writeVolume(node, output, volume);
+      return;
+    }
+    if (last.target === output) {
+      // A source change can reset the element in the middle of a fade.
+      if (fadeTimer.current === null) writeVolume(node, output, volume);
+      return;
+    }
+    // Only Sleep mode moves the volume under an unchanged setting, so it
+    // moves slowly.
+    stopFade();
+    last.target = output;
+    const from = node.volume;
+    const steps = Math.abs(output - from) > 0.03 ? SLEEP_FADE_MS / SLEEP_FADE_STEP_MS : 1;
+    let step = 0;
+    const move = () => {
+      step += 1;
+      writeVolume(node, step >= steps ? output : from + (output - from) * (step / steps), volume, output);
+      if (step >= steps) stopFade();
+    };
+    move();
+    if (step < steps) fadeTimer.current = window.setInterval(move, SLEEP_FADE_STEP_MS);
+  }, [url, source, sourceRetryKey, volume, output, muted, video, stopFade, writeVolume]);
+
+  useEffect(() => () => {
+    stopFade();
+    swell.current!.set(1);
+  }, [stopFade]);
+
+  useEffect(() => {
+    if (!kept) return;
+    if (sleep.fading) keepSleepVolume();
+    else setKept(false);
+  }, [kept, sleep.fading]);
 
   useEffect(() => () => {
     clearStalledTimer();
@@ -1365,9 +1467,10 @@ export function usePlayerMediaLifecycle({
     playing,
     buffering,
     buffered,
-    volume,
+    volume: output,
     muted,
     toggle,
+    setWanted,
     seekBy,
     syncVolume,
     selectSource,

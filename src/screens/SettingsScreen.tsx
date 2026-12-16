@@ -11,6 +11,8 @@ import {
   writeAmbientPreference,
   writeDesktopHaloPreference,
 } from "../lib/ambient";
+import { setSleepSettings, SLEEP_EPISODE_LIMITS, SLEEP_START_VOLUMES, useSleep } from "../lib/sleep-mode";
+import { setStudioSound, useStudioSound } from "../lib/music-player";
 import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
 import { IS_IOS, IS_WINDOWS } from "../lib/platform";
 import { floatingIslandAvailable, setFloatingIsland, useFloatingIsland } from "../lib/floating-island";
@@ -113,6 +115,8 @@ export default function SettingsScreen({
 }: SettingsScreenProps) {
   const [cinematicLight, setCinematicLight] = useState(readAmbientPreference);
   const floatingIsland = useFloatingIsland();
+  const { settings: sleep } = useSleep();
+  const studioSound = useStudioSound();
   const [desktopHalo, setDesktopHalo] = useState(readDesktopHaloPreference);
   const [autoNext, setAutoNext] = useState(readAutoNextPreference);
   const [autoSkipOpening, setAutoSkipOpening] = useState(readAutoSkipOpeningPreference);
@@ -415,6 +419,12 @@ export default function SettingsScreen({
           <SwitchRow title="Auto-skip openings" description="Skips known openings." on={autoSkipOpening} onToggle={toggleAutoSkipOpening} />
           <SwitchRow title="Auto-skip endings" description="Skips known endings." on={autoSkipEnding} onToggle={toggleAutoSkipEnding} />
           <SwitchRow title="Cinematic light" description="A soft glow that matches the video." on={cinematicLight} onToggle={toggleCinematicLight} />
+          <SwitchRow
+            title="Studio sound for music"
+            description="A light room echo that rings on when a song stops. On metered connections, some YouTube songs play without it."
+            on={studioSound}
+            onToggle={() => setStudioSound(!studioSound)}
+          />
           {floatingIslandAvailable() && (
             <SwitchRow
               title="Island over other apps"
@@ -427,6 +437,55 @@ export default function SettingsScreen({
           )}
           {IS_DESKTOP && IS_WINDOWS && (
             <SwitchRow title="Desktop window halo" description="Extends the glow outside the window." on={desktopHalo} onToggle={toggleDesktopHalo} />
+          )}
+        </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="settings-sleep-title">
+        <div className="settings-section-heading">
+          <div>
+            <h2 id="settings-sleep-title">Sleep mode</h2>
+            <p>For watching in bed. It works on this device, for every profile.</p>
+          </div>
+        </div>
+        <div className="settings-card has-select">
+          <SwitchRow
+            title="Sleep mode"
+            description="Dims the video and slowly lowers its volume. After the last episode it asks, then closes the app."
+            on={sleep.enabled}
+            onToggle={() => setSleepSettings({ enabled: !sleep.enabled })}
+          />
+          {sleep.enabled && (
+            <>
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <h3>Stop after</h3>
+                  <p>You can always allow one more.</p>
+                </div>
+                <div className="settings-provider-select">
+                  <BrowseSelect
+                    label="Stop after"
+                    value={String(sleep.episodeLimit)}
+                    options={SLEEP_EPISODE_LIMITS.map((count) => ({ value: String(count), label: count === 1 ? "1 episode" : `${count} episodes` }))}
+                    onChange={(value) => setSleepSettings({ episodeLimit: Number(value) })}
+                  />
+                </div>
+              </div>
+              <div className="settings-row">
+                <div className="settings-row-copy">
+                  <h3>Starting volume</h3>
+                  <p>Goes down to 10% from here, and never above your own volume.</p>
+                </div>
+                <div className="settings-provider-select">
+                  <BrowseSelect
+                    label="Starting volume"
+                    value={String(sleep.startVolume)}
+                    options={SLEEP_START_VOLUMES.map((level) => ({ value: String(level), label: `${level}%` }))}
+                    onChange={(value) => setSleepSettings({ startVolume: Number(value) })}
+                  />
+                </div>
+              </div>
+            </>
           )}
         </div>
       </section>

@@ -19,6 +19,9 @@ import {
   setYouTubeVolume,
   youTubeReady,
 } from "./youtube-player";
+import { createFade } from "./fade";
+import { onScreenPlayerClosed, screenPlayer } from "./screen-player";
+import { openRing, type Ring } from "./sound-room";
 import { prepareSound, soundAvailable, soundReady, youTubeSound } from "./youtube-provider";
 
 /*
@@ -45,16 +48,21 @@ export type MusicPlayerState = {
   /** The full-window Now Playing view. */
   expanded: boolean;
   panel: PlayerPanel;
+  /** Songs play in a room, whose echo goes on after a pause. */
+  studio: boolean;
 };
 
 const SETTINGS_KEY = "a3:music-player";
 const PREVIOUS_RESTARTS_AFTER = 3;
 const SKIP_AFTER_ERROR_MS = 1800;
+const FADE_OUT_MS = 380;
+const FADE_IN_MS = 220;
+const SEEK_FADE_MS = 120;
 
-type Settings = Pick<MusicPlayerState, "volume" | "muted" | "shuffle" | "repeat" | "panel">;
+type Settings = Pick<MusicPlayerState, "volume" | "muted" | "shuffle" | "repeat" | "panel" | "studio">;
 
 function readSettings(): Settings {
-  const fallback: Settings = { volume: 0.8, muted: false, shuffle: false, repeat: "off", panel: "lyrics" };
+  const fallback: Settings = { volume: 0.8, muted: false, shuffle: false, repeat: "off", panel: "lyrics", studio: true };
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<Settings>;
     return {
@@ -63,6 +71,7 @@ function readSettings(): Settings {
       shuffle: saved.shuffle === true,
       repeat: saved.repeat === "all" || saved.repeat === "one" ? saved.repeat : "off",
       panel: saved.panel === "queue" || saved.panel === null ? saved.panel : "lyrics",
+      studio: saved.studio !== false,
     };
   } catch {
     return fallback;
@@ -94,6 +103,86 @@ let skipTimer: number | undefined;
  */
 let wanted = false;
 
+/** Moves the sound under the chosen volume, which stays as it is. */
+const fade = createFade((level) => {
+  if (audio) audio.volume = state.volume * level;
+  // Whichever it is: the next song is already current while this one fades.
+  if (youTubeReady()) setYouTubeVolume(state.volume * level);
+});
+let room: Ring | null = null;
+const audible = () => (state.muted ? 0 : state.volume);
+
+function enterRoom() {
+  if (!room && state.studio && audio && !audio.paused) room = openRing(audio, audible());
+}
+
+function leaveRoom() {
+  room?.close();
+  room = null;
+}
+
+/** A song on its way out, until it is silent and paused. */
+let leaving: { done: Promise<void>; resumable: boolean } | null = null;
+/** The app pauses the element itself here: not news for the buttons. */
+let ownPause = false;
+
+/**
+ * Takes the sound down, then pauses. With `ring` the room rings on after it.
+ * Returns nothing when there was no sound.
+ */
+function hush({ ring, keepPlace }: { ring: boolean; keepPlace: boolean }): Promise<void> | null {
+  if (leaving) {
+    leaving.resumable &&= keepPlace;
+    return leaving.done;
+  }
+  const youTube = isYouTube(currentItem());
+  const media = audio;
+  const sounding = youTube ? state.status === "playing" : Boolean(media?.src && !media.paused && !media.ended);
+  if (!sounding) return null;
+  const at = currentTime();
+  const live = !youTube && !Number.isFinite(media!.duration);
+  // Off a phone's screen Android may stop the page in the middle of a fade.
+  const silent = state.muted || state.volume === 0 || awayOnPhone();
+  if (ring) room?.swell();
+  else room?.setLevel(0);
+  const pause = () => {
+    if (youTube) pauseYouTube();
+    else {
+      if (!media!.paused) {
+        ownPause = true;
+        media!.pause();
+      }
+      // Back to where it was heard last, not where the fade ended.
+      if (keepPlace && !live) media!.currentTime = at;
+    }
+    leaveRoom();
+  };
+  if (silent) {
+    pause();
+    return null;
+  }
+  const mine = {
+    resumable: keepPlace,
+    done: fade.to(0, FADE_OUT_MS).then((reached) => {
+      if (leaving === mine) leaving = null;
+      if (reached) pause();
+    }),
+  };
+  leaving = mine;
+  return mine.done;
+}
+
+/** Brings the sound back, also from the middle of a fade-out. */
+function swell(milliseconds = FADE_IN_MS) {
+  if (leaving) {
+    // The room is as it was before the pause.
+    leaveRoom();
+    enterRoom();
+  }
+  leaving = null;
+  void fade.to(1, milliseconds);
+}
+
 function emit(changes: Partial<MusicPlayerState>) {
   state = { ...state, ...changes };
   // The Dynamic Island, the lock screen and Control Center show play or
@@ -107,10 +196,10 @@ function emit(changes: Partial<MusicPlayerState>) {
       // Older webviews have no playback state.
     }
   }
-  if ("volume" in changes || "muted" in changes || "shuffle" in changes || "repeat" in changes || "panel" in changes) {
+  if ("volume" in changes || "muted" in changes || "shuffle" in changes || "repeat" in changes || "panel" in changes || "studio" in changes) {
     try {
-      const { volume, muted, shuffle, repeat, panel } = state;
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ volume, muted, shuffle, repeat, panel }));
+      const { volume, muted, shuffle, repeat, panel, studio } = state;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ volume, muted, shuffle, repeat, panel, studio }));
     } catch {
       // Settings simply aren't remembered.
     }
@@ -166,12 +255,12 @@ function element(): HTMLAudioElement {
   if (audio) return audio;
   audio = new Audio();
   audio.preload = "auto";
-  audio.volume = state.volume;
+  audio.volume = state.volume * fade.level;
   audio.muted = state.muted;
   let lastTick = 0;
   audio.addEventListener("timeupdate", () => {
     const now = performance.now();
-    if (now - lastTick < 250) return;
+    if (now - lastTick < 250 || leaving) return;
     lastTick = now;
     emit({ position: audio!.currentTime });
     updatePositionState();
@@ -181,9 +270,20 @@ function element(): HTMLAudioElement {
     const value = audio!.duration;
     emit({ duration: Number.isFinite(value) ? value : 0 });
   });
-  audio.addEventListener("playing", () => emit({ status: "playing", error: null }));
+  audio.addEventListener("playing", () => {
+    if (leaving) return;
+    enterRoom();
+    emit({ status: "playing", error: null });
+  });
+  // A new song is a new sound to copy.
+  audio.addEventListener("emptied", leaveRoom);
   audio.addEventListener("waiting", () => { if (state.status === "playing") emit({ status: "loading" }); });
   audio.addEventListener("pause", () => {
+    leaveRoom();
+    if (ownPause) {
+      ownPause = false;
+      return;
+    }
     if (state.status !== "error" && state.status !== "idle" && !audio!.ended) emit({ status: "paused" });
   });
   audio.addEventListener("ended", onEnded);
@@ -192,8 +292,19 @@ function element(): HTMLAudioElement {
 }
 
 function releaseObjectUrl() {
-  if (objectUrl) URL.revokeObjectURL(objectUrl);
+  const old = objectUrl;
+  // The song may still be fading out.
+  if (old) window.setTimeout(() => URL.revokeObjectURL(old), 2 * FADE_OUT_MS);
   objectUrl = null;
+}
+
+/**
+ * Audius and AnimeThemes let other pages read their sound, which the ring at
+ * a pause needs. Asked of a site that doesn't, the song wouldn't play at all,
+ * so a second try goes without.
+ */
+function allowRing(item: PlayableItem, second = false) {
+  element().crossOrigin = !second && item.kind === "track" ? "anonymous" : null;
 }
 
 async function sourceFor(item: PlayableItem): Promise<string> {
@@ -260,9 +371,9 @@ let preparedFor = 0;
 let movedFor = 0;
 
 /**
- * Called as a song plays. Readies the next YouTube song; on a phone, also
- * moves this one from YouTube's player to a file, so that it goes on when
- * the app leaves the screen.
+ * Called as a song plays. Readies the next YouTube song, and moves this one
+ * from YouTube's player to a file: on a phone so that it goes on when the app
+ * leaves the screen, elsewhere so that it can play in the room.
  */
 async function prepareSongs(position: number) {
   const token = loadToken;
@@ -270,7 +381,8 @@ async function prepareSongs(position: number) {
   if (preparedFor === token || !item || state.status !== "playing") return;
   const embedded = isYouTube(item);
   if (position < PREPARE_AFTER_S && !(embedded && window.Anime3rbAndroid)) return;
-  if (embedded && window.Anime3rbAndroid && item.kind === "track" && soundAvailable() && movedFor !== token) {
+  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+  if (embedded && (window.Anime3rbAndroid || (state.studio && !connection?.saveData)) && item.kind === "track" && soundAvailable() && movedFor !== token) {
     movedFor = token;
     const ready = await youTubeSound(item.track).then(() => true, () => false);
     if (token !== loadToken) return;
@@ -308,6 +420,8 @@ function loadFromYouTube(item: PlayableItem & { kind: "track" }, token: number, 
       if (token !== loadToken) return;
       if (code === 1 || code === 3) started = true;
       if (code === 1) {
+        // It keeps saying that it plays until its fade is over.
+        if (leaving) return;
         if (!wanted) {
           pauseYouTube();
           if (state.status !== "paused") emit({ status: "paused" });
@@ -329,7 +443,7 @@ function loadFromYouTube(item: PlayableItem & { kind: "track" }, token: number, 
       }
     },
     onTime: (seconds, duration) => {
-      if (token !== loadToken) return;
+      if (token !== loadToken || leaving) return;
       youTubeClock = { time: seconds, at: performance.now() };
       const now = performance.now();
       if (now - lastTick < 250) return;
@@ -358,12 +472,20 @@ async function load(index: number, autoplay = true) {
   const item = state.queue[index];
   if (!item) return;
   const token = ++loadToken;
+  // Before anything changes: it is the old song that fades.
+  const quiet = hush({ ring: true, keepPlace: false });
   directId = null;
   wanted = autoplay;
+  if (autoplay) screenPlayer()?.pause();
   const media = element();
-  media.pause();
+  if (!quiet) media.pause();
   emit({ index, status: "loading", error: null, position: 0, duration: item.kind === "track" ? item.track.durationSeconds ?? 0 : 0 });
   void updateMediaSession(item);
+  if (quiet) {
+    await quiet;
+    if (token !== loadToken) return;
+  }
+  fade.set(1);
   if (item.kind === "track" && item.track.source === "youtube") {
     if (soundReady(item.track.id) || (awayOnPhone() && soundAvailable())) {
       void loadDirectly(item, token, "YouTube couldn't play this song.");
@@ -374,6 +496,7 @@ async function load(index: number, autoplay = true) {
   try {
     const src = await sourceFor(item);
     if (token !== loadToken) return;
+    allowRing(item);
     media.src = src;
     media.currentTime = 0;
     if (wanted) {
@@ -420,6 +543,7 @@ async function onError() {
     try {
       const src = await sourceFor(item);
       if (token !== loadToken) return;
+      allowRing(item, true);
       audio.src = src;
       audio.currentTime = at;
       if (wanted) await audio.play();
@@ -449,6 +573,8 @@ function followingIndex(): number {
 export const hasNext = () => followingIndex() >= 0;
 
 function onEnded() {
+  // Paused in its last moment: the pause counts.
+  if (!wanted) return;
   if (state.repeat === "one") {
     if (isYouTube(currentItem())) {
       seekYouTube(0);
@@ -508,14 +634,34 @@ export function togglePlay() {
     void load(state.index);
     return;
   }
+  if (state.status === "playing") {
+    pauseMusic();
+    return;
+  }
+  if (state.status === "paused") screenPlayer()?.pause();
+  if (leaving && !leaving.resumable) {
+    // The last song is still fading; the press is about the next one.
+    wanted = !wanted;
+    emit({ status: wanted ? "loading" : "paused" });
+    return;
+  }
+  if (leaving) {
+    // Pressed again before it was silent.
+    wanted = true;
+    swell();
+    emit({ status: "playing" });
+    return;
+  }
   if (isYouTube(currentItem())) {
-    wanted = !(state.status === "playing" || state.status === "loading");
+    wanted = state.status !== "loading";
     // Stopped before the player had loaded: start over, with its time limit.
     if (wanted && !youTubeReady()) void load(state.index);
-    else if (wanted) playYouTube();
-    else {
+    else if (wanted) {
+      swell();
+      playYouTube();
+    } else {
       pauseYouTube();
-      if (state.status === "loading") emit({ status: "paused" });
+      emit({ status: "paused" });
     }
     return;
   }
@@ -529,22 +675,24 @@ export function togglePlay() {
   if (media.paused) {
     wanted = true;
     if (!media.src) void load(state.index);
-    else void media.play().catch(() => emit({ status: "paused" }));
-  } else {
-    wanted = false;
-    media.pause();
-  }
+    else {
+      swell();
+      void media.play().catch(() => emit({ status: "paused" }));
+    }
+  } else pauseMusic();
 }
 
-export function pauseMusic() {
+/** `ring: false` for a pause that makes way for other sound. */
+export function pauseMusic({ ring = true } = {}) {
   wanted = false;
-  if (isYouTube(currentItem())) {
-    if (state.status === "playing" || state.status === "loading") pauseYouTube();
-    if (state.status === "loading") emit({ status: "paused" });
-    return;
-  }
-  if (audio && !audio.paused) audio.pause();
-  if (state.status === "loading") emit({ status: "paused" });
+  const youTube = isYouTube(currentItem());
+  const at = currentTime();
+  const quiet = hush({ ring, keepPlace: true });
+  if (!quiet) {
+    if (youTube && state.status !== "idle") pauseYouTube();
+    else if (audio && !audio.paused) audio.pause();
+  } else if (youTube) youTubeClock = { time: at, at: performance.now() };
+  if (isPlaying()) emit({ status: "paused", ...(quiet ? { position: at } : {}) });
 }
 
 /** Whether something is playing or about to. */
@@ -573,6 +721,11 @@ export function jumpTo(index: number) {
 
 export function seek(seconds: number) {
   if (!Number.isFinite(seconds)) return;
+  if (!leaving && state.status === "playing") {
+    // Cuts into the middle of a sound click without this.
+    fade.set(0);
+    void fade.to(1, SEEK_FADE_MS);
+  }
   if (isYouTube(currentItem())) {
     const at = Math.max(0, state.duration ? Math.min(seconds, state.duration - 0.25) : seconds);
     seekYouTube(at);
@@ -588,11 +741,18 @@ export function seek(seconds: number) {
 
 export function setVolume(volume: number) {
   const value = Math.min(1, Math.max(0, volume));
-  element().volume = value;
   element().muted = value === 0;
-  setYouTubeVolume(value);
   setYouTubeMuted(value === 0);
-  emit({ volume: value, muted: value === 0 });
+  // The last level that could be heard is kept, for unmuting.
+  if (value === 0) {
+    emit({ muted: true });
+    room?.setLevel(0);
+    return;
+  }
+  emit({ volume: value, muted: false });
+  room?.setLevel(value);
+  element().volume = value * fade.level;
+  setYouTubeVolume(value * fade.level);
 }
 
 export function toggleMute() {
@@ -600,6 +760,16 @@ export function toggleMute() {
   media.muted = !state.muted;
   setYouTubeMuted(media.muted);
   emit({ muted: media.muted });
+  room?.setLevel(audible());
+}
+
+export const useStudioSound = () =>
+  useSyncExternalStore(subscribeMusicPlayer, () => state.studio, () => state.studio);
+
+export function setStudioSound(studio: boolean) {
+  emit({ studio });
+  if (studio) enterRoom();
+  else leaveRoom();
 }
 
 export function toggleShuffle() {
@@ -650,16 +820,22 @@ export function removeFromQueue(index: number) {
 
 /** Stops playback and clears the queue; the mini player disappears. */
 export function stopMusic() {
-  loadToken += 1;
+  const token = ++loadToken;
   wanted = false;
   window.clearTimeout(skipTimer);
-  if (audio) {
-    audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
-  }
-  closeYouTube();
-  releaseObjectUrl();
+  const clear = () => {
+    if (token !== loadToken) return;
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+    closeYouTube();
+    releaseObjectUrl();
+  };
+  const quiet = hush({ ring: true, keepPlace: false });
+  if (quiet) void quiet.then(clear);
+  else clear();
   unshuffled = null;
   emit({ queue: [], index: -1, status: "idle", error: null, position: 0, duration: 0, expanded: false });
   if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
@@ -721,13 +897,33 @@ function updatePositionState() {
 
 if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
   const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
-    ["play", () => { if (!isPlaying()) togglePlay(); }],
-    ["pause", () => pauseMusic()],
-    ["nexttrack", () => next()],
-    ["previoustrack", () => previous()],
-    ["seekto", (details) => { if (details.seekTime != null) seek(details.seekTime); }],
-    ["seekbackward", (details) => seek(Math.max(0, currentTime() - (details.seekOffset ?? 10)))],
-    ["seekforward", (details) => seek(currentTime() + (details.seekOffset ?? 10))],
+    ["play", () => {
+      const screen = screenPlayer();
+      if (screen) screen.play();
+      else if (!isPlaying()) togglePlay();
+    }],
+    ["pause", () => {
+      const screen = screenPlayer();
+      if (screen) screen.pause();
+      else pauseMusic();
+    }],
+    ["nexttrack", () => {
+      const screen = screenPlayer();
+      if (screen) screen.next?.();
+      else next();
+    }],
+    ["previoustrack", () => { if (!screenPlayer()) previous(); }],
+    ["seekto", (details) => { if (details.seekTime != null && !screenPlayer()) seek(details.seekTime); }],
+    ["seekbackward", (details) => {
+      const screen = screenPlayer();
+      if (screen) screen.seekBy?.(-(details.seekOffset ?? 10));
+      else seek(Math.max(0, currentTime() - (details.seekOffset ?? 10)));
+    }],
+    ["seekforward", (details) => {
+      const screen = screenPlayer();
+      if (screen) screen.seekBy?.(details.seekOffset ?? 10);
+      else seek(currentTime() + (details.seekOffset ?? 10));
+    }],
   ];
   for (const [action, handler] of handlers) {
     try {
@@ -737,6 +933,13 @@ if (typeof navigator !== "undefined" && "mediaSession" in navigator) {
     }
   }
 }
+
+// The system's controls show the song again once the video is gone.
+onScreenPlayerClosed(() => {
+  const item = currentItem();
+  if (item) void updateMediaSession(item);
+  else if (typeof navigator !== "undefined" && "mediaSession" in navigator) navigator.mediaSession.metadata = null;
+});
 
 // While developing, a hot reload replaces this module: silence the old audio.
 if (import.meta.hot) {

@@ -34,6 +34,7 @@ const ICONS = {
   "lyrics": "message-square-quote-fill",
   "menu": "menu-fill",
   "minimize": "minimize-fill",
+  "moon": "moon-fill",
   "more": "more-1-fill",
   "music": "music-2-fill",
   "pause": "pause-fill",

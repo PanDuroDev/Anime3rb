@@ -54,6 +54,7 @@ import { useThemePreference } from "./lib/use-theme-preference";
 import { reconcileProviderSelection } from "./lib/api";
 import AccountScreen from "./screens/AccountScreen";
 import StorageFullNotice from "./components/StorageFullNotice";
+import SleepOverlay from "./components/SleepOverlay";
 import { ProfileAvatarImage } from "./components/ProfileAvatar";
 import appLogo from "../src-tauri/icons/128x128.png";
 import {
@@ -1151,7 +1152,7 @@ export default function App() {
   useEffect(() => {
     const watching = isWatchKind(view.kind);
     if (watching) {
-      pauseMusic();
+      pauseMusic({ ring: false });
       setMusicExpanded(false);
     }
     // YouTube's paused player card would sit over the video.
@@ -1586,6 +1587,7 @@ export default function App() {
             <NowPlaying />
             <UpdateBanner paused={isWatchKind(view.kind)} />
             <StorageFullNotice />
+            <SleepOverlay />
           </div>
         </div>
 

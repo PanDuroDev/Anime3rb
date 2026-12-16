@@ -59,12 +59,26 @@ import {
 import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../lib/halo";
 import { setPlayerFullscreenScrollLock } from "../lib/player-fullscreen-scroll-lock";
 import type { ProgressIdentityFields } from "../lib/media-identity";
+import { setScreenPlayer } from "../lib/screen-player";
+import { isEpisodeCompleted } from "../lib/episode-progress.js";
+import {
+  endSleepSession,
+  finishSleepEpisode,
+  keepSleepVolume,
+  onSleepStop,
+  reportSleepPlayback,
+  setSleepSettings,
+  useSleep,
+} from "../lib/sleep-mode";
 
 declare global {
   interface Window {
     Anime3rbAndroid?: {
       setPlayerUiState: (fullscreen: boolean) => void;
       setPlayerPlaybackActive: (active: boolean) => void;
+      /** Brightness of the app's own window, 0 to 1; the phone's setting stays as it is. */
+      setPlayerScreenBrightness?: (value: number) => void;
+      clearPlayerScreenBrightness?: () => void;
       startEpisodeDownload?: (link: string, id: string, title: string) => boolean;
       episodeDownloadStatus?: (id: string) => string;
       cancelEpisodeDownload?: (id: string) => void;
@@ -186,7 +200,7 @@ export default function Player({
   const [menu, setMenu] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(DEFAULT_PLAYBACK_RATE);
   const [playbackSpeedError, setPlaybackSpeedError] = useState("");
-  const [settingsPage, setSettingsPage] = useState<"main" | "quality" | "speed" | "server" | "tracks" | "transcript">("main");
+  const [settingsPage, setSettingsPage] = useState<"main" | "quality" | "speed" | "server" | "tracks" | "transcript" | "sleep">("main");
   const [trackListVersion, setTrackListVersion] = useState(0);
   const [selectedSubtitleId, setSelectedSubtitleId] = useState<string | null>(null);
   const [selectedAudioId, setSelectedAudioId] = useState<string | null>(null);
@@ -212,8 +226,13 @@ export default function Player({
   const [ranges, setRanges] = useState<{ start: number; end: number }[]>([]);
   const [autoRanges, setAutoRanges] = useState<AutoSkipRange[]>([]);
   const handledAutoSkipRangesRef = useRef(new Set<string>());
-  const [ambient, setAmbient] = useState(readAmbientPreference);
-  const [desktopHalo, setDesktopHalo] = useState(readDesktopHaloPreference);
+  const [ambientOn, setAmbient] = useState(readAmbientPreference);
+  const [haloOn, setDesktopHalo] = useState(readDesktopHaloPreference);
+  const sleep = useSleep();
+  // Sleep mode darkens the room, so the glow rests with it. The settings stay.
+  const ambient = ambientOn && !sleep.active;
+  const desktopHalo = haloOn && !sleep.active;
+  const [sleepStopped, setSleepStopped] = useState(false);
   const [windowMaximized, setWindowMaximized] = useState(false);
   const autoNextRef = useRef<boolean | null>(null);
   if (autoNextRef.current === null) {
@@ -255,8 +274,10 @@ export default function Player({
     volume,
     muted,
     toggle,
+    setWanted,
     seekBy,
     syncVolume,
+    reportExternalPlaybackState,
     selectSource,
     isCurrentEpisode,
     isLoadedEpisode,
@@ -512,13 +533,42 @@ export default function Player({
   };
 
 
-  const advanceEmbeddedEpisode = () => {
+  const sleepKey = progressIdentity?.canonicalPlaybackItemId
+    ?? (progressIdentity?.playbackItemId ? `${progressIdentity.providerId}:${progressIdentity.mediaId}:${progressIdentity.playbackItemId}` : url);
+
+  /** Goes on by itself after an episode ended, unless Sleep mode asks first. */
+  const advanceAfterEnd = useCallback((key: string) => {
     const nextEpisode = nextEpisodeRef.current;
-    if (!autoNextRef.current || !nextEpisode || handledEndedEpisodeRef.current === url) return;
+    const play = nextEpisode && (() => {
+      armEpisodeAutoplay(nextEpisode.url);
+      onNextRef.current(nextEpisode);
+    });
+    const auto = Boolean(autoNextRef.current);
+    const wait = finishSleepEpisode(key, true, play ? { play, auto } : null);
+    if (!wait && auto) play?.();
+  }, []);
+
+  const advanceEmbeddedEpisode = () => {
+    if (handledEndedEpisodeRef.current === url) return;
     handledEndedEpisodeRef.current = url;
-    armEpisodeAutoplay(nextEpisode.url);
-    onNextRef.current(nextEpisode);
+    advanceAfterEnd(sleepKey);
   };
+
+  // An episode left after its completion point is a finished one too.
+  const lastPosition = useRef({ url, time: 0, duration: 0 });
+  useEffect(() => {
+    // The old position stays in place for the first render of a new episode.
+    lastPosition.current = lastPosition.current.url === url ? { url, time, duration } : { url, time: 0, duration: 0 };
+  }, [url, time, duration]);
+  useEffect(() => () => {
+    const last = lastPosition.current;
+    if (last.url === url && isEpisodeCompleted(last.time, last.duration)) finishSleepEpisode(sleepKey, false);
+  }, [url, sleepKey]);
+
+  useEffect(() => { reportSleepPlayback(playing, buffering); }, [playing, buffering]);
+  useEffect(() => () => reportSleepPlayback(false), []);
+
+  useEffect(() => { setSleepStopped(false); }, [url, source, sourceRetryKey]);
 
   // Advance only for a genuine ended event from this episode's active media element.
   useEffect(() => {
@@ -541,11 +591,7 @@ export default function Player({
       if (handledEndedEpisodeRef.current === url) return;
       handledEndedEpisodeRef.current = url;
 
-      const nextEpisode = nextEpisodeRef.current;
-      if (autoNextRef.current && nextEpisode) {
-        armEpisodeAutoplay(nextEpisode.url);
-        onNextRef.current(nextEpisode);
-      }
+      advanceAfterEnd(sleepKey);
     };
 
     node.addEventListener("play", onPlay);
@@ -554,7 +600,7 @@ export default function Player({
       node.removeEventListener("play", onPlay);
       node.removeEventListener("ended", onEnded);
     };
-  }, [url, source, sourceRetryKey, isCurrentEpisode, isLoadedEpisode]);
+  }, [url, source, sourceRetryKey, sleepKey, advanceAfterEnd, isCurrentEpisode, isLoadedEpisode]);
 
   // Playback speed is scoped to this Player session and resets only for a new episode.
   useEffect(() => {
@@ -1427,6 +1473,48 @@ export default function Player({
     window.Anime3rbAndroid?.setPlayerPlaybackActive(playing);
   }, [playing]);
 
+  // The keyboard's media keys and the system's controls work the video, not the
+  // song paused behind it.
+  const mediaKeys = useRef({ setWanted, seekBy, goToNext });
+  mediaKeys.current = { setWanted, seekBy, goToNext };
+  useEffect(() => setScreenPlayer({
+    play: () => mediaKeys.current.setWanted(true),
+    pause: () => mediaKeys.current.setWanted(false),
+    seekBy: (seconds) => mediaKeys.current.seekBy(seconds),
+    next: () => mediaKeys.current.goToNext(),
+  }), []);
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+    const session = navigator.mediaSession;
+    try {
+      session.metadata = new MediaMetadata({
+        title: isMediaOnly ? animeName : `Episode ${episode.number}`,
+        artist: isMediaOnly ? "" : animeName,
+        ...(animeImage.startsWith("https://") ? { artwork: [{ src: animeImage }] } : {}),
+      });
+      // The last song's length would stay on the bar.
+      session.setPositionState();
+    } catch {
+      // Older webviews have part of it.
+    }
+  }, [animeName, animeImage, episode.number, isMediaOnly]);
+  useEffect(() => {
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+  }, [playing]);
+
+  const leaveFullscreen = useRef(() => {});
+  leaveFullscreen.current = () => {
+    if (theater) setTheater(false);
+    else if (fullscreen) void toggleFullscreen();
+  };
+  useEffect(() => onSleepStop(() => {
+    video.current?.pause();
+    // Another site's player may not listen, so its frame goes away.
+    setSleepStopped(true);
+    if (!video.current) reportExternalPlaybackState(false);
+    leaveFullscreen.current();
+  }), [reportExternalPlaybackState]);
+
   useEffect(() => () => {
     window.Anime3rbAndroid?.setPlayerUiState(false);
     window.Anime3rbAndroid?.setPlayerPlaybackActive(false);
@@ -1756,8 +1844,15 @@ export default function Player({
       }}
     >
       {isEmbeddedSource && current?.target?.type === "embed" ? (
-        <EmbeddedPlayer
+        sleepStopped ? (
+          <div className="player-error">
+            <p>Stopped by Sleep mode.</p>
+            <button className="btn player-error-retry" type="button" onClick={() => setSleepStopped(false)}>Play again</button>
+          </div>
+        ) : <EmbeddedPlayer
           key={`${url}:${source}:${sourceRetryKey}`}
+          sleep={sleep}
+          onVolumeSet={keepSleepVolume}
           target={current.target}
           title={isMediaOnly ? animeName : `${animeName}, episode ${episode.number}`}
           episodeUrl={url}
@@ -1794,6 +1889,8 @@ export default function Player({
           )}
         </video>
       )}
+
+      {IS_DESKTOP && <div className={`sleep-dim${sleep.active && sleep.dim ? " is-on" : ""}`} aria-hidden="true" />}
 
       {error && (
         <div className="player-error" role="alert">
@@ -2044,6 +2141,21 @@ export default function Player({
           <span className="grow" />
           {/* In the row with a mouse; on touch screens, the top corner. */}
           <div className="player-tools">
+          {sleep.active && (
+            <button
+              className="btn sleep-chip"
+              type="button"
+              onClick={() => {
+                setSettingsPage("sleep");
+                setMenu(true);
+              }}
+              aria-label={`Sleep mode: volume ${Math.round(volume * 100)}%, ${sleep.episodes} of ${sleep.limit} episodes`}
+              title="Sleep mode"
+            >
+              <Icon name="moon" size={16} />
+              <span>{sleep.episodes}/{sleep.limit}</span>
+            </button>
+          )}
           {(cinemaAvailable || theater) && (
             <button
               className="btn theater-toggle"
@@ -2115,7 +2227,9 @@ export default function Player({
                         ? "Track settings"
                         : settingsPage === "transcript"
                           ? "Transcript"
-                          : "Player settings"
+                          : settingsPage === "sleep"
+                            ? "Sleep mode settings"
+                            : "Player settings"
               }
               hidden={!menu}
             >
@@ -2126,15 +2240,15 @@ export default function Player({
                     type="button"
                     role="switch"
                     aria-label="Cinematic light"
-                    aria-checked={ambient}
+                    aria-checked={ambientOn}
                     onClick={() => {
-                      const next = !ambient;
+                      const next = !ambientOn;
                       setAmbient(next);
                       writeAmbientPreference(next);
                     }}
                   >
                     <span>Cinematic light</span>
-                    <ToggleSwitch on={ambient} />
+                    <ToggleSwitch on={ambientOn} />
                   </button>
                   {IS_DESKTOP && (
                     <button
@@ -2142,17 +2256,27 @@ export default function Player({
                       type="button"
                       role="switch"
                       aria-label="Desktop window halo"
-                      aria-checked={desktopHalo}
+                      aria-checked={haloOn}
                       onClick={() => {
-                        const next = !desktopHalo;
+                        const next = !haloOn;
                         setDesktopHalo(next);
                         writeDesktopHaloPreference(next);
                       }}
                     >
                       <span>Desktop window halo</span>
-                      <ToggleSwitch on={desktopHalo} />
+                      <ToggleSwitch on={haloOn} />
                     </button>
                   )}
+                  <button
+                    className="option settings-navigation"
+                    type="button"
+                    onClick={() => setSettingsPage("sleep")}
+                    aria-label="Open Sleep mode settings"
+                  >
+                    <span>Sleep mode</span>
+                    <span className="settings-value">{sleep.settings.enabled ? "On" : "Off"}</span>
+                    <Icon name="chevron-right" size={16} />
+                  </button>
                   {!isEmbeddedSource && (
                     <button
                       className="option settings-navigation"
@@ -2209,6 +2333,51 @@ export default function Player({
                     {currentQualityLabel && <span className="settings-value">{currentQualityLabel}</span>}
                     <Icon name="chevron-right" size={16} />
                   </button>
+                </>
+              ) : settingsPage === "sleep" ? (
+                <>
+                  <div className="panel-header">
+                    <button className="panel-back" type="button" onClick={() => setSettingsPage("main")} aria-label="Back to settings">
+                      <Icon name="chevron-right" size={16} />
+                    </button>
+                    <span className="panel-title">Sleep mode</span>
+                  </div>
+                  <button
+                    className="option cinematic-option"
+                    type="button"
+                    role="switch"
+                    aria-label="Sleep mode"
+                    aria-checked={sleep.settings.enabled}
+                    onClick={() => setSleepSettings({ enabled: !sleep.settings.enabled })}
+                  >
+                    <span>Sleep mode</span>
+                    <ToggleSwitch on={sleep.settings.enabled} />
+                  </button>
+                  {sleep.active && (
+                    <>
+                      <span className="panel-empty sleep-status">
+                        {sleep.episodes} of {sleep.limit} {sleep.limit === 1 ? "episode" : "episodes"} finished
+                        <br />
+                        {sleep.fading
+                          ? isEmbeddedSource
+                            ? "This source may control its own volume"
+                            : `Volume ${Math.round(volume * 100)}%, getting quieter`
+                          : "Volume stays where you set it"}
+                      </span>
+                      <button
+                        className="option"
+                        type="button"
+                        onClick={() => {
+                          endSleepSession();
+                          setMenu(false);
+                          setSettingsPage("main");
+                          settingsButton.current?.focus();
+                        }}
+                      >
+                        <span>End for tonight</span>
+                      </button>
+                    </>
+                  )}
                 </>
               ) : settingsPage === "speed" ? (
                 <>

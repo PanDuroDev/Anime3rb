@@ -1,7 +1,8 @@
-import { fireEvent } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Episode } from "../lib/api";
 import { writeAutoNextPreference } from "../lib/auto-next";
+import { allowOneMoreEpisode, getSleepState, reportSleepPlayback, resetSleepForTests, setSleepSettings } from "../lib/sleep-mode";
 import { render } from "../test/test-utils";
 import Player from "./Player";
 
@@ -176,4 +177,33 @@ it("detaches the ended listener from an old episode and when playback is unmount
   unmount();
   endVideo(activeVideo as HTMLVideoElement);
   expect(onNext).not.toHaveBeenCalled();
+});
+
+it("lets Sleep mode hold the next episode until it is answered", () => {
+  writeAutoNextPreference(true);
+  const onNext = vi.fn();
+  const view = renderPlayer(onNext, episode, nextEpisode);
+  // The lifecycle is mocked and never plays, so the session is started here.
+  act(() => {
+    setSleepSettings({ enabled: true, episodeLimit: 1 });
+    reportSleepPlayback(true);
+  });
+  expect(view.container.querySelector(".sleep-chip")?.textContent).toBe("0/1");
+  endVideo(view.container.querySelector("video")!);
+  expect(onNext).not.toHaveBeenCalled();
+  expect(getSleepState().warning?.reason).toBe("limit");
+  act(() => allowOneMoreEpisode());
+  expect(onNext).toHaveBeenCalledExactlyOnceWith(nextEpisode);
+  localStorage.clear();
+  act(() => resetSleepForTests());
+});
+
+it("turns Sleep mode on from the player's own menu", () => {
+  const view = renderPlayer(vi.fn());
+  fireEvent.click(view.getByRole("button", { name: "Settings" }));
+  fireEvent.click(view.getByRole("button", { name: "Open Sleep mode settings" }));
+  fireEvent.click(view.getByRole("switch", { name: "Sleep mode" }));
+  expect(getSleepState().settings.enabled).toBe(true);
+  localStorage.clear();
+  act(() => resetSleepForTests());
 });

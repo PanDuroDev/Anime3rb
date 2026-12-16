@@ -3,6 +3,7 @@ import {
   isAllowedEmbeddedPlayerTarget,
   type EmbeddedPlaybackTarget,
 } from "../lib/embedded-player";
+import { sleepVolume, type SleepState } from "../lib/sleep-mode";
 
 type PlayerJsMessage = {
   context?: unknown;
@@ -22,11 +23,15 @@ type Props = {
     episodeUrl?: string,
   ) => void;
   onPlaybackStateChange?: (state: "playing" | "paused" | "ended") => void;
+  sleep?: Pick<SleepState, "active" | "fading" | "cap" | "startCap">;
+  /** The user moved the volume inside the other site's player. */
+  onVolumeSet?: () => void;
 };
 
 const PLAYER_JS_VERSION = "0.0.11";
 const PROGRESS_LISTENER = "anime3rb-progress";
 const PLAYBACK_LISTENER = "anime3rb-playback";
+const VOLUME_LISTENER = "kurogane-volume";
 const PROGRESS_EVENTS = ["timeupdate", "error"];
 const PLAYBACK_EVENTS = ["play", "pause", "ended"];
 
@@ -44,7 +49,7 @@ function asPlayerJsMessage(value: unknown): PlayerJsMessage | null {
     : null;
 }
 
-export function EmbeddedPlayer({ target, title, episodeUrl, onProgress, onPlaybackStateChange }: Props) {
+export function EmbeddedPlayer({ target, title, episodeUrl, onProgress, onPlaybackStateChange, sleep, onVolumeSet }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const onProgressRef = useRef(onProgress);
   const onPlaybackStateChangeRef = useRef(onPlaybackStateChange);
@@ -55,6 +60,46 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress, onPlayba
   const sandboxed = target.provider === "filehost";
   onProgressRef.current = onProgress;
   onPlaybackStateChangeRef.current = onPlaybackStateChange;
+
+  // Its volume, 0 to 100, as the user had it and as Sleep mode last set it.
+  const ownVolume = useRef<number | null>(null);
+  const setVolume = useRef<number | null>(null);
+  const ready = useRef(false);
+  const sleepRef = useRef(sleep);
+  sleepRef.current = sleep;
+  const onVolumeSetRef = useRef(onVolumeSet);
+  onVolumeSetRef.current = onVolumeSet;
+
+  const post = useCallback((command: Record<string, unknown>) => {
+    frame.current?.contentWindow?.postMessage(JSON.stringify({
+      context: "player.js",
+      version: PLAYER_JS_VERSION,
+      ...command,
+    }), "*");
+  }, []);
+
+  /** Asks first: without an answer Sleep mode could make it louder. */
+  const askVolume = useCallback(() => {
+    if (ready.current && (sleepRef.current?.fading || setVolume.current !== null)) {
+      post({ method: "getVolume", listener: VOLUME_LISTENER });
+    }
+  }, [post]);
+
+  const answerVolume = useCallback((level: number) => {
+    const asked = sleepRef.current;
+    if (setVolume.current !== null && Math.abs(level - setVolume.current) > 1) {
+      setVolume.current = null;
+      onVolumeSetRef.current?.();
+      return;
+    }
+    if (setVolume.current === null) ownVolume.current = level;
+    if (ownVolume.current === null) return;
+    const wanted = asked?.fading ? Math.round(sleepVolume(ownVolume.current / 100, asked) * 100) : ownVolume.current;
+    setVolume.current = asked?.fading ? wanted : null;
+    if (wanted !== level) post({ method: "setVolume", value: wanted });
+  }, [post]);
+
+  useEffect(askVolume, [askVolume, sleep?.fading, sleep?.cap, sleep?.startCap]);
 
   const clearLoadTimer = useCallback(() => {
     if (loadTimer.current !== null) {
@@ -86,6 +131,9 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress, onPlayba
   useEffect(() => {
     setLoadFailed(false);
     lastProgress.current = null;
+    ready.current = false;
+    ownVolume.current = null;
+    setVolume.current = null;
     if (!isAllowedEmbeddedPlayerTarget(target)) return;
     clearLoadTimer();
     loadTimer.current = window.setTimeout(() => setLoadFailed(true), 20_000);
@@ -126,6 +174,13 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress, onPlayba
             }), "*");
           }
         }
+        ready.current = true;
+        askVolume();
+        return;
+      }
+
+      if (message.event === "getVolume" && message.listener === VOLUME_LISTENER) {
+        if (typeof message.value === "number" && message.value >= 0 && message.value <= 100) answerVolume(message.value);
         return;
       }
 
@@ -173,7 +228,7 @@ export function EmbeddedPlayer({ target, title, episodeUrl, onProgress, onPlayba
       flushProgress();
       lastProgress.current = null;
     };
-  }, [target.url, target.provider, retryKey, clearLoadTimer, handleFrameFailure, flushProgress]);
+  }, [target.url, target.provider, retryKey, clearLoadTimer, handleFrameFailure, flushProgress, askVolume, answerVolume]);
 
   if (!isAllowedEmbeddedPlayerTarget(target)) {
     return (
