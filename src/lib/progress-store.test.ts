@@ -264,3 +264,20 @@ describe("progress history size and full storage", () => {
     expect(listener).toHaveBeenCalledOnce();
   });
 });
+
+it("keeps one copy of the same damaged text, however often the app starts", () => {
+  const written = new Map<string, string>([["a3:progress", "{damaged"]]);
+  const keyed: ProgressStorage = { getItem: (key) => written.get(key) ?? null, setItem: (key, value) => { written.set(key, value); } };
+  for (let start = 0; start < 3; start += 1) createProgressStore(keyed).read();
+  expect(written.size).toBe(2);
+});
+
+it("removes a list of episodes in one write", () => {
+  const { storage } = memoryStorage(null);
+  const store = createProgressStore(storage);
+  for (const number of [1, 2, 3]) store.save({ ...progress, url: `https://anime3rb.com/episode/a/${number}`, playbackItemId: undefined });
+  const write = vi.mocked(storage.setItem).mockClear();
+  expect(store.remove(["https://anime3rb.com/episode/a/1", "https://anime3rb.com/episode/a/3"])).toBe(true);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(createProgressStore(storage).read().map((entry) => entry.url)).toEqual(["https://anime3rb.com/episode/a/2"]);
+});

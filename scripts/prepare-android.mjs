@@ -1,4 +1,4 @@
-import { access, copyFile, cp, mkdir, readFile } from "node:fs/promises";
+import { access, copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,6 +26,16 @@ await mkdir(destination, { recursive: true });
 for (const name of sources) {
   await copyFile(resolve(root, "src-tauri/android", name), resolve(destination, name));
 }
+
+// Android copies an app's data to the person's Google account unless told not
+// to. Here that is every profile's history, email and password hash, which the
+// app promises to keep on the device. Settings has its own backup file.
+const manifestPath = resolve(androidMain, "AndroidManifest.xml");
+const manifest = await readFile(manifestPath, "utf8");
+if (!/<application\b/.test(manifest)) throw new Error("The Android manifest has no <application>.");
+await writeFile(manifestPath, manifest
+  .replace(/\s+android:allowBackup="[^"]*"/g, "")
+  .replace(/<application\b/, '<application android:allowBackup="false"'));
 
 const iconsSource = resolve(root, "src-tauri/icons/android");
 const resources = resolve(androidMain, "res");

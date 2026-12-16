@@ -414,7 +414,7 @@ it("returns to anime when a Watch deep link has no previous in-app entry", async
 it("opens a saved History episode at its exact playback route", async () => {
   configureRequests();
   const savedUrl = episodeUrl(12);
-  removeProgress(savedUrl);
+  removeProgress([savedUrl]);
   saveProgress({
     url: savedUrl,
     name: "Episode 12",
@@ -438,7 +438,7 @@ it("opens a saved History episode at its exact playback route", async () => {
     expect(await screen.findByRole("heading", { name: "Episode 12" })).toBeTruthy();
     expect(window.location.pathname).toBe("/provider/anime3rb/episode/anime3rb%3Anavigation-fixture/12");
   } finally {
-    removeProgress(savedUrl);
+    removeProgress([savedUrl]);
   }
 });
 

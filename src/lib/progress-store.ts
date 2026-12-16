@@ -34,7 +34,8 @@ export interface ProgressStore {
   read(): StoredProgress[];
   refresh(): StoredProgress[];
   save(entry: StoredProgress): StoredProgress;
-  remove(target: string | ProgressIdentityFields): boolean;
+  /** Removes episodes by address, or one playback item by identity. Addresses go in one write. */
+  remove(target: readonly string[] | ProgressIdentityFields): boolean;
   find(url: string, identity?: ProgressIdentityFields): StoredProgress | undefined;
 }
 
@@ -80,10 +81,24 @@ export function normalizeStoredProgress(value: unknown): StoredProgress | null {
   };
 }
 
-/** Copy unreadable stored text to a side key; false if it could not be kept. */
+/** A short name for a text, the same every time. */
+function textHash(text: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+/**
+ * Copy unreadable stored text to a side key; false if it could not be kept.
+ * The key comes from the text, so each start finds the copy it already made
+ * instead of adding another until the storage is full.
+ */
 export function preserveCorruptCopy(storage: ProgressStorage, key: string, serialized: string): boolean {
-  const copyKey = key + ":corrupt:" + Date.now();
+  const copyKey = key + ":corrupt:" + textHash(serialized);
   try {
+    if (storage.getItem(copyKey) === serialized) return true;
     storage.setItem(copyKey, serialized);
     return storage.getItem(copyKey) === serialized;
   } catch {
@@ -109,6 +124,9 @@ export function upsertProgress<T extends StoredProgress>(entries: readonly T[], 
     playbackIdentityKey(candidate, candidate.url) !== key
   )];
 }
+
+const isAddressList = (target: readonly string[] | ProgressIdentityFields): target is readonly string[] =>
+  Array.isArray(target);
 
 export function createProgressStore(
   storage: ProgressStorage,
@@ -232,11 +250,14 @@ export function createProgressStore(
 
     remove(target) {
       const current = read();
-      const next = typeof target === "string"
-        ? current.filter((entry) => entry.url !== target)
-        : current.filter((entry) =>
-            playbackIdentityKey(entry, entry.url) !== playbackIdentityKey(target, target.mediaUrl ?? "")
-          );
+      let next: StoredProgress[];
+      if (isAddressList(target)) {
+        const urls = new Set(target);
+        next = current.filter((entry) => !urls.has(entry.url));
+      } else {
+        const removed = playbackIdentityKey(target, target.mediaUrl ?? "");
+        next = current.filter((entry) => playbackIdentityKey(entry, entry.url) !== removed);
+      }
       if (next.length === current.length) return false;
       persist(next);
       return true;

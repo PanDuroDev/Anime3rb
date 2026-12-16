@@ -3,6 +3,7 @@ import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./
 import { readAudioTags } from "./audio-tags";
 import { downloadedCover } from "./music-downloads";
 import { itemId, MUSIC_SOURCES, musicImage, type MusicTrack, type PlayableItem } from "./music-api";
+import { musicFileRecords as transaction } from "./profile-downloads";
 
 /* Liked songs and stations, and recently played, per profile. */
 
@@ -117,8 +118,6 @@ export function useIsLiked(id: string | null): boolean {
 
 /* Songs from the user's own files, kept in IndexedDB on this device. */
 
-const DB_NAME = "anime3rb-music";
-const STORE = "files";
 const LOCAL_EVENT = "anime3rb:music-local-change";
 
 type LocalRecord = {
@@ -133,35 +132,6 @@ type LocalRecord = {
 
 /** A song file's cover is named by this prefix and the song's id. */
 const LOCAL_ART = "local-art:";
-
-function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === "undefined") {
-      reject(new Error("This device can't keep music files."));
-      return;
-    }
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      const store = request.result.createObjectStore(STORE, { keyPath: "id" });
-      store.createIndex("accountId", "accountId");
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Music files are unavailable."));
-  });
-}
-
-async function transaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await openDatabase();
-  try {
-    return await new Promise<T>((resolve, reject) => {
-      const request = run(db.transaction(STORE, mode).objectStore(STORE));
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error ?? new Error("Music files are unavailable."));
-    });
-  } finally {
-    db.close();
-  }
-}
 
 /** "Artist - Title.mp3" → artist and title; otherwise the file name is the title. */
 export function trackNamesFromFile(name: string): { title: string; artist: string } {

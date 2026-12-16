@@ -50,7 +50,7 @@ export default function HomeScreen({
     const removed = progressEntriesForAnime(history, item.url);
     const urlsToRemove = new Set(removed.map((entry) => entry.url));
     if (!urlsToRemove.size) urlsToRemove.add(item.url);
-    urlsToRemove.forEach(removeProgress);
+    removeProgress([...urlsToRemove]);
     setHistory((current) => current.filter((entry) => !urlsToRemove.has(entry.url)));
   };
   const watching = useMemo<Card[]>(
