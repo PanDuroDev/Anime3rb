@@ -27,9 +27,18 @@ for (const name of sources) {
   await copyFile(resolve(root, "src-tauri/android", name), resolve(destination, name));
 }
 
-// Music that plays on with the app off the screen (MusicService.kt).
 const manifestPath = resolve(androidMain, "AndroidManifest.xml");
 let manifest = await readFile(manifestPath, "utf8");
+if (!/<application\b/.test(manifest)) throw new Error("The Android manifest has no <application>.");
+
+// Android copies an app's data to the person's Google account unless told not
+// to. Here that is every profile's history, email and password hash, which the
+// app promises to keep on the device. Settings has its own backup file.
+manifest = manifest
+  .replace(/\s+android:allowBackup="[^"]*"/g, "")
+  .replace(/<application\b/, '<application android:allowBackup="false"');
+
+// Music that plays on with the app off the screen (MusicService.kt).
 const permissions = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK"]
   .map((name) => `android.permission.${name}`)
   .filter((name) => !manifest.includes(`"${name}"`))

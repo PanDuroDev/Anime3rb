@@ -182,3 +182,14 @@ it("downloads through the activity on Android", async () => {
   expect(invoke).not.toHaveBeenCalledWith("episode_download", expect.anything());
   expect(await downloads.downloadedEpisode(episode(1).url)).toBeTruthy();
 });
+
+it("does not keep an episode cancelled just as it finished", async () => {
+  save = async (id) => {
+    files.add(id);
+    downloads.cancelEpisode(id);
+    return { size: 42, kind: "mp4" };
+  };
+  await downloads.downloadEpisode(series, akwamEpisode, 720);
+  expect(files.size).toBe(0);
+  expect(await downloads.downloadedEpisode(AKWAM)).toBeNull();
+});

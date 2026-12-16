@@ -4,7 +4,8 @@ import App from "./App";
 import { installerInfo } from "./lib/installer";
 import InstallerScreen from "./screens/InstallerScreen";
 import { installNativeContextMenuGuard } from "./lib/native-context-menu";
-import { lockProfileForNewSession } from "./lib/accounts";
+import { lockProfileForNewSession, splitSharedProfileData } from "./lib/accounts";
+import { replayJournal } from "./lib/write-journal";
 import { startTooltips } from "./lib/tooltips";
 import "./styles.css";
 
@@ -29,7 +30,9 @@ async function start(): Promise<void> {
   await waitForE2EHarness();
   installNativeContextMenuGuard();
   startTooltips();
+  await replayJournal();
   lockProfileForNewSession();
+  splitSharedProfileData();
 
   const root = document.getElementById("root");
   if (!root) throw new Error("The application root element is missing.");

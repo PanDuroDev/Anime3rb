@@ -40,6 +40,21 @@ class EpisodeDownloads(private val activity: Activity) {
   private val manager
     get() = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
+  init {
+    // The download manager outlives the app. A download cut off when the app
+    // closed is on no list any more, but would keep using data and space.
+    try {
+      val unfinished = DownloadManager.Query().setFilterByStatus(
+        DownloadManager.STATUS_PENDING or DownloadManager.STATUS_RUNNING or DownloadManager.STATUS_PAUSED
+      )
+      manager.query(unfinished)?.use { row ->
+        while (row.moveToNext()) manager.remove(row.getLong(row.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)))
+      }
+    } catch (_: Exception) {
+      // Downloads may be turned off on this device.
+    }
+  }
+
   /** Pages inside embedded players can see the bridge too, so only the site's own links are taken. */
   fun start(link: String, id: String, title: String): Boolean {
     val uri = Uri.parse(link)

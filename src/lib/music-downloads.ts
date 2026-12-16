@@ -1,12 +1,10 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { ACCOUNT_CHANGE_EVENT, getCurrentAccountId } from "./accounts";
-import { deviceStore } from "./device-store";
+import { ACCOUNT_CHANGE_EVENT, getCurrentAccountId, keptProfileIds } from "./accounts";
 import { musicDownload, musicImageBlob, musicLyrics, type MusicLyrics, type MusicTrack } from "./music-api";
+import { songRecords as transaction } from "./profile-downloads";
 
 /* Songs kept on this device to play offline, with their cover and lyrics.
    Only songs their source offers as a download can be kept. Per profile. */
-
-const transaction = deviceStore("anime3rb-downloads", "songs");
 
 type Saved = {
   key: string;
@@ -101,6 +99,8 @@ async function keep(track: MusicTrack, accountId: string) {
     track.artwork ? musicImageBlob(track.artwork).catch(() => undefined) : undefined,
     musicLyrics(track).catch(() => undefined),
   ]);
+  const profiles = keptProfileIds();
+  if (profiles && !profiles.has(accountId)) throw new Error("This profile was deleted.");
   const addedAt = Date.now();
   await transaction("readwrite", (store) => store.put({ key: keyOf(track.id, accountId), accountId, track, file, cover, lyrics, addedAt } satisfies Saved));
   if (mine()) {

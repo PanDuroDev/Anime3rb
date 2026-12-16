@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Continue watching:** a card you remove stays removed after the app or the device restarts.
+- **Saving:** watch progress, lists and settings are on disk at once, so a power cut or a closed app no longer loses the last minutes. The notice about full storage shows again.
+- **Downloads:** an episode cancelled as it finishes is no longer kept. On Android, a download cut off by closing the app stops instead of carrying on unseen.
+- **Privacy:**
+  - Deleting a profile also deletes its episodes, songs, music files and any repair backup that names it. What earlier versions left behind is cleaned up at start.
+  - Liked and recent music and the server chosen for each title belong to one profile. Every profile keeps the likes it had; with several profiles, recently played songs and chosen servers start empty.
+  - Android no longer copies the app's data to the Google account. Use Settings, Backup to move to another phone.
+- Backups of long histories can be imported again (up to 8 MB).
+
 ## 0.9.1 — 2026-12-16
 
 - **Downloads from more providers:** episodes and movies from TopCinema, Akwam, ArabSeed and Ahwak TV can be kept for offline too. Continue watching cards that open one have Download in their menu.

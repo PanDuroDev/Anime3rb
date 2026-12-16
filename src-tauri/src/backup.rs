@@ -11,7 +11,8 @@ use std::str::FromStr;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 
-const MAX_BACKUP_BYTES: u64 = 4 * 1024 * 1024;
+// The same as BACKUP_MAX_BYTES in src/lib/backup.ts.
+const MAX_BACKUP_BYTES: u64 = 8 * 1024 * 1024;
 
 fn backup_location(path: &str) -> FilePath {
     // FilePath parses content:// and file:// as URLs and anything else as a path.

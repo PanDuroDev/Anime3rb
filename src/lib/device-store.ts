@@ -1,8 +1,8 @@
 /**
  * A small IndexedDB store for things kept on this device. Every record has a
- * `key` and the `accountId` of the profile that kept it.
+ * `keyPath` and the `accountId` of the profile that kept it.
  */
-export function deviceStore(name: string, store: string) {
+export function deviceStore(name: string, store: string, keyPath = "key") {
   const open = (): Promise<IDBDatabase> =>
     new Promise((resolve, reject) => {
       if (typeof indexedDB === "undefined") {
@@ -11,7 +11,7 @@ export function deviceStore(name: string, store: string) {
       }
       const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => {
-        request.result.createObjectStore(store, { keyPath: "key" }).createIndex("accountId", "accountId");
+        request.result.createObjectStore(store, { keyPath }).createIndex("accountId", "accountId");
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error ?? new Error("Downloads are unavailable."));

@@ -19,7 +19,8 @@ import {
 
 export const BACKUP_FORMAT = "anime3rb-backup";
 export const BACKUP_VERSION = 3;
-export const BACKUP_MAX_BYTES = 2 * 1024 * 1024;
+/** Room for a full history: 2000 episodes with Arabic addresses take about 4 MB. */
+export const BACKUP_MAX_BYTES = 8 * 1024 * 1024;
 
 /** The user-owned data a backup carries. Nothing transient belongs here. */
 export interface BackupData {
