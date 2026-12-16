@@ -1,22 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="92 122.5 840 840">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="92 122.5 840 840" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <defs>
 <linearGradient id="splash-blue" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="840"><stop stop-color="#64D2FF"/><stop offset="1" stop-color="#0A6CFF"/></linearGradient>
-<linearGradient id="splash-sg"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-<mask id="splash-mk" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1124">
-<path d="M262 542L474.48 754.48A186 186 0 0 0 792 622.96V276" fill="none" stroke="#fff" stroke-width="108" stroke-linecap="round"/></mask>
-<mask id="splash-mh" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1124">
-<path class="splash-u" pathLength="1" d="M262 542L474.48 754.48A186 186 0 0 0 792 622.96V276" fill="none" stroke="#fff" stroke-width="108" stroke-linecap="round" stroke-linejoin="round"/></mask>
-<filter id="splash-bl" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1124"><feGaussianBlur stdDeviation="20"/></filter></defs>
+<linearGradient id="splash-tone" gradientUnits="userSpaceOnUse" x1="170" y1="240" x2="820" y2="800"><stop class="splash-tone-1"/><stop class="splash-tone-2" offset=".25"/><stop class="splash-tone-3" offset=".55"/><stop class="splash-tone-4" offset="1"/></linearGradient>
+<linearGradient id="splash-sg"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="splash-fg"><stop offset=".72" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<mask id="splash-mf" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1124"><circle class="splash-flood" cx="262" cy="549" r="950" fill="url(#splash-fg)"/></mask>
+<mask id="splash-mk" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1124"><path d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276" stroke="#fff" stroke-width="108"/><path d="M224 809V276" stroke="#fff" stroke-width="108"/></mask>
+<mask id="splash-mh" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1124"><path class="splash-ribbon" pathLength="1" d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276" stroke="#fff" stroke-width="108"/></mask>
+<filter id="splash-bl" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1124"><feGaussianBlur stdDeviation="20"/></filter>
+</defs>
 <g class="splash-mark">
-<path class="splash-u" pathLength="1" d="M262 542L474.48 754.48A186 186 0 0 0 792 622.96V276" fill="none" stroke="url(#splash-blue)" stroke-width="108" stroke-linecap="round" stroke-linejoin="round"/>
-<g mask="url(#splash-mh)">
-<g filter="url(#splash-bl)">
-<path class="splash-head" pathLength="1" d="M262 542L474.48 754.48A186 186 0 0 0 792 622.96V276" fill="none" stroke="#E6F8FF" stroke-width="108" stroke-linecap="round" stroke-linejoin="round"/></g></g>
-<g mask="url(#splash-mk)">
-<g class="splash-sheen">
-<rect x="0" y="100" width="260" height="900" transform="skewX(-18)" fill="url(#splash-sg)"/></g></g>
-<path class="splash-arm" pathLength="1" d="M232 512L468 276" fill="none" stroke="currentColor" stroke-width="108" stroke-linecap="round" stroke-linejoin="round"/>
-<path class="splash-stem" pathLength="1" d="M232 276V809" fill="none" stroke="currentColor" stroke-width="108" stroke-linecap="round" stroke-linejoin="round"/></g>
-<circle class="splash-ring" cx="560" cy="512" r="112" fill="none" stroke-width="12"/>
-<g class="splash-play">
-<path d="M510.3 420L659.4 512L510.3 604Z" fill="currentColor" stroke="currentColor" stroke-width="44" stroke-linejoin="round"/></g></svg>
+<path class="splash-ribbon" pathLength="1" d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276" stroke="url(#splash-blue)" stroke-width="108"/>
+<g class="splash-lean"><path class="splash-stem" pathLength="1" d="M224 809V276" stroke="currentColor" stroke-width="108"/></g>
+<g mask="url(#splash-mf)">
+<path class="splash-ribbon" pathLength="1" d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276" stroke="url(#splash-tone)" stroke-width="108"/>
+<g class="splash-lean"><path class="splash-stem" pathLength="1" d="M224 809V276" stroke="url(#splash-tone)" stroke-width="108"/></g>
+</g>
+<g mask="url(#splash-mh)"><g filter="url(#splash-bl)"><path class="splash-head" pathLength="1" d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276" stroke="#E6F8FF" stroke-width="108"/></g></g>
+<g mask="url(#splash-mk)"><g class="splash-sheen"><rect y="100" width="260" height="900" transform="skewX(-18)" fill="url(#splash-sg)"/></g></g>
+<circle class="splash-ring" cx="573" cy="546" r="118" stroke-width="12"/>
+<g class="splash-play"><path d="M518 444.8L681.9 546L518 647.2Z" fill="currentColor" stroke="currentColor" stroke-width="48"/></g>
+</g>
+</svg>

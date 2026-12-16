@@ -5,6 +5,10 @@
 .splash {
   --splash-ink: #fff;
   --splash-ring: #8fd8ff;
+  --splash-tone-1: #fff;
+  --splash-tone-2: #d3f0ff;
+  --splash-tone-3: #5fc3ff;
+  --splash-tone-4: #0a5cff;
   position: fixed;
   inset: 0;
   z-index: 2147483001;
@@ -14,35 +18,47 @@
   color: var(--splash-ink);
 }
 :root[data-theme="light"] .splash {
-  --splash-ink: #17181c;
+  --splash-ink: #0a1e4a;
   --splash-ring: #0a84ff;
+  --splash-tone-1: #0a1e4a;
+  --splash-tone-2: #0b4bc4;
+  --splash-tone-3: #1482ff;
+  --splash-tone-4: #4cc8ff;
 }
 .splash svg { display: block; width: min(40vmin, 210px); overflow: visible; }
 
-.splash-stem, .splash-arm, .splash-u { stroke-dasharray: 1 2; }
+/* One light across the whole mark, so the stem and the ribbon share colours. */
+.splash-tone-1 { stop-color: var(--splash-tone-1); }
+.splash-tone-2 { stop-color: var(--splash-tone-2); }
+.splash-tone-3 { stop-color: var(--splash-tone-3); }
+.splash-tone-4 { stop-color: var(--splash-tone-4); }
+
+.splash-stem, .splash-ribbon { stroke-dasharray: 1 2; }
 .splash-mark {
   transform-origin: 512px 542px;
-  animation: splash-kick .7s cubic-bezier(.2, .7, .2, 1) .9s both;
+  animation: splash-kick .7s cubic-bezier(.2, .7, .2, 1) 1.16s both;
 }
-.splash-stem { animation: splash-draw .46s cubic-bezier(.35, 0, .15, 1) .02s both, splash-cap .16s ease-out .02s both; }
-.splash-arm { animation: splash-draw .42s cubic-bezier(.2, .3, .15, 1) .22s both, splash-cap .12s ease-out .22s both; }
-.splash-u { animation: splash-draw .78s cubic-bezier(.4, .05, .12, 1) .32s both, splash-cap .12s ease-out .32s both; }
+.splash-stem { animation: splash-draw .5s cubic-bezier(.3, 0, .1, 1) .02s both, splash-cap .16s ease-out .02s both; }
+.splash-ribbon { animation: splash-draw 1.02s cubic-bezier(.5, .02, .14, 1) .2s both, splash-cap .14s ease-out .2s both; }
 .splash-head {
-  stroke-dasharray: .07 2;
-  animation: splash-head .78s cubic-bezier(.4, .05, .12, 1) .32s both, splash-glow .95s linear .32s both;
+  stroke-dasharray: .06 2;
+  animation: splash-head 1.02s cubic-bezier(.5, .02, .14, 1) .2s both, splash-glow 1.15s linear .2s both;
 }
+/* The ribbon hits the stem: it leans back, and the shared colours spread from there. */
+.splash-lean { transform-origin: 224px 809px; animation: splash-lean .62s ease-out .46s both; }
+.splash-flood { transform-origin: 262px 549px; animation: splash-flood .85s cubic-bezier(.3, .15, .3, 1) .5s both; }
 .splash-play {
-  transform-origin: 560px 512px;
+  transform-origin: 573px 546px;
   /* For WebViews without linear(); the next line replaces it elsewhere. */
-  animation: splash-pop .6s cubic-bezier(.34, 1.56, .64, 1) .86s both, splash-appear .06s linear .86s both;
-  animation: splash-pop .95s linear(0,0.0564,0.1995,0.3918,0.5999,0.7974,0.9658,1.0946,1.1801,1.2242,1.2329,1.2144,1.1776,1.1312,1.0827,1.0377,1.0003,0.9725,0.9548,0.9465,0.9461,0.9516,0.9608,0.9719,0.9832,0.9933,1.0016,1.0076,1.0112,1.0127,1.0124,1.0109,1.0086,1.006,1.0034,1.0011,0.9993,0.998,0.9973,0.997,0.9972,0.9976,0.9981,0.9987,0.9993,0.9999,1.0003,1.0005,1) .86s both, splash-appear .06s linear .86s both;
+  animation: splash-pop .6s cubic-bezier(.34, 1.56, .64, 1) 1.04s both, splash-appear .06s linear 1.04s both;
+  animation: splash-pop .95s linear() 1.04s both, splash-appear .06s linear 1.04s both;
 }
 .splash-ring {
   stroke: var(--splash-ring);
-  transform-origin: 560px 512px;
-  animation: splash-ring .75s cubic-bezier(.1, .7, .3, 1) .94s both;
+  transform-origin: 573px 546px;
+  animation: splash-ring .75s cubic-bezier(.1, .7, .3, 1) 1.12s both;
 }
-.splash-sheen { animation: splash-sheen .85s cubic-bezier(.45, 0, .35, 1) 1.38s both; }
+.splash-sheen { animation: splash-sheen .75s cubic-bezier(.45, 0, .35, 1) 1.4s both; }
 .splash:not(.is-playing) * { animation-play-state: paused; }
 
 .splash.is-leaving { animation: splash-leave .28s ease-in both; }
@@ -53,11 +69,16 @@
   22% { transform: scale(.955); }
   60% { transform: scale(1.01); }
 }
+@keyframes splash-lean {
+  26% { transform: rotate(-3.2deg); }
+  60% { transform: rotate(.9deg); }
+}
+@keyframes splash-flood { from { transform: scale(0); } }
 @keyframes splash-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes splash-cap { from { stroke-width: 0; } }
-@keyframes splash-head { from { stroke-dashoffset: .07; } to { stroke-dashoffset: -.93; } }
+@keyframes splash-head { from { stroke-dashoffset: .06; } to { stroke-dashoffset: -.94; } }
 @keyframes splash-glow { 0%, 100% { opacity: 0; } 12%, 55% { opacity: .95; } }
-@keyframes splash-pop { from { transform: scale(0) rotate(-14deg); } }
+@keyframes splash-pop { from { transform: scale(0) rotate(-40deg); } }
 @keyframes splash-ring {
   0% { opacity: 0; transform: scale(.6); }
   15% { opacity: .75; }

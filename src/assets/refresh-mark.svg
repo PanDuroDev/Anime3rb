@@ -1,8 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="158 188.5 708 708" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
 <circle class="pull-ring" cx="512" cy="542" r="300" stroke-width="30"/>
-<path class="pull-ghost" d="M262 542L474.48 754.48A186 186 0 0 0 792 622.96V276M232 512L468 276M232 276V809" stroke-width="108"/>
-<path class="pull-u" pathLength="1" d="M262 542L474.48 754.48A186 186 0 0 0 792 622.96V276" stroke-width="108"/>
-<path class="pull-arm" pathLength="1" d="M232 512L468 276" stroke-width="108"/>
-<path class="pull-stem" pathLength="1" d="M232 276V809" stroke-width="108"/>
-<path class="pull-play" d="M510.3 420L659.4 512L510.3 604Z" fill="currentColor" stroke-width="44"/>
+<path class="pull-ghost" d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276M224 809V276" stroke-width="108"/>
+<path class="pull-ribbon" pathLength="1" d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276" stroke-width="108"/>
+<g class="pull-lean"><path class="pull-stem" pathLength="1" d="M224 809V276" stroke-width="108"/></g>
+<path class="pull-play" d="M518 444.8L681.9 546L518 647.2Z" fill="currentColor" stroke-width="48"/>
 </svg>
