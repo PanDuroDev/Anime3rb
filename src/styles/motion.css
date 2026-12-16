@@ -6,7 +6,7 @@
 /* Navigation drawer: slides in from its edge, the page behind dims softly,
    and both reverse when it closes (App keeps it mounted for the exit). */
 .navigation-menu-drawer {
-  animation: drawer-in var(--motion-medium) var(--ease-out) both;
+  animation: drawer-in 380ms var(--ease-sheet) both;
 }
 .navigation-menu-backdrop {
   animation: motion-fade-in var(--motion-medium) ease both;
@@ -81,4 +81,94 @@ img.img-fade.is-loaded { animation: motion-fade-in var(--motion-medium) ease-out
 html body .account-menu-toggle[aria-expanded="true"] {
   position: relative;
   z-index: 111;
+}
+
+/* ---------- Leaving ----------
+   leaveGhost (lib/motion.ts) leaves an inert picture of a closed menu or
+   window for its exit. Nothing inside it starts over. */
+.is-ghost { pointer-events: none; }
+.is-ghost,
+.is-ghost::before,
+.is-ghost *,
+.is-ghost *::before,
+.is-ghost *::after { animation: none !important; transition: none !important; }
+
+/* ---------- Menus and windows ----------
+   Each opens from the control that called it. */
+html body .browse-select-menu { transform-origin: top center; }
+html body .account-menu-popover { transform-origin: top right; }
+html body .search-provider-menu { transform-origin: top left; }
+html body .search-suggestions { transform-origin: top center; }
+.library-menu { transform-origin: 90% 100%; animation: sheet-rise var(--motion-menu) var(--spring); }
+.update-banner,
+.storage-full-notice { animation: sheet-rise var(--motion-enter) var(--spring); }
+.update-window-backdrop { animation: motion-fade-in var(--motion-medium) ease-out; }
+.update-window { animation: dialog-in var(--motion-enter) var(--spring); }
+@keyframes sheet-rise { from { opacity: 0; transform: translateY(20px) scale(.96); } }
+@keyframes dialog-in { from { opacity: 0; transform: scale(.92); } }
+
+/* ---------- Page contents ----------
+   A page's parts arrive one after another. `translate` is used so cards keep
+   their own transforms, and only the first rows take part. */
+:is(.home-page, .anime-page:not([role="status"])) > *,
+.settings-section,
+:is(.grid:not(.skeleton-grid), .library-list, .ep-grid, .profile-picker-grid) > :nth-child(-n + 18) {
+  animation: content-rise var(--motion-enter) var(--ease-sheet) backwards;
+}
+:is(.home-page, .anime-page, .grid, .library-list, .ep-grid, .profile-picker-grid) > :nth-child(2) { animation-delay: 25ms; }
+:is(.home-page, .anime-page, .grid, .library-list, .ep-grid, .profile-picker-grid) > :nth-child(3) { animation-delay: 50ms; }
+:is(.home-page, .anime-page, .grid, .library-list, .ep-grid, .profile-picker-grid) > :nth-child(4) { animation-delay: 75ms; }
+:is(.home-page, .anime-page, .grid, .library-list, .ep-grid, .profile-picker-grid) > :nth-child(5) { animation-delay: 100ms; }
+:is(.home-page, .anime-page, .grid, .library-list, .ep-grid, .profile-picker-grid) > :nth-child(6) { animation-delay: 125ms; }
+:is(.home-page, .anime-page, .grid, .library-list, .ep-grid, .profile-picker-grid) > :nth-child(n + 7) { animation-delay: 150ms; }
+@keyframes content-rise { from { opacity: 0; translate: 0 16px; } }
+
+.empty-state { animation: dialog-in var(--motion-enter) var(--ease-sheet); }
+
+/* Rows that open: the height grows where the WebView can animate to "auto",
+   and the contents fade in everywhere. */
+:root { interpolate-size: allow-keywords; }
+.schedule-entry-content { animation: row-open 320ms var(--ease-sheet); }
+@keyframes row-open {
+  from { height: 0; padding-bottom: 0; opacity: 0; overflow: clip; }
+  to { overflow: clip; }
+}
+.provider-health-details::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: height 320ms var(--ease-sheet), opacity 200ms ease, content-visibility 320ms allow-discrete;
+}
+.provider-health-details[open]::details-content { height: auto; opacity: 1; }
+
+/* ---------- Navigation ----------
+   The selected page's fill sits on ::before, so it can slide between links. */
+html body .sidebar-link { position: relative; isolation: isolate; transition: color var(--transition-fast), background-color var(--transition-fast); }
+html body .sidebar-link.is-active { background: transparent; }
+html body .sidebar-link.is-active::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background: var(--selection-surface);
+  pointer-events: none;
+}
+html body .app[data-shell="rail"] .sidebar-link.is-active { box-shadow: none; }
+html body .app[data-shell="rail"] .sidebar-link.is-active::before { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.sidebar-link svg,
+.bottom-nav-item { transition: color var(--motion-medium) ease; }
+.bottom-nav-item.is-active svg { animation: nav-pop 440ms var(--spring); }
+@keyframes nav-pop { from { transform: scale(.78); } }
+
+/* ---------- Shelves ---------- */
+:is(.rail-scroll, .music-shelf, .music-rows).is-gliding,
+:is(.rail-scroll, .music-shelf, .music-rows).is-dragging {
+  scroll-behavior: auto !important;
+  scroll-snap-type: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .provider-health-details::details-content { transition: none; }
 }

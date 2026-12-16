@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { DownloadProgress, findUpdate, formatBytes, PendingUpdate } from "../lib/update";
 import { Icon } from "./Icon";
+import { exits } from "../lib/motion";
 
 const RECHECK_MS = 6 * 60 * 60 * 1000;
 
@@ -92,6 +93,7 @@ export default function UpdateBanner() {
 
   return (
     <div
+      ref={exits.sink}
       className={`update-banner${signatureVerificationFailed ? " is-blocked state-error" : activeError ? " is-error state-error" : ""}${busy ? " is-busy" : ""}`}
       data-state={signatureVerificationFailed ? "blocked" : busy ? "downloading" : activeError ? "error" : "ready"}
       role="status"

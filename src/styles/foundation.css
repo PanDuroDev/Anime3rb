@@ -105,11 +105,20 @@
   --app-gutter: 24px;
   --shadow-popover: 0 8px 24px rgba(0, 0, 0, .32);
   --shadow-dialog: 0 12px 32px rgba(0, 0, 0, .40);
-  /* Motion: two durations and one easing, so every movement feels alike. */
+  /* Motion: shared durations and curves, so every movement feels alike.
+     --spring arrives with a slight give; see also src/lib/motion.ts. */
   --motion-fast: 160ms;
   --motion-medium: 240ms;
+  --motion-menu: 300ms;
+  --motion-enter: 420ms;
   --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-sheet: cubic-bezier(.32, .72, 0, 1);
+  --spring: cubic-bezier(.3, 1.28, .48, 1);
   --transition-fast: var(--motion-fast) ease;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --spring: linear(0, .04, .137, .263, .398, .529, .647, .749, .832, .898, .947, .982, 1.006, 1.021, 1.029, 1.031, 1.028, 1.02, 1.012, 1.006, 1.002, 1); }
 }
 
 :root[data-theme="light"] {

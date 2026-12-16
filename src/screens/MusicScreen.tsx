@@ -13,6 +13,7 @@ import {
   musicSearch,
   refreshMusicHome,
   SOURCE_LABELS,
+  UNSUPPORTED_THEMES,
   type MusicHome,
   type MusicSearchResult,
   type MusicSearchSource,
@@ -25,15 +26,18 @@ import {
   isAudioFile,
   isLiked,
   listLocalTracks,
+  readRecentItems,
   removeLocalTrack,
   subscribeLocalTracks,
   toggleLiked,
   useLikedItems,
   useRecentItems,
 } from "../lib/music-library";
+import { canDownload, downloadOf, downloadSong, removeDownload, useDownload, useDownloads } from "../lib/music-downloads";
 import { addToQueue, currentItem, playNext, playQueue, playShuffled, togglePlay, useMusicPlayer } from "../lib/music-player";
+import { listenSections } from "../lib/music-sections";
 import { cleanSearchText } from "../lib/search-text";
-import { useDragScroll } from "../lib/use-drag-scroll";
+import { glideBy, useDragScroll } from "../lib/use-drag-scroll";
 
 export type MusicTab = "listen" | "search" | "library";
 
@@ -63,6 +67,9 @@ function ItemMenu({ item, at, onClose, onRemove }: {
 }) {
   const liked = isLiked(itemId(item));
   const local = item.kind === "track" && item.track.source === "local";
+  const { state: download } = useDownload(itemId(item));
+  const track = item.kind === "track" ? item.track : null;
+  const busy = download === "waiting" || download === "downloading";
   return (
     <ContextMenu
       x={at.x}
@@ -75,6 +82,12 @@ function ItemMenu({ item, at, onClose, onRemove }: {
         { label: "Play next", icon: "skip-next", onSelect: () => playNext(item) },
         { label: "Add to queue", icon: "queue", onSelect: () => addToQueue(item) },
         ...(local ? [] : [{ label: liked ? "Remove from Liked" : "Add to Liked", icon: liked ? "heart" as const : "heart-outline" as const, onSelect: () => { toggleLiked(item); } }]),
+        ...(track && canDownload(track) && download !== "saved" && !busy
+          ? [{ label: download === "failed" ? "Try the download again" : "Download", icon: "download" as const, onSelect: () => { void downloadSong(track); } }]
+          : []),
+        ...(track && download === "saved" && !onRemove
+          ? [{ label: "Remove download", icon: "delete" as const, onSelect: () => { void removeDownload(track.id); } }]
+          : []),
         ...(onRemove ? [{ label: "Remove from this device", icon: "delete" as const, onSelect: onRemove }] : []),
       ]}
     />
@@ -134,8 +147,7 @@ function useShelfScroller() {
     const element = box.current;
     if (!element) return;
     const rtl = getComputedStyle(element).direction === "rtl";
-    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    element.scrollBy({ left: direction * (rtl ? -1 : 1) * element.clientWidth * 0.9, behavior: reduced ? "auto" : "smooth" });
+    glideBy(element, direction * (rtl ? -1 : 1) * element.clientWidth * 0.9);
   };
   const scroller: Scroller = { ref: setNode, onScroll: measure };
   return { scroller, edges, page, active: Boolean(node) };
@@ -155,16 +167,26 @@ function ShelfArrows({ title, edges, page }: { title: string; edges: { start: bo
   );
 }
 
-function TrackRows({ items, numbered = false, columns = false, onRemove }: {
+/** How many rows a long list shows before "Show all". */
+const ROWS_SHOWN = 8;
+
+export function TrackRows({ items, numbered = false, columns = false, folded = false, onRemove }: {
   items: PlayableItem[];
   numbered?: boolean;
   /** Top Songs style: rows flow into columns that scroll sideways. */
   columns?: boolean;
+  /** Shows the first rows with "Show all", so the next section stays in reach. */
+  folded?: boolean;
   onRemove?: (item: PlayableItem) => void;
 }) {
   const { id: playingId, playing } = usePlayingId();
   const menu = useItemMenu();
   const scroller = useContext(ScrollerContext);
+  const downloads = useDownloads();
+  const [open, setOpen] = useState(false);
+  // One or two rows more are simply shown.
+  const folds = folded && items.length > ROWS_SHOWN + 2;
+  const shown = folds && !open ? items.slice(0, ROWS_SHOWN) : items;
   return (
     <>
       <ol
@@ -172,7 +194,7 @@ function TrackRows({ items, numbered = false, columns = false, onRemove }: {
         ref={columns ? scroller?.ref : undefined}
         onScroll={columns ? scroller?.onScroll : undefined}
       >
-        {items.map((item, index) => {
+        {shown.map((item, index) => {
           const current = itemId(item) === playingId;
           const track = item.kind === "track" ? item.track : null;
           return (
@@ -201,7 +223,12 @@ function TrackRows({ items, numbered = false, columns = false, onRemove }: {
                     {itemTitle(item)}
                     {track?.explicit && <span className="music-explicit" title="Explicit">E</span>}
                   </span>
-                  <span className="music-row-subtitle" dir="auto">{itemSubtitle(item)}</span>
+                  <span className="music-row-subtitle" dir="auto">
+                    {track && downloadOf(downloads, track.id).state === "saved" && (
+                      <span className="music-row-saved" role="img" aria-label="Downloaded" title="Downloaded"><Icon name="download" size={11} /></span>
+                    )}
+                    {itemSubtitle(item)}
+                  </span>
                 </span>
                 {!columns && <span className="music-row-album" dir="auto">{track?.extra ?? track?.album ?? ""}</span>}
                 {!columns && <span className="music-row-time">{track ? formatTime(track.durationSeconds) : "Live"}</span>}
@@ -213,6 +240,11 @@ function TrackRows({ items, numbered = false, columns = false, onRemove }: {
           );
         })}
       </ol>
+      {folds && (
+        <button type="button" className="music-pill music-rows-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Show less" : `Show all ${items.length}`}
+        </button>
+      )}
       {menu.element}
     </>
   );
@@ -254,7 +286,7 @@ export function Shelf({ items, round = false }: { items: PlayableItem[]; round?:
   );
 }
 
-function Section({ title, note, children, action, className = "", extra }: {
+export function Section({ title, note, children, action, className = "", extra }: {
   title: string;
   note?: string;
   children: ReactNode;
@@ -268,8 +300,8 @@ function Section({ title, note, children, action, className = "", extra }: {
     <section className={`music-section ${className}`.trim()} {...extra}>
       <header className="music-section-head">
         <div>
-          <h2>{title}</h2>
-          {note && <p>{note}</p>}
+          <h2 title={title}>{title}</h2>
+          {note && <p title={note}>{note}</p>}
         </div>
         {(action || active) && (
           <div className="music-section-actions">
@@ -284,7 +316,7 @@ function Section({ title, note, children, action, className = "", extra }: {
 }
 
 /** Play and Shuffle for a section of songs. */
-function PlayAll({ items, title }: { items: PlayableItem[]; title: string }) {
+export function PlayAll({ items, title }: { items: PlayableItem[]; title: string }) {
   if (!items.length) return null;
   return (
     <>
@@ -300,13 +332,32 @@ function PlayAll({ items, title }: { items: PlayableItem[]; title: string }) {
   );
 }
 
-function Unavailable({ sources, onRetry }: { sources: string[]; onRetry?: () => void }) {
+/** Says which sources are missing from the page, with a way to ask them again. */
+export function Unavailable({ sources, onRetry, retrying = false }: { sources: string[]; onRetry?: () => void; retrying?: boolean }) {
+  const quiet = sources.filter((source) => source !== UNSUPPORTED_THEMES)
+    .map((source) => (SOURCE_LABELS as Record<string, string>)[source] ?? source);
+  const unsupported = quiet.length < sources.length;
   if (!sources.length) return null;
   return (
-    <p className="music-unavailable" role="status">
-      <Icon name="warning" size={14} /> Not answering right now: {sources.map((source) => (SOURCE_LABELS as Record<string, string>)[source] ?? source).join(", ")}.
-      {onRetry && <button type="button" onClick={onRetry}>Try again</button>}
-    </p>
+    <div className="music-unavailable" role="status">
+      <span className="music-unavailable-mark" aria-hidden="true"><Icon name="warning" size={18} /></span>
+      <div className="music-unavailable-copy">
+        {quiet.length > 0 && (
+          <>
+            <strong>{quiet.join(", ").replace(/, ([^,]*)$/, " and $1")} {quiet.length === 1 ? "isn't" : "aren't"} answering</strong>
+            <span>Some music may be missing for now.</span>
+          </>
+        )}
+        {unsupported && (quiet.length > 0
+          ? <span>Anime themes can't play on this device.</span>
+          : <><strong>Anime themes can't play on this device</strong><span>Their audio format isn't supported here.</span></>)}
+      </div>
+      {onRetry && quiet.length > 0 && (
+        <button type="button" className={`music-pill${retrying ? " is-busy" : ""}`} disabled={retrying} aria-label={retrying ? "Trying…" : "Try again"} title="Try again" onClick={onRetry}>
+          <Icon name="refresh" size={14} /> <span>{retrying ? "Trying…" : "Try again"}</span>
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -337,11 +388,16 @@ function ErrorNote({ message, onRetry }: { message: string; onRetry: () => void 
   );
 }
 
+/** The Library tab has the rest. */
+const LIKED_SHOWN = 20;
+
 /* ── Listen Now ────────────────────────────────────────────────────────── */
 
-function ListenNow() {
+function ListenNow({ onOpenLibrary }: { onOpenLibrary: () => void }) {
   const [state, setState] = useState<{ status: "loading" } | { status: "error"; message: string } | { status: "done"; home: MusicHome }>({ status: "loading" });
-  const recent = useRecentItems();
+  // As they were when the page opened: starting a song must not move the shelves.
+  const [recent] = useState(() => readRecentItems().map((entry) => entry.item));
+  const liked = useLikedItems().map((entry) => entry.item);
   const load = useCallback((again = false) => {
     setState({ status: "loading" });
     (again ? refreshMusicHome() : musicHome()).then(
@@ -351,29 +407,51 @@ function ListenNow() {
   }, []);
   useEffect(() => load(), [load]);
   const retry = () => load(true);
+  // For missing sources: the page that is already there stays while they are asked again.
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = () => {
+    setRefreshing(true);
+    refreshMusicHome()
+      .then((home) => setState({ status: "done", home }), () => undefined)
+      .finally(() => setRefreshing(false));
+  };
 
-  const recentShelf = recent.length > 0 && (
-    <Section title="Recently played" action={<PlayAll title="Recently played" items={recent.map((entry) => entry.item)} />}>
-      <Shelf items={recent.map((entry) => entry.item)} />
+  const sections = state.status === "done" ? listenSections(state.home) : [];
+  const likedShelf = liked.length > 0 && (
+    <Section
+      title="Liked"
+      action={(
+        <>
+          <button type="button" className="music-pill" aria-label="See all liked" onClick={onOpenLibrary}>See all</button>
+          <PlayAll title="Liked" items={liked} />
+        </>
+      )}
+    >
+      <Shelf items={liked.slice(0, LIKED_SHOWN)} />
     </Section>
   );
   return (
     <>
-      {state.status !== "done" && recentShelf}
+      {recent.length > 0 && (
+        <Section title="Recently played" action={<PlayAll title="Recently played" items={recent} />}>
+          <Shelf items={recent} />
+        </Section>
+      )}
       {state.status === "loading" && (
         <>
           <Section title="Top songs"><SkeletonRows /></Section>
           <Section title="Anime themes"><SkeletonShelf /></Section>
         </>
       )}
+      {state.status === "error" && likedShelf}
       {state.status === "error" && <ErrorNote message={`Music couldn't be loaded. ${state.message}`} onRetry={retry} />}
       {state.status === "done" && (
         <>
-          <Unavailable sources={state.home.unavailable} onRetry={retry} />
-          {state.home.sections.map((section, index) => (
+          {sections.map((section, index) => (
             <Fragment key={section.id}>
               <Section
                 title={section.title}
+                note={section.note}
                 action={section.tracks.length > 0 ? <PlayAll title={section.title} items={trackItems(section.tracks)} /> : undefined}
               >
                 {section.stations.length > 0
@@ -382,14 +460,14 @@ function ListenNow() {
                     ? <TrackRows items={trackItems(section.tracks)} numbered columns />
                     : <Shelf items={trackItems(section.tracks)} />}
               </Section>
-              {/* Below the first shelf, so the page doesn't jump when a song starts. */}
-              {index === 0 && recentShelf}
+              {/* The person's own songs, between what charts and what to explore. */}
+              {index === Math.min(1, sections.length - 1) && likedShelf}
             </Fragment>
           ))}
-          {state.home.sections.length === 0 && recentShelf}
-          {state.home.sections.length === 0 && (
-            <ErrorNote message="No music source is answering right now." onRetry={retry} />
-          )}
+          {sections.length === 0 && likedShelf}
+          {sections.length === 0
+            ? <ErrorNote message="No music source is answering right now." onRetry={retry} />
+            : <Unavailable sources={state.home.unavailable} onRetry={refresh} retrying={refreshing} />}
         </>
       )}
     </>
@@ -440,7 +518,7 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
       <Unavailable sources={unavailable} />
       {groups.map((group) => (
         <Section key={group.title} title={group.title}>
-          <TrackRows items={trackItems(group.tracks)} />
+          <TrackRows items={trackItems(group.tracks)} folded={groups.length + (stations.length ? 1 : 0) > 1} />
         </Section>
       ))}
       {stations.length > 0 && (
@@ -582,7 +660,7 @@ function LocalFiles() {
         </p>
       )}
       {items.length > 0 ? (
-        <TrackRows items={items} numbered onRemove={(item) => void removeLocalTrack(itemId(item))} />
+        <TrackRows items={items} numbered folded onRemove={(item) => void removeLocalTrack(itemId(item))} />
       ) : tracks ? (
         <button type="button" className="music-dropzone" disabled={busy} onClick={() => input.current?.click()}>
           <Icon name="folder-music" size={28} />
@@ -622,19 +700,19 @@ function Library() {
           </>
         ) : undefined}
       >
-        {likedItems.length ? <TrackRows items={likedItems} numbered /> : (
+        {likedItems.length ? <TrackRows items={likedItems} numbered folded /> : (
           <div className="music-empty is-inline">
             <Icon name="heart-outline" size={22} />
             <p>Songs and stations you like appear here.</p>
           </div>
         )}
       </Section>
+      <LocalFiles />
       {recent.length > 0 && (
         <Section title="Recently played">
           <Shelf items={recent.map((entry) => entry.item)} />
         </Section>
       )}
-      <LocalFiles />
     </>
   );
 }
@@ -704,19 +782,16 @@ export default function MusicScreen({
 
       {tab === "search" && cleanSearchText(query) && (
         <div className="music-results-head">
-          <h2>Results for “<bdi>{cleanSearchText(query)}</bdi>”</h2>
+          <h2 title={cleanSearchText(query)}>Results for “<bdi>{cleanSearchText(query)}</bdi>”</h2>
           <span className="music-results-scope">{MUSIC_SEARCH_SOURCES.find((option) => option.value === source)?.label ?? "All music"}</span>
         </div>
       )}
 
       <div key={tab} className="music-content">
-        {tab === "listen" && <ListenNow />}
+        {tab === "listen" && <ListenNow onOpenLibrary={() => onNavigate("library")} />}
         {tab === "search" && <SearchResults query={query} source={source} />}
         {tab === "library" && <Library />}
       </div>
-      <p className="music-credits">
-        Songs from YouTube · Audius · Anime themes by AnimeThemes.moe · Lyrics by LRCLIB · Radio by Radio Browser
-      </p>
     </div>
   );
 }

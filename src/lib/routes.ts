@@ -34,6 +34,7 @@ export type AppRoute =
   | { kind: "history" }
   | { kind: "music"; tab: "listen" | "search" | "library"; query?: string; source?: MusicRouteSource }
   | { kind: "watchlist" }
+  | { kind: "downloads" }
   | { kind: "schedule" }
   | { kind: "favorites" }
   | { kind: "settings" }
@@ -182,6 +183,10 @@ function parseAppUrl(url: URL): AppRoute {
 
   if (segments.length === 1 && segments[0] === "watchlist") {
     return url.search ? notFound(url.pathname) : { kind: "watchlist" };
+  }
+
+  if (segments.length === 1 && segments[0] === "downloads") {
+    return url.search ? notFound(url.pathname) : { kind: "downloads" };
   }
 
   if (segments.length === 1 && segments[0] === "schedule") {
@@ -461,6 +466,8 @@ export function serializeRoute(route: AppRoute): string | null {
       return "/history";
     case "watchlist":
       return "/watchlist";
+    case "downloads":
+      return "/downloads";
     case "schedule":
       return "/schedule";
     case "favorites":

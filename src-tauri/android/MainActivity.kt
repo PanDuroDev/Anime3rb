@@ -144,6 +144,18 @@ class MainActivity : TauriActivity() {
 }
 
 class PlayerUiBridge(private val activity: MainActivity) {
+  private val episodes = EpisodeDownloads(activity)
+
+  @JavascriptInterface
+  fun startEpisodeDownload(link: String, id: String, title: String): Boolean =
+    episodes.start(link, id, title)
+
+  @JavascriptInterface
+  fun episodeDownloadStatus(id: String): String = episodes.status(id)
+
+  @JavascriptInterface
+  fun cancelEpisodeDownload(id: String) = episodes.cancel(id)
+
   @JavascriptInterface
   fun setPlayerUiState(fullscreen: Boolean) {
     activity.setPlayerUiState(fullscreen)

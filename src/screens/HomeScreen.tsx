@@ -36,6 +36,8 @@ export default function HomeScreen({
 }) {
   const [filters, setFilters] = useState<BrowseFilterOptions | null>(null);
   const [discover, setDiscover] = useState<DiscoverSection[]>([]);
+  // The spotlight waits for the top-rated titles, so it never changes its mind on screen.
+  const [spotlightReady, setSpotlightReady] = useState(false);
   const [because, setBecause] = useState<BecauseYouWatched | null>(null);
   const library = usePersonalLibrary();
   const requests = useRef(createLatestRequest<Home>());
@@ -88,6 +90,7 @@ export default function HomeScreen({
       setFilters(options);
       const plans = discoverPlans(options, firstPage.status === "fulfilled" ? firstPage.value?.sortOptions ?? [] : []);
       const loaded: Array<DiscoverSection | null> = plans.map(() => null);
+      if (plans[0]?.key !== "top-rated") setSpotlightReady(true);
       let next = 0;
       const worker = async () => {
         while (live && next < plans.length) {
@@ -100,7 +103,9 @@ export default function HomeScreen({
           } catch {
             loaded[index] = null;
           }
-          if (live) setDiscover(loaded.filter((section): section is DiscoverSection => section !== null));
+          if (!live) return;
+          setDiscover(loaded.filter((section): section is DiscoverSection => section !== null));
+          if (plan.key === "top-rated") setSpotlightReady(true);
         }
       };
       await Promise.all(Array.from({ length: DISCOVER_CONCURRENCY }, worker));
@@ -158,7 +163,7 @@ export default function HomeScreen({
   const recentlyAdded = state.status === "success"
     ? state.data.rails.find((rail) => rail.title === "Recently added")?.items ?? []
     : [];
-  const spotlight = spotlightPick(section("top-rated")?.items ?? recentlyAdded);
+  const spotlight = spotlightReady ? spotlightPick(section("top-rated")?.items ?? recentlyAdded) : null;
   const shelf = (entry: DiscoverSection | undefined) => entry && (
     <Rail
       key={entry.key}
@@ -182,7 +187,9 @@ export default function HomeScreen({
       <header className="catalog-page-heading">
         <h1>Home</h1>
       </header>
-      {spotlight && <HomeSpotlight item={spotlight} onOpen={(item) => open(item.url)} />}
+      {spotlight
+        ? <HomeSpotlight item={spotlight} onOpen={(item) => open(item.url)} />
+        : !spotlightReady && state.status !== "error" && <div className="home-spotlight is-loading" aria-hidden="true" />}
       {/* Local Continue watching stays independent from remote catalog request state. */}
       {watching.length > 0 && (
         <Rail
@@ -203,13 +210,12 @@ export default function HomeScreen({
           onRemove={removeFromHistory}
         />
       )}
-      {state.status === "error" ? (
-        <ErrorState message={state.message} onRetry={retry} />
-      ) : state.status === "loading" ? (
-        <HomeSkeleton />
-      ) : (
+      {state.status === "loading" ? <HomeSkeleton /> : (
         <>
-          {state.data.warnings?.length ? (
+          {/* What's new first, then the person's own shelves, then the catalogue from fresh to broad.
+              Their own shelves don't need the provider, so they stay when it fails. */}
+          {state.status === "error" && <ErrorState message={state.message} onRetry={retry} />}
+          {state.status === "success" && state.data.warnings?.length ? (
             <div className="home-warning" role="status">
               <strong>Some catalog pages could not be loaded.</strong>
               <span>Showing available results. {state.data.warnings.join(" ")}</span>
@@ -227,16 +233,23 @@ export default function HomeScreen({
               onSeeAll={browseTo ? () => browseTo(because.seeAll) : undefined}
             />
           )}
-          {shelf(section("top-rated"))}
-          {shelf(section("new-releases"))}
-          {remoteRail("Recently added")}
-          {otherRemoteRails.map((rail) => (
-            <Rail key={rail.title} title={rail.title} items={rail.items} open={(item) => open(item.url)} />
-          ))}
-          {shelf(section("movies"))}
-          {discover.filter((entry) => entry.key.startsWith("genre-")).map((entry) => shelf(entry))}
+          {state.status === "success" && shelf(section("new-releases"))}
+          {state.status === "success" && shelf(section("top-rated"))}
           {favorites.length > 0 && (
             <Rail title="Your Favorites" items={favorites} open={(item) => open(item.url)} />
+          )}
+          {state.status === "success" && (
+            <>
+              {remoteRail("Recently added")}
+              {otherRemoteRails.map((rail) => (
+                <Rail key={rail.title} title={rail.title} items={rail.items} open={(item) => open(item.url)} />
+              ))}
+              {shelf(section("movies"))}
+              {/* "Because you watched" already shows its genre. */}
+              {discover
+                .filter((entry) => entry.key.startsWith("genre-") && entry.key !== `genre-${because?.seeAll.genre}`)
+                .map((entry) => shelf(entry))}
+            </>
           )}
         </>
       )}

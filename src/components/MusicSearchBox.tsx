@@ -12,6 +12,7 @@ import {
 import { playQueue } from "../lib/music-player";
 import { cleanSearchText } from "../lib/search-text";
 import { Icon } from "./Icon";
+import { exits } from "../lib/motion";
 import MusicArt from "./MusicArt";
 
 /** Songs shown under the field while typing. */
@@ -211,6 +212,7 @@ export default function MusicSearchBox({
     <>
       {active && (
         <div
+          ref={exits.fade}
           className="search-scrim"
           aria-hidden="true"
           data-tauri-drag-region="false"
@@ -270,6 +272,7 @@ export default function MusicSearchBox({
         )}
         {showMenu && (
           <div
+            ref={exits.menu}
             className="search-provider-menu"
             id={menuId}
             role="menu"
@@ -295,6 +298,7 @@ export default function MusicSearchBox({
         )}
         {showPanel && (
           <div
+            ref={exits.menu}
             className="search-suggestions"
             id={listId}
             role="listbox"

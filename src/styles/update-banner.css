@@ -114,8 +114,6 @@
 .update-later { border-color: transparent; background: transparent; color: var(--muted); }
 .update-later:hover:not(:disabled) { border-color: var(--line); background: var(--panel); color: var(--text); }
 .update-later:disabled { opacity: .45; cursor: default; }
-.update-install:active:not(:disabled),
-.update-later:active:not(:disabled) { transform: translateY(1px); }
 
 /* ---------- Update window ---------- */
 .update-window-backdrop {
@@ -251,6 +249,4 @@
   .update-window-spinner { animation: none; }
   .update-install,
   .update-later { transition: none; }
-  .update-install:active:not(:disabled),
-  .update-later:active:not(:disabled) { transform: none; }
 }

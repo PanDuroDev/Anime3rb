@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import ContextMenu, { contextMenuPoint } from "./ContextMenu";
+import EpisodeDownloadMenu from "./EpisodeDownloadMenu";
 import { Icon } from "./Icon";
 import { Img } from "./Img";
 import { animeMetadata, type Card, type Progress } from "../lib/api";
 import { getPreference } from "../lib/preferences";
 import { filterFromRememberedVerdicts, filterLabeledAdultItems } from "../lib/content-visibility";
 import { canonicalAnimeUrlFromEpisode } from "../lib/continue-watching";
+import { canDownloadEpisode, downloadEpisode, removeEpisode, useEpisodeDownloads } from "../lib/episode-downloads";
 import { animeSlugFromUrl } from "../lib/routes";
 import { usePersonalLibrary } from "../lib/use-personal-library";
 import type { PersonalLibraryAnime } from "../lib/use-personal-library";
 import FavoriteButton from "./FavoriteButton";
 import { isOpenableProvider, mediaIdentityFromUrl, mediaIdentityKey, providerIdFromUrl } from "../lib/media-identity";
-import { useDragScroll } from "../lib/use-drag-scroll";
+import { glideBy, useDragScroll } from "../lib/use-drag-scroll";
 
 export function ErrorState({
   message,
@@ -90,6 +92,13 @@ export function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
   };
 }
 
+/** The title a Continue watching card belongs to: the card itself is an episode. */
+function watchedTitleForCard(item: Card, seen: Progress | undefined): PersonalLibraryAnime | null {
+  const anime = watchlistAnimeForCard(item);
+  const url = canonicalAnimeUrlFromEpisode(item.url) ?? seen?.mediaUrl;
+  return anime && url ? { ...anime, url } : null;
+}
+
 function maturityLookupForCard(item: Card): { url: string; name: string; provider: string } | null {
   const anime = watchlistAnimeForCard(item);
   if (!anime) return null;
@@ -153,13 +162,15 @@ function cardMenuRequest(event: ReactMouseEvent, key: string, enabled: boolean):
   return { key, ...contextMenuPoint(event) };
 }
 
-/** The card menu: Favorites and Watchlist, in the app's shared context menu. */
+/** The card menu: Favorites, Watchlist and an episode's download, in the app's shared context menu. */
 function CardContextMenu({
+  item,
   anime,
   x,
   y,
   onClose,
 }: {
+  item: Card;
   anime: PersonalLibraryAnime;
   x: number;
   y: number;
@@ -168,6 +179,13 @@ function CardContextMenu({
   const library = usePersonalLibrary();
   const favorite = library.has("favorites", anime);
   const watchlisted = library.has("watchlist", anime);
+  const downloads = useEpisodeDownloads();
+  const [choosing, setChoosing] = useState(false);
+  const saved = downloads.saved.find((entry) => entry.episode.url === item.url);
+  const job = downloads.jobs.find((entry) => entry.episode.url === item.url);
+  const canDownload = downloads.ready && !saved && (!job || job.status === "failed")
+    && item.url.includes("/episode/") && canDownloadEpisode(item.url);
+  if (choosing) return <EpisodeDownloadMenu url={item.url} name={item.name} x={x} y={y} onClose={onClose} />;
   return (
     <ContextMenu
       x={x}
@@ -186,6 +204,16 @@ function CardContextMenu({
           icon: watchlisted ? "check" : "plus",
           onSelect: () => (watchlisted ? library.remove("watchlist", anime) : library.add("watchlist", anime)),
         },
+        ...(canDownload && job
+          ? [{ label: "Try the download again", icon: "download" as const, onSelect: () => void downloadEpisode(job.anime, job.episode, job.res) }]
+          : []),
+        ...(canDownload && !job
+          ? [{ label: "Download", icon: "download" as const, keepOpen: true, onSelect: () => setChoosing(true) }]
+          : []),
+        // A file that can't be deleted stays on the Downloads page, where it can be tried again.
+        ...(saved
+          ? [{ label: "Remove download", icon: "delete" as const, onSelect: () => void removeEpisode(saved).catch(() => undefined) }]
+          : []),
       ]}
     />
   );
@@ -268,7 +296,7 @@ export function CardGrid({
               <FavoriteButton anime={savedAnime} className="card-favorite" />
             )}
             {savedAnime && contextMenu?.key === cardKey && (
-              <CardContextMenu anime={savedAnime} x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} />
+              <CardContextMenu item={item} anime={savedAnime} x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} />
             )}
             {footer?.(item)}
           </div>
@@ -344,12 +372,7 @@ export function Rail({
   const page = (direction: number) => {
     const box = scroller.current;
     if (!box) return;
-    const reducedMotion = typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    box.scrollBy({
-      left: direction * box.clientWidth * 0.9,
-      behavior: reducedMotion ? "auto" : "smooth",
-    });
+    glideBy(box, direction * box.clientWidth * 0.9);
   };
 
   return (
@@ -389,13 +412,16 @@ export function Rail({
           {visibleItems.map((item) => {
             const seen = progress?.get(item.url);
             const percent = seen && seen.duration ? Math.min(100, (seen.time / seen.duration) * 100) : 0;
-            const savedAnime = title === "Continue watching" ? null : watchlistAnimeForCard(item);
+            // Continue watching keeps its cards clear: Favorites and Watchlist are only in the menu.
+            const isWatching = title === "Continue watching";
+            const savedAnime = isWatching ? null : watchlistAnimeForCard(item);
+            const menuAnime = isWatching ? watchedTitleForCard(item, seen) : savedAnime;
             const inWatchlist = savedAnime ? library.has("watchlist", savedAnime) : false;
             return (
               <div className="rail-item" key={item.url}>
                 <button
                   onContextMenu={(event) => {
-                    const request = cardMenuRequest(event, item.url, Boolean(savedAnime));
+                    const request = cardMenuRequest(event, item.url, Boolean(menuAnime));
                     if (request) setContextMenu(request);
                   }}
                   className="rail-card"
@@ -435,8 +461,8 @@ export function Rail({
                 {!item.episode && savedAnime && (
                   <FavoriteButton anime={savedAnime} className="rail-favorite" />
                 )}
-                {savedAnime && contextMenu?.key === item.url && (
-                  <CardContextMenu anime={savedAnime} x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} />
+                {menuAnime && contextMenu?.key === item.url && (
+                  <CardContextMenu item={item} anime={menuAnime} x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} />
                 )}
                 {onRemove && (
                   <button
