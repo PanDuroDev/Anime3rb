@@ -393,6 +393,8 @@ mod desktop {
             }
         }
         let size = check_video(&part.join("episode.mp4"))?;
+        // On disk for real before it is listed as kept.
+        let _ = std::fs::OpenOptions::new().write(true).open(part.join("episode.mp4")).and_then(|video| video.sync_all());
         std::fs::rename(part.join("episode.mp4"), &file).map_err(|error| format!("The download could not be saved: {error}"))?;
         Ok(size)
     }

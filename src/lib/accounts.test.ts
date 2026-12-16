@@ -23,6 +23,7 @@ import {
   signIn,
   signInToAccount,
   signOut,
+  splitSharedProfileData,
   sweepOrphanProfileKeys,
   updateCurrentProfile,
   validateDisplayName,
@@ -30,6 +31,7 @@ import {
   validatePassword,
   verifyPassword,
 } from "./accounts";
+import { isStorageFullError } from "./storage-warning";
 
 beforeEach(() => {
   localStorage.clear();
@@ -362,5 +364,61 @@ describe("password profiles after a restart", () => {
     expect(getCurrentAccountId()).toBe("guest");
     expect(isProfilePickerRequired()).toBe(true);
     expect(getAccountStorage(account.id).getItem("a3:progress")).toBeNull();
+  });
+});
+
+describe("what belongs to one profile", () => {
+  const newAccount = () => createAccount({ email: "a@example.com", password: "password1", confirmPassword: "password1" });
+  const server = "a3:playback-server:anime3rb:naruto";
+
+  it("keeps music, chosen servers and copies of damaged data in the profile", async () => {
+    const keys = ["music-liked", "music-recent", server, "a3:progress:corrupt:1"];
+    for (const key of keys) getAccountStorage().setItem(key, "guest's");
+    const account = await newAccount();
+    for (const key of keys) {
+      expect(getAccountStorage().getItem(key), key).toBeNull();
+      expect(localStorage.getItem(key), key).toBeNull();
+      getAccountStorage().setItem(key, "mine");
+    }
+    await deleteCurrentAccount("password1", true);
+    expect(Object.keys(localStorage).filter((key) => key.includes(account.id))).toEqual([]);
+    for (const key of keys) expect(getAccountStorage().getItem(key), key).toBe("guest's");
+  });
+
+  it("gives data that was shared to the only profile", () => {
+    initializeAccounts();
+    for (const key of ["music-liked", "music-recent", server]) localStorage.setItem(key, "old");
+    splitSharedProfileData();
+    for (const key of ["music-liked", "music-recent", server]) {
+      expect(getAccountStorage().getItem(key), key).toBe("old");
+      expect(localStorage.getItem(key), key).toBeNull();
+    }
+  });
+
+  it("gives every profile the shared likes, and nobody someone else's history", async () => {
+    const account = await newAccount();
+    for (const key of ["music-liked", "music-recent", server]) localStorage.setItem(key, "old");
+    splitSharedProfileData();
+    for (const id of [account.id, "guest"]) {
+      expect(getAccountStorage(id).getItem("music-liked")).toBe("old");
+      expect(getAccountStorage(id).getItem("music-recent")).toBeNull();
+      expect(getAccountStorage(id).getItem(server)).toBeNull();
+    }
+    expect(localStorage.getItem("music-recent")).toBeNull();
+  });
+
+  it("still names a full device, so the person is told", () => {
+    initializeAccounts();
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    let error: unknown;
+    try { getAccountStorage().setItem("a3:progress", "x"); } catch (caught) { error = caught; } finally { write.mockRestore(); }
+    expect(isStorageFullError(error)).toBe(true);
+  });
+
+  it("deletes a repair backup that names the deleted profile", async () => {
+    const account = await newAccount();
+    localStorage.setItem(ACCOUNTS_STORAGE_KEY + ":repair-backup:1", localStorage.getItem(ACCOUNTS_STORAGE_KEY)!);
+    await deleteCurrentAccount("password1", true);
+    expect(Object.values({ ...localStorage }).join()).not.toContain(account.email);
   });
 });

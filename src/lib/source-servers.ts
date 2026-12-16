@@ -1,3 +1,4 @@
+import { getAccountStorage } from "./accounts";
 import type { Source } from "./api";
 import { preferredSourceOrder } from "./source-quality";
 
@@ -68,7 +69,7 @@ export function playbackServerPreferenceKey(providerId:string,contentId:string):
   } catch { identity=identity.split(/[?#]/,1)[0]; }
   return `a3:playback-server:${encodeURIComponent(normalizedProvider??providerId.trim().toLowerCase())}:${encodeURIComponent(identity)}`;
 }
-function availableStorage():PreferenceStorage|null { try{return typeof localStorage==="undefined"?null:localStorage;}catch{return null;} }
+function availableStorage():PreferenceStorage|null { try{return typeof localStorage==="undefined"?null:getAccountStorage();}catch{return null;} }
 export function readPreferredPlaybackServer(providerId:string,contentId:string,storage:PreferenceStorage|null=availableStorage()):string|null {
   if(!storage||!providerId.trim()||!contentId.trim()) return null;
   try { return safeServerText(storage.getItem(playbackServerPreferenceKey(providerId,contentId)),160).toLowerCase()||null; } catch{return null;}

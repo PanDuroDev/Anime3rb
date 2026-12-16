@@ -509,7 +509,12 @@ export const setEpisodeManualWatched = (
   });
 };
 
-export const removeProgress = (url: string, accountId?: string) => progressStoreFor(accountId).remove(url);
+/**
+ * Takes a list, so it can't be handed to `forEach`: a Set passes each value
+ * twice, and the second one was read as the profile. Nothing was removed, and
+ * cards taken off Continue watching were back at the next start.
+ */
+export const removeProgress = (urls: readonly string[], accountId?: string) => progressStoreFor(accountId).remove(urls);
 
 export const progressEntryFor = (
   url: string,

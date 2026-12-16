@@ -1,12 +1,12 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { ACCOUNT_CHANGE_EVENT, getAccountsStatus, getCurrentAccountId } from "./accounts";
+import { ACCOUNT_CHANGE_EVENT, getCurrentAccountId, keptProfileIds } from "./accounts";
 import type { Anime, Episode, EpisodeData } from "./api";
-import { deviceStore } from "./device-store";
 import { mediaIdentityFromUrl, providerIdFromUrl, sameMediaIdentity } from "./media-identity";
 import { unframe } from "./music-api";
 import { keptStreamUrl } from "./cno-media-loader";
 import { IS_IOS } from "./platform";
+import { episodeRecords as transaction } from "./profile-downloads";
 
 /* Episodes kept on this device to watch offline. Anime3rb has download links of
    its own, behind its browser check; only its free qualities are offered. The
@@ -52,7 +52,6 @@ export type EpisodeDownloads = { saved: SavedEpisode[]; jobs: EpisodeJob[]; read
 
 const EMPTY: EpisodeDownloads = { saved: [], jobs: [], ready: false, error: null };
 const SESSION_START = Date.now();
-const transaction = deviceStore("anime3rb-episodes", "episodes");
 const listeners = new Set<() => void>();
 const cancelled = new Set<string>();
 let state = EMPTY;
@@ -76,11 +75,8 @@ function emit(patch: Partial<EpisodeDownloads>) {
 async function sweepFiles(): Promise<Set<string> | null> {
   try {
     const records = await transaction<Saved[]>("readonly", (store) => store.getAll() as IDBRequest<Saved[]>);
-    const status = getAccountsStatus();
-    const kept = status.corrupt
-      ? records
-      : records.filter(({ accountId }) =>
-          accountId === status.current.id || status.accounts.some(({ id }) => id === accountId));
+    const profiles = keptProfileIds();
+    const kept = profiles ? records.filter(({ accountId }) => profiles.has(accountId)) : records;
     return new Set(await invoke<string[]>("episode_files_sweep", { keep: kept.map((entry) => entry.file) }));
   } catch {
     return null;
@@ -238,6 +234,12 @@ async function keep(job: EpisodeJob, accountId: string) {
   const cover = anime.image
     ? await invoke<ArrayBuffer>("image_bytes", { url: anime.image }).then((bytes) => unframe(bytes, "image")).catch(() => undefined)
     : undefined;
+  // Cancelled as it finished, or its profile was deleted meanwhile.
+  const profiles = keptProfileIds();
+  if (cancelled.has(file) || (profiles && !profiles.has(accountId))) {
+    await invoke("episode_file_remove", { id: file }).catch(() => undefined);
+    throw new Error("Cancelled");
+  }
   const addedAt = Date.now();
   const record: Saved = { key: keyOf(episode.url, accountId), accountId, file, anime, episode, res, size, kind, cover, addedAt };
   try {

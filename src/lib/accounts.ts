@@ -1,5 +1,8 @@
 import { deleteAvatarAssets, sweepOrphanAvatarAssets } from "./avatar-assets.ts";
 import { isBundledAvatarId } from "./avatars.ts";
+import { deleteProfileDownloads, sweepOrphanDownloads } from "./profile-downloads.ts";
+import { isStorageFullError } from "./storage-warning.ts";
+import { journaled } from "./write-journal.ts";
 
 export const ACCOUNTS_STORAGE_KEY = "a3:accounts";
 export const ACCOUNT_CHANGE_EVENT = "anime3rb:accounts-change";
@@ -26,6 +29,10 @@ const PROFILE_KEYS = new Set([
   "a3:backup-transaction",
 ]);
 const LEGACY_KEYS = [...PROFILE_KEYS];
+const LIKED_MUSIC_KEY = "music-liked";
+const RECENT_MUSIC_KEY = "music-recent";
+const PLAYBACK_SERVER_PREFIX = "a3:playback-server:";
+
 const PASSWORD_ITERATIONS = 210_000;
 const PASSWORD_SALT_BYTES = 16;
 const PASSWORD_HASH_BYTES = 32;
@@ -85,8 +92,21 @@ function localStorageOrThrow(): Storage {
   if (typeof globalThis.localStorage === "undefined") {
     throw new Error("Local storage is unavailable in this browser context.");
   }
-  return globalThis.localStorage;
+  return journaled(globalThis.localStorage);
 }
+
+const isCorruptCopyKey = (key: string) => LEGACY_KEYS.some((known) => key.startsWith(known + ":corrupt:"));
+
+/** Whether a key belongs to one profile. Anything else is the device's own. */
+function isProfileKey(key: string): boolean {
+  return PROFILE_KEYS.has(key) || key === LIKED_MUSIC_KEY || key === RECENT_MUSIC_KEY ||
+    key.startsWith(PLAYBACK_SERVER_PREFIX) ||
+    // Copies of damaged data are that profile's data too.
+    isCorruptCopyKey(key);
+}
+
+const profileKey = (accountId: string, key: string) =>
+  PROFILE_STORAGE_PREFIX + accountId + ":" + (key.startsWith("a3:") ? key.slice(3) : key);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -520,11 +540,10 @@ export function getAccountStorage(accountId = getCurrentAccountId()): Storage {
       return keys[index] ? keys[index].slice(prefix.length) : null;
     },
     getItem(key: string) {
-      if (!PROFILE_KEYS.has(key)) return storage.getItem(key);
-      return storage.getItem(PROFILE_STORAGE_PREFIX + accountId + ":" + key.slice(3));
+      return storage.getItem(isProfileKey(key) ? profileKey(accountId, key) : key);
     },
     setItem(key: string, value: string) {
-      if (!PROFILE_KEYS.has(key)) {
+      if (!isProfileKey(key)) {
         storage.setItem(key, value);
         return;
       }
@@ -534,13 +553,17 @@ export function getAccountStorage(accountId = getCurrentAccountId()): Storage {
         throw new Error("The active profile changed before this data could be saved.");
       }
       try {
-        storage.setItem(PROFILE_STORAGE_PREFIX + accountId + ":" + key.slice(3), value);
-      } catch {
-        throw new Error("Device storage is full. Free some space before saving profile data.");
+        storage.setItem(profileKey(accountId, key), value);
+      } catch (error) {
+        if (!isStorageFullError(error)) throw error;
+        // Keeps its name: the stores tell the user about a full device by it.
+        const full = new Error("Device storage is full. Free some space before saving profile data.");
+        full.name = "QuotaExceededError";
+        throw full;
       }
     },
     removeItem(key: string) {
-      if (!PROFILE_KEYS.has(key)) {
+      if (!isProfileKey(key)) {
         storage.removeItem(key);
         return;
       }
@@ -549,7 +572,7 @@ export function getAccountStorage(accountId = getCurrentAccountId()): Storage {
       if (activeId !== accountId || !current.accounts.some((account) => account.id === accountId)) {
         throw new Error("The active profile changed before this data could be removed.");
       }
-      storage.removeItem(PROFILE_STORAGE_PREFIX + accountId + ":" + key.slice(3));
+      storage.removeItem(profileKey(accountId, key));
     },
   };
 }
@@ -770,7 +793,9 @@ export async function deleteCurrentAccount(password: string, confirmed: boolean)
   if (leftover.length) {
     throw new Error("Some profile data could not be removed. Delete the account again to finish cleanup.");
   }
+  deleteRepairBackupsOf(storage, current.id);
   await deleteAvatarAssets(current.id);
+  await deleteProfileDownloads(current.id);
   emitAccountsChanged();
 }
 
@@ -788,6 +813,61 @@ function accountIdsInRepairBackups(storage: Storage): Set<string> {
     }
   }
   return ids;
+}
+
+/**
+ * A repair backup holds every profile's email and password hash. One that
+ * names a deleted profile goes too, unless it is all that is left of another.
+ */
+function deleteRepairBackupsOf(storage: Storage, accountId: string): void {
+  const known = new Set(readStore().accounts.map((account) => account.id)).add(accountId);
+  if ([...accountIdsInRepairBackups(storage)].some((id) => !known.has(id))) return;
+  Array.from({ length: storage.length }, (_, index) => storage.key(index))
+    .filter((key): key is string => Boolean(key?.startsWith(REPAIR_BACKUP_PREFIX)) && Boolean(storage.getItem(key!)?.includes(accountId)))
+    .forEach((key) => storage.removeItem(key));
+}
+
+/**
+ * Every profile whose data must stay: those in the index, and those a Repair
+ * could not bring back. Null when the index can't be read, so nothing is swept.
+ */
+export function keptProfileIds(store?: AccountsStore): Set<string> | null {
+  try {
+    const ids = new Set((store ?? readStore()).accounts.map((account) => account.id));
+    for (const id of accountIdsInRepairBackups(localStorageOrThrow())) ids.add(id);
+    return ids;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Liked and recent music, and the server chosen for each title, used to be in
+ * one place for every profile. Call once at startup. Every profile keeps the
+ * likes it could see. What was played or watched can't be told apart, so it
+ * stays only where there is nobody else to see it. Copies of damaged data may
+ * be all that is left of something, so those are never deleted here.
+ */
+export function splitSharedProfileData(): void {
+  try {
+    const storage = localStorageOrThrow();
+    const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+      .filter((key): key is string => key === LIKED_MUSIC_KEY || key === RECENT_MUSIC_KEY ||
+        Boolean(key?.startsWith(PLAYBACK_SERVER_PREFIX)) || isCorruptCopyKey(key ?? ""));
+    if (!keys.length) return;
+    const ids = readStore().accounts.map((account) => account.id);
+    for (const key of keys) {
+      const value = storage.getItem(key);
+      const owners = key === LIKED_MUSIC_KEY || ids.length === 1 ? ids : [];
+      for (const id of owners) {
+        const target = profileKey(id, key);
+        if (value !== null && storage.getItem(target) === null) storage.setItem(target, value);
+      }
+      if (owners.length || !isCorruptCopyKey(key)) storage.removeItem(key);
+    }
+  } catch {
+    // Damaged accounts or a full device: tried again at the next start.
+  }
 }
 
 /** Every account in a damaged index that can still be used as is. */
@@ -815,12 +895,9 @@ function salvageAccounts(raw: string): LocalAccount[] {
 /** Remove profile keys that belong to an account no longer in the index. */
 export function sweepOrphanProfileKeys(store?: AccountsStore): void {
   try {
-    const current = store ?? readStore();
+    const known = keptProfileIds(store);
+    if (!known) return;
     const storage = localStorageOrThrow();
-    const known = new Set(current.accounts.map((account) => account.id));
-    // Accounts a Repair could not bring back still own their data: it stays
-    // until the user deletes it, never swept as an orphan.
-    for (const id of accountIdsInRepairBackups(storage)) known.add(id);
     const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
       .filter((key): key is string => Boolean(key?.startsWith(PROFILE_STORAGE_PREFIX)));
     for (const key of keys) {
@@ -834,13 +911,11 @@ export function sweepOrphanProfileKeys(store?: AccountsStore): void {
   }
 }
 
-export function sweepOrphanAssets(store?: AccountsStore): Promise<void> {
-  try {
-    const current = store ?? readStore();
-    return sweepOrphanAvatarAssets(current.accounts.map((account) => account.id));
-  } catch {
-    return Promise.resolve();
-  }
+/** Pictures, episodes and songs of profiles that no longer exist. */
+export async function sweepOrphanAssets(store?: AccountsStore): Promise<void> {
+  const known = keptProfileIds(store);
+  if (!known) return;
+  await Promise.all([sweepOrphanAvatarAssets([...known]), sweepOrphanDownloads(known)]);
 }
 
 export function isProfilePickerRequired(): boolean {
