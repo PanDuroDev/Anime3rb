@@ -1031,6 +1031,9 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
     let servers = resolve_servers(&watch, servers).await;
     let sources =
         crate::providers::embeds::prefer_own_player(sources_from_servers(servers)?, &format!("{BASE}/")).await;
+    if sources.is_empty() {
+        return Err("TopCinema no longer has a working video for this title. Try another provider.".to_owned());
+    }
     Ok(EpisodeData {
         sources,
         poster,
