@@ -189,3 +189,7 @@ export function downloadOf({ saved, jobs }: Downloads, id: string): { state: Dow
   if (!job) return { state: "none", progress: 0 };
   return { state: job.status, progress: job.total ? Math.min(1, job.received / job.total) : 0 };
 }
+
+export function hasRunningDownload(): boolean {
+  return state.jobs.some((job) => job.status !== "failed");
+}

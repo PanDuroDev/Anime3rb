@@ -1,0 +1,89 @@
+/* Sleep mode: the question, the black screen after it, and its place in the
+   player. Always dark, whatever the theme: it is shown in a dark room. */
+.sleep-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  overflow: auto;
+  background: rgba(0, 0, 0, .72);
+}
+/* In full screen it sits inside the player, which may have hidden the pointer. */
+.player.cursor-hidden .sleep-backdrop,
+.player.cursor-hidden .sleep-backdrop * { cursor: default !important; }
+.sleep-dialog {
+  display: grid;
+  justify-items: center;
+  width: min(320px, 100%);
+  padding: 20px;
+  border-radius: 20px;
+  background: #161617;
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .14);
+  color: #d6d6d8;
+  text-align: center;
+}
+.sleep-dialog h2 { margin: 8px 0 2px; font-size: 17px; font-weight: 600; }
+.sleep-dialog p { margin: 0; color: #a1a1a6; font-size: 13px; line-height: 1.45; }
+.sleep-dialog .sleep-count { font-variant-numeric: tabular-nums; }
+.sleep-actions { display: grid; gap: 8px; width: 100%; margin-top: 16px; }
+.sleep-actions button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: #2a2a2c;
+  color: #d6d6d8;
+  font-size: 15px;
+  font-weight: 500;
+}
+.sleep-actions button:hover { background: #363638; }
+.sleep-actions .is-main { background: #48484c; color: #f2f2f4; }
+.sleep-actions .is-main:hover { background: #545458; }
+.sleep-actions button:focus-visible { outline: 2px solid #8e8e93; outline-offset: 2px; }
+/* A phone on its side has little height. */
+@media (max-height: 380px) {
+  .sleep-dialog { width: min(520px, 100%); padding: 14px; }
+  .sleep-actions { grid-template-columns: repeat(3, 1fr); margin-top: 12px; }
+  .sleep-actions button { padding-inline: 6px; font-size: 13px; }
+}
+
+.sleep-dark {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483001;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  outline: none;
+  cursor: none;
+}
+
+/* On a computer the app cannot dim the screen, so it dims the picture. */
+.sleep-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease;
+}
+.sleep-dim.is-on { opacity: .4; }
+
+.player .controls .sleep-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  width: auto;
+  padding-inline: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.player .controls .sleep-chip svg { width: 17px; height: 17px; }
+.player .sleep-status { line-height: 1.55; }

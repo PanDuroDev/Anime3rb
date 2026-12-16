@@ -250,3 +250,37 @@ describe("EmbeddedPlayer", () => {
     }
   });
 });
+
+it("lowers an embedded player only after it tells its volume, and leaves a hand-set one alone", () => {
+  const onVolumeSet = vi.fn();
+  const sleep = { active: true, fading: true, cap: 0.25, startCap: 0.25 };
+  const props = { target, title: "Sleep source", episodeUrl, onVolumeSet };
+  const view = render(<EmbeddedPlayer {...props} sleep={sleep} />);
+  const source = (screen.getByTitle("Sleep source") as HTMLIFrameElement).contentWindow!;
+  const postMessage = vi.fn();
+  Object.defineProperty(source, "postMessage", { configurable: true, value: postMessage });
+  const say = (data: object) => act(() => {
+    window.dispatchEvent(new MessageEvent("message", { origin: "null", source, data: { context: "player.js", ...data } }));
+  });
+  const told = () => postMessage.mock.calls.map(([payload]) => JSON.parse(String(payload)))
+    .filter(({ method }) => /Volume/.test(method)).map(({ method, value }) => value ?? method);
+  const answer = (value: number) => say({ event: "getVolume", listener: "kurogane-volume", value });
+
+  say({ event: "ready" });
+  expect(told()).toEqual(["getVolume"]);
+  answer(80);
+  expect(told()).toEqual(["getVolume", 25]);
+  view.rerender(<EmbeddedPlayer {...props} sleep={{ ...sleep, cap: 0.2 }} />);
+  answer(25);
+  expect(told()).toEqual(["getVolume", 25, "getVolume", 20]);
+  view.rerender(<EmbeddedPlayer {...props} sleep={{ ...sleep, active: false, fading: false }} />);
+  answer(20);
+  expect(told().slice(-1)[0]).toBe(80);
+
+  view.rerender(<EmbeddedPlayer {...props} sleep={sleep} />);
+  answer(80);
+  view.rerender(<EmbeddedPlayer {...props} sleep={{ ...sleep, cap: 0.2 }} />);
+  answer(60);
+  expect(onVolumeSet).toHaveBeenCalledOnce();
+  expect(told().slice(-1)[0]).toBe("getVolume");
+});

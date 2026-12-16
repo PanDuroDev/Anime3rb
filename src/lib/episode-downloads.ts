@@ -342,3 +342,7 @@ export function useEpisodeDownloads(): EpisodeDownloads {
   }, []);
   return useSyncExternalStore(subscribe, () => state, () => state);
 }
+
+export function hasRunningEpisodeDownload(): boolean {
+  return state.jobs.some((job) => job.status !== "failed");
+}
