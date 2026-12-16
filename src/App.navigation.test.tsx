@@ -800,6 +800,8 @@ it.each([
   // The drawer button stands in for a missing sidebar, never beside one.
   expect(screen.queryByRole("button", { name: "Open navigation" }) !== null).toBe(!sidebar && account);
   expect(document.querySelector(".topbar .window-controls")).not.toBeNull();
+  // Pages with nothing but the window buttons have no bar behind them.
+  expect(document.querySelector(".app")!.getAttribute("data-topbar")).toBe(account ? null : "buttons");
 });
 
 it("turns the top bar to glass only while the page is scrolled", async () => {

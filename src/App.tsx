@@ -1164,7 +1164,7 @@ export default function App() {
         data-maximized={windowMaximized ? "true" : undefined}
         data-phone-nav={phoneNavVisible ? "true" : "false"}
         data-phone-place={phonePlace ?? undefined}
-        data-topbar={topbarVisible ? undefined : "none"}
+        data-topbar={!topbarVisible ? "none" : gate ? "buttons" : undefined}
         data-platform={IS_IOS ? "ios" : nativeWindowControls ? "macos" : undefined}
         data-music={musicLoaded && !isWatchKind(view.kind) ? "on" : undefined}
       >

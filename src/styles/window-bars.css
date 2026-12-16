@@ -51,6 +51,19 @@ html:not([data-anime3rb-cinema="true"]) body .app[data-tauri-windows="true"][dat
 }
 .app[data-tauri-windows="true"] #main-content::-webkit-scrollbar-track { margin-top: calc(var(--bar-height) + 2px); }
 
+/* Signing in and choosing a profile show the window buttons alone, with no bar
+   behind them. Who's watching? fills the window up to its top edge, so its
+   background runs behind the buttons and the profiles stay centred. */
+html body .app.app[data-topbar="buttons"] .topbar { height: var(--bar-height); min-height: var(--bar-height); padding-block: 0; }
+html body .app[data-topbar="buttons"] .topbar::before { display: none; }
+html body .app.app[data-topbar="buttons"][data-shell][data-shell] .app-main > #main-content:has(> .profile-picker) {
+  margin-top: calc(-1 * var(--bar-height));
+  padding-top: 0;
+}
+html body .app.app[data-topbar="buttons"][data-shell][data-shell] #main-content > .profile-picker {
+  padding-block: max(clamp(24px, 6vh, 64px), calc(var(--bar-height) + 8px));
+}
+
 /* What is in it, outside phones: one quiet row, 30px tall. */
 .app:not([data-shell="phone"]) .brand { gap: 8px; min-height: 36px; font-size: 15px; font-weight: 600; }
 .app:not([data-shell="phone"]) .brand b { font-weight: inherit; }
