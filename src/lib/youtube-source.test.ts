@@ -27,7 +27,6 @@ const found = (songs: unknown[], videos: unknown[]) =>
 /** What Rust answers, by command. */
 let rust: Record<string, (args: Record<string, unknown>) => unknown>;
 let source: typeof import("./youtube-source");
-let api: typeof import("./music-api");
 beforeEach(async () => {
   vi.resetModules();
   vi.clearAllMocks();
@@ -37,7 +36,6 @@ beforeEach(async () => {
   mocks.invoke.mockImplementation((command: string, args: Record<string, unknown>) => Promise.resolve(rust[command](args)));
   mocks.create.mockResolvedValue({ music: { search: mocks.search, getPlaylist: mocks.getPlaylist }, actions: { execute: mocks.execute } });
   source = await import("./youtube-source");
-  api = await import("./music-api");
 });
 
 it("lists songs before videos, without repeats or rows that don't play", async () => {
@@ -74,36 +72,9 @@ it("reads the daily chart of a country and leaves Shorts out", async () => {
     { id: "VL3", title: { text: "Daily Top Music Videos - Japan" } },
   ] }]]]) });
   mocks.getPlaylist.mockResolvedValue({ contents: [video("x1FV6IrjZCY", "Song", "A"), video("EgmXTmj62ic", "Short", "B", 30)] });
-  const sections = await source.youTubeCharts("JP");
+  const found = vi.fn();
+  const sections = await source.youTubeCharts("JP", found);
+  expect(found).toHaveBeenCalledWith("JP", "3");
   expect(mocks.getPlaylist).toHaveBeenCalledWith("VL3");
   expect(sections.map((section) => [section.id, section.tracks.length])).toEqual([["top-tracks", 1]]);
-});
-
-const empty = { tracks: [], stations: [], unavailable: [] };
-const searches = () => mocks.invoke.mock.calls.filter(([command]) => command === "music_search").map(([, args]) => [args.source, args.skipYoutube]);
-
-it("never spends the shared quota while youtube.js answers", async () => {
-  found([song("TqyfmFaZlqw", "Gurenge")], []);
-  rust.music_search = () => empty;
-  expect((await api.musicSearch("gurenge")).tracks).toHaveLength(1);
-  expect(searches()).toEqual([[null, true]]);
-});
-
-it("falls back to Rust for YouTube, then to Audius", async () => {
-  mocks.search.mockRejectedValue(new Error("blocked"));
-  rust.music_search = ({ source: from }) => from === "youtube"
-    ? { ...empty, unavailable: ["youtube"] }
-    : from === "audius" ? { ...empty, tracks: [{ id: "audius:1", source: "audius", title: "T", artist: "A" }] } : empty;
-  const result = await api.musicSearch("gurenge");
-  expect(result.tracks.map((track) => track.id)).toEqual(["audius:1"]);
-  expect(result.unavailable).toEqual(["youtube"]);
-  expect(searches()).toEqual(expect.arrayContaining([[null, true], ["youtube", false], ["audius", false]]));
-});
-
-it("asks for the Data API's charts only when youtube.js has none", async () => {
-  mocks.execute.mockRejectedValue(new Error("blocked"));
-  rust.music_home = () => ({ sections: [], unavailable: [] });
-  await api.musicHome("SA");
-  const asked = mocks.invoke.mock.calls.filter(([command]) => command === "music_home").map(([, args]) => args.skipYoutube);
-  expect(asked).toEqual([true, false]);
 });

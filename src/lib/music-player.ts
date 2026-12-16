@@ -5,7 +5,6 @@ import {
   itemSubtitle,
   itemTitle,
   musicStream,
-  musicYouTubeAudio,
   type PlayableItem,
 } from "./music-api";
 import { downloadedFile } from "./music-downloads";
@@ -20,6 +19,7 @@ import {
   setYouTubeVolume,
   youTubeReady,
 } from "./youtube-player";
+import { prepareSound, soundAvailable, soundReady, youTubeSound } from "./youtube-provider";
 
 /*
  * One audio element for the whole app, outside React, so music keeps playing
@@ -135,12 +135,16 @@ export function useMusicPlayer(): MusicPlayerState {
 
 export const currentItem = (value = state): PlayableItem | null => value.queue[value.index] ?? null;
 
-/** The YouTube song playing as plain audio because YouTube's player refused it. */
+/** The YouTube song playing as a file instead of in YouTube's own player. */
 let directId: string | null = null;
+/** Where it takes over, until the file is loaded. */
+let directStart = 0;
 
 /** Whether YouTube's own player plays this. */
 const isYouTube = (item: PlayableItem | null | undefined): boolean =>
   item?.kind === "track" && item.track.source === "youtube" && item.track.id !== directId;
+/** Whether this song stops when the app leaves a phone's screen. */
+export const needsScreen = () => isYouTube(currentItem());
 const youTubeId = (item: PlayableItem) => (item.kind === "track" ? item.track.id.slice("youtube:".length) : "");
 
 /* YouTube reports its time a few times a second; between reports the time
@@ -154,6 +158,7 @@ export function currentTime(): number {
     const time = youTubeClock.time + Math.min(running, 2);
     return state.duration ? Math.min(time, state.duration) : time;
   }
+  if (directId && !audio?.src) return directStart;
   return audio?.currentTime ?? state.position;
 }
 
@@ -170,6 +175,7 @@ function element(): HTMLAudioElement {
     lastTick = now;
     emit({ position: audio!.currentTime });
     updatePositionState();
+    void prepareSongs(audio!.currentTime);
   });
   audio.addEventListener("durationchange", () => {
     const value = audio!.duration;
@@ -193,7 +199,6 @@ function releaseObjectUrl() {
 async function sourceFor(item: PlayableItem): Promise<string> {
   if (item.kind === "station") return item.station.url;
   const file = item.track.source === "local" ? await localTrackFile(item.track.id)
-    : item.track.source === "youtube" ? await musicYouTubeAudio(item.track)
     : await downloadedFile(item.track.id);
   if (file) {
     releaseObjectUrl();
@@ -209,24 +214,32 @@ async function sourceFor(item: PlayableItem): Promise<string> {
 const YOUTUBE_START_MS = 12_000;
 let startTimer: number | undefined;
 
+/** The app is off the screen of a phone, where YouTube's own player stops. */
+const awayOnPhone = () => typeof document !== "undefined" && document.hidden && Boolean(window.Anime3rbAndroid);
+
 /**
- * A song YouTube's player can't play, as audio found by yt-dlp. Computers
- * only, and only once yt-dlp is there; otherwise the song fails as before.
+ * Plays a YouTube song as a file from yt-dlp: one prepared before its turn,
+ * one YouTube's player refuses, or any while a phone's screen is elsewhere.
+ * YouTube's player is closed first, so the two are never heard together.
  */
-async function loadDirectly(item: PlayableItem, token: number, reason: string) {
+async function loadDirectly(item: PlayableItem & { kind: "track" }, token: number, reason: string, at = 0) {
   closeYouTube();
-  if (navigator.onLine === false) {
+  if (navigator.onLine === false && !soundReady(item.track.id)) {
     fail(reason);
     return;
   }
-  const at = youTubeClock.time;
-  emit({ status: "loading", error: null });
+  const media = element();
+  media.pause();
+  media.removeAttribute("src");
+  directId = item.track.id;
+  directStart = at;
+  emit({ status: wanted ? "loading" : "paused", error: null });
   try {
-    const src = await sourceFor(item);
+    const song = await youTubeSound(item.track);
     if (token !== loadToken) return;
-    directId = itemId(item);
-    const media = element();
-    media.src = src;
+    releaseObjectUrl();
+    objectUrl = URL.createObjectURL(song);
+    media.src = objectUrl;
     media.currentTime = at;
     if (!wanted) {
       emit({ status: "paused" });
@@ -241,7 +254,34 @@ async function loadDirectly(item: PlayableItem, token: number, reason: string) {
   }
 }
 
-function loadFromYouTube(item: PlayableItem, token: number, start = 0, retried = false) {
+/** Into a song before the next one is fetched, so skipping through doesn't fetch them all. */
+const PREPARE_AFTER_S = 8;
+let preparedFor = 0;
+let movedFor = 0;
+
+/**
+ * Called as a song plays. Readies the next YouTube song; on a phone, also
+ * moves this one from YouTube's player to a file, so that it goes on when
+ * the app leaves the screen.
+ */
+async function prepareSongs(position: number) {
+  const token = loadToken;
+  const item = currentItem();
+  if (preparedFor === token || !item || state.status !== "playing") return;
+  const embedded = isYouTube(item);
+  if (position < PREPARE_AFTER_S && !(embedded && window.Anime3rbAndroid)) return;
+  if (embedded && window.Anime3rbAndroid && item.kind === "track" && soundAvailable() && movedFor !== token) {
+    movedFor = token;
+    const ready = await youTubeSound(item.track).then(() => true, () => false);
+    if (token !== loadToken) return;
+    if (ready && isYouTube(item)) void loadDirectly(item, token, "YouTube couldn't play this song.", currentTime());
+  }
+  const following = state.queue[followingIndex()];
+  const waits = following?.kind === "track" && following.track.source === "youtube" && !prepareSound(following.track);
+  if (!waits) preparedFor = token;
+}
+
+function loadFromYouTube(item: PlayableItem & { kind: "track" }, token: number, start = 0, retried = false) {
   let remembered = false;
   let lastTick = 0;
   let started = false;
@@ -259,7 +299,7 @@ function loadFromYouTube(item: PlayableItem, token: number, start = 0, retried =
     if (token !== loadToken || started || !wanted) return;
     // Loaded but not started: the system wants a press first.
     if (youTubeReady()) emit({ status: "paused" });
-    else if (!retry()) void loadDirectly(item, token, "YouTube isn't answering. Check your connection.");
+    else if (!retry()) void loadDirectly(item, token, "YouTube isn't answering. Check your connection.", youTubeClock.time);
   }, YOUTUBE_START_MS);
   youTubeClock = { time: start, at: performance.now() };
   loadYouTube(youTubeId(item), {
@@ -296,6 +336,7 @@ function loadFromYouTube(item: PlayableItem, token: number, start = 0, retried =
       lastTick = now;
       emit({ position: seconds, ...(duration > 0 ? { duration } : {}) });
       updatePositionState();
+      void prepareSongs(seconds);
     },
     onError: (code) => {
       if (token !== loadToken) return;
@@ -306,7 +347,7 @@ function loadFromYouTube(item: PlayableItem, token: number, start = 0, retried =
       if (code === 100) fail("This video was removed from YouTube.");
       else void loadDirectly(item, token, code === 101 || code === 150
         ? "The owner of this video doesn't allow it to play outside YouTube."
-        : "YouTube couldn't play this song.");
+        : "YouTube couldn't play this song.", youTubeClock.time);
     },
   }, { volume: state.volume, muted: state.muted, start });
 }
@@ -323,8 +364,10 @@ async function load(index: number, autoplay = true) {
   media.pause();
   emit({ index, status: "loading", error: null, position: 0, duration: item.kind === "track" ? item.track.durationSeconds ?? 0 : 0 });
   void updateMediaSession(item);
-  if (isYouTube(item)) {
-    loadFromYouTube(item, token);
+  if (item.kind === "track" && item.track.source === "youtube") {
+    if (soundReady(item.track.id) || (awayOnPhone() && soundAvailable())) {
+      void loadDirectly(item, token, "YouTube couldn't play this song.");
+    } else loadFromYouTube(item, token);
     return;
   }
   closeYouTube();
@@ -367,7 +410,7 @@ function fail(message: string) {
 
 async function onError() {
   const item = currentItem();
-  // A song from yt-dlp is already whole; loadDirectly says what went wrong.
+  // A file from yt-dlp is already whole; loadDirectly says what went wrong.
   if (!item || !audio?.src || itemId(item) === directId || isYouTube(item)) return;
   const token = loadToken;
   // Signed stream links expire; one fresh link is tried before giving up.
@@ -389,12 +432,11 @@ async function onError() {
 }
 
 /**
- * YouTube's player stops when the app leaves the screen on a phone, and its
- * terms don't allow playing on there, so songs from it are passed over until
- * the app is back.
+ * YouTube's player stops when the app leaves the screen on a phone. Without
+ * yt-dlp, songs that need it are passed over until the app is back.
  */
 const passedOver = (item: PlayableItem) =>
-  typeof document !== "undefined" && document.hidden && Boolean(window.Anime3rbAndroid) && isYouTube(item);
+  awayOnPhone() && isYouTube(item) && !soundAvailable() && !(item.kind === "track" && soundReady(item.track.id));
 
 /** The place in the queue of the song after this one, or -1. */
 function followingIndex(): number {

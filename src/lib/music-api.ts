@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { cachedRequest, expireRequest } from "./request-cache";
 import { cleanSearchText } from "./search-text";
-import { youTubeCharts, youTubeSearch } from "./youtube-source";
+import { chartsFromYouTube, searchYouTube, wakeYouTube } from "./youtube-provider";
 
 /** Where a song comes from. */
 export type MusicSource = "youtube" | "audius" | "animethemes" | "local";
@@ -152,35 +152,31 @@ export function withSavedCharts(home: MusicHome, country: string, now = Date.now
 /** An answer with a source missing is asked for again soon. */
 const freshFor = (full: number) => (answer: { unavailable: string[] }) => (answer.unavailable.length ? 60 * 1000 : full);
 
-const without = (what: string) => (error: unknown) => {
-  console.warn(`youtube.js could not get ${what}`, error);
-  return null;
-};
+const askSearch = (query: string, source: MusicSearchSource | null, skipYoutube = false) =>
+  invoke<MusicSearchResult>("music_search", { query, source, countryCode: localeCountryCode() ?? null, skipYoutube });
 
-/** YouTube's charts through youtube.js; Rust asks the Data API when that fails. */
 async function fetchHome(country: string | undefined): Promise<MusicHome> {
-  const ask = (skipYoutube: boolean) => invoke<MusicHome>("music_home", { countryCode: country ?? null, skipYoutube });
-  const [home, charts] = await Promise.all([ask(true), youTubeCharts(country).catch(without("the charts"))]);
-  return charts ? { ...home, sections: [...charts, ...home.sections] } : ask(false);
+  const ask = (withoutYoutube: boolean) => invoke<MusicHome>("music_home", { countryCode: country ?? null, withoutYoutube });
+  const charts = chartsFromYouTube(country).catch(() => null);
+  const home = await ask(false);
+  const sections = await charts;
+  if (sections) return { ...home, sections: [...sections, ...home.sections] };
+  // Without YouTube, Audius still has full songs.
+  return ask(true);
 }
 
-/** youtube.js first; when it fails, Rust tries yt-dlp and then the Data API. */
 async function fetchSearch(query: string, source: MusicSearchSource | undefined): Promise<MusicSearchResult> {
-  const country = localeCountryCode();
-  const ask = (from: MusicSearchSource | null, skipYoutube: boolean) =>
-    invoke<MusicSearchResult>("music_search", { query, source: from, countryCode: country ?? null, skipYoutube });
-  if (!query || (source && source !== "youtube")) return ask(source ?? null, false);
+  if (!query || (source && source !== "youtube")) return askSearch(query, source ?? null);
   const none: MusicSearchResult = { tracks: [], stations: [], unavailable: [] };
   const fromYouTube = async (): Promise<MusicSearchResult> => {
-    const tracks = await youTubeSearch(query, country).catch(without("songs"));
-    if (tracks) return { ...none, tracks };
-    const found = await ask("youtube", false);
-    if (source || !found.unavailable.includes("youtube")) return found;
-    // Without YouTube, Audius still has full songs.
-    const audius = await ask("audius", false);
-    return { ...audius, unavailable: [...found.unavailable, ...audius.unavailable] };
+    try {
+      return { ...none, tracks: await searchYouTube(query, localeCountryCode()) };
+    } catch {
+      const others = source ? none : await askSearch(query, "audius");
+      return { ...others, unavailable: ["youtube", ...others.unavailable] };
+    }
   };
-  const [songs, rest] = await Promise.all([fromYouTube(), source ? none : ask(null, true)]);
+  const [songs, rest] = await Promise.all([fromYouTube(), source ? none : askSearch(query, null, true)]);
   return {
     tracks: [...songs.tracks, ...rest.tracks],
     stations: rest.stations,
@@ -190,6 +186,7 @@ async function fetchSearch(query: string, source: MusicSearchSource | undefined)
 
 /** Asks every source again, for "Try again". */
 export function refreshMusicHome(countryCode = localeCountryCode()) {
+  wakeYouTube();
   expireRequest(`music:home:${countryCode ?? ""}`);
   return musicHome(countryCode);
 }
@@ -219,10 +216,6 @@ export const musicSearch = (query: string, source?: MusicSearchSource) => {
 /** Stream URLs are signed and expire, so they are never cached. */
 export const musicStream = (track: Pick<MusicTrack, "id" | "title" | "anime">) =>
   invoke<MusicStream>("music_stream", { id: track.id, title: track.title, anime: track.anime ?? null });
-
-/** A YouTube song as a file, for when YouTube's player refuses it. Computers only. */
-export const musicYouTubeAudio = async (track: Pick<MusicTrack, "id">) =>
-  unframe(await invoke<ArrayBuffer>("music_youtube_audio", { id: track.id }), "audio");
 
 export const musicLyrics = (track: MusicTrack) =>
   cachedRequest(`music:lyrics:${track.id}`, 60 * 60 * 1000, () =>

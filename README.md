@@ -189,11 +189,15 @@ on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in
   posters load only when they come near the viewport.
 - **Caching:** catalogue responses are cached for 5 minutes (home, search) or 15 minutes (browse,
   anime details). Provider metadata is cached for 24 hours.
-- **YouTube:** youtube.js gets search and charts, so there is no daily limit shared by everyone. When it
-  can't, computers ask yt-dlp, and the Data API comes last. Songs play in YouTube's own player; on computers,
-  yt-dlp gets the audio of a song that player refuses.
-- **yt-dlp** isn't in the installer. The first time it is needed, the app downloads its official release from
-  GitHub (24 MB on Windows, 41 MB on Linux), checks its SHA-256, and keeps it up to date.
+- **YouTube:** each tool has its own job, and they never work on the same thing at once.
+  - youtube.js gets the lists: search and charts. There is no daily limit shared by everyone.
+  - yt-dlp gets the sound of the next song before its turn, of songs YouTube's own player refuses, and on
+    phones of songs played with the app off the screen. It also gets the lists when youtube.js fails.
+  - The Data API comes last, for lists only. A tool that fails at a job is left out of it for five minutes.
+- **yt-dlp** on computers isn't in the installer. The first time it is needed, the app downloads its official
+  release from GitHub (24 MB on Windows, 41 MB on Linux), checks its SHA-256, and keeps it up to date. On
+  Android it comes with the app, in a Python packed by [Chaquopy](https://chaquo.com/chaquopy/), and newer
+  releases are downloaded the same way (3 MB).
 - **Rate limits:** Nogitsu calls stay under its published limit of 120 requests per minute.
 - **Interface language:** Anime3rb publishes Arabic genre names and episode titles, and the app
   maps them to English before display.
@@ -211,7 +215,7 @@ on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in
 ### Requirements
 - Node.js 22 and npm.
 - Rust stable (edition 2024) with the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
-- For Android: Android SDK and NDK, Java 17, and the Rust Android targets.
+- For Android: Android SDK and NDK, Java 17, Python 3.11, and the Rust Android targets.
 
 ### Run
 

@@ -162,8 +162,10 @@ export async function youTubeSearch(query: string, country?: string): Promise<Mu
 /** The charts a country may have, best first. */
 const CHARTS = [/^Daily Top Music Videos/i, /^Top 100 (Songs|Music Videos)/i, /^Trending/i];
 
-async function chart(country: string, viewer: string | undefined, limit: number): Promise<MusicTrack[]> {
-  const items = await ask(viewer, async (youTube) => {
+type Found = (country: string, list: string) => void;
+
+async function chart(country: string, viewer: string | undefined, limit: number, found?: Found): Promise<MusicTrack[]> {
+  const { items, list } = await ask(viewer, async (youTube) => {
     const page = await youTube.actions.execute("/browse", {
       browseId: "FEmusic_charts",
       client: "YTMUSIC",
@@ -174,19 +176,21 @@ async function chart(country: string, viewer: string | undefined, limit: number)
     const lists = ((page.contents_memo?.get("MusicCarouselShelf") ?? []) as unknown as Shelf[]).flatMap((shelf) => shelf.contents);
     const list = CHARTS.map((name) => lists.find((item) => item.id && name.test(item.title?.text ?? ""))).find(Boolean);
     if (!list?.id) throw new Error("YouTube has no chart here");
-    return ((await youTube.music.getPlaylist(list.id)).contents ?? []) as unknown as Item[];
+    const items = ((await youTube.music.getPlaylist(list.id)).contents ?? []) as unknown as Item[];
+    return { items, list: list.id.replace(/^VL/, "") };
   });
   const tracks = items.map((item) => toTrack(item, false)).filter(present)
     .filter((track) => !track.durationSeconds || track.durationSeconds >= SHORTEST_SONG_S);
   if (!tracks.length) throw new Error("YouTube's chart couldn't be read");
+  found?.(country, list);
   return unique(await tidy(tracks.slice(0, limit)));
 }
 
-/** The home page's two YouTube rows. A country without a chart gets the worldwide one. */
-export async function youTubeCharts(country?: string): Promise<MusicSection[]> {
+/** The home page's two YouTube rows. A country without a chart gets the worldwide one. `found` is told each chart's playlist. */
+export async function youTubeCharts(country?: string, found?: Found): Promise<MusicSection[]> {
   const region = country ?? "US";
   const [top, japan] = await Promise.all([
-    chart(region, country, 30),
+    chart(region, country, 30, found),
     region === "JP" ? [] : chart("JP", country, 20).catch(() => []),
   ]);
   return [

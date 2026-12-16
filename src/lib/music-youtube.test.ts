@@ -62,7 +62,7 @@ it("plays a song the owner keeps off other players as plain audio, where yt-dlp 
   player.playQueue([song("a"), song("b")]);
   events().onError(150);
   await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1));
-  expect(tube.invoke).toHaveBeenCalledWith("music_youtube_audio", { id: "youtube:a" });
+  expect(tube.invoke).toHaveBeenCalledWith("music_youtube_audio", { id: "youtube:a", url: null });
   expect(play).toHaveBeenCalledTimes(1);
   expect(state()).toMatchObject({ index: 0, error: null });
 
@@ -72,6 +72,27 @@ it("plays a song the owner keeps off other players as plain audio, where yt-dlp 
   events().onError(150);
   await vi.waitFor(() => expect(state().status).toBe("error"));
   expect(state().error).toContain("doesn't allow it");
+});
+
+it("readies the next song a little into this one, and starts it without YouTube's player", async () => {
+  const type = new TextEncoder().encode("audio/mp4");
+  tube.invoke.mockResolvedValue(new Uint8Array([type.length, ...type, 1]).buffer);
+  URL.createObjectURL = vi.fn(() => "blob:song");
+  URL.revokeObjectURL = vi.fn();
+  const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  player.playQueue([song("e"), song("f")]);
+  events().onState(1);
+  events().onTime(3, 200);
+  expect(tube.invoke).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1000);
+  events().onTime(9, 200);
+  await vi.waitFor(() => expect(tube.invoke).toHaveBeenCalledWith("music_youtube_audio", { id: "youtube:f", url: null }));
+  await vi.advanceTimersByTimeAsync(50);
+  player.next();
+  await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1));
+  expect(tube.loadYouTube).toHaveBeenCalledTimes(1);
+  expect(tube.closeYouTube).toHaveBeenCalled();
+  expect(player.needsScreen()).toBe(false);
 });
 
 it("waits for a press when YouTube loaded but may not start by itself", () => {

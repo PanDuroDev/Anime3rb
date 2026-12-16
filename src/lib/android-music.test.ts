@@ -14,6 +14,13 @@ vi.mock("./music-api", async (importOriginal) => ({
   })),
 }));
 
+const { sound, available } = vi.hoisted(() => ({ sound: vi.fn(), available: vi.fn() }));
+vi.mock("./youtube-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./youtube-provider")>()),
+  youTubeSound: sound,
+  soundAvailable: available,
+}));
+
 const song = (id: string, source: MusicTrack["source"] = "audius"): PlayableItem => ({
   kind: "track",
   track: { id, source, title: id, artist: "Artist", durationSeconds: 100, fullLength: true, explicit: false },
@@ -25,6 +32,9 @@ let hidden = false;
 
 beforeEach(() => {
   hidden = false;
+  available.mockReturnValue(true);
+  URL.createObjectURL = vi.fn(() => "blob:song");
+  URL.revokeObjectURL = vi.fn();
   vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
   let paused = true;
   vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockImplementation(() => paused);
@@ -62,8 +72,23 @@ it("gives Android the song and takes its buttons", async () => {
   expect(window.__anime3rbMusic!.state()).toBeNull();
 });
 
-it("passes over YouTube songs only while the app is off the screen", async () => {
-  player.playQueue([song("one"), song("youtube:dQw4w9WgXcQ", "youtube"), song("three")]);
+const youTube = song("youtube:dQw4w9WgXcQ", "youtube");
+
+it("plays YouTube songs from yt-dlp while the app is off the screen", async () => {
+  sound.mockResolvedValue(new Blob(["x"]));
+  player.playQueue([song("one"), youTube]);
+  await settle();
+  hidden = true;
+  player.next();
+  // Kept awake while the song is fetched, or Android would stop the page.
+  expect(window.__anime3rbMusic!.state()).toMatchObject({ id: "youtube:dQw4w9WgXcQ", playing: true });
+  await settle();
+  expect(window.__anime3rbMusic!.state()).toMatchObject({ playing: true });
+});
+
+it("passes over YouTube songs off the screen when yt-dlp isn't working", async () => {
+  available.mockReturnValue(false);
+  player.playQueue([song("one"), youTube, song("three")]);
   await settle();
   hidden = true;
   player.next();
@@ -75,7 +100,7 @@ it("passes over YouTube songs only while the app is off the screen", async () =>
   hidden = false;
   player.next();
   expect(player.currentItem()).toMatchObject({ track: { source: "youtube" } });
-  // YouTube's songs never ask Android to keep them going.
+  // YouTube's own player stops off the screen, so Android isn't asked to keep it going.
   expect(window.__anime3rbMusic!.state()).toBeNull();
 });
 

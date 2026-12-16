@@ -1,27 +1,120 @@
-//! yt-dlp, on computers only: searches YouTube when youtube.js can't, and
-//! finds the audio of a song YouTube's own player refuses to play.
+//! yt-dlp: the sound of YouTube's songs, and its lists when youtube.js can't
+//! get them (src/lib/youtube-provider.ts decides which is asked).
 //!
-//! The program isn't part of the app. The first time it is needed, its
-//! official release is downloaded from GitHub into the app's data folder and
-//! checked against the release's published SHA-256. Until it is there, the
-//! next source answers instead.
+//! On computers the program isn't part of the app. The first time it is
+//! needed, its official release is downloaded from GitHub into the app's data
+//! folder and checked against the release's published SHA-256. On Android it
+//! runs in the app's own Python (android/YtDlp.kt), and only its answers come
+//! here.
+
+use super::*;
 
 #[cfg(desktop)]
-pub use program::{audio, keep_in, search};
+pub use program::{address, keep_in, playlist, search};
 
 #[cfg(mobile)]
-pub async fn search(_query: &str, _limit: usize) -> Result<Vec<super::MusicTrack>, String> {
-    Err("yt-dlp is for computers only".to_owned())
+mod program {
+    use super::*;
+    const NOT_HERE: &str = "yt-dlp isn't run from here on phones";
+
+    pub async fn search(_query: &str, _limit: usize) -> Result<Vec<MusicTrack>, String> {
+        Err(NOT_HERE.to_owned())
+    }
+    pub async fn playlist(_id: &str, _limit: usize) -> Result<Vec<MusicTrack>, String> {
+        Err(NOT_HERE.to_owned())
+    }
+    pub async fn address(_id: &str) -> Result<String, String> {
+        Err(NOT_HERE.to_owned())
+    }
+}
+#[cfg(mobile)]
+pub use program::{address, playlist, search};
+
+/// YouTube gives its audio files out in parts only.
+const PART: usize = 1024 * 1024;
+const MAX_SONG_BYTES: usize = 80 * 1024 * 1024;
+const STALLED: Duration = Duration::from_secs(30);
+
+pub fn tracks<'a>(entries: impl Iterator<Item = &'a Value>) -> Vec<MusicTrack> {
+    dedupe_tracks(entries.filter_map(map_entry).collect())
 }
 
-#[cfg(mobile)]
-pub async fn audio(_id: &str) -> Result<(String, Vec<u8>), String> {
-    Err("yt-dlp is for computers only".to_owned())
+fn map_entry(entry: &Value) -> Option<MusicTrack> {
+    if text(entry, "live_status").is_some_and(|live| live == "is_live" || live == "is_upcoming") {
+        return None;
+    }
+    let id = text(entry, "id").filter(|id| youtube::valid_video_id(id))?;
+    let (artist, title) = youtube::artist_and_title(&text(entry, "title")?, &text(entry, "channel").unwrap_or_default());
+    Some(MusicTrack {
+        artwork: Some(format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg")),
+        id: format!("{SOURCE_YOUTUBE}:{id}"),
+        source: SOURCE_YOUTUBE.to_owned(),
+        title,
+        artist,
+        album: None,
+        duration_seconds: positive_duration(entry, "duration"),
+        full_length: true,
+        explicit: false,
+        extra: None,
+        anime: None,
+        downloadable: false,
+    })
+}
+
+/// The whole length in `bytes 0-1048575/3848011`.
+fn whole_length(range: &str) -> Option<usize> {
+    range.rsplit_once('/')?.1.trim().parse().ok()
+}
+
+/// Only YouTube's own file servers.
+fn audio_address(raw: &str) -> Option<String> {
+    let url = Url::parse(&https_url(raw)?).ok()?;
+    (url.port().is_none() && url.host_str()?.ends_with(".googlevideo.com")).then(|| url.into())
+}
+
+/// The whole song at an address yt-dlp found, with its type.
+pub async fn audio(address: &str) -> Result<(String, Vec<u8>), String> {
+    let url = audio_address(address).ok_or_else(|| "Unsupported audio address".to_owned())?;
+    let client = reqwest::Client::builder()
+        .https_only(true)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .read_timeout(STALLED)
+        .redirect(https_redirects())
+        // The address only works from where yt-dlp asked, which is IPv4 too.
+        .local_address(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED))
+        .build()
+        .map_err(|error| error.to_string())?;
+    let ask = async |from: usize, to: usize| {
+        let range = format!("bytes={from}-{to}");
+        client.get(&url).header(reqwest::header::RANGE, range).send().await.map_err(|error| error.without_url().to_string())
+    };
+    // Some addresses only give the first part. Better known before fetching it.
+    if ask(PART, PART + 1).await?.status() == reqwest::StatusCode::FORBIDDEN {
+        return Err("YouTube only gives the start of the song at this address".to_owned());
+    }
+    let mut song = Vec::new();
+    loop {
+        let response = ask(song.len(), song.len() + PART - 1).await?;
+        if response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+            return Err(format!("YouTube's audio answered HTTP {}", response.status().as_u16()));
+        }
+        let mime = content_type(&response);
+        let length = response.headers().get(reqwest::header::CONTENT_RANGE).and_then(|range| range.to_str().ok()).and_then(whole_length);
+        let length = length.filter(|length| *length <= MAX_SONG_BYTES).ok_or_else(|| "This song is too large".to_owned())?;
+        let part = read_limited(response, PART).await?;
+        if part.is_empty() || !mime.starts_with("audio/") {
+            return Err("YouTube didn't answer with a song".to_owned());
+        }
+        song.extend_from_slice(&part);
+        if song.len() >= length {
+            return Ok((mime, song));
+        }
+    }
 }
 
 #[cfg(desktop)]
 mod program {
-    use super::super::*;
+    use super::*;
     use sha2::{Digest, Sha256};
     use std::path::{Path, PathBuf};
     use std::process::Stdio;
@@ -30,10 +123,6 @@ mod program {
 
     const RELEASE: &str = "https://github.com/yt-dlp/yt-dlp/releases/latest/download";
     const MAX_PROGRAM_BYTES: usize = 100 * 1024 * 1024;
-    const STALLED: Duration = Duration::from_secs(30);
-    /// YouTube gives its audio files out in parts only.
-    const PART: usize = 1024 * 1024;
-    const MAX_SONG_BYTES: usize = 80 * 1024 * 1024;
     const ANSWER_TIME: Duration = Duration::from_secs(25);
     const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -139,7 +228,7 @@ mod program {
         };
         let mut command = tokio::process::Command::new(&path);
         command
-            .args(["--ignore-config", "--no-warnings", "--no-cache-dir", "--no-playlist", "--encoding", "utf-8"])
+            .args(["--ignore-config", "--no-warnings", "--no-cache-dir", "--no-playlist", "--force-ipv4", "--encoding", "utf-8"])
             .args(arguments)
             .env_remove("YOUTUBE_API_KEY")
             .stdin(Stdio::null())
@@ -164,72 +253,37 @@ mod program {
         answer
     }
 
-    pub async fn search(query: &str, limit: usize) -> Result<Vec<MusicTrack>, String> {
-        let wanted = format!("ytsearch{}:{query}", limit.clamp(1, 50));
-        let answer = run(&["--flat-playlist", "--dump-single-json", "--", &wanted]).await?;
+    async fn list(address: &str, limit: usize) -> Result<Vec<MusicTrack>, String> {
+        let answer = run(&["--flat-playlist", "--playlist-end", &limit.to_string(), "--dump-single-json", "--", address]).await?;
         let value: Value = serde_json::from_str(&answer).map_err(|_| "yt-dlp returned malformed JSON".to_owned())?;
-        Ok(dedupe_tracks(array(&value, "entries").iter().filter_map(map_entry).collect()))
+        Ok(super::tracks(array(&value, "entries").iter()))
     }
 
-    fn map_entry(entry: &Value) -> Option<MusicTrack> {
-        if text(entry, "live_status").is_some_and(|live| live == "is_live" || live == "is_upcoming") {
-            return None;
+    pub async fn search(query: &str, limit: usize) -> Result<Vec<MusicTrack>, String> {
+        list(&format!("ytsearch{limit}:{query}"), limit).await
+    }
+
+    pub async fn playlist(id: &str, limit: usize) -> Result<Vec<MusicTrack>, String> {
+        if !(10..=64).contains(&id.len()) || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_') {
+            return Err("Invalid playlist".to_owned());
         }
-        let id = text(entry, "id").filter(|id| youtube::valid_video_id(id))?;
-        let (artist, title) = youtube::artist_and_title(&text(entry, "title")?, &text(entry, "channel").unwrap_or_default());
-        Some(MusicTrack {
-            artwork: Some(format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg")),
-            id: format!("{SOURCE_YOUTUBE}:{id}"),
-            source: SOURCE_YOUTUBE.to_owned(),
-            title,
-            artist,
-            album: None,
-            duration_seconds: positive_duration(entry, "duration"),
-            full_length: true,
-            explicit: false,
-            extra: None,
-            anime: None,
-            downloadable: false,
-        })
+        list(&format!("https://www.youtube.com/playlist?list={id}"), limit).await
     }
 
-    /// The whole length in `bytes 0-1048575/3848011`.
-    fn whole_length(range: &str) -> Option<usize> {
-        range.rsplit_once('/')?.1.trim().parse().ok()
-    }
-
-    /// The song itself, with its type.
-    pub async fn audio(id: &str) -> Result<(String, Vec<u8>), String> {
-        if !youtube::valid_video_id(id) {
-            return Err("Invalid track id".to_owned());
-        }
+    /// Where the song's file is, for a few hours and this connection only.
+    pub async fn address(id: &str) -> Result<String, String> {
         let page = format!("https://www.youtube.com/watch?v={id}");
-        let answer = run(&["--format", "140/bestaudio[ext=m4a]/bestaudio[protocol^=http]", "--get-url", "--", &page]).await?;
-        let url = answer.lines().find_map(https_url).ok_or_else(|| "yt-dlp found no audio".to_owned())?;
-        let client = client()?;
-        let mut song = Vec::new();
-        loop {
-            let response = client
-                .get(&url)
-                .header(reqwest::header::RANGE, format!("bytes={}-{}", song.len(), song.len() + PART - 1))
-                .send()
-                .await
-                .map_err(|error| error.without_url().to_string())?;
-            if response.status() != reqwest::StatusCode::PARTIAL_CONTENT {
-                return Err(format!("YouTube's audio answered HTTP {}", response.status().as_u16()));
-            }
-            let mime = content_type(&response);
-            let length = response.headers().get(reqwest::header::CONTENT_RANGE).and_then(|range| range.to_str().ok()).and_then(whole_length);
-            let length = length.filter(|length| *length <= MAX_SONG_BYTES).ok_or_else(|| "This song is too large".to_owned())?;
-            let part = read_limited(response, PART).await?;
-            if part.is_empty() || !mime.starts_with("audio/") {
-                return Err("YouTube didn't answer with a song".to_owned());
-            }
-            song.extend_from_slice(&part);
-            if song.len() >= length {
-                return Ok((mime, song));
-            }
-        }
+        let answer = run(&[
+            "--format",
+            "140/bestaudio[ext=m4a][protocol^=http]/bestaudio[protocol^=http]",
+            "--extractor-args",
+            "youtube:skip=hls,dash",
+            "--get-url",
+            "--",
+            &page,
+        ])
+        .await?;
+        answer.lines().find_map(https_url).ok_or_else(|| "yt-dlp found no audio".to_owned())
     }
 
     #[cfg(test)]
@@ -244,6 +298,14 @@ mod program {
             assert_eq!(listed_hash(&sums, "yt-dlp.exe"), Some("ab".repeat(32)));
             assert_eq!(listed_hash(&sums, "yt-dlp_linux"), None);
             assert_eq!(listed_hash(&sums, "other"), None);
+        }
+
+        #[test]
+        fn takes_only_youtubes_audio_servers() {
+            assert!(audio_address("https://rr5---sn-u14g55-cg.googlevideo.com/videoplayback?x=1").is_some());
+            for bad in ["http://a.googlevideo.com/x", "https://googlevideo.com.evil.example/x", "https://evil-googlevideo.com/x", "https://a.googlevideo.com:8080/x"] {
+                assert!(audio_address(bad).is_none(), "{bad}");
+            }
         }
 
         #[test]
@@ -271,9 +333,10 @@ mod program {
             let found = search("عمرو دياب تملي معاك", 5).await.unwrap();
             println!("{:?}", found.iter().map(|track| (&track.artist, &track.title)).collect::<Vec<_>>());
             assert!(!found.is_empty());
-            let (mime, song) = audio("TqyfmFaZlqw").await.unwrap();
+            let (mime, song) = super::super::audio(&address("TqyfmFaZlqw").await.unwrap()).await.unwrap();
             println!("{mime} {} bytes", song.len());
             assert!(song.len() > 3_000_000);
+            assert!(playlist("PL4fGSI1pDJn6t3TXLGiiJdD-sZbrG3tG0", 10).await.unwrap().len() > 5);
         }
     }
 }

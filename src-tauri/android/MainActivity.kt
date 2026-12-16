@@ -157,6 +157,13 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  /** Gives the app's own page what yt-dlp answered (YtDlp.kt). */
+  internal fun answerYtDlp(id: Int, answer: String) {
+    runOnUiThread {
+      page?.evaluateJavascript("window.__kuroganeYtdlp && window.__kuroganeYtdlp($id, ${JSONObject.quote(answer)})", null)
+    }
+  }
+
   /** A button outside the app was pressed. The actions are MusicService's own. */
   internal fun musicCommand(action: String, position: Long) {
     runOnUiThread {
@@ -234,6 +241,10 @@ class MainActivity : TauriActivity() {
 
 class PlayerUiBridge(private val activity: MainActivity) {
   private val episodes = EpisodeDownloads(activity)
+  private val ytDlp = YtDlp(activity)
+
+  @JavascriptInterface
+  fun ytdlp(id: Int, kind: String, value: String): Boolean = ytDlp.ask(id, kind, value)
 
   @JavascriptInterface
   fun startEpisodeDownload(link: String, id: String, title: String): Boolean =

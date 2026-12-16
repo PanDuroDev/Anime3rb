@@ -68,6 +68,8 @@ declare global {
       startEpisodeDownload?: (link: string, id: string, title: string) => boolean;
       episodeDownloadStatus?: (id: string) => string;
       cancelEpisodeDownload?: (id: string) => void;
+      /** Asks yt-dlp; the answer comes to window.__kuroganeYtdlp (lib/ytdlp.ts). */
+      ytdlp?: (id: number, kind: string, value: string) => boolean;
       /** Tells Android to read the song again (lib/android-music.ts). */
       musicChanged?: () => void;
       /** Leaves the screen with the music playing on; false when none is loaded. */

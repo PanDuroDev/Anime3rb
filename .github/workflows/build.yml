@@ -374,6 +374,11 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # Chaquopy packs yt-dlp with the same Python version as the app's.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Read app version
         id: app-version
         run: |

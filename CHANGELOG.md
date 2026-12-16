@@ -3,7 +3,9 @@
 ## Unreleased
 
 - **YouTube music without a daily limit:** search and charts no longer share 100 searches a day between everyone using the app. Songs show their album and cover, followed by videos.
-- **Songs YouTube's player refuses** now play on Windows and Linux. The first one is skipped while the app downloads yt-dlp (24 to 41 MB, once).
+- **YouTube songs start at once:** the next song is fetched while this one plays. With Data Saver on, it isn't.
+- **Songs YouTube's player refuses** now play on Windows, Linux and Android. On computers the first one is skipped while the app downloads yt-dlp (24 to 41 MB, once).
+- **Android:** YouTube songs go on when you leave the app, like other music. The app is larger, because it now holds yt-dlp.
 - YouTube music works in countries YouTube Music doesn't cover, such as Syria.
 - A song that fails late no longer disturbs the next one.
 

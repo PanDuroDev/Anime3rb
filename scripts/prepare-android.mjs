@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const sources = ["MainActivity.kt", "EpisodeDownloads.kt", "MusicService.kt", "FloatingIsland.kt"];
+const sources = ["MainActivity.kt", "EpisodeDownloads.kt", "MusicService.kt", "FloatingIsland.kt", "YtDlp.kt"];
 const configPath = resolve(root, "src-tauri/tauri.conf.json");
 const androidMain = resolve(root, "src-tauri/gen/android/app/src/main");
 
@@ -53,6 +53,33 @@ if (!manifest.includes("FOREGROUND_SERVICE_MEDIA_PLAYBACK") || !manifest.include
   throw new Error("The music service could not be added to AndroidManifest.xml.");
 }
 await writeFile(manifestPath, manifest);
+
+// yt-dlp, in a Python packed into the app by Chaquopy (YtDlp.kt). Python 3.11
+// is the last with 32-bit phones; building needs the same one on the PATH.
+const YTDLP_VERSION = "2026.12.12";
+const gradle = resolve(root, "src-tauri/gen/android");
+async function addTo(path, marker, anchor, addition) {
+  const text = await readFile(path, "utf8");
+  if (text.includes(marker)) return;
+  if (!anchor.test(text)) throw new Error(`${path} has changed: yt-dlp could not be added.`);
+  await writeFile(path, text.replace(anchor, (found) => found + addition));
+}
+await addTo(resolve(gradle, "build.gradle.kts"), "com.chaquo.python", /classpath\("com\.android\.tools\.build:gradle:[^"]+"\)/,
+  '\n        classpath("com.chaquo.python:gradle:17.2.0")');
+const appGradle = resolve(gradle, "app/build.gradle.kts");
+await addTo(appGradle, 'id("com.chaquo.python")', /id\("rust"\)/, '\n    id("com.chaquo.python")');
+await addTo(appGradle, "chaquopy {", /\nrust \{[^}]*\}\n/, `
+chaquopy {
+    defaultConfig {
+        version = "3.11"
+        pip {
+            install("yt-dlp==${YTDLP_VERSION}")
+        }
+    }
+}
+`);
+await mkdir(resolve(androidMain, "python"), { recursive: true });
+await copyFile(resolve(root, "src-tauri/android/kurogane_ytdlp.py"), resolve(androidMain, "python/kurogane_ytdlp.py"));
 
 const iconsSource = resolve(root, "src-tauri/icons/android");
 const resources = resolve(androidMain, "res");
