@@ -279,7 +279,6 @@ fn title_key(kind: &str, id: u64) -> String {
     format!("{kind}/{id}")
 }
 
-const IMAGE_MAX_BYTES: usize = 6 * 1024 * 1024;
 
 fn validate_image_url(value: &str) -> Result<reqwest::Url, String> {
     let url = reqwest::Url::parse(value).map_err(|_| "Unsupported CNo image URL".to_owned())?;
@@ -296,43 +295,14 @@ fn validate_image_url(value: &str) -> Result<reqwest::Url, String> {
     Ok(url)
 }
 
-async fn fetch_image(url: &str) -> Result<String, String> {
+async fn fetch_image(url: &str) -> Result<super::ImageData, String> {
     let url = validate_image_url(url)?;
     let response = client()?
         .get(url)
         .send()
         .await
         .map_err(|error| format!("CNo image request failed: {error}"))?;
-    if response
-        .content_length()
-        .is_some_and(|length| length > IMAGE_MAX_BYTES as u64)
-    {
-        return Err("CNo image exceeds the 6 MiB limit".to_owned());
-    }
-    let mime = response
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("image/jpeg")
-        .to_owned();
-    if !mime.to_ascii_lowercase().starts_with("image/") {
-        return Err(format!("Unexpected CNo image content type: {mime}"));
-    }
-    if !response.status().is_success() {
-        return Err(format!("CNo image request failed with HTTP {}", response.status()));
-    }
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|error| format!("CNo image response could not be read: {error}"))?;
-    if bytes.is_empty() || bytes.len() > IMAGE_MAX_BYTES {
-        return Err("CNo image response was empty or too large".to_owned());
-    }
-    use base64::Engine;
-    Ok(format!(
-        "data:{mime};base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    super::site::read_image("CNo", response).await
 }
 
 const MEDIA_MAX_BYTES: usize = 32 * 1024 * 1024;
@@ -1041,7 +1011,7 @@ impl ProviderAdapter for CnoAdapter {
         Box::pin(async move { fetch_episode(&url).await })
     }
 
-    fn image(&self, url: String) -> AdapterFuture<'_, String> {
+    fn image(&self, url: String) -> AdapterFuture<'_, super::ImageData> {
         Box::pin(async move { fetch_image(&url).await })
     }
 

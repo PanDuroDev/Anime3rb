@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cachedRequest, expireAllRequests } from "./request-cache";
+import { cachedRequest, expireAllRequests, heldRequest, primeRequest } from "./request-cache";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -116,4 +116,18 @@ it("asks again for everything after a refresh, and keeps the old answer if that 
   expireAllRequests();
   await expect(cachedRequest("refresh:all", 60_000, load)).resolves.toBe("old");
   expect(load).toHaveBeenCalledTimes(2);
+});
+
+it("answers from what an earlier start kept only while that is fresh", async () => {
+  const load = vi.fn().mockResolvedValue("new");
+  primeRequest("primed:fresh", "kept", 5_000, 4_000);
+  await expect(cachedRequest("primed:fresh", 5_000, load)).resolves.toBe("kept");
+  expect(load).not.toHaveBeenCalled();
+
+  primeRequest("primed:old", "kept", 5_000, 5_000);
+  expect(heldRequest("primed:old")).toBeUndefined();
+  await expect(cachedRequest("primed:old", 5_000, load)).resolves.toBe("new");
+  // Newer answers are never replaced by kept ones.
+  primeRequest("primed:old", "kept", 5_000, 0);
+  expect(heldRequest("primed:old")).toBe("new");
 });

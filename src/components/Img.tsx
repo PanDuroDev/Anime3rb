@@ -1,10 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { downloadedPoster } from "../lib/episode-downloads";
+import { IS_MOBILE } from "../lib/platform";
 
-// Anime3rb's image CDN requires its own referer, so image bytes are proxied through Rust.
-// Defer that proxy request until the poster approaches the viewport.
-const cache = new Map<string, string>();
+// Anime3rb's image CDN requires its own referer, so image bytes are proxied through Rust,
+// which also keeps them on the device. Defer that request until the poster approaches the
+// viewport.
+/** Enough for several pages; anything older comes back from the device. */
+const CACHE_MAX_BYTES = (IS_MOBILE ? 12 : 24) * 1024 * 1024;
+const cache = new Map<string, { url: string; size: number }>();
+let cachedBytes = 0;
 const requests = new Map<string, Promise<string>>();
 const posterTargets = new Map<Element, () => void>();
 let posterObserver: IntersectionObserver | null = null;
@@ -12,7 +17,8 @@ let posterObserver: IntersectionObserver | null = null;
 const wait = (milliseconds: number) =>
   new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 
-async function loadDataUrl(src: string) {
+/** A provider's poster as text, for a profile picture. */
+export async function loadPosterDataUrl(src: string): Promise<string> {
   const data = await invoke<string>("image", { url: src });
   // A proxy can occasionally return an HTML error page with HTTP 200.
   if (!data.startsWith("data:image/")) {
@@ -26,41 +32,59 @@ async function loadDataUrl(src: string) {
  * are shown through a Blob URL. They used to arrive as base64 data URLs: a
  * third larger, and up to 500 of them kept here as long strings.
  */
-async function loadBlobUrl(src: string) {
+async function loadBlob(src: string): Promise<Blob> {
   const framed = new Uint8Array(await invoke<ArrayBuffer>("image_bytes", { url: src }));
   const mimeLength = framed[0] ?? 0;
   const mime = new TextDecoder().decode(framed.subarray(1, 1 + mimeLength));
   if (!mime.startsWith("image/") || framed.length <= 1 + mimeLength) {
     throw new Error("The image server returned an invalid image.");
   }
-  return URL.createObjectURL(new Blob([framed.subarray(1 + mimeLength)], { type: mime }));
+  return new Blob([framed.subarray(1 + mimeLength)], { type: mime });
 }
 
 async function loadImage(src: string) {
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      return await loadBlobUrl(src);
+      return await loadBlob(src);
     } catch (error) {
       lastError = error;
-      // Images from other providers only have the data-URL command.
-      try {
-        return await loadDataUrl(src);
-      } catch {
-        if (attempt === 0) await wait(350);
-      }
+      if (attempt === 0) await wait(350);
     }
   }
   // Offline, a downloaded title still has its cover.
   const kept = await downloadedPoster(src).catch(() => null);
-  if (kept) return URL.createObjectURL(kept);
+  if (kept) return kept;
   throw lastError;
 }
 
 function forget(src: string) {
-  const url = cache.get(src);
+  const kept = cache.get(src);
+  if (!kept) return;
   cache.delete(src);
-  if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+  cachedBytes -= kept.size;
+  URL.revokeObjectURL(kept.url);
+}
+
+function remember(src: string, image: Blob): string {
+  forget(src);
+  const url = URL.createObjectURL(image);
+  cache.set(src, { url, size: image.size });
+  cachedBytes += image.size;
+  for (const oldest of cache.keys()) {
+    if (cachedBytes <= CACHE_MAX_BYTES || oldest === src) break;
+    forget(oldest);
+  }
+  return url;
+}
+
+/** A poster in memory, marked as the last one used. */
+function remembered(src: string): string | undefined {
+  const kept = cache.get(src);
+  if (!kept) return undefined;
+  cache.delete(src);
+  cache.set(src, kept);
+  return kept.url;
 }
 
 function requestImage(src: string) {
@@ -68,24 +92,11 @@ function requestImage(src: string) {
   if (pending) return pending;
 
   const request = loadImage(src)
-    .then((data) => {
-      if (cache.size >= 500) {
-        const oldest = cache.keys().next().value;
-        if (oldest) forget(oldest);
-      }
-      cache.set(src, data);
-      return data;
-    })
+    .then((image) => remember(src, image))
     .finally(() => requests.delete(src));
 
   requests.set(src, request);
   return request;
-}
-
-/** Loads a provider poster through the Rust proxy and returns it as a data URL. */
-export function loadPosterDataUrl(src: string): Promise<string> {
-  const cached = cache.get(src);
-  return cached?.startsWith("data:") ? Promise.resolve(cached) : loadDataUrl(src);
 }
 
 function observePoster(target: Element, onVisible: () => void) {
@@ -127,35 +138,35 @@ function observePoster(target: Element, onVisible: () => void) {
   };
 }
 
-export function useImage(src?: string, target?: Element | null, retry = 0) {
-  const [result, setResult] = useState<{ url?: string; failed: boolean }>(() => ({
-    url: src ? cache.get(src) : undefined,
-    failed: !src,
+function useImage(src?: string, target?: Element | null, retry = 0): { url?: string; failed: boolean } {
+  // An outcome belongs to one attempt at one picture. It is never cleared: the
+  // placeholder leaves the page when a picture fails, and clearing the failure
+  // then brought it back and asked again, without end.
+  const attempt = `${retry}:${src ?? ""}`;
+  const [result, setResult] = useState<{ attempt: string; url?: string; failed: boolean }>(() => ({
+    attempt,
+    url: src ? cache.get(src)?.url : undefined,
+    failed: false,
   }));
 
   useEffect(() => {
-    if (!src) {
-      setResult({ failed: true });
-      return;
-    }
+    if (!src) return;
 
-    const hit = cache.get(src);
+    const hit = remembered(src);
     if (hit) {
-      setResult({ url: hit, failed: false });
+      setResult({ attempt, url: hit, failed: false });
       return;
     }
-
-    setResult({ failed: false });
     if (!target) return;
 
     let live = true;
     const stopObserving = observePoster(target, () => {
       requestImage(src)
-        .then((image) => {
-          if (live) setResult({ url: image, failed: false });
+        .then((url) => {
+          if (live) setResult({ attempt, url, failed: false });
         })
         .catch(() => {
-          if (live) setResult({ failed: true });
+          if (live) setResult({ attempt, failed: true });
         });
     });
 
@@ -163,9 +174,10 @@ export function useImage(src?: string, target?: Element | null, retry = 0) {
       live = false;
       stopObserving();
     };
-  }, [src, target, retry]);
+  }, [src, target, attempt]);
 
-  return result;
+  if (!src) return { failed: true };
+  return result.attempt === attempt ? result : { failed: false };
 }
 
 /** Hosts whose images can be shown directly, without the Rust referer proxy. */

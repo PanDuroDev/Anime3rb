@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { IS_MOBILE } from "./platform";
 import Hls from "hls.js";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import hlsWorkerUrl from "hls.js/dist/hls.worker.js?url";
@@ -921,6 +922,8 @@ export function usePlayerMediaLifecycle({
         const activeHls = new Hls({
           workerPath: hlsWorkerUrl,
           progressive: true,
+          // hls.js keeps everything already watched by default: an episode's worth of video.
+          backBufferLength: IS_MOBILE ? 30 : 90,
           ...(isKeptStream(sourceData.src)
             ? {
                 loader: KeptMediaLoader,

@@ -26,9 +26,38 @@ export function expireAllRequests() {
   for (const cached of requestCache.values()) cached.expiresAt = 0;
 }
 
+/** The answer held for `key`, fresh or not. */
+export function heldRequest<T>(key: string): T | undefined {
+  return requestCache.get(key)?.value as T | undefined;
+}
+
+/**
+ * Puts in an answer kept from an earlier start, `age` old. While it is fresh
+ * the next request for `key` is answered from here; an older one is left out,
+ * so a failed refresh isn't hidden behind it.
+ */
+export function primeRequest(key: string, value: unknown, ttl: number, age: number) {
+  if (age >= ttl || requestCache.has(key) || requestInflight.has(key)) return;
+  store(key, value, ttl - age);
+}
+
 /** Resolves once the requests running right now have finished, well or badly. */
 export async function runningRequests(): Promise<void> {
   await Promise.allSettled(requestInflight.values());
+}
+
+function store(key: string, value: unknown, freshFor: number) {
+  // Refreshing a key replaces its entry, so it never pushes another one out.
+  if (!requestCache.has(key) && requestCache.size >= MAX_CACHE_ENTRIES) {
+    const expiredKey = [...requestCache].find(([, entry]) => entry.staleUntil <= Date.now())?.[0];
+    const oldestKey = requestCache.keys().next().value;
+    if (expiredKey) requestCache.delete(expiredKey);
+    else if (oldestKey) requestCache.delete(oldestKey);
+  }
+  const expiresAt = Date.now() + freshFor;
+  // Re-inserted, so the oldest entry is the least recently stored one.
+  requestCache.delete(key);
+  requestCache.set(key, { value, expiresAt, staleUntil: expiresAt + STALE_IF_ERROR_TTL });
 }
 
 /** `ttl` can depend on the answer, e.g. shorter for an incomplete one. */
@@ -48,23 +77,7 @@ export function cachedRequest<T>(key: string, ttl: number | ((value: T) => numbe
 
   const request = load()
     .then((value) => {
-      // Refreshing a key replaces its entry, so it never pushes another one out.
-      if (!requestCache.has(key) && requestCache.size >= MAX_CACHE_ENTRIES) {
-        const expiredKey = [...requestCache].find(([, entry]) => entry.staleUntil <= Date.now())?.[0];
-        const oldestKey = requestCache.keys().next().value;
-        if (expiredKey) requestCache.delete(expiredKey);
-        else if (oldestKey) requestCache.delete(oldestKey);
-      }
-
-      const storedAt = Date.now();
-      const kept = typeof ttl === "function" ? ttl(value) : ttl;
-      // Re-inserted, so the oldest entry is the least recently stored one.
-      requestCache.delete(key);
-      requestCache.set(key, {
-        value,
-        expiresAt: storedAt + kept,
-        staleUntil: storedAt + kept + STALE_IF_ERROR_TTL,
-      });
+      store(key, value, typeof ttl === "function" ? ttl(value) : ttl);
       return value;
     })
     .catch((error: unknown) => {

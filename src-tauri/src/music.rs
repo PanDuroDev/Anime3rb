@@ -27,7 +27,8 @@ const UA: &str = "Kurogane (https://github.com/PanDuroDev/Kurogane)";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
 const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;
-use crate::scrape::{frame_image_bytes, IMAGE_MAX_BYTES};
+use crate::disk_cache::IMAGES;
+use crate::scrape::{frame_image_bytes, IMAGE_MAX_AGE, IMAGE_MAX_BYTES};
 const MAX_REDIRECTS: usize = 5;
 
 const SOURCE_AUDIUS: &str = "audius";
@@ -331,8 +332,14 @@ pub async fn music_anime_themes(title: String) -> Result<Vec<MusicTrack>, String
 #[tauri::command]
 pub async fn music_image(url: String) -> Result<tauri::ipc::Response, String> {
     let url = validate_image_url(url.trim())?;
+    let key = format!("music:{url}");
+    if let Some(kept) = IMAGES.get(&key, IMAGE_MAX_AGE).await {
+        return Ok(tauri::ipc::Response::new(kept.body));
+    }
     let (mime, bytes) = fetch_image(url).await?;
-    Ok(tauri::ipc::Response::new(frame_image_bytes(&mime, bytes)))
+    let framed = frame_image_bytes(&mime, bytes);
+    IMAGES.put(&key, framed.clone());
+    Ok(tauri::ipc::Response::new(framed))
 }
 
 // ---------------------------------------------------------------- home/search helpers

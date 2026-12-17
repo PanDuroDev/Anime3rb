@@ -1,13 +1,15 @@
 use dom_query::{Document, Selection};
-use serde::Serialize;
+use regex::Regex;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
-use crate::providers::{self, AdapterFuture, Anime3rbAdapter, Capability, MediaKind, MediaWork, PlaybackItem, PlaybackOffer, ProviderAdapter, ProviderEntry, Transcript, ANIME3RB_PROVIDER_ID};
+use crate::disk_cache::{self, IMAGES};
+use crate::providers::{self, AdapterFuture, Anime3rbAdapter, Capability, ImageData, MediaKind, MediaWork, PlaybackItem, PlaybackOffer, ProviderAdapter, ProviderEntry, Transcript, ANIME3RB_PROVIDER_ID};
 
 pub(crate) mod parsing;
 mod metadata;
@@ -93,6 +95,8 @@ impl std::fmt::Display for ProviderError {
 
 impl std::error::Error for ProviderError {}
 pub(crate) const IMAGE_MAX_BYTES: usize = 10 * 1024 * 1024;
+/// A changed picture gets a new address, so a kept one rarely goes out of date.
+pub(crate) const IMAGE_MAX_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Card {
@@ -241,22 +245,36 @@ const KITSU_PAGE_SIZE: u32 = 20;
 const NOGITSU_PAGE_SIZE: u32 = 24;
 
 fn artwork_cache_get(key: &str) -> Option<String> {
-    let mut cache = ARTWORK_CACHE
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .ok()?;
-    let now = Instant::now();
-    let value = cache
-        .get(key)
-        .filter(|entry| entry.expires_at > now)
-        .map(|entry| entry.value.clone());
-    if value.is_none() {
-        cache.remove(key);
-    }
-    value
+    let remembered = {
+        let mut cache = ARTWORK_CACHE
+            .get_or_init(|| Mutex::new(HashMap::new()))
+            .lock()
+            .ok()?;
+        let now = Instant::now();
+        let value = cache
+            .get(key)
+            .filter(|entry| entry.expires_at > now)
+            .map(|entry| entry.value.clone());
+        if value.is_none() {
+            cache.remove(key);
+        }
+        value
+    };
+    remembered.or_else(|| {
+        // From an earlier start: for what is left of its day.
+        let kept = disk_cache::ARTWORK.get_now(key, ARTWORK_CACHE_TTL)?;
+        let value = String::from_utf8(kept.body).ok()?;
+        artwork_remember(key.to_owned(), value.clone(), ARTWORK_CACHE_TTL.saturating_sub(kept.age));
+        Some(value)
+    })
 }
 
 fn artwork_cache_put(key: String, value: String) {
+    disk_cache::ARTWORK.put(&key, value.clone().into_bytes());
+    artwork_remember(key, value, ARTWORK_CACHE_TTL);
+}
+
+fn artwork_remember(key: String, value: String, time_left: Duration) {
     if let Ok(mut cache) = ARTWORK_CACHE
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
@@ -270,7 +288,7 @@ fn artwork_cache_put(key: String, value: String) {
             key,
             ArtworkCacheEntry {
                 value,
-                expires_at: now + ARTWORK_CACHE_TTL,
+                expires_at: now + time_left,
             },
         );
     }
@@ -711,12 +729,21 @@ async fn anime3rb_episode_catalog_thumbnail(
     Ok(String::new())
 }
 
+/// Building a pattern costs far more than using it, so each is built once.
+fn pattern(source: &str) -> Regex {
+    Regex::new(source).expect("the app's own patterns are valid")
+}
+
+static TAG: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?is)<[^>]+>"));
+
 fn thumbnail_data(page: &str) -> ThumbnailData {
-    let poster = regex::Regex::new(r#"https://thumbnails\.vid3rb\.com/[^'"\\]+/thumbnail\.001\.jpeg"#).unwrap();
-    let thumbs = regex::Regex::new(r#"https://thumbnails\.vid3rb\.com/[^'"\\]+/thumbnails\.vtt"#).unwrap();
+    static POSTER: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r#"https://thumbnails\.vid3rb\.com/[^'"\\]+/thumbnail\.001\.jpeg"#));
+    static THUMBS: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r#"https://thumbnails\.vid3rb\.com/[^'"\\]+/thumbnails\.vtt"#));
     ThumbnailData {
-        poster: poster.find(page).map(|m| m.as_str().to_string()).unwrap_or_default(),
-        thumbs: thumbs.find(page).map(|m| m.as_str().to_string()).unwrap_or_default(),
+        poster: POSTER.find(page).map(|m| m.as_str().to_string()).unwrap_or_default(),
+        thumbs: THUMBS.find(page).map(|m| m.as_str().to_string()).unwrap_or_default(),
     }
 }
 
@@ -1124,8 +1151,12 @@ fn extract_search_cards(html: &str) -> Result<Vec<Card>, ProviderError> {
 }
 
 /// Parse the provider's initial Browse response without making a network request.
+#[cfg(test)]
 fn parse_browse_page_html(html: &str) -> Result<BrowseResult, ProviderError> {
-    let controls = parse_catalog_sort_controls(html);
+    browse_result(html, parse_catalog_sort_controls(html))
+}
+
+fn browse_result(html: &str, controls: Option<CatalogSortControls>) -> Result<BrowseResult, ProviderError> {
     let items = extract_catalog_cards(html)?;
 
     Ok(BrowseResult {
@@ -1191,10 +1222,14 @@ fn build_home(episodes: Vec<Card>, catalog: HomeCatalogLoad) -> Result<Home, Str
 }
 
 async fn anime3rb_home() -> Result<Home, String> {
-    let html = get(&format!("{BASE}/")).await?;
-    let mut episodes = parse_home_episode_cards(&html).map_err(|error| error.to_string())?;
-    episodes.truncate(30);
-    let catalog = load_home_catalog_pages(browse_home_page).await;
+    let episodes = async {
+        let html = get(&format!("{BASE}/")).await?;
+        let mut episodes = parse_home_episode_cards(&html).map_err(|error| error.to_string())?;
+        episodes.truncate(30);
+        Ok::<_, String>(episodes)
+    };
+    let catalog = async { Ok(load_home_catalog_pages(browse_home_page).await) };
+    let (episodes, catalog) = tokio::try_join!(episodes, catalog)?;
     build_home(episodes, catalog)
 }
 
@@ -1305,12 +1340,6 @@ fn https_image_url(url: &str) -> String {
     }
 }
 
-async fn anime3rb_image(url: String) -> Result<String, String> {
-    let (mime, bytes) = fetch_anime3rb_image(url).await?;
-    use base64::Engine;
-    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
-}
-
 /// Frames raw image bytes for the webview: one length byte, the MIME type,
 /// then the image. Posters used to cross the bridge as base64 data URLs,
 /// a third larger and kept by the page as long strings.
@@ -1323,18 +1352,34 @@ pub(crate) fn frame_image_bytes(mime: &str, bytes: Vec<u8>) -> Vec<u8> {
     framed
 }
 
-/// Anime3rb posters as raw bytes. Other providers' images keep the
-/// data-URL `image` command.
-#[tauri::command]
-pub async fn image_bytes(url: String) -> Result<tauri::ipc::Response, String> {
-    if providers::provider_for_image_url(&url).is_some() {
-        return Err("This image is served by the data-URL image command".to_string());
+/// A poster of any provider, framed: from the device when it was shown
+/// before, so a start with the same posters downloads none of them.
+async fn framed_image(url: &str, provider: Option<&str>) -> Result<Vec<u8>, String> {
+    let url = url.trim();
+    if let Some(kept) = IMAGES.get(url, IMAGE_MAX_AGE).await {
+        return Ok(kept.body);
     }
-    let (mime, bytes) = fetch_anime3rb_image(url).await?;
-    Ok(tauri::ipc::Response::new(frame_image_bytes(&mime, bytes)))
+    let provider = provider.or_else(|| providers::provider_for_image_url(url));
+    let (mime, bytes) = providers::resolve(provider)?.image(url.to_owned()).await?;
+    let framed = frame_image_bytes(&mime, bytes);
+    IMAGES.put(url, framed.clone());
+    Ok(framed)
 }
 
-async fn fetch_anime3rb_image(url: String) -> Result<(String, Vec<u8>), String> {
+fn framed_data_url(framed: &[u8]) -> Option<String> {
+    use base64::Engine;
+    let (&mime_length, rest) = framed.split_first()?;
+    let (mime, bytes) = rest.split_at_checked(mime_length.into())?;
+    let mime = std::str::from_utf8(mime).ok()?;
+    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+#[tauri::command]
+pub async fn image_bytes(url: String) -> Result<tauri::ipc::Response, String> {
+    Ok(tauri::ipc::Response::new(framed_image(&url, None).await?))
+}
+
+async fn fetch_anime3rb_image(url: String) -> Result<ImageData, String> {
     let url = https_image_url(url.trim());
     if !valid_anime3rb_image_url(&url) { return Err("Unsupported image URL".to_string()); }
     let mut res = network::image_response(&url).await?;
@@ -1420,7 +1465,7 @@ async fn anime3rb_browse(
 ) -> Result<BrowseResult, String> {
     if page == 0 || page > 10_000 { return Err("Invalid catalog page".to_string()); }
     let path = match (genre.as_deref(), catalog_type.as_deref()) {
-        (None, None) => "/titles/list".to_string(),
+        (None, None) => CATALOG_PATH.to_string(),
         (genre, catalog_type) => {
             let options = load_browse_filter_options().await?;
             catalog_path_for_filters(options, genre, catalog_type)?
@@ -1433,8 +1478,8 @@ async fn load_browse_filter_options() -> Result<&'static BrowseFilterOptions, St
     let cache = BROWSE_FILTER_OPTIONS_CACHE.get_or_init(|| tokio::sync::OnceCell::new());
     cache
         .get_or_try_init(|| async {
-            let html = get(&format!("{BASE}/titles/list")).await?;
-            let options = parse_catalog_filter_options(&html);
+            let page = catalog_page(1, CATALOG_PATH).await?;
+            let options = parse_catalog_filter_options(&page.html);
             if options.genres.is_empty() || options.types.is_empty() {
                 return Err("The provider did not expose catalog filter options".to_string());
             }
@@ -1466,7 +1511,7 @@ fn catalog_path_for_filters(
             }
             Ok(format!("/titles/list/{value}"))
         }
-        (None, None) => Ok("/titles/list".to_string()),
+        (None, None) => Ok(CATALOG_PATH.to_string()),
     }
 }
 
@@ -1541,13 +1586,13 @@ fn csrf_token(document: &Document) -> Option<String> {
 }
 
 fn livewire_endpoint(document: &Document) -> Option<String> {
-    let endpoint = regex::Regex::new(r"livewire-[a-z0-9]+/update").ok()?;
+    static ENDPOINT: LazyLock<Regex> = LazyLock::new(|| pattern(r"livewire-[a-z0-9]+/update"));
     document
         .select("script[src]")
         .iter()
         .find_map(|script| {
             let source = script.attr("src")?.to_string();
-            endpoint
+            ENDPOINT
                 .find(&source)
                 .map(|matched| matched.as_str().to_string())
         })
@@ -1555,7 +1600,7 @@ fn livewire_endpoint(document: &Document) -> Option<String> {
             // Livewire 3 ships the endpoint in a data attribute, not the JS text.
             document.select("script").iter().find_map(|script| {
                 script.attrs().into_iter().find_map(|attribute| {
-                    endpoint
+                    ENDPOINT
                         .find(&attribute.value)
                         .map(|matched| matched.as_str().to_string())
                 })
@@ -1563,7 +1608,7 @@ fn livewire_endpoint(document: &Document) -> Option<String> {
         })
         .or_else(|| {
             document.select("script").iter().find_map(|script| {
-                endpoint
+                ENDPOINT
                     .find(&script.text().to_string())
                     .map(|matched| matched.as_str().to_string())
             })
@@ -1739,15 +1784,17 @@ fn parse_catalog_filter_options(html: &str) -> BrowseFilterOptions {
     BrowseFilterOptions { genres, types }
 }
 
-/// Browse uses the provider's paginated route and Livewire sort component.
-/// Browse uses the provider's paginated route and Livewire sort component.
-/// Filters are resolved from provider-backed paths; ordering is never reconstructed locally.
-async fn browse_page(
-    page: u32,
-    path: &str,
-    sort_value: Option<String>,
-    ascending: Option<bool>,
-) -> Result<BrowseResult, String> {
+const CATALOG_PATH: &str = "/titles/list";
+
+/// One loaded page of the catalogue, with what its sort component needs.
+struct CatalogPage {
+    html: String,
+    cookies: Vec<String>,
+    xsrf: String,
+    controls: Option<CatalogSortControls>,
+}
+
+async fn fetch_catalog_page(page: u32, path: &str) -> Result<CatalogPage, String> {
     let response = network::livewire_catalog_page(page, path).await?;
     if !response.status().is_success() {
         return Err(format!("HTTP {}", response.status()));
@@ -1768,6 +1815,81 @@ async fn browse_page(
 
     let html = response.text().await.map_err(|error| error.to_string())?;
     let controls = parse_catalog_sort_controls(&html);
+    Ok(CatalogPage { html, cookies, xsrf, controls })
+}
+
+/// An answer several callers want at the same moment, asked for once.
+struct Shared<T>(tokio::sync::Mutex<Option<(Instant, Result<Arc<T>, String>)>>);
+
+impl<T> Shared<T> {
+    const fn new() -> Self {
+        Self(tokio::sync::Mutex::const_new(None))
+    }
+
+    /// The last answer while it is fresh. A failure is only shared with those
+    /// who were already waiting for it; the next caller asks again.
+    async fn get(
+        &self,
+        fresh_for: Duration,
+        load: impl Future<Output = Result<T, String>>,
+    ) -> Result<Arc<T>, String> {
+        let asked = Instant::now();
+        let mut slot = self.0.lock().await;
+        if let Some((answered, answer)) = &*slot {
+            if *answered >= asked || (answer.is_ok() && answered.elapsed() < fresh_for) {
+                return answer.clone();
+            }
+        }
+        let answer = load.await.map(Arc::new);
+        *slot = Some((Instant::now(), answer.clone()));
+        answer
+    }
+
+    async fn forget(&self) {
+        *self.0.lock().await = None;
+    }
+}
+
+/// Home, its sorted shelves and the list of genres all start from this page
+/// and ask for it together: five downloads of it at every start.
+static FIRST_CATALOG_PAGE: Shared<CatalogPage> = Shared::new();
+const FIRST_CATALOG_PAGE_TTL: Duration = Duration::from_secs(45);
+
+async fn catalog_page(page: u32, path: &str) -> Result<Arc<CatalogPage>, String> {
+    let load = fetch_catalog_page(page, path);
+    if page == 1 && path == CATALOG_PATH {
+        FIRST_CATALOG_PAGE.get(FIRST_CATALOG_PAGE_TTL, load).await
+    } else {
+        load.await.map(Arc::new)
+    }
+}
+
+/// Browse uses the provider's paginated route and Livewire sort component.
+/// Filters are resolved from provider-backed paths; ordering is never reconstructed locally.
+async fn browse_page(
+    page: u32,
+    path: &str,
+    sort_value: Option<String>,
+    ascending: Option<bool>,
+) -> Result<BrowseResult, String> {
+    let loaded = catalog_page(page, path).await?;
+    let result = browse_loaded_page(&loaded, page, path, sort_value, ascending).await;
+    if result.is_err() {
+        // Its session may have ended: the next try starts from a new page.
+        FIRST_CATALOG_PAGE.forget().await;
+    }
+    result
+}
+
+async fn browse_loaded_page(
+    loaded: &CatalogPage,
+    page: u32,
+    path: &str,
+    sort_value: Option<String>,
+    ascending: Option<bool>,
+) -> Result<BrowseResult, String> {
+    let CatalogPage { html, cookies, xsrf, controls } = loaded;
+    let controls = controls.clone();
 
     if sort_value.is_some() || ascending.is_some() {
         let controls = controls.ok_or_else(|| {
@@ -1832,7 +1954,7 @@ async fn browse_page(
             }]
         });
         let response = network::livewire_catalog_update(
-            path, page, &endpoint, &csrf, &xsrf, &cookies, &payload,
+            path, page, &endpoint, &csrf, xsrf, cookies, &payload,
         ).await?;
         if !response.status().is_success() {
             return Err(format!("HTTP {}", response.status()));
@@ -1854,18 +1976,13 @@ async fn browse_page(
         });
     }
 
-    parse_browse_page_html(&html).map_err(|error| error.to_string())
-}
-
-/// Retrieve catalog cards through the shared structural parser.
-async fn browse_catalog_path(page: u32, path: &str) -> Result<Vec<Card>, String> {
-    let html = get(&format!("{BASE}{path}?page={page}")).await?;
-    extract_catalog_cards(&html).map_err(|error| error.to_string())
+    browse_result(html, controls).map_err(|error| error.to_string())
 }
 
 /// Preserve Home's Vec<Card> loader contract while Browse also returns sorting controls.
 async fn browse_home_page(page: u32) -> Result<Vec<Card>, String> {
-    browse_catalog_path(page, "/titles/list").await
+    let loaded = catalog_page(page, CATALOG_PATH).await?;
+    extract_catalog_cards(&loaded.html).map_err(|error| error.to_string())
 }
 
 /// What one search needs from Anime3rb's catalogue page: the Livewire
@@ -2039,22 +2156,13 @@ fn parse_related_anime(html: &str, current_url: &str) -> Vec<Card> {
     let section = after_heading
         .split_once("جارٍ تحميل التعليقات")
         .map_or(after_heading, |(before, _)| before);
-    let Ok(link_pattern) = regex::Regex::new(
-        r#"(?is)<a\b[^>]*\bhref="https://anime3rb\.com/titles/([^"/?#]+)"[^>]*>(.*?)</a>"#,
-    ) else {
-        return Vec::new();
-    };
-    let Ok(image_pattern) = regex::Regex::new(r#"(?is)<img\b[^>]*\bsrc="([^"]*)""#) else {
-        return Vec::new();
-    };
+    static LINK: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(r#"(?is)<a\b[^>]*\bhref="https://anime3rb\.com/titles/([^"/?#]+)"[^>]*>(.*?)</a>"#)
+    });
+    static IMAGE: LazyLock<Regex> = LazyLock::new(|| pattern(r#"(?is)<img\b[^>]*\bsrc="([^"]*)""#));
     // Related cards render the title as `<h2 class="title-name">`; older markup
     // used `<h4>`, so accept both.
-    let Ok(title_pattern) = regex::Regex::new(r#"(?is)<h[24]\b[^>]*>(.*?)</h[24]>"#) else {
-        return Vec::new();
-    };
-    let Ok(tag_pattern) = regex::Regex::new(r"(?is)<[^>]+>") else {
-        return Vec::new();
-    };
+    static TITLE: LazyLock<Regex> = LazyLock::new(|| pattern(r#"(?is)<h[24]\b[^>]*>(.*?)</h[24]>"#));
 
     // Compare normalized paths so query strings, trailing slashes, and host aliases
     // cannot make the current title appear as its own recommendation.
@@ -2064,16 +2172,16 @@ fn parse_related_anime(html: &str, current_url: &str) -> Vec<Card> {
         .unwrap_or_else(|| current_url.trim_end_matches('/').to_ascii_lowercase());
     let mut seen = HashSet::new();
 
-    link_pattern
+    LINK
         .captures_iter(section)
         .filter_map(|capture| {
             let slug = capture.get(1)?.as_str();
             let card_html = capture.get(2)?.as_str();
-            let image = unescape(image_pattern.captures(card_html)?.get(1)?.as_str())
+            let image = unescape(IMAGE.captures(card_html)?.get(1)?.as_str())
                 .trim()
                 .to_string();
-            let title_html = title_pattern.captures(card_html)?.get(1)?.as_str();
-            let title_text = tag_pattern.replace_all(title_html, " ");
+            let title_html = TITLE.captures(card_html)?.get(1)?.as_str();
+            let title_text = TAG.replace_all(title_html, " ");
             let name = unescape(&title_text).trim().to_string();
             if name.is_empty() || image.is_empty() {
                 return None;
@@ -2260,17 +2368,11 @@ fn media_kind_for_page(node: &Value, html: &str) -> MediaKind {
         return MediaKind::Movie;
     }
 
-    let heading = regex::Regex::new(r"(?is)<h1\b[^>]*>(.*?)</h1>")
-        .ok()
-        .and_then(|pattern| pattern.captures(html))
+    static HEADING: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?is)<h1\b[^>]*>(.*?)</h1>"));
+    let heading = HEADING
+        .captures(html)
         .and_then(|captures| captures.get(1))
-        .map(|value| value.as_str().to_owned())
-        .map(|value| {
-            regex::Regex::new(r"(?is)<[^>]+>")
-                .map(|pattern| pattern.replace_all(&value, " ").into_owned())
-                .unwrap_or(value)
-        })
-        .map(|value| unescape(&value).to_lowercase())
+        .map(|value| unescape(&TAG.replace_all(value.as_str(), " ")).to_lowercase())
         .unwrap_or_default();
 
     if heading.contains("فيلم") || heading.contains("فلم") {
@@ -2288,20 +2390,16 @@ fn media_kind_from_page(html: &str) -> MediaKind {
 }
 
 fn parse_episode_links(html: &str, media_id: &str) -> Vec<Episode> {
-    let Ok(link_pattern) = regex::Regex::new(
-        r#"(?is)<a\b[^>]*\bhref="https://(?:www\.)?anime3rb\.com/episode/([^"/?#]+)/([0-9]+)"[^>]*>(.*?)</a>"#,
-    ) else {
-        return Vec::new();
-    };
-    let Ok(subtitle_pattern) = regex::Regex::new(r#"(?is)<p\b[^>]*\btext-sm\b[^>]*>(.*?)</p>"#) else {
-        return Vec::new();
-    };
-    let Ok(tag_pattern) = regex::Regex::new(r"(?is)<[^>]+>") else {
-        return Vec::new();
-    };
+    static LINK: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r#"(?is)<a\b[^>]*\bhref="https://(?:www\.)?anime3rb\.com/episode/([^"/?#]+)/([0-9]+)"[^>]*>(.*?)</a>"#,
+        )
+    });
+    static SUBTITLE: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r#"(?is)<p\b[^>]*\btext-sm\b[^>]*>(.*?)</p>"#));
 
     let mut seen_urls = HashSet::new();
-    let mut episodes: Vec<Episode> = link_pattern
+    let mut episodes: Vec<Episode> = LINK
         .captures_iter(html)
         .filter_map(|capture| {
             let number: u32 = capture.get(2)?.as_str().parse().ok()?;
@@ -2312,10 +2410,10 @@ fn parse_episode_links(html: &str, media_id: &str) -> Vec<Episode> {
             if !seen_urls.insert(url.clone()) {
                 return None;
             }
-            let subtitle = subtitle_pattern
+            let subtitle = SUBTITLE
                 .captures(capture.get(3)?.as_str())
                 .map(|inner| {
-                    let text = tag_pattern.replace_all(inner.get(1).map_or("", |m| m.as_str()), " ");
+                    let text = TAG.replace_all(inner.get(1).map_or("", |m| m.as_str()), " ");
                     unescape(&text).split_whitespace().collect::<Vec<_>>().join(" ")
                 })
                 .unwrap_or_default();
@@ -2567,8 +2665,8 @@ impl ProviderAdapter for Anime3rbAdapter {
         Box::pin(anime3rb_subtitle_track(url, format))
     }
 
-    fn image(&self, url: String) -> AdapterFuture<'_, String> {
-        Box::pin(anime3rb_image(url))
+    fn image(&self, url: String) -> AdapterFuture<'_, ImageData> {
+        Box::pin(fetch_anime3rb_image(url))
     }
 
     fn anime_metadata(
@@ -2628,12 +2726,89 @@ impl ProviderAdapter for Anime3rbAdapter {
 // provider URLs, build provider requests, or invoke provider-specific parsers.
 #[tauri::command]
 pub async fn home(provider: Option<String>) -> Result<Home, String> {
-    providers::resolve(provider.as_deref())?.home().await
+    let home = providers::resolve(provider.as_deref())?.home().await?;
+    if home.warnings.is_empty() && !home.rails.is_empty() {
+        CatalogRequest::Home { provider }.keep(&home);
+    }
+    Ok(home)
 }
 
 #[tauri::command]
 pub async fn browse_filters(provider: Option<String>) -> Result<BrowseFilterOptions, String> {
-    providers::resolve(provider.as_deref())?.browse_filters().await
+    let options = providers::resolve(provider.as_deref())?.browse_filters().await?;
+    if !options.genres.is_empty() || !options.types.is_empty() {
+        CatalogRequest::BrowseFilters { provider }.keep(&options);
+    }
+    Ok(options)
+}
+
+/// What Home asks for, as its answer is kept under. The fields are those of
+/// the commands, without a page: only the first page is kept.
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum CatalogRequest {
+    Home {
+        provider: Option<String>,
+    },
+    BrowseFilters {
+        provider: Option<String>,
+    },
+    Browse {
+        provider: Option<String>,
+        genre: Option<String>,
+        catalog_type: Option<String>,
+        sort_value: Option<String>,
+        ascending: Option<bool>,
+    },
+}
+
+/// Older than this, Home waits for the provider as on the first start.
+const KEPT_CATALOG_MAX_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
+
+impl CatalogRequest {
+    /// Another version of the app may shape its answers differently.
+    fn key(&self) -> Option<String> {
+        let request = serde_json::to_string(self).ok()?;
+        Some(format!("{}:{request}", env!("CARGO_PKG_VERSION")))
+    }
+
+    fn keep(&self, answer: &impl Serialize) {
+        if let (Some(key), Ok(body)) = (self.key(), serde_json::to_vec(answer)) {
+            disk_cache::CATALOG.put(&key, body);
+        }
+    }
+
+    async fn kept(&self) -> Option<disk_cache::Kept> {
+        let kept = disk_cache::CATALOG.get(&self.key()?, KEPT_CATALOG_MAX_AGE).await?;
+        serde_json::from_slice::<serde::de::IgnoredAny>(&kept.body).is_ok().then_some(kept)
+    }
+}
+
+/// A list of `{ age, value }` (the age in milliseconds) or null. The answers
+/// are JSON already, so they go to the page as they are.
+fn kept_answers_json(answers: &[Option<disk_cache::Kept>]) -> String {
+    let answers: Vec<String> = answers
+        .iter()
+        .map(|kept| match kept {
+            Some(kept) => format!(
+                r#"{{"age":{},"value":{}}}"#,
+                kept.age.as_millis(),
+                String::from_utf8_lossy(&kept.body)
+            ),
+            None => "null".to_owned(),
+        })
+        .collect();
+    format!("[{}]", answers.join(","))
+}
+
+/// What Home showed last time, for the moment before the provider answers.
+#[tauri::command]
+pub async fn kept_catalog(requests: Vec<CatalogRequest>) -> tauri::ipc::Response {
+    let mut answers = Vec::new();
+    for request in requests.iter().take(32) {
+        answers.push(request.kept().await);
+    }
+    tauri::ipc::Response::new(kept_answers_json(&answers))
 }
 
 #[tauri::command]
@@ -2645,9 +2820,14 @@ pub async fn browse(
     sort_value: Option<String>,
     ascending: Option<bool>,
 ) -> Result<BrowseResult, String> {
-    providers::resolve(provider.as_deref())?
-        .browse(page, genre, catalog_type, sort_value, ascending)
-        .await
+    let adapter = providers::resolve(provider.as_deref())?;
+    let result = adapter
+        .browse(page, genre.clone(), catalog_type.clone(), sort_value.clone(), ascending)
+        .await?;
+    if page == 1 && !result.items.is_empty() {
+        CatalogRequest::Browse { provider, genre, catalog_type, sort_value, ascending }.keep(&result);
+    }
+    Ok(result)
 }
 
 /// Searches one provider. An Arabic query that finds nothing is tried again
@@ -2744,11 +2924,11 @@ pub async fn subtitle_track(
     providers::resolve(provider.as_deref())?.subtitle_track(url, format).await
 }
 
+/// The same poster as text, for a profile picture.
 #[tauri::command]
 pub async fn image(url: String, provider: Option<String>) -> Result<String, String> {
-    let provider = provider
-        .or_else(|| providers::provider_for_image_url(&url).map(str::to_owned));
-    providers::resolve(provider.as_deref())?.image(url).await
+    let framed = framed_image(&url, provider.as_deref()).await?;
+    framed_data_url(&framed).ok_or_else(|| "The image could not be read".to_owned())
 }
 
 #[tauri::command]
@@ -4401,5 +4581,78 @@ mod image_bytes_tests {
         assert_eq!(&framed[11..], &[1, 2, 3]);
         let long = "image/".to_string() + &"x".repeat(300);
         assert_eq!(&frame_image_bytes(&long, vec![9])[1..11], b"image/jpeg");
+    }
+}
+
+#[cfg(test)]
+mod kept_answer_tests {
+    use super::*;
+
+    #[test]
+    fn the_page_names_a_request_the_same_way_the_command_does() {
+        let asked: CatalogRequest = serde_json::from_str(
+            r#"{"kind":"browse","provider":"anime3rb","genre":null,"catalogType":"movie","sortValue":null,"ascending":null}"#,
+        )
+        .unwrap();
+        let kept = CatalogRequest::Browse {
+            provider: Some("anime3rb".into()),
+            genre: None,
+            catalog_type: Some("movie".into()),
+            sort_value: None,
+            ascending: None,
+        };
+        assert_eq!(asked.key(), kept.key());
+        assert_ne!(kept.key(), CatalogRequest::Home { provider: Some("anime3rb".into()) }.key());
+        let filters: CatalogRequest = serde_json::from_str(r#"{"kind":"browseFilters","provider":"cno"}"#).unwrap();
+        assert!(matches!(filters, CatalogRequest::BrowseFilters { provider: Some(id) } if id == "cno"));
+    }
+
+    #[test]
+    fn kept_answers_stay_in_their_places() {
+        let kept = |body: &str| disk_cache::Kept { body: body.into(), age: Duration::from_millis(1500) };
+        let json = kept_answers_json(&[Some(kept(r#"{"rails":[]}"#)), None]);
+        let value: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value, serde_json::json!([{ "age": 1500, "value": { "rails": [] } }, null]));
+        assert_eq!(kept_answers_json(&[]), "[]");
+    }
+
+    #[test]
+    fn a_framed_image_turns_into_a_data_url() {
+        let framed = frame_image_bytes("image/png", vec![1, 2, 3]);
+        assert_eq!(framed_data_url(&framed).as_deref(), Some("data:image/png;base64,AQID"));
+        assert_eq!(framed_data_url(&[200, b'i']), None);
+        assert_eq!(framed_data_url(&[]), None);
+    }
+
+    #[tokio::test]
+    async fn callers_at_the_same_moment_share_one_answer() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let shared = Shared::<usize>::new();
+        let asked = AtomicUsize::new(0);
+        let load = || async {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            Ok(asked.fetch_add(1, Ordering::SeqCst) + 1)
+        };
+        let minute = Duration::from_secs(60);
+        let (first, second) = tokio::join!(shared.get(minute, load()), shared.get(minute, load()));
+        assert_eq!((*first.unwrap(), *second.unwrap()), (1, 1));
+        assert_eq!(*shared.get(minute, load()).await.unwrap(), 1);
+        assert_eq!(*shared.get(Duration::ZERO, load()).await.unwrap(), 2);
+        shared.forget().await;
+        assert_eq!(*shared.get(minute, load()).await.unwrap(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_shared_failure_is_not_kept() {
+        let shared = Shared::<usize>::new();
+        let minute = Duration::from_secs(60);
+        let fail = || async {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            Err("HTTP 503".to_owned())
+        };
+        let (first, second) = tokio::join!(shared.get(minute, fail()), shared.get(minute, async { Ok(9) }));
+        // The second was waiting while the first failed, so it doesn't ask too.
+        assert!(first.is_err() && second.is_err());
+        assert_eq!(*shared.get(minute, async { Ok(1) }).await.unwrap(), 1);
     }
 }

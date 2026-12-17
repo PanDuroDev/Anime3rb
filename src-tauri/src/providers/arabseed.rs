@@ -113,7 +113,7 @@ fn layout_changed(flow: &'static str, expected: &'static str) -> String {
     SITE.layout_changed(flow, expected)
 }
 
-async fn fetch_image(url: &str) -> Result<String, String> {
+async fn fetch_image(url: &str) -> Result<super::ImageData, String> {
     let parsed =
         reqwest::Url::parse(url).map_err(|_| "Unsupported ArabSeed image URL".to_owned())?;
     if !parsed.path().starts_with("/wp-content/") {
@@ -1790,7 +1790,7 @@ impl ProviderAdapter for ArabSeedAdapter {
         Box::pin(async move { fetch_episode(&url).await })
     }
 
-    fn image(&self, url: String) -> AdapterFuture<'_, String> {
+    fn image(&self, url: String) -> AdapterFuture<'_, super::ImageData> {
         Box::pin(async move { fetch_image(&url).await })
     }
 

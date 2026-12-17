@@ -1064,7 +1064,7 @@ impl ProviderAdapter for WynAdapter {
         Box::pin(async move { fetch_episode(&url).await })
     }
 
-    fn image(&self, url: String) -> AdapterFuture<'_, String> {
+    fn image(&self, url: String) -> AdapterFuture<'_, super::ImageData> {
         Box::pin(async move {
             let parsed = reqwest::Url::parse(&url)
                 .map_err(|_| "Unsupported Ahwak TV image URL".to_owned())?;

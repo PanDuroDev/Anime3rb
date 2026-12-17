@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  filterFromRememberedVerdicts,
   filterLabeledAdultItems,
   isLabeledAdultContent,
+  rememberMaturityVerdict,
   type MaturityMetadata,
 } from "./content-visibility";
 
@@ -111,4 +113,13 @@ describe("maturity visibility policy", () => {
       .resolves.toEqual([1, 3, 4, 5, 6]);
     expect(maximum).toBeLessThanOrEqual(2);
   });
+});
+
+it("shows a mostly known shelf early, without its unknown and adult titles", () => {
+  rememberMaturityVerdict("suitable", false);
+  rememberMaturityVerdict("adult", true);
+  const items = ["suitable", "adult", "unknown"];
+  expect(filterFromRememberedVerdicts(items, (item) => item)).toBeNull();
+  expect(filterFromRememberedVerdicts(items, (item) => item, 0.5)).toEqual(["suitable"]);
+  expect(filterFromRememberedVerdicts(["suitable", "unknown", "new"], (item) => item, 0.5)).toBeNull();
 });

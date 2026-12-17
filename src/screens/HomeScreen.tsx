@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { anime as fetchAnime, browse, browseFilters, home as fetchHome, readProgress, removeProgress } from "../lib/api";
-import type { BrowseFilterOptions, BrowseSelection, Card, Home, Progress } from "../lib/api";
+import { anime as fetchAnime, browse, browseFilters, home as fetchHome, keptAnswers, readProgress, removeProgress } from "../lib/api";
+import type { BrowseFilterOptions, BrowseResult, BrowseSelection, Card, Home, Progress } from "../lib/api";
 import {
   discoverPlans,
   genreValueForLabel,
   shelfItems,
   spotlightPick,
+  type DiscoverPlan,
   type DiscoverSection,
 } from "../lib/home-sections";
 import { usePersonalLibrary } from "../lib/use-personal-library";
@@ -38,10 +39,13 @@ export default function HomeScreen({
   const [discover, setDiscover] = useState<DiscoverSection[]>([]);
   // The spotlight waits for the top-rated titles, so it never changes its mind on screen.
   const [spotlightReady, setSpotlightReady] = useState(false);
+  const spotlightItems = useRef<Card[] | null>(null);
   const [because, setBecause] = useState<BecauseYouWatched | null>(null);
   const library = usePersonalLibrary();
   const requests = useRef(createLatestRequest<Home>());
   const [state, setState] = useState<RequestState<Home>>({ status: "loading" });
+  // Last time's Home stands in until the provider answers, and stays if it doesn't.
+  const [kept, setKept] = useState<Home | null>(null);
   const [history, setHistory] = useState<Progress[]>(() => readProgress());
   const seen = useMemo(() => new Map(history.map((item) => [item.url, item])), [history]);
   const removeFromHistory = (item: Card) => {
@@ -67,7 +71,11 @@ export default function HomeScreen({
       })),
     [history]
   );
-  const load = useCallback(() => fetchHome(), []);
+  const load = useCallback(async () => {
+    const [last] = await keptAnswers([{ kind: "home" }]);
+    setKept(last as Home | null);
+    return fetchHome();
+  }, []);
   const publish = useCallback((next: RequestState<Home>) => setState(next), []);
   const retry = useCallback(() => {
     void requests.current.run(load, publish);
@@ -83,29 +91,51 @@ export default function HomeScreen({
   // fails is simply left out.
   useEffect(() => {
     let live = true;
+    // Last time's shelf stays until the new one arrives, or for good if that fails.
+    const shelves = new Map<string, DiscoverSection>();
+    const add = (plan: DiscoverPlan, result: BrowseResult | null) => {
+      const items = shelfItems(result?.items ?? []);
+      if (items.length) shelves.set(plan.key, { ...plan, items });
+      if (plan.key !== "top-rated") return;
+      // Chosen once, so a refresh never swaps the title being looked at.
+      if (items.length) spotlightItems.current ??= items;
+      setSpotlightReady(true);
+    };
+    const show = (plans: readonly DiscoverPlan[]) =>
+      setDiscover(plans.flatMap((plan) => shelves.get(plan.key) ?? []));
     void (async () => {
-      const [filterResult, firstPage] = await Promise.allSettled([browseFilters(), browse(1, NO_FILTERS)]);
-      const options = filterResult.status === "fulfilled" ? filterResult.value ?? null : null;
+      const [lastFilters, lastPage] = await keptAnswers([{ kind: "browseFilters" }, { kind: "browse", filters: NO_FILTERS }]);
       if (!live) return;
-      setFilters(options);
-      const plans = discoverPlans(options, firstPage.status === "fulfilled" ? firstPage.value?.sortOptions ?? [] : []);
-      const loaded: Array<DiscoverSection | null> = plans.map(() => null);
+      if (lastFilters && lastPage) {
+        const plans = discoverPlans(lastFilters as BrowseFilterOptions, (lastPage as BrowseResult).sortOptions);
+        const answers = await keptAnswers(plans.map(({ filters, sortValue, ascending }) => ({ kind: "browse", filters, sortValue, ascending })));
+        if (!live) return;
+        setFilters(lastFilters as BrowseFilterOptions);
+        plans.forEach((plan, index) => { if (answers[index]) add(plan, answers[index] as BrowseResult); });
+        show(plans);
+      }
+      const [filterResult, firstPage] = await Promise.allSettled([browseFilters(), browse(1, NO_FILTERS)]);
+      // Without an answer, last time's genres still name the shelves.
+      const options = (filterResult.status === "fulfilled" ? filterResult.value : lastFilters as BrowseFilterOptions) ?? null;
+      const page = firstPage.status === "fulfilled" ? firstPage.value : lastPage as BrowseResult | null;
+      if (!live) return;
+      // The same genres again would only build "Because you watched" a second time.
+      setFilters((current) => (JSON.stringify(current) === JSON.stringify(options) ? current : options));
+      const plans = discoverPlans(options, page?.sortOptions);
       if (plans[0]?.key !== "top-rated") setSpotlightReady(true);
       let next = 0;
       const worker = async () => {
         while (live && next < plans.length) {
-          const index = next++;
-          const plan = plans[index];
+          const plan = plans[next++];
+          let result: BrowseResult | null = null;
           try {
-            const result = await browse(1, plan.filters, plan.sortValue, plan.ascending);
-            const items = shelfItems(result?.items ?? []);
-            loaded[index] = items.length ? { ...plan, items } : null;
+            result = await browse(1, plan.filters, plan.sortValue, plan.ascending);
           } catch {
-            loaded[index] = null;
+            // Left out, or last time's shelf stays.
           }
           if (!live) return;
-          setDiscover(loaded.filter((section): section is DiscoverSection => section !== null));
-          if (plan.key === "top-rated") setSpotlightReady(true);
+          add(plan, result);
+          show(plans);
         }
       };
       await Promise.all(Array.from({ length: DISCOVER_CONCURRENCY }, worker));
@@ -160,10 +190,10 @@ export default function HomeScreen({
   const favorites = libraryShelf("favorites");
 
   const section = (key: string) => discover.find((entry) => entry.key === key);
-  const recentlyAdded = state.status === "success"
-    ? state.data.rails.find((rail) => rail.title === "Recently added")?.items ?? []
-    : [];
-  const spotlight = spotlightReady ? spotlightPick(section("top-rated")?.items ?? recentlyAdded) : null;
+  const shown = state.status === "success" ? state.data : kept;
+  const recentlyAdded = shown?.rails.find((rail) => rail.title === "Recently added")?.items ?? [];
+  if (spotlightReady && recentlyAdded.length) spotlightItems.current ??= recentlyAdded;
+  const spotlight = spotlightReady ? spotlightPick(spotlightItems.current ?? []) : null;
   const shelf = (entry: DiscoverSection | undefined) => entry && (
     <Rail
       key={entry.key}
@@ -174,13 +204,12 @@ export default function HomeScreen({
     />
   );
   const remoteRail = (title: string) => {
-    if (state.status !== "success") return null;
-    const rail = state.data.rails.find((entry) => entry.title === title);
+    const rail = shown?.rails.find((entry) => entry.title === title);
     return rail ? <Rail key={rail.title} title={rail.title} items={rail.items} open={(item) => open(item.url)} /> : null;
   };
-  const otherRemoteRails = state.status === "success"
-    ? state.data.rails.filter((rail) => rail.title !== "Latest episodes" && rail.title !== "Recently added")
-    : [];
+  const otherRemoteRails = shown?.rails.filter(
+    (rail) => rail.title !== "Latest episodes" && rail.title !== "Recently added",
+  ) ?? [];
 
   return (
     <div className="home-page">
@@ -210,15 +239,22 @@ export default function HomeScreen({
           onRemove={removeFromHistory}
         />
       )}
-      {state.status === "loading" ? <HomeSkeleton /> : (
+      {state.status === "loading" && !shown ? <HomeSkeleton /> : (
         <>
           {/* What's new first, then the person's own shelves, then the catalogue from fresh to broad.
               Their own shelves don't need the provider, so they stay when it fails. */}
-          {state.status === "error" && <ErrorState message={state.message} onRetry={retry} />}
-          {state.status === "success" && state.data.warnings?.length ? (
+          {state.status === "error" && !shown && <ErrorState message={state.message} onRetry={retry} />}
+          {state.status === "error" && shown && (
+            <div className="home-warning" role="status">
+              <strong>Home could not be refreshed.</strong>
+              <span>This is what it showed last time.</span>
+              <button className="ghost" type="button" onClick={retry}>Try again</button>
+            </div>
+          )}
+          {shown?.warnings?.length ? (
             <div className="home-warning" role="status">
               <strong>Some catalog pages could not be loaded.</strong>
-              <span>Showing available results. {state.data.warnings.join(" ")}</span>
+              <span>Showing available results. {shown.warnings.join(" ")}</span>
             </div>
           ) : null}
           {remoteRail("Latest episodes")}
@@ -233,12 +269,12 @@ export default function HomeScreen({
               onSeeAll={browseTo ? () => browseTo(because.seeAll) : undefined}
             />
           )}
-          {state.status === "success" && shelf(section("new-releases"))}
-          {state.status === "success" && shelf(section("top-rated"))}
+          {shown && shelf(section("new-releases"))}
+          {shown && shelf(section("top-rated"))}
           {favorites.length > 0 && (
             <Rail title="Your Favorites" items={favorites} open={(item) => open(item.url)} />
           )}
-          {state.status === "success" && (
+          {shown && (
             <>
               {remoteRail("Recently added")}
               {otherRemoteRails.map((rail) => (

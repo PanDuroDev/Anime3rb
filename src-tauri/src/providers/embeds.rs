@@ -14,8 +14,10 @@
 //! every playlist and segment request.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+use regex::Regex;
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const PAGE_MAX_BYTES: usize = 3 * 1024 * 1024;
@@ -119,13 +121,13 @@ fn packer_word(mut number: usize, radix: usize) -> String {
 /// Every `eval(function(p,a,c,k,e,d){...}('payload',radix,count,'words'.split('|')...))`
 /// block in the page, unpacked.
 pub(crate) fn unpack_all(html: &str) -> Vec<String> {
-    let pattern = regex::Regex::new(
-        r"(?s)\}\('((?:[^'\\]|\\.)*)',\s*(\d+),\s*(\d+),\s*'((?:[^'\\]|\\.)*)'\.split\('\|'\)",
-    )
-    .expect("valid packer pattern");
-    let word = regex::Regex::new(r"\b\w+\b").expect("valid word pattern");
+    static PACKER: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?s)\}\('((?:[^'\\]|\\.)*)',\s*(\d+),\s*(\d+),\s*'((?:[^'\\]|\\.)*)'\.split\('\|'\)")
+            .expect("valid packer pattern")
+    });
+    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b\w+\b").expect("valid word pattern"));
     let mut out = Vec::new();
-    for caps in pattern.captures_iter(html) {
+    for caps in PACKER.captures_iter(html) {
         let payload = caps[1].replace("\\'", "'").replace("\\\\", "\\");
         let (Ok(radix), Ok(count)) = (caps[2].parse::<usize>(), caps[3].parse::<usize>()) else {
             continue;
@@ -141,7 +143,7 @@ pub(crate) fn unpack_all(html: &str) -> Vec<String> {
             dict.insert(key.clone(), value.map(str::to_owned).unwrap_or(key));
         }
         out.push(
-            word.replace_all(&payload, |m: &regex::Captures<'_>| {
+            WORD.replace_all(&payload, |m: &regex::Captures<'_>| {
                 dict.get(&m[0]).cloned().unwrap_or_else(|| m[0].to_owned())
             })
             .into_owned(),
@@ -164,13 +166,14 @@ fn is_video_file(url: &reqwest::Url) -> bool {
 /// Streamtape writes the real link into `#robotlink` (the other `*link`
 /// elements are decoys): `'//st' + ('xcdreamtape.cc/get_video?...').substring(2).substring(1)`.
 fn streamtape_link(html: &str) -> Option<reqwest::Url> {
-    let pattern = regex::Regex::new(
+    static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(
         r#"getElementById\('robotlink'\)\.innerHTML\s*=\s*['"]([^'"]*)['"]\s*\+\s*\(?\s*['"]([^'"]+)['"]\s*\)?((?:\.substring\(\d+\))*)"#,
     )
-    .ok()?;
-    let caps = pattern.captures(html)?;
+    .expect("valid Streamtape pattern"));
+    static SKIP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+").expect("valid number pattern"));
+    let caps = LINK.captures(html)?;
     let mut tail: &str = &caps[2];
-    for skip in regex::Regex::new(r"\d+").ok()?.find_iter(&caps[3]) {
+    for skip in SKIP.find_iter(&caps[3]) {
         let skip: usize = skip.as_str().parse().ok()?;
         tail = tail.get(skip..)?;
     }
@@ -184,15 +187,15 @@ fn streamtape_link(html: &str) -> Option<reqwest::Url> {
 
 /// The first playable stream named by a player setup script.
 fn stream_in_script(script: &str) -> Option<reqwest::Url> {
-    let patterns = [
+    static PATTERNS: LazyLock<[Regex; 4]> = LazyLock::new(|| [
         r#"sources\s*:\s*\[\s*\{\s*(?:file|src)\s*:\s*["']([^"']+)["']"#,
         r#"sources\s*:\s*\[\s*["']([^"']+)["']"#,
         r#"(?:file|src|hls\d?)["']?\s*:\s*["']((?:https?:)?//[^"']+\.(?:m3u8|mp4)[^"']*)["']"#,
         r#"MDCore\.wurl\s*=\s*["']([^"']+)["']"#,
-    ];
-    for pattern in patterns {
-        let Ok(re) = regex::Regex::new(pattern) else { continue };
-        for caps in re.captures_iter(script) {
+    ]
+    .map(|source| Regex::new(source).expect("valid player pattern")));
+    for pattern in PATTERNS.iter() {
+        for caps in pattern.captures_iter(script) {
             if let Some(url) = safe_url(&caps[1]).filter(|url| is_hls(url) || is_video_file(url)) {
                 return Some(url);
             }
@@ -510,14 +513,15 @@ pub(crate) fn granted_referer(url: &reqwest::Url) -> Option<String> {
 /// hosts inherit the grant of the playlist that named them.
 fn grant_playlist_hosts(base: &reqwest::Url, body: &[u8], referer: &str) {
     let text = String::from_utf8_lossy(body);
-    let uri_attr = regex::Regex::new(r#"URI="([^"]+)""#).expect("valid URI pattern");
+    static URI_ATTRIBUTE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"URI="([^"]+)""#).expect("valid URI pattern"));
     let mut targets: Vec<String> = text
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(str::to_owned)
         .collect();
-    targets.extend(uri_attr.captures_iter(&text).map(|caps| caps[1].to_owned()));
+    targets.extend(URI_ATTRIBUTE.captures_iter(&text).map(|caps| caps[1].to_owned()));
     for target in targets {
         if let Some(url) = base.join(&target).ok().and_then(|url| safe_url(url.as_str())) {
             if url.host_str() != base.host_str() {

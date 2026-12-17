@@ -997,7 +997,7 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
     Err(last_error)
 }
 
-async fn fetch_image(url: &str) -> Result<String, String> {
+async fn fetch_image(url: &str) -> Result<super::ImageData, String> {
     let parsed = reqwest::Url::parse(url).map_err(|_| "Unsupported Akwam image URL".to_owned())?;
     if !(parsed.path().starts_with("/thumb/") || parsed.path().starts_with("/uploads/")) {
         return Err("Unsupported Akwam image URL".to_owned());
@@ -1098,7 +1098,7 @@ impl ProviderAdapter for AkwamAdapter {
         Box::pin(async move { fetch_episode(&url).await })
     }
 
-    fn image(&self, url: String) -> AdapterFuture<'_, String> {
+    fn image(&self, url: String) -> AdapterFuture<'_, super::ImageData> {
         Box::pin(async move { fetch_image(&url).await })
     }
 
