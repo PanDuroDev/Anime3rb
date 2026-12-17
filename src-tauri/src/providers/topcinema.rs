@@ -1,4 +1,4 @@
-//! TopCinema (topcineema.com, formerly topcinema.guru) provider adapter.
+//! TopCinema (topcineema.co, formerly topcineema.com and topcinema.guru) provider adapter.
 //!
 //! TopCinema is a server-rendered WordPress site (theme `movies2023`) with
 //! Arabic movie and series pages. The site map, as of December 2026:
@@ -33,22 +33,24 @@ use std::collections::BTreeMap;
 use tauri::AppHandle;
 
 pub const TOPCINEMA_PROVIDER_ID: &str = "topcinema";
-const BASE: &str = "https://topcineema.com";
+const HOST: &str = "topcineema.co";
+const BASE: &str = "https://topcineema.co";
 /// The theme's AJAX handler that returns one server's iframe for a post.
 const SERVER_ENDPOINT: &str =
-    "https://topcineema.com/wp-content/themes/movies2023/Ajaxat/Single/Server.php";
+    "https://topcineema.co/wp-content/themes/movies2023/Ajaxat/Single/Server.php";
 /// The site's pages and posters, through the shared website plumbing.
 pub(crate) const SITE: crate::providers::site::Site = crate::providers::site::Site {
     id: TOPCINEMA_PROVIDER_ID,
     name: "TopCinema",
-    hosts: &["topcineema.com", "www.topcineema.com"],
-    image_hosts: &["topcineema.com", "www.topcineema.com"],
+    hosts: &[HOST],
+    image_hosts: &[HOST],
     max_page_bytes: 4 * 1024 * 1024,
 };
 
-/// Posters live under the site's own uploads folder.
+/// Posters live under the site's own uploads folder. Saved items may still
+/// name a poster on an earlier host.
 pub(crate) fn is_image_host(host: &str) -> bool {
-    SITE.owns_image_host(host)
+    SITE.owns_image_host(host) || ALIAS_HOSTS.contains(&host)
 }
 
 /// Posters were not loading at all: the image command had no TopCinema route,
@@ -58,7 +60,8 @@ async fn fetch_image(url: &str) -> Result<super::ImageData, String> {
     if !parsed.path().starts_with("/wp-content/") {
         return Err("Unsupported TopCinema image URL".to_owned());
     }
-    SITE.image(url).await
+    let current = site_url(url).ok_or_else(|| "Unsupported TopCinema image URL".to_owned())?;
+    SITE.image(current.as_str()).await
 }
 
 /// A series page can list many seasons; each one is a page request.
@@ -86,10 +89,21 @@ fn clean_text(value: &str) -> String {
     value.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The site left topcinema.guru (now behind a Cloudflare challenge) for
-/// topcineema.com in December 2026. Saved favourites and history still hold
-/// the old host, so those URLs are moved to the current one.
-const LEGACY_HOSTS: [&str; 2] = ["topcinema.guru", "www.topcinema.guru"];
+/// The site moves often: topcinema.guru, then topcineema.com, and on
+/// 2026-12-17 topcineema.net and topcineema.co within hours. Every old host
+/// redirects each path to the same path on the next one, and favourites,
+/// history and downloads still hold the old links, so those move to the
+/// current host. `topcinema` in src/lib/provider-definitions.ts has the same
+/// list.
+const ALIAS_HOSTS: [&str; 7] = [
+    "www.topcineema.co",
+    "topcineema.net",
+    "www.topcineema.net",
+    "topcineema.com",
+    "www.topcineema.com",
+    "topcinema.guru",
+    "www.topcinema.guru",
+];
 
 fn site_url(value: &str) -> Option<reqwest::Url> {
     let mut parsed = reqwest::Url::parse(value)
@@ -97,15 +111,12 @@ fn site_url(value: &str) -> Option<reqwest::Url> {
         .ok()?;
     if parsed
         .host_str()
-        .is_some_and(|host| LEGACY_HOSTS.contains(&host))
+        .is_some_and(|host| ALIAS_HOSTS.contains(&host))
     {
-        parsed.set_host(Some("topcineema.com")).ok()?;
+        parsed.set_host(Some(HOST)).ok()?;
     }
     if parsed.scheme() != "https"
-        || !matches!(
-            parsed.host_str(),
-            Some("topcineema.com" | "www.topcineema.com")
-        )
+        || parsed.host_str() != Some(HOST)
         || !parsed.username().is_empty()
         || parsed.password().is_some()
         || parsed.port_or_known_default() != Some(443)
@@ -1180,30 +1191,30 @@ mod tests {
 
     /// Season 1 of the series fixture, trimmed to two episodes.
     const SEASON_ONE: &str = r#"<section class="allepcont getMoreByScroll"><div class="row">
-        <a href="https://topcineema.com/%d9%85%d8%b3%d9%84%d8%b3%d9%84-fringe-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%a7%d9%88%d9%84-%d8%a7%d9%84%d8%ad%d9%84%d9%82%d8%a9-2-%d9%85%d8%aa%d8%b1%d8%ac%d9%85%d8%a9/" title="مسلسل Fringe الموسم الاول الحلقة 2 مترجمة">
+        <a href="https://topcineema.co/%d9%85%d8%b3%d9%84%d8%b3%d9%84-fringe-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%a7%d9%88%d9%84-%d8%a7%d9%84%d8%ad%d9%84%d9%82%d8%a9-2-%d9%85%d8%aa%d8%b1%d8%ac%d9%85%d8%a9/" title="مسلسل Fringe الموسم الاول الحلقة 2 مترجمة">
             <div class="ep-info"><h2>مسلسل Fringe الموسم الاول الحلقة 2 مترجمة</h2></div>
             <div class="epnum"> <span>الحلقة</span> 2 </div>
         </a>
-        <a href="https://topcineema.com/%d9%85%d8%b3%d9%84%d8%b3%d9%84-fringe-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%a7%d9%88%d9%84-%d8%a7%d9%84%d8%ad%d9%84%d9%82%d8%a9-1-%d9%85%d8%aa%d8%b1%d8%ac%d9%85%d8%a9/" title="مسلسل Fringe الموسم الاول الحلقة 1 مترجمة">
+        <a href="https://topcineema.co/%d9%85%d8%b3%d9%84%d8%b3%d9%84-fringe-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%a7%d9%88%d9%84-%d8%a7%d9%84%d8%ad%d9%84%d9%82%d8%a9-1-%d9%85%d8%aa%d8%b1%d8%ac%d9%85%d8%a9/" title="مسلسل Fringe الموسم الاول الحلقة 1 مترجمة">
             <div class="ep-info"><h2>مسلسل Fringe الموسم الاول الحلقة 1 مترجمة</h2></div>
             <div class="epnum"> <span>الحلقة</span> 1 </div>
         </a>
     </div></section>"#;
 
     fn movie_url() -> &'static str {
-        "https://topcineema.com/%d9%81%d9%8a%d9%84%d9%85-toy-story-3-2010-%d9%85%d8%aa%d8%b1%d8%ac%d9%85-%d8%a7%d9%88%d9%86-%d9%84%d8%a7%d9%8a%d9%86/"
+        "https://topcineema.co/%d9%81%d9%8a%d9%84%d9%85-toy-story-3-2010-%d9%85%d8%aa%d8%b1%d8%ac%d9%85-%d8%a7%d9%88%d9%86-%d9%84%d8%a7%d9%8a%d9%86/"
     }
 
     fn series_url() -> &'static str {
-        "https://topcineema.com/series/%d9%85%d8%b3%d9%84%d8%b3%d9%84-fringe-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/"
+        "https://topcineema.co/series/%d9%85%d8%b3%d9%84%d8%b3%d9%84-fringe-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/"
     }
 
     fn season_two_url() -> &'static str {
-        "https://topcineema.com/series/%d9%85%d8%b3%d9%84%d8%b3%d9%84-fringe-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%ab%d8%a7%d9%86%d9%8a-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/"
+        "https://topcineema.co/series/%d9%85%d8%b3%d9%84%d8%b3%d9%84-fringe-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%ab%d8%a7%d9%86%d9%8a-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/"
     }
 
     fn episode_url() -> &'static str {
-        "https://topcineema.com/%d9%85%d8%b3%d9%84%d8%b3%d9%84-fringe-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%b1%d8%a7%d8%a8%d8%b9-%d8%a7%d9%84%d8%ad%d9%84%d9%82%d8%a9-22-%d9%88%d8%a7%d9%84%d8%a7%d8%ae%d9%8a%d8%b1%d8%a9-%d9%85%d8%aa%d8%b1%d8%ac%d9%85%d8%a9/"
+        "https://topcineema.co/%d9%85%d8%b3%d9%84%d8%b3%d9%84-fringe-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%b1%d8%a7%d8%a8%d8%b9-%d8%a7%d9%84%d8%ad%d9%84%d9%82%d8%a9-22-%d9%88%d8%a7%d9%84%d8%a7%d8%ae%d9%8a%d8%b1%d8%a9-%d9%85%d8%aa%d8%b1%d8%ac%d9%85%d8%a9/"
     }
 
     /// `Anime` has no `Debug`, so `expect_err` is not available.
@@ -1232,7 +1243,7 @@ mod tests {
         assert_eq!(cards[0].url, movie_url());
         assert_eq!(
             cards[0].image,
-            "https://topcineema.com/wp-content/uploads/2026/12/MV5BMTgxOTY4Mjc0MF5BMl5BanBnXkFtZTcwNTA4MDQyMw@@-389x550.jpg"
+            "https://topcineema.co/wp-content/uploads/2026/12/MV5BMTgxOTY4Mjc0MF5BMl5BanBnXkFtZTcwNTA4MDQyMw@@-389x550.jpg"
         );
         assert_eq!(cards[0].episode, None);
         // Only the placeholder cover: no artwork rather than a fake one.
@@ -1240,7 +1251,7 @@ mod tests {
         assert_eq!(cards[2].image, "");
         assert!(cards
             .iter()
-            .all(|card| card.url.starts_with("https://topcineema.com/")));
+            .all(|card| card.url.starts_with("https://topcineema.co/")));
         assert!(cards.iter().all(|card| !card.url.contains("/genre/")));
     }
 
@@ -1265,7 +1276,7 @@ mod tests {
         assert!(error.contains("layout changed"), "{error}");
 
         let error = parse_cards(
-            r#"<ul class="Posts--List SixInRow"><div class="NewCard"><a href="https://topcineema.com/x/">x</a></div></ul>"#,
+            r#"<ul class="Posts--List SixInRow"><div class="NewCard"><a href="https://topcineema.co/x/">x</a></div></ul>"#,
             "category",
         )
         .expect_err("entries without post cards must fail");
@@ -1273,7 +1284,7 @@ mod tests {
 
         // The old theme's grid is not accepted any more.
         let error = parse_cards(
-            r#"<div class="Grid--WecimaPosts"><div class="GridItem"><a href="https://topcineema.com/x/">x</a></div></div>"#,
+            r#"<div class="Grid--WecimaPosts"><div class="GridItem"><a href="https://topcineema.co/x/">x</a></div></div>"#,
             "category",
         )
         .expect_err("old grid must fail");
@@ -1290,7 +1301,7 @@ mod tests {
         assert_eq!(detail.work.genres, vec!["كرتون", "كوميدي", "مغامرة"]);
         assert_eq!(
             detail.work.image,
-            "https://topcineema.com/wp-content/uploads/2026/12/MV5BMTgxOTY4Mjc0MF5BMl5BanBnXkFtZTcwNTA4MDQyMw@@-460x650.jpg"
+            "https://topcineema.co/wp-content/uploads/2026/12/MV5BMTgxOTY4Mjc0MF5BMl5BanBnXkFtZTcwNTA4MDQyMw@@-460x650.jpg"
         );
         assert!(detail.work.description.starts_with("مشاهدة وتحميل فيلم"));
         let item = detail.playback_item.expect("movie has an item");
@@ -1605,80 +1616,110 @@ mod tests {
         let download = format!("{}download/", movie_url());
         let list = format!("{}list/", series_url());
         for url in [
-            "https://topcineema.com/",
-            "https://topcineema.com/movies/",
-            "https://topcineema.com/movies/page/2/",
-            "https://topcineema.com/series/",
-            "https://topcineema.com/recent/",
-            "https://topcineema.com/category/movies/",
-            "https://topcineema.com/category/anime-series/",
-            "https://topcineema.com/genre/music/",
-            "https://topcineema.com/Quality/1080p-web-dl/",
-            "https://topcineema.com/release-year/2010/",
-            "https://topcineema.com/actor/tom-hanks/",
-            "https://topcineema.com/wp-content/uploads/a.jpg",
-            "https://topcineema.com/feed/",
-            "https://topcineema.com/?s=batman",
-            "https://topcineema.com/?p=267535",
+            "https://topcineema.co/",
+            "https://topcineema.co/movies/",
+            "https://topcineema.co/movies/page/2/",
+            "https://topcineema.co/series/",
+            "https://topcineema.co/recent/",
+            "https://topcineema.co/category/movies/",
+            "https://topcineema.co/category/anime-series/",
+            "https://topcineema.co/genre/music/",
+            "https://topcineema.co/Quality/1080p-web-dl/",
+            "https://topcineema.co/release-year/2010/",
+            "https://topcineema.co/actor/tom-hanks/",
+            "https://topcineema.co/wp-content/uploads/a.jpg",
+            "https://topcineema.co/feed/",
+            "https://topcineema.co/?s=batman",
+            "https://topcineema.co/?p=267535",
             watch.as_str(),
             download.as_str(),
             list.as_str(),
-            "https://topcineema.com.evil.example/film/",
-            "http://topcineema.com/film/",
-            "https://user@topcineema.com/film/",
-            "https://topcineema.com:8443/film/",
-            "https://topcineema.com/film/#fragment",
+            "https://topcineema.co.evil.example/film/",
+            "http://topcineema.co/film/",
+            "https://user@topcineema.co/film/",
+            "https://topcineema.co:8443/film/",
+            "https://topcineema.co/film/#fragment",
         ] {
             assert!(work_url(url).is_none(), "unexpectedly accepted {url}");
         }
     }
 
     #[test]
-    fn legacy_links_move_to_the_new_host() {
-        let url =
-            work_url("https://topcinema.guru/series/%d9%85%d8%b3%d9%84%d8%b3%d9%84-death-inc/")
-                .expect("legacy series link is rewritten");
-        assert_eq!(url.host_str(), Some("topcineema.com"));
-        assert!(work_url("http://topcinema.guru/film/").is_none());
+    fn old_links_move_to_the_current_host() {
+        let slug = "%d9%85%d8%b3%d9%84%d8%b3%d9%84-death-inc";
+        for host in ALIAS_HOSTS {
+            let series = work_url(&format!("https://{host}/series/{slug}/"))
+                .unwrap_or_else(|| panic!("{host} series link is rewritten"));
+            assert_eq!(series.as_str(), format!("{BASE}/series/{slug}/"));
+            assert_eq!(work_id(&series), format!("topcinema:series:{slug}"));
+            // Every request goes through this check, so none reaches the old host.
+            assert!(SITE.owns(&series), "{host}");
+            assert!(SITE.owns(&watch_url(&series)), "{host}");
+
+            assert!(is_image_host(host), "{host}");
+            let poster = site_url(&format!("https://{host}/wp-content/uploads/a.jpg"));
+            assert_eq!(
+                poster.as_ref().map(|url| url.as_str()),
+                Some("https://topcineema.co/wp-content/uploads/a.jpg")
+            );
+
+            assert!(work_url(&format!("http://{host}/film/")).is_none());
+            assert!(work_url(&format!("https://{host}:8443/film/")).is_none());
+            assert!(work_url(&format!("https://{host}.evil.example/film/")).is_none());
+        }
+    }
+
+    #[test]
+    fn a_title_saved_under_an_old_link_opens_like_a_new_one() {
+        let html = include_str!("../../tests/fixtures/topcinema/movie.html");
+        let old = movie_url().replace(BASE, "https://topcineema.com");
+        let moved = parse_detail(&old, html, &[]).expect("old link parses");
+        let current = parse_detail(movie_url(), html, &[]).expect("current link parses");
+        assert_eq!(moved.work.url, movie_url());
+        assert_eq!(moved.work.id, current.work.id);
+        assert_eq!(
+            moved.playback_item.map(|item| (item.id, item.url)),
+            current.playback_item.map(|item| (item.id, item.url))
+        );
     }
 
     #[test]
     fn episode_numbers_accept_arabic_indic_digits_and_skip_unparseable_entries() {
         assert_eq!(
-            episode_number("الحلقة 12", "https://topcineema.com/x/"),
+            episode_number("الحلقة 12", "https://topcineema.co/x/"),
             Some(12)
         );
         assert_eq!(
-            episode_number("الحلقة ٤", "https://topcineema.com/x/"),
+            episode_number("الحلقة ٤", "https://topcineema.co/x/"),
             Some(4)
         );
         assert_eq!(
             episode_number(
                 "",
-                "https://topcineema.com/%d8%a7%d9%84%d8%ad%d9%84%d9%82%d8%a9-7/"
+                "https://topcineema.co/%d8%a7%d9%84%d8%ad%d9%84%d9%82%d8%a9-7/"
             ),
             Some(7)
         );
         assert_eq!(
-            episode_number("الحلقة الاخيرة", "https://topcineema.com/x/"),
+            episode_number("الحلقة الاخيرة", "https://topcineema.co/x/"),
             None
         );
     }
 
     #[test]
     fn season_numbers_come_from_the_episode_slug_and_default_to_one() {
-        assert_eq!(season_number("https://topcineema.com/x-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%ab%d8%a7%d9%86%d9%8a-%d8%a7-4/"), 2);
-        assert_eq!(season_number("https://topcineema.com/x/"), 1);
+        assert_eq!(season_number("https://topcineema.co/x-%d8%a7%d9%84%d9%85%d9%88%d8%b3%d9%85-%d8%a7%d9%84%d8%ab%d8%a7%d9%86%d9%8a-%d8%a7-4/"), 2);
+        assert_eq!(season_number("https://topcineema.co/x/"), 1);
     }
 
     #[test]
     fn episode_numbers_use_only_the_number_right_after_the_marker() {
-        let page = "https://topcineema.com/x/";
+        let page = "https://topcineema.co/x/";
         assert_eq!(episode_number("الحلقة 7 الموسم 2", page), Some(7));
         assert_eq!(episode_number("الحلقة 12.5", page), Some(12));
         assert_eq!(episode_number("الحلقة الاخيرة 1080p", page), None);
         assert_eq!(
-            episode_number("", "https://topcineema.com/انمي-x-الحلقة-7-مترجمة-1080p/"),
+            episode_number("", "https://topcineema.co/انمي-x-الحلقة-7-مترجمة-1080p/"),
             Some(7)
         );
     }
@@ -1686,7 +1727,7 @@ mod tests {
     #[test]
     fn season_numbers_read_whole_ordinals_and_digits() {
         let season =
-            |slug: &str| season_number(&format!("https://topcineema.com/x-{slug}-الحلقة-1/"));
+            |slug: &str| season_number(&format!("https://topcineema.co/x-{slug}-الحلقة-1/"));
         assert_eq!(season("الموسم-الثاني"), 2);
         assert_eq!(season("الموسم-الثاني-عشر"), 12);
         assert_eq!(season("الموسم-الحادي-عشر"), 11);
@@ -1710,7 +1751,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "requires live topcineema.com; run manually or from the live smoke workflow"]
+    #[ignore = "requires live topcineema.co; run manually or from the live smoke workflow"]
     async fn live_pages_still_match_the_parsers() {
         let home = fetch_home().await.expect("live home parses");
         let movies = &home

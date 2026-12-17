@@ -4,6 +4,7 @@ import { ACCOUNT_CHANGE_EVENT, getCurrentAccountId, keptProfileIds } from "./acc
 import type { Anime, Episode, EpisodeData } from "./api";
 import { mediaIdentityFromUrl, providerIdFromUrl, sameMediaIdentity } from "./media-identity";
 import { unframe } from "./music-api";
+import { currentProviderUrl } from "./provider-definitions";
 import { keptStreamUrl } from "./cno-media-loader";
 import { IS_IOS } from "./platform";
 import { episodeRecords as transaction } from "./profile-downloads";
@@ -21,6 +22,7 @@ export type EpisodeDownloadOption = { res: number; size: number | null; link: st
 type FileKind = "mp4" | "stream";
 
 type Saved = {
+  /** Made from the episode's address that day, so it keeps the host of a site that moved since. */
   key: string;
   accountId: string;
   /** The name of the video file. */
@@ -36,7 +38,7 @@ type Saved = {
   addedAt: number;
 };
 
-export type SavedEpisode = Pick<Saved, "file" | "anime" | "episode" | "res" | "size" | "kind" | "addedAt">;
+export type SavedEpisode = Pick<Saved, "key" | "file" | "anime" | "episode" | "res" | "size" | "kind" | "addedAt">;
 export type EpisodeJob = {
   file: string;
   anime: Anime;
@@ -66,6 +68,21 @@ const keyOf = (url: string, accountId: string) => `${accountId}|${url}`;
 function emit(patch: Partial<EpisodeDownloads>) {
   state = { ...state, ...patch };
   for (const listener of [...listeners]) listener();
+}
+
+/** A kept episode with links to where its site is now; a later download would not match it otherwise. */
+function asSaved({ key, file, anime, episode, res, size, kind, addedAt }: Saved): SavedEpisode {
+  const { playbackItem } = anime;
+  return {
+    key, file, res, size, kind, addedAt,
+    anime: {
+      ...anime,
+      url: currentProviderUrl(anime.url),
+      image: currentProviderUrl(anime.image),
+      ...(playbackItem ? { playbackItem: { ...playbackItem, url: currentProviderUrl(playbackItem.url) } } : {}),
+    },
+    episode: { ...episode, url: currentProviderUrl(episode.url) },
+  };
 }
 
 /**
@@ -99,7 +116,7 @@ function ready(): Promise<void> {
         // The sweep only knows the files from before this session.
         .filter((entry) => !present || present.has(entry.file) || entry.addedAt >= SESSION_START)
         .sort((a, b) => b.addedAt - a.addedAt)
-        .map(({ file, anime, episode, res, size, kind, addedAt }) => ({ file, anime, episode, res, size, kind, addedAt }));
+        .map(asSaved);
       emit({ saved, ready: true });
     } catch (error) {
       if (account === current) emit({ ready: true, error: message(error) });
@@ -120,7 +137,8 @@ export const episodeDownloadOptions = (url: string) =>
 export const qualityLabel = (res: number) => (res ? `${res}p` : "Original quality");
 
 /** A kept episode as the player's only source, or null when it isn't on the device. */
-export async function downloadedEpisode(url: string): Promise<EpisodeData | null> {
+export async function downloadedEpisode(address: string): Promise<EpisodeData | null> {
+  const url = currentProviderUrl(address);
   if (!canDownloadEpisode(url)) return null;
   await ready();
   const kept = state.saved.find((entry) => entry.episode.url === url);
@@ -164,10 +182,10 @@ export async function downloadedAnime(url: string): Promise<Anime | null> {
 /** A kept title's cover, by the address it came from. */
 export async function downloadedPoster(src: string): Promise<Blob | null> {
   await ready();
-  const kept = state.saved.find((entry) => entry.anime.image === src);
-  if (!kept || !account) return null;
-  const key = keyOf(kept.episode.url, account);
-  const record = await transaction<Saved | undefined>("readonly", (store) => store.get(key) as IDBRequest<Saved | undefined>);
+  const image = currentProviderUrl(src);
+  const kept = state.saved.find((entry) => entry.anime.image === image);
+  if (!kept) return null;
+  const record = await transaction<Saved | undefined>("readonly", (store) => store.get(kept.key) as IDBRequest<Saved | undefined>);
   return record?.cover ?? null;
 }
 
@@ -251,7 +269,7 @@ async function keep(job: EpisodeJob, accountId: string) {
   if (mine()) {
     emit({
       jobs: state.jobs.filter((entry) => entry.file !== file),
-      saved: [{ file, anime, episode, res, size, kind, addedAt }, ...state.saved.filter((entry) => entry.episode.url !== episode.url)],
+      saved: [asSaved(record), ...state.saved.filter((entry) => entry.episode.url !== episode.url)],
     });
   }
 }
@@ -319,9 +337,8 @@ export function cancelEpisode(file: string) {
 }
 
 export async function removeEpisode(entry: SavedEpisode) {
-  const key = keyOf(entry.episode.url, getCurrentAccountId());
   await invoke("episode_file_remove", { id: entry.file });
-  await transaction("readwrite", (store) => store.delete(key));
+  await transaction("readwrite", (store) => store.delete(entry.key));
   emit({ saved: state.saved.filter(({ file }) => file !== entry.file) });
 }
 

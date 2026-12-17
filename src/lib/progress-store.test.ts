@@ -281,3 +281,44 @@ it("removes a list of episodes in one write", () => {
   expect(write).toHaveBeenCalledTimes(1);
   expect(createProgressStore(storage).read().map((entry) => entry.url)).toEqual(["https://anime3rb.com/episode/a/2"]);
 });
+
+describe("history of a site that moved", () => {
+  const episode = (host: string) => ({
+    ...progress,
+    url: `https://${host}/fringe-1/`,
+    mediaUrl: `https://${host}/series/fringe/`,
+    image: `https://${host}/wp-content/uploads/a.jpg`,
+    providerId: "topcinema",
+    mediaId: "topcinema:series:fringe",
+    playbackItemId: "topcinema:series:fringe:season:1:episode:1",
+  });
+  const stored = (...records: object[]) =>
+    memoryStorage(JSON.stringify({ version: PROGRESS_STORAGE_VERSION, records })).storage;
+
+  it("is read with the current links", () => {
+    const store = createProgressStore(stored(episode("topcineema.com")));
+    expect(store.read()).toEqual([episode("topcineema.co")]);
+    expect(store.find(episode("topcineema.co").url, episode("topcineema.co"))?.time).toBe(240);
+    expect(store.find(episode("topcineema.com").url)?.time).toBe(240);
+  });
+
+  it("continues the same row instead of adding one", () => {
+    const store = createProgressStore(stored(episode("topcineema.com")));
+    store.save({ ...episode("topcineema.co"), time: 600, at: 200 });
+    expect(store.read()).toEqual([{ ...episode("topcineema.co"), time: 600, at: 200 }]);
+  });
+
+  it("merges rows that were only named by their address", () => {
+    const row = (host: string, at: number) => ({ ...progress, url: `https://${host}/film/`, at, playbackItemId: `item:https://${host}/film/` });
+    const store = createProgressStore(stored(row("topcinema.guru", 1), row("topcineema.com", 2)));
+    expect(store.read()).toEqual([expect.objectContaining({ url: "https://topcineema.co/film/", at: 2 })]);
+  });
+
+  it("is removed by either link", () => {
+    for (const host of ["topcineema.com", "topcineema.co"]) {
+      const store = createProgressStore(stored(episode("topcineema.com")));
+      expect(store.remove([episode(host).url])).toBe(true);
+      expect(store.read()).toEqual([]);
+    }
+  });
+});
