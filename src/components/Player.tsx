@@ -92,6 +92,15 @@ declare global {
       canShowIsland?: () => boolean;
       /** Opens Android's own switch for that. */
       askForIsland?: () => void;
+      /** Reads the phone's clipboard; the answer comes to window.__kuroganeClipboard (lib/keyboard-clipboard.ts). */
+      readClipboard?: () => void;
+      /** Opens the phone's own keyboard for the field in focus. */
+      showPhoneKeyboard?: () => void;
+      /** Whether the phone has a speech service. */
+      canListen?: () => boolean;
+      /** Listens in a language such as "ar-SA"; the words come to window.__kuroganeVoice (lib/voice-typing.ts). */
+      startListening?: (language: string) => void;
+      stopListening?: () => void;
     };
   }
 }

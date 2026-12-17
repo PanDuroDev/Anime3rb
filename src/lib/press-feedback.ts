@@ -16,6 +16,7 @@ const PRESSABLE = 'button, [role="button"], a.primary, a.ghost, summary';
 const OWN_FEEDBACK = [
   '[role="menuitem"]', '[role="menuitemradio"]', '[role="option"]', ".toggle-switch", ".window-control",
   ".rail-card", ".card", ".profile-tile",
+  ".phone-keyboard button",
   ".music-control", ".music-pill", ".music-chips button", ".music-row",
 ].join(",");
 
