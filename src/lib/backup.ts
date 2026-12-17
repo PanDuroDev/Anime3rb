@@ -10,6 +10,9 @@ import {
   type AppPreferences,
 } from "./preferences";
 import type { StoredTrackPreferences } from "./media-tracks";
+import { LIKED_KEY, cleanSavedMusic, mergeSavedMusic, type SavedMusic } from "./music-library";
+import { cleanPins } from "./keyboard-clipboard";
+import { PINNED_CLIPS_KEY } from "./accounts";
 import {
   PERSONAL_LIBRARY_STORAGE_KEY,
   PERSONAL_LIBRARY_VERSION,
@@ -33,6 +36,10 @@ export interface BackupData {
   progress: Progress[];
   trackPreferences: StoredTrackPreferences;
   volume: number;
+  /** Liked songs and stations. Missing, like the pins, in backups made before they were in one. */
+  likedMusic?: SavedMusic[];
+  /** Texts pinned in the phone keyboard. */
+  pinnedTexts?: string[];
 }
 
 export interface BackupFile extends BackupData {
@@ -138,6 +145,8 @@ export function createBackup(
     progress: data.progress.map((entry) => ({ ...entry })),
     trackPreferences: sanitizeTrackPreferences(data.trackPreferences),
     volume: sanitizeVolume(data.volume),
+    likedMusic: cleanSavedMusic(data.likedMusic),
+    pinnedTexts: cleanPins(data.pinnedTexts),
   };
 }
 
@@ -210,6 +219,8 @@ export function parseBackup(text: string): ParsedBackupFile {
       ? sanitizeTrackPreferences(parsed.trackPreferences)
       : {},
     volume: parsed.version >= 3 ? sanitizeVolume(parsed.volume) : 1,
+    ...(parsed.likedMusic !== undefined && { likedMusic: cleanSavedMusic(parsed.likedMusic) }),
+    ...(parsed.pinnedTexts !== undefined && { pinnedTexts: cleanPins(parsed.pinnedTexts) }),
     importReport: {
       skippedLibrary: issues.filter((issue) => issue.collection === "library").length,
       skippedProgress: issues.filter((issue) => issue.collection === "progress").length,
@@ -318,6 +329,8 @@ export function mergeBackups(current: BackupData, incoming: BackupData & { profi
     volume: incoming.profile?.scope === "legacy"
       ? sanitizeVolume(current.volume)
       : sanitizeVolume(incoming.volume),
+    likedMusic: mergeSavedMusic(current.likedMusic ?? [], incoming.likedMusic ?? []),
+    pinnedTexts: [...new Set([...current.pinnedTexts ?? [], ...incoming.pinnedTexts ?? []])],
   };
 }
 
@@ -353,6 +366,9 @@ export function applyBackup(data: BackupData, storage: BackupStorage): void {
     ["a3:track-preferences", JSON.stringify(sanitizeTrackPreferences(data.trackPreferences))],
     ["a3:volume", String(sanitizeVolume(data.volume))],
   ];
+  // What an older backup doesn't have stays as it is.
+  if (data.likedMusic) writes.push([LIKED_KEY, JSON.stringify(data.likedMusic)]);
+  if (data.pinnedTexts) writes.push([PINNED_CLIPS_KEY, JSON.stringify(data.pinnedTexts)]);
   applyBackupStorageTransaction(writes, storage);
 }
 
@@ -361,5 +377,6 @@ export function summarizeBackup(data: BackupData) {
     favorites: data.library.filter((record) => record.lists.includes("favorites")).length,
     watchlist: data.library.filter((record) => record.lists.includes("watchlist")).length,
     progress: data.progress.length,
+    songs: data.likedMusic?.length ?? 0,
   };
 }

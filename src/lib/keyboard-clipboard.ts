@@ -12,7 +12,7 @@
  * to this page only, and only while `wanted` says it asked.
  */
 import { ACCOUNT_CHANGE_EVENT, getAccountStorage, PINNED_CLIPS_KEY } from "./accounts";
-import { textField } from "./keyboard-typing";
+import { isPasswordField, textField } from "./keyboard-typing";
 import { readStored, writeStored } from "./keyboard-words";
 
 export type Clip = {
@@ -76,14 +76,20 @@ export const clearClips = (): void => remove(clips.map((entry) => entry.text));
 let pins: readonly string[] = [];
 export const getPins = () => pins;
 
-function loadPins(): void {
-  let saved: unknown = null;
+export const cleanPins = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+
+export function readPins(accountId?: string): string[] {
   try {
-    saved = JSON.parse(getAccountStorage().getItem(PINNED_CLIPS_KEY) ?? "[]");
+    return cleanPins(JSON.parse(getAccountStorage(accountId).getItem(PINNED_CLIPS_KEY) ?? "[]"));
   } catch {
     // Damaged or blocked: nothing is pinned.
+    return [];
   }
-  pins = Array.isArray(saved) ? saved.filter((entry) => typeof entry === "string") : [];
+}
+
+function loadPins(): void {
+  pins = readPins();
   changed();
 }
 
@@ -167,7 +173,7 @@ export function startClipboard(): () => void {
   window.addEventListener(ACCOUNT_CHANGE_EVENT, loadPins);
   const onCopy = () => {
     const field = textField(document.activeElement);
-    if (field?.type === "password") return;
+    if (field && isPasswordField(field)) return;
     const text = field && field.selectionStart !== null
       ? field.value.slice(field.selectionStart, field.selectionEnd ?? undefined)
       : document.getSelection()?.toString() ?? "";

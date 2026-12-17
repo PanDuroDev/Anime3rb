@@ -5,6 +5,12 @@ import {
   AccountsCorruptError,
   changePassword,
   createAccount,
+  createRecoveryCode,
+  deleteForgottenAccount,
+  isAccountRemembered,
+  removePassword,
+  resetPassword,
+  setStaySignedIn,
   deleteCurrentAccount,
   getAccountStorage,
   getAccountsStatus,
@@ -420,5 +426,92 @@ describe("what belongs to one profile", () => {
     localStorage.setItem(ACCOUNTS_STORAGE_KEY + ":repair-backup:1", localStorage.getItem(ACCOUNTS_STORAGE_KEY)!);
     await deleteCurrentAccount("password1", true);
     expect(Object.values({ ...localStorage }).join()).not.toContain(account.email);
+  });
+});
+
+describe("optional email and password", () => {
+  it("makes several profiles with only a name, opens them at once and reads them back", async () => {
+    const first = await createAccount({ displayName: "One" });
+    const second = await createAccount({ displayName: "Two" });
+    expect(getAccountsStatus().corrupt).toBe(false);
+    expect((await signInToAccount(first.id)).id).toBe(first.id);
+    await expect(signIn("", "")).rejects.toThrow("Email or password is incorrect.");
+    sessionStorage.clear();
+    lockProfileForNewSession();
+    expect(getCurrentAccountId()).toBe(first.id);
+    await expect(createAccount({})).rejects.toThrow("Enter a display name.");
+    await expect(createAccount({ displayName: "X", password: "long enough", confirmPassword: "other" })).rejects.toThrow(/do not match/);
+    expect(second.email).toBe("");
+    repairCorruptAccounts();
+    expect(getAccountsStatus()).toMatchObject({ corrupt: false });
+  });
+
+  it("adds, changes and removes a password and an email", async () => {
+    const account = await createAccount({ displayName: "One" });
+    await createAccount({ displayName: "Two", email: "two@example.com" });
+    await signInToAccount(account.id);
+    expect(() => updateCurrentProfile({ email: "TWO@example.com" })).toThrow(/already exists/);
+    expect(() => updateCurrentProfile({ email: "nope" })).toThrow(/valid email/);
+    expect(updateCurrentProfile({ email: "one@example.com" }).emailNormalized).toBe("one@example.com");
+    await changePassword("", "first-password", "first-password");
+    await expect(removePassword("wrong-password")).rejects.toThrow(/incorrect/);
+    const code = await createRecoveryCode("first-password");
+    await removePassword("first-password");
+    expect(getAccountsStatus()).toMatchObject({ current: { password: null, recovery: null } });
+    await expect(resetPassword(account.id, code, "new-password", "new-password")).rejects.toThrow(/recovery code/);
+    await deleteCurrentAccount("", true);
+    expect(getCurrentAccountId()).toBe("guest");
+  });
+});
+
+describe("staying signed in", () => {
+  const restart = () => { sessionStorage.clear(); lockProfileForNewSession(); };
+
+  it("opens the profile at the next start until its person signs out or turns it off", async () => {
+    const account = await createAccount({ displayName: "One", password: "some-password", confirmPassword: "some-password", staySignedIn: true });
+    restart();
+    expect(getCurrentAccountId()).toBe(account.id);
+    setStaySignedIn(false);
+    restart();
+    expect(getCurrentAccountId()).toBe("guest");
+    await signInToAccount(account.id, "some-password", true);
+    signOut();
+    expect(isAccountRemembered(account.id)).toBe(false);
+    await signInToAccount(account.id, "some-password");
+    restart();
+    expect(getCurrentAccountId()).toBe("guest");
+  });
+});
+
+describe("a forgotten password", () => {
+  it("is replaced with the recovery code, which works once and is kept only as a hash", async () => {
+    const account = await createAccount({ displayName: "One", password: "old-password", confirmPassword: "old-password" });
+    const code = await createRecoveryCode("old-password");
+    expect(code).toMatch(/^([0-9A-HJKMNP-TV-Z]{5}-){3}[0-9A-HJKMNP-TV-Z]{5}$/);
+    expect(localStorage.getItem(ACCOUNTS_STORAGE_KEY)).not.toContain(code.slice(0, 5));
+    getAccountStorage().setItem("a3:progress", "kept");
+    signOut();
+
+    await expect(resetPassword(account.id, "AAAAA-AAAAA-AAAAA-AAAAA", "new-password", "new-password")).rejects.toThrow(/incorrect/);
+    expect(getCurrentAccountId()).toBe("guest");
+    const next = await resetPassword(account.id, ` ${code.toLowerCase().replace(/-/g, " ")} `, "new-password", "new-password");
+    expect(getCurrentAccountId()).toBe(account.id);
+    expect(getAccountStorage().getItem("a3:progress")).toBe("kept");
+    signOut();
+    await expect(signInToAccount(account.id, "old-password")).rejects.toThrow();
+    await expect(resetPassword(account.id, code, "other-password", "other-password")).rejects.toThrow(/incorrect/);
+    expect(next).not.toBe(code);
+    await signInToAccount(account.id, "new-password");
+  });
+
+  it("lets the profile be deleted by its name, without opening it", async () => {
+    const account = await createAccount({ displayName: "Lost One", password: "old-password", confirmPassword: "old-password" });
+    getAccountStorage().setItem("a3:progress", "data");
+    signOut();
+    await expect(deleteForgottenAccount(account.id, "lost one", true)).rejects.toThrow(/exactly/);
+    await expect(deleteForgottenAccount(account.id, "Lost One", false)).rejects.toThrow(/permanent/);
+    await deleteForgottenAccount(account.id, "Lost One", true);
+    expect(isProfilePickerRequired()).toBe(false);
+    expect(Object.keys(localStorage).some((key) => key.includes(account.id))).toBe(false);
   });
 });

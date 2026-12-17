@@ -1,12 +1,15 @@
+import { useSyncExternalStore } from "react";
 import { webcrypto } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
 import AccountScreen from "./AccountScreen";
-import { createAccount, resetAccountsForTests, signOut } from "../lib/accounts";
-import { render, screen, userEvent, within } from "../test/test-utils";
+import { createAccount, createRecoveryCode, getAccountStorage, getCurrentAccountId, resetAccountsForTests, signOut, subscribeAccounts } from "../lib/accounts";
+import { setRecoveryStep } from "../components/account/recovery-step";
+import { render, screen, userEvent, waitFor, within } from "../test/test-utils";
 
 beforeEach(() => {
   localStorage.clear();
   resetAccountsForTests();
+  setRecoveryStep(null);
   vi.stubGlobal("crypto", webcrypto);
 });
 
@@ -77,4 +80,80 @@ it("shows a message inside the settings group it belongs to", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Use initials" }));
   expect(within(screen.getByRole("region", { name: "Profile picture" })).getByRole("status")).toBeTruthy();
   expect(screen.getAllByRole("status")).toHaveLength(1);
+});
+
+it("creates a profile with only a name, and takes the guest's data along", async () => {
+  localStorage.setItem("a3:account:guest:music-liked", JSON.stringify([{
+    savedAt: 1, item: { kind: "station", station: { id: "s", name: "Radio", url: "https://example.com/radio" } },
+  }]));
+  const onNavigate = vi.fn();
+  render(<AccountScreen page="signup" onNavigate={onNavigate} />);
+  expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: /Move Guest's data/ })).checked).toBe(true);
+  expect(screen.getByText(/1 liked song\./)).toBeTruthy();
+  await userEvent.type(screen.getByLabelText("Display name"), "Just me");
+  await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("home"));
+  expect(getAccountStorage().getItem("music-liked")).toContain("Radio");
+  expect(localStorage.getItem("a3:account:guest:music-liked")).toBeNull();
+});
+
+it("shows the recovery code of a profile made with a password once, then goes home", async () => {
+  const onNavigate = vi.fn();
+  render(<AccountScreen page="signup" onNavigate={onNavigate} />);
+  await userEvent.type(screen.getByLabelText("Display name"), "Locked");
+  await userEvent.type(screen.getByLabelText("Password"), "long-password");
+  await userEvent.type(screen.getByLabelText("Confirm password"), "long-password");
+  await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+  await screen.findByRole("heading", { name: "Save your recovery code" });
+  expect(screen.getByText(/^(\w{5}-){3}\w{5}$/)).toBeTruthy();
+  expect(onNavigate).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "I saved it" }));
+  expect(onNavigate).toHaveBeenCalledWith("home");
+});
+
+it("still shows the code when the page is built again for the new profile", async () => {
+  function Page() {
+    const status = useSyncExternalStore(subscribeAccounts, getCurrentAccountId);
+    return <AccountScreen key={status} page="signup" onNavigate={vi.fn()} />;
+  }
+  render(<Page />);
+  await userEvent.type(screen.getByLabelText("Display name"), "Locked");
+  await userEvent.type(screen.getByLabelText("Password"), "long-password");
+  await userEvent.type(screen.getByLabelText("Confirm password"), "long-password");
+  await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+  await screen.findByRole("heading", { name: "Save your recovery code" });
+});
+
+it("sets a new password with the recovery code", async () => {
+  const account = await createAccount({ displayName: "Forgetful", password: "old-password", confirmPassword: "old-password" });
+  const code = await createRecoveryCode("old-password");
+  signOut();
+  render(<AccountScreen page="signin" accountId={account.id} onNavigate={vi.fn()} />);
+  await userEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+  await userEvent.type(screen.getByLabelText("Recovery code"), code);
+  await userEvent.type(screen.getByLabelText("New password"), "new-password");
+  await userEvent.type(screen.getByLabelText("Confirm password"), "new-password");
+  await userEvent.click(screen.getByRole("button", { name: "Set new password" }));
+  await screen.findByRole("heading", { name: "Save your recovery code" });
+  expect(getCurrentAccountId()).toBe(account.id);
+});
+
+it("shows Guest in the picker and opens a profile without a password at once", async () => {
+  const open = await createAccount({ displayName: "Open" });
+  signOut();
+  const onNavigate = vi.fn();
+  render(<AccountScreen page="profiles" onNavigate={onNavigate} />);
+  expect(screen.getByRole("button", { name: "Guest profile, current profile" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Open profile, no password" }));
+  await waitFor(() => expect(getCurrentAccountId()).toBe(open.id));
+  expect(onNavigate).toHaveBeenCalledWith("home");
+  await userEvent.click(screen.getByRole("button", { name: "Guest profile, no password" }));
+  expect(getCurrentAccountId()).toBe("guest");
+});
+
+it("shows a typed password on request", async () => {
+  render(<AccountScreen page="signin" onNavigate={vi.fn()} />);
+  const field = screen.getByLabelText<HTMLInputElement>("Password");
+  await userEvent.click(screen.getByRole("button", { name: "Show what is typed" }));
+  expect(field.type).toBe("text");
 });

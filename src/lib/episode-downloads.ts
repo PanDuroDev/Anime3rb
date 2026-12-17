@@ -8,7 +8,7 @@ import { unframe } from "./music-api";
 import { currentProviderUrl } from "./provider-definitions";
 import { keptStreamUrl } from "./cno-media-loader";
 import { IS_IOS } from "./platform";
-import { episodeRecords as transaction } from "./profile-downloads";
+import { DOWNLOADS_MOVED_EVENT, episodeRecords as transaction } from "./profile-downloads";
 import { errorText } from "./text.ts";
 import { wait } from "./values.ts";
 
@@ -338,6 +338,13 @@ export async function removeEpisode(entry: SavedEpisode) {
 if (typeof window !== "undefined") {
   window.addEventListener(ACCOUNT_CHANGE_EVENT, () => {
     if (loading && account !== getCurrentAccountId()) void ready();
+  });
+  window.addEventListener(DOWNLOADS_MOVED_EVENT, () => {
+    if (!loading) return;
+    const { jobs } = state;
+    loading = null;
+    void ready();
+    emit({ jobs });
   });
 }
 

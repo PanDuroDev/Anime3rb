@@ -128,10 +128,10 @@ function persistPreferences(preferences: AppPreferences): void {
 }
 
 /** Profile viewing preferences are namespaced; theme and locale stay on-device. */
-export function readPreferences(): AppPreferences {
+export function readPreferences(accountId?: string): AppPreferences {
   let profilePreferences = { ...DEFAULT_PREFERENCES };
   try {
-    const storage = getAccountStorage();
+    const storage = getAccountStorage(accountId);
     const serialized = readBackupConsistentValue(storage, PREFERENCES_STORAGE_KEY);
     if (serialized !== null) {
       profilePreferences = decodePreferences(serialized) ?? profilePreferences;

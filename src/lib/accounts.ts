@@ -39,6 +39,10 @@ const PLAYBACK_SERVER_PREFIX = "a3:playback-server:";
 const PASSWORD_ITERATIONS = 210_000;
 const PASSWORD_SALT_BYTES = 16;
 const PASSWORD_HASH_BYTES = 32;
+/** Letters and digits nobody mixes up when copying them by hand: no I, L, O or U. */
+const RECOVERY_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+/** 100 random bits. */
+const RECOVERY_LENGTH = 20;
 const GENERIC_SIGN_IN_ERROR = "Email or password is incorrect.";
 const DUMMY_CREDENTIAL: PasswordCredential = {
   iterations: PASSWORD_ITERATIONS,
@@ -65,11 +69,15 @@ export type PasswordCredential = {
 export type LocalAccount = {
   id: string;
   kind: "account" | "guest";
+  /** Only there to tell profiles apart and to sign in with. Empty when none was given. */
   email: string;
   emailNormalized: string;
   displayName: string;
   avatar: ProfileAvatar;
+  /** Null for the guest, and for a profile anyone here may open. */
   password: PasswordCredential | null;
+  /** The code that can set a new password. Only its hash is kept. */
+  recovery?: PasswordCredential | null;
   createdAt: number;
   lastLoginAt: number;
 };
@@ -113,7 +121,8 @@ const profileKey = (accountId: string, key: string) =>
 
 
 function cloneAccount(account: LocalAccount): LocalAccount {
-  return { ...account, avatar: { ...account.avatar }, password: account.password ? { ...account.password } : null };
+  return { ...account, avatar: { ...account.avatar }, password: account.password ? { ...account.password } : null,
+    recovery: account.recovery ? { ...account.recovery } : null };
 }
 
 function cloneStore(store: AccountsStore): AccountsStore {
@@ -151,6 +160,11 @@ export function validateDisplayName(displayName: string): string | null {
   }
   return null;
 }
+
+/** An email is optional, so only one that was given has to be right. */
+const validateOptionalEmail = (email: string) => (email.trim() ? validateEmail(email) : null);
+
+const hasRepeats = (values: readonly string[]) => new Set(values).size !== values.length;
 
 export function isAccountId(value: unknown): value is string {
   return typeof value === "string" && ACCOUNT_ID_PATTERN.test(value);
@@ -286,6 +300,15 @@ function validAvatar(value: unknown): value is ProfileAvatar {
   return value.kind === "image" && typeof value.dataUrl === "string" && isAllowedAvatarDataUrl(value.dataUrl);
 }
 
+function validCredential(value: unknown): value is PasswordCredential {
+  return isRecord(value) &&
+    Object.keys(value).sort().join(",") === "hash,iterations,salt" &&
+    typeof value.salt === "string" && typeof value.hash === "string" &&
+    isSupportedIterations(value.iterations) &&
+    base64ToBytes(value.salt)?.length === PASSWORD_SALT_BYTES &&
+    base64ToBytes(value.hash)?.length === PASSWORD_HASH_BYTES;
+}
+
 function validAccount(value: unknown): value is LocalAccount {
   if (!isRecord(value) || !isAccountId(value.id)) return false;
   if (value.kind !== "account" && value.kind !== "guest") return false;
@@ -297,14 +320,9 @@ function validAccount(value: unknown): value is LocalAccount {
       !Number.isFinite(value.createdAt) || typeof value.lastLoginAt !== "number" ||
       !Number.isFinite(value.lastLoginAt)) return false;
   if (value.kind === "guest") return value.id === GUEST_ACCOUNT_ID && value.password === null;
-  if (!value.emailNormalized || value.emailNormalized !== normalizeEmail(value.email) || validateEmail(value.email) !== null) return false;
-  if (!isRecord(value.password) ||
-      Object.keys(value.password).sort().join(",") !== "hash,iterations,salt" ||
-      typeof value.password.salt !== "string" || typeof value.password.hash !== "string" ||
-      !isSupportedIterations(value.password.iterations) ||
-      !base64ToBytes(value.password.salt) || base64ToBytes(value.password.salt)?.length !== PASSWORD_SALT_BYTES ||
-      !base64ToBytes(value.password.hash) || base64ToBytes(value.password.hash)?.length !== PASSWORD_HASH_BYTES) return false;
-  return true;
+  if (value.emailNormalized !== normalizeEmail(value.email) || validateOptionalEmail(value.email) !== null) return false;
+  return (value.password === null || validCredential(value.password)) &&
+    (value.recovery === undefined || value.recovery === null || validCredential(value.recovery));
 }
 
 /**
@@ -337,9 +355,8 @@ function decodeStore(raw: string): AccountsStore {
   }
   const accounts = parsed.accounts as LocalAccount[];
   if (accounts.filter((account) => account.kind === "guest").length !== 1 ||
-      new Set(accounts.map((account) => account.id)).size !== accounts.length ||
-      new Set(accounts.filter((account) => account.kind === "account").map((account) => account.emailNormalized)).size !==
-        accounts.filter((account) => account.kind === "account").length ||
+      hasRepeats(accounts.map((account) => account.id)) ||
+      hasRepeats(accounts.map((account) => account.emailNormalized).filter(Boolean)) ||
       (parsed.activeAccountId !== null &&
         !accounts.some((account) => account.id === parsed.activeAccountId && account.kind === "account"))) {
     throw new AccountsCorruptError(raw);
@@ -381,7 +398,8 @@ function migrationDevicePreferences(raw: string): string {
 
 let volatileStore: AccountsStore | null = null;
 
-function emitAccountsChanged(): void {
+/** Everything that shows a profile's data reads it again. */
+export function announceAccountChange(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(ACCOUNT_CHANGE_EVENT));
 }
 
@@ -398,7 +416,7 @@ function persistStore(store: AccountsStore): void {
     throw new Error("Could not save account data. Check the device's available storage and try again.");
   }
   rememberUnlockedAccount(store.activeAccountId);
-  emitAccountsChanged();
+  announceAccountChange();
 }
 
 /**
@@ -418,7 +436,40 @@ function rememberUnlockedAccount(accountId: string | null): void {
   }
 }
 
-/** Call once at startup: a profile not unlocked in this session asks again. */
+/** The profile whose person asked not to be asked for the password on this device. */
+const REMEMBERED_ACCOUNT_KEY = "a3:device:remembered-account";
+
+export function isAccountRemembered(accountId: string): boolean {
+  try {
+    return localStorageOrThrow().getItem(REMEMBERED_ACCOUNT_KEY) === accountId;
+  } catch {
+    return false;
+  }
+}
+
+/** Null forgets it: the password is asked for at the next start. */
+function rememberAccount(accountId: string | null): void {
+  try {
+    const storage = localStorageOrThrow();
+    if (accountId) storage.setItem(REMEMBERED_ACCOUNT_KEY, accountId);
+    else storage.removeItem(REMEMBERED_ACCOUNT_KEY);
+  } catch {
+    // Not remembered: the next start asks for the password.
+  }
+}
+
+/** Whether the signed-in profile opens by itself at the next start. */
+export function setStaySignedIn(stay: boolean): void {
+  const { activeAccountId } = readStore();
+  if (!activeAccountId) return;
+  rememberAccount(stay ? activeAccountId : null);
+  announceAccountChange();
+}
+
+/**
+ * Call once at startup: a profile not unlocked in this session asks again,
+ * unless it has no password or its person chose to stay signed in.
+ */
 export function lockProfileForNewSession(): void {
   try {
     const store = readStore();
@@ -429,7 +480,8 @@ export function lockProfileForNewSession(): void {
     } catch {
       unlocked = null;
     }
-    if (unlocked === store.activeAccountId) return;
+    if (unlocked === store.activeAccountId || isAccountRemembered(store.activeAccountId)) return;
+    if (store.accounts.some((account) => account.id === store.activeAccountId && !account.password)) return;
     persistStore({ ...store, activeAccountId: null });
   } catch {
     // Damaged account data is handled by the repair screen.
@@ -598,34 +650,38 @@ export function flushActiveAccountProgress(): void {
   }
 }
 
+const tooManyProfiles = () => new Error("This device already has the maximum of " + MAX_LOCAL_ACCOUNTS + " profiles.");
+const emailTaken = () => new Error("An account with this email already exists.");
+
+/** Why another profile can't have this email, or be made at all. */
+function refuseNewProfile(store: AccountsStore, emailNormalized: string): void {
+  if (store.accounts.filter((account) => account.kind === "account").length >= MAX_LOCAL_ACCOUNTS) throw tooManyProfiles();
+  if (emailNormalized && store.accounts.some((account) => account.emailNormalized === emailNormalized)) throw emailTaken();
+}
+
+/** Makes a profile and opens it. The email and the password may be left out; then it needs a name. */
 export async function createAccount(input: {
   displayName?: string;
-  email: string;
-  password: string;
-  confirmPassword: string;
+  email?: string;
+  password?: string;
+  confirmPassword?: string;
+  staySignedIn?: boolean;
 }): Promise<LocalAccount> {
-  const emailError = validateEmail(input.email);
+  const email = input.email?.trim() ?? "";
+  const emailError = validateOptionalEmail(email);
   if (emailError) throw new Error(emailError);
-  const passwordError = validatePassword(input.password);
-  if (passwordError) throw new Error(passwordError);
-  if (input.password !== input.confirmPassword) throw new Error("Passwords do not match.");
-  const email = input.email.trim();
-  const emailNormalized = normalizeEmail(email);
   const displayNameSource = input.displayName?.trim() || email.split("@")[0];
   const displayNameError = validateDisplayName(displayNameSource);
   if (displayNameError) throw new Error(displayNameError);
+  if (input.password) {
+    const passwordError = validatePassword(input.password);
+    if (passwordError) throw new Error(passwordError);
+  }
+  if ((input.password ?? "") !== (input.confirmPassword ?? "")) throw new Error("Passwords do not match.");
+  const emailNormalized = normalizeEmail(email);
   const displayName = normalizeDisplayName(displayNameSource);
 
-  const initial = readStore();
-  const initialActiveId = initial.activeAccountId ?? initial.guestAccountId;
-  if (initial.accounts.filter((account) => account.kind === "account").length >= MAX_LOCAL_ACCOUNTS) {
-    throw new Error("This device already has the maximum of " + MAX_LOCAL_ACCOUNTS + " profiles.");
-  }
-  if (initial.accounts.some((account) => account.kind === "account" && account.emailNormalized === emailNormalized)) {
-    throw new Error("An account with this email already exists.");
-  }
-  flushActiveAccountProgress();
-  const password = await hashPassword(input.password);
+  refuseNewProfile(readStore(), emailNormalized);
   const account: LocalAccount = {
     id: globalThis.crypto.randomUUID(),
     kind: "account",
@@ -633,32 +689,20 @@ export async function createAccount(input: {
     emailNormalized,
     displayName,
     avatar: createInitialAvatar(displayName, email),
-    password,
+    password: input.password ? await hashPassword(input.password) : null,
+    recovery: null,
     createdAt: Date.now(),
     lastLoginAt: Date.now(),
   };
-  try {
-    const latest = readStore();
-    if (latest.accounts.filter((item) => item.kind === "account").length >= MAX_LOCAL_ACCOUNTS) {
-      throw new Error("This device already has the maximum of " + MAX_LOCAL_ACCOUNTS + " profiles.");
-    }
-    if (latest.accounts.some((item) => item.kind === "account" && item.emailNormalized === emailNormalized)) {
-      throw new Error("An account with this email already exists.");
-    }
-    if ((latest.activeAccountId ?? latest.guestAccountId) !== initialActiveId) {
-      flushActiveAccountProgress();
-    }
-    persistStore({
-      ...latest,
-      activeAccountId: account.id,
-      accounts: [...latest.accounts, account],
-    });
-  } catch (error) {
-    if (error instanceof Error && (error.message.includes("already exists") || error.message.includes("maximum"))) throw error;
-    throw error instanceof Error && error.message.startsWith("Could not save")
-      ? error
-      : new Error("Could not create the account. Check the device's available storage and try again.");
-  }
+  flushActiveAccountProgress();
+  const latest = readStore();
+  refuseNewProfile(latest, emailNormalized);
+  persistStore({
+    ...latest,
+    activeAccountId: account.id,
+    accounts: [...latest.accounts, account],
+  });
+  rememberAccount(input.password && input.staySignedIn ? account.id : null);
   return cloneAccount(account);
 }
 
@@ -670,114 +714,223 @@ async function failureDelay(key: string): Promise<void> {
   await new Promise((resolve) => window.setTimeout(resolve, Math.min(2_000, 300 * failures)));
 }
 
+const sameCredential = (left: PasswordCredential | null | undefined, right: PasswordCredential | null | undefined) =>
+  left?.salt === right?.salt && left?.hash === right?.hash && left?.iterations === right?.iterations;
+
 /** `failureKey` counts the wrong passwords for this way of signing in. */
-async function signInTo(account: LocalAccount | undefined, password: string, failureKey: string): Promise<LocalAccount> {
+async function signInTo(account: LocalAccount | undefined, password: string, failureKey: string, staySignedIn: boolean): Promise<LocalAccount> {
   const credential = account?.password;
-  // An unknown account takes as long as a wrong password.
-  const matches = await verifyPassword(password, credential ?? DUMMY_CREDENTIAL);
-  if (!account || !credential || !matches) {
+  // A profile without a password opens by itself. An unknown account takes as long as a wrong password.
+  const matches = account && !credential ? true : await verifyPassword(password, credential ?? DUMMY_CREDENTIAL);
+  if (!account || !matches) {
     await failureDelay(failureKey);
     throw new Error(GENERIC_SIGN_IN_ERROR);
   }
   failedAttempts.delete(failureKey);
   const latest = readStore();
   const latestAccount = latest.accounts.find((item) => item.id === account.id && item.kind === "account");
-  if (!latestAccount?.password ||
-      latestAccount.password.salt !== credential.salt ||
-      latestAccount.password.hash !== credential.hash ||
-      latestAccount.password.iterations !== credential.iterations) {
-    throw new Error(GENERIC_SIGN_IN_ERROR);
-  }
-  if ((latest.activeAccountId ?? latest.guestAccountId) !== account.id) flushActiveAccountProgress();
-  const updated = { ...latestAccount, lastLoginAt: Date.now() };
+  if (!latestAccount || !sameCredential(latestAccount.password, credential)) throw new Error(GENERIC_SIGN_IN_ERROR);
+  return openProfile(latest, latestAccount, staySignedIn);
+}
+
+/** Makes `account`, as it should be from now on, the one in use. */
+function openProfile(store: AccountsStore, account: LocalAccount, staySignedIn: boolean): LocalAccount {
+  if ((store.activeAccountId ?? store.guestAccountId) !== account.id) flushActiveAccountProgress();
+  const updated = { ...account, lastLoginAt: Date.now() };
   persistStore({
-    ...latest,
+    ...store,
     activeAccountId: account.id,
-    accounts: latest.accounts.map((item) => item.id === account.id ? updated : item),
+    accounts: store.accounts.map((item) => item.id === account.id ? updated : item),
   });
+  rememberAccount(staySignedIn && account.password ? account.id : null);
   return cloneAccount(updated);
 }
 
-export async function signIn(email: string, password: string): Promise<LocalAccount> {
+export async function signIn(email: string, password: string, staySignedIn = false): Promise<LocalAccount> {
   const normalized = normalizeEmail(email);
   const account = readStore().accounts.find((item) =>
-    item.kind === "account" && item.emailNormalized === normalized
+    normalized !== "" && item.kind === "account" && item.emailNormalized === normalized
   );
-  return signInTo(account, password, normalized || "unknown");
+  return signInTo(account, password, normalized || "unknown", staySignedIn);
 }
 
 /** Sign in to a profile picked from the switch list, without an email form. */
-export async function signInToAccount(accountId: string, password: string): Promise<LocalAccount> {
+export async function signInToAccount(accountId: string, password = "", staySignedIn = false): Promise<LocalAccount> {
   const account = readStore().accounts.find((item) => item.id === accountId && item.kind === "account");
-  return signInTo(account, password, "id:" + accountId);
+  return signInTo(account, password, "id:" + accountId, staySignedIn);
 }
 
-export async function changePassword(currentPassword: string, newPassword: string, confirmPassword: string): Promise<void> {
-  const passwordError = validatePassword(newPassword);
-  if (passwordError) throw new Error(passwordError);
-  if (newPassword !== confirmPassword) throw new Error("Passwords do not match.");
+/**
+ * The signed-in profile, once its password has been checked. One without a
+ * password needs none.
+ */
+async function confirmCurrentPassword(password: string, wrong = "Current password is incorrect."): Promise<LocalAccount> {
   const store = readStore();
   const current = store.accounts.find((account) => account.id === store.activeAccountId && account.kind === "account");
-  if (!current?.password || !(await verifyPassword(currentPassword, current.password))) {
-    throw new Error("Current password is incorrect.");
-  }
-  const credential = await hashPassword(newPassword);
+  if (!current || (current.password && !(await verifyPassword(password, current.password)))) throw new Error(wrong);
+  return current;
+}
+
+/** Saves what `changes` says of a profile, unless its password changed or someone else signed in meanwhile. */
+function changeConfirmed(current: LocalAccount, changes: Pick<Partial<LocalAccount>, "password" | "recovery">): void {
   const latest = readStore();
-  const latestCurrent = latest.accounts.find((account) => account.id === current.id && account.kind === "account");
-  if (!latestCurrent?.password || latestCurrent.password.hash !== current.password.hash) {
+  const account = latest.accounts.find((item) => item.id === current.id && item.kind === "account");
+  if (latest.activeAccountId !== current.id || !account || !sameCredential(account.password, current.password)) {
     throw new Error("The active profile changed. Try again.");
   }
   persistStore({
     ...latest,
-    accounts: latest.accounts.map((account) =>
-      account.id === current.id ? { ...account, password: credential } : account
-    ),
+    accounts: latest.accounts.map((item) => item.id === current.id ? { ...item, ...changes } : item),
   });
+}
+
+/** Changes the password of the signed-in profile, or gives it its first one. */
+export async function changePassword(currentPassword: string, newPassword: string, confirmPassword: string): Promise<void> {
+  const passwordError = validatePassword(newPassword);
+  if (passwordError) throw new Error(passwordError);
+  if (newPassword !== confirmPassword) throw new Error("Passwords do not match.");
+  const current = await confirmCurrentPassword(currentPassword);
+  changeConfirmed(current, { password: await hashPassword(newPassword) });
+}
+
+/** Anyone using this device can open the profile after this. */
+export async function removePassword(currentPassword: string): Promise<void> {
+  changeConfirmed(await confirmCurrentPassword(currentPassword), { password: null, recovery: null });
+  rememberAccount(null);
+}
+
+/** Reads a code as it was typed: any case, any spacing, and the letters that look like digits. */
+const normalizeRecoveryCode = (code: string) =>
+  code.toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1").replace(/[^0-9A-Z]/g, "");
+
+async function makeRecoveryCode(): Promise<{ code: string; credential: PasswordCredential }> {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(RECOVERY_LENGTH));
+  const code = Array.from(bytes, (byte) => RECOVERY_ALPHABET[byte % RECOVERY_ALPHABET.length]).join("");
+  return { code: code.match(/.{5}/g)!.join("-"), credential: await hashPassword(code) };
+}
+
+/** A new code for the signed-in profile, in place of any other. This is the only time it can be shown. */
+export async function createRecoveryCode(currentPassword: string): Promise<string> {
+  const current = await confirmCurrentPassword(currentPassword);
+  if (!current.password) throw new Error("Set a password first.");
+  const { code, credential } = await makeRecoveryCode();
+  changeConfirmed(current, { recovery: credential });
+  return code;
+}
+
+/** Sets a new password with the recovery code and opens the profile. Returns the code that replaces the used one. */
+export async function resetPassword(accountId: string, code: string, newPassword: string, confirmPassword: string): Promise<string> {
+  const passwordError = validatePassword(newPassword);
+  if (passwordError) throw new Error(passwordError);
+  if (newPassword !== confirmPassword) throw new Error("Passwords do not match.");
+  const recovery = readStore().accounts.find((account) => account.id === accountId)?.recovery;
+  const failureKey = "recovery:" + accountId;
+  if (!recovery || !(await verifyPassword(normalizeRecoveryCode(code), recovery))) {
+    await failureDelay(failureKey);
+    throw new Error("That recovery code is incorrect.");
+  }
+  failedAttempts.delete(failureKey);
+  const password = await hashPassword(newPassword);
+  const next = await makeRecoveryCode();
+  const latest = readStore();
+  const account = latest.accounts.find((item) => item.id === accountId);
+  if (!account || !sameCredential(account.recovery, recovery)) throw new Error("This profile changed. Try again.");
+  openProfile(latest, { ...account, password, recovery: next.credential }, false);
+  return next.code;
 }
 
 export function signOut(): void {
   flushActiveAccountProgress();
+  rememberAccount(null);
   const store = readStore();
   if (store.activeAccountId === null) return;
   withStore((current) => ({ ...current, activeAccountId: null }));
 }
 
+const DELETION_NOT_CONFIRMED = "Confirm that you understand this deletion is permanent.";
+
 export async function deleteCurrentAccount(password: string, confirmed: boolean): Promise<void> {
-  const store = readStore();
-  if (!confirmed) throw new Error("Confirm that you understand this deletion is permanent.");
-  if (!store.activeAccountId) throw new Error("The guest profile cannot be deleted.");
-  const current = store.accounts.find((account) => account.id === store.activeAccountId);
-  if (!current?.password || !(await verifyPassword(password, current.password))) {
-    throw new Error(GENERIC_SIGN_IN_ERROR);
-  }
+  if (!confirmed) throw new Error(DELETION_NOT_CONFIRMED);
+  if (!readStore().activeAccountId) throw new Error("The guest profile cannot be deleted.");
+  const current = await confirmCurrentPassword(password, GENERIC_SIGN_IN_ERROR);
   const latest = readStore();
-  const latestCurrent = latest.accounts.find((account) => account.id === current.id && account.kind === "account");
-  if (latest.activeAccountId !== current.id || !latestCurrent?.password ||
-      latestCurrent.password.salt !== current.password.salt ||
-      latestCurrent.password.hash !== current.password.hash) {
+  if (latest.activeAccountId !== current.id ||
+      !sameCredential(latest.accounts.find((account) => account.id === current.id)?.password, current.password)) {
     throw new Error("The active profile changed. Select the account again before deleting it.");
   }
   flushActiveAccountProgress();
-  const updated: AccountsStore = {
-    ...latest,
-    activeAccountId: null,
-    accounts: latest.accounts.filter((account) => account.id !== current.id),
-  };
-  persistStore(updated);
-  const prefix = PROFILE_STORAGE_PREFIX + current.id + ":";
+  await removeAccount(latest, current.id);
+}
+
+/**
+ * Removes a profile nobody can open any more, so that it doesn't keep one of
+ * the places for good. Its data is never shown, only deleted.
+ */
+export async function deleteForgottenAccount(accountId: string, typedName: string, confirmed: boolean): Promise<void> {
+  if (!confirmed) throw new Error(DELETION_NOT_CONFIRMED);
+  const store = readStore();
+  const account = store.accounts.find((item) => item.id === accountId && item.kind === "account");
+  if (!account) throw new Error("This profile is no longer on this device.");
+  if (normalizeDisplayName(typedName) !== account.displayName) throw new Error("Type the profile's name exactly as it is shown.");
+  await removeAccount(store, accountId);
+}
+
+async function removeAccount(store: AccountsStore, accountId: string): Promise<void> {
+  if (isAccountRemembered(accountId)) rememberAccount(null);
+  persistStore({
+    ...store,
+    activeAccountId: store.activeAccountId === accountId ? null : store.activeAccountId,
+    accounts: store.accounts.filter((account) => account.id !== accountId),
+  });
   const storage = localStorageOrThrow();
-  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
-    .filter((key): key is string => Boolean(key?.startsWith(prefix)));
-  for (const key of keys) storage.removeItem(key);
-  const leftover = Array.from({ length: storage.length }, (_, index) => storage.key(index))
-    .filter((key) => Boolean(key?.startsWith(prefix)));
-  if (leftover.length) {
+  for (const key of keysOfProfile(storage, accountId)) storage.removeItem(key);
+  if (keysOfProfile(storage, accountId).length) {
     throw new Error("Some profile data could not be removed. Delete the account again to finish cleanup.");
   }
-  deleteRepairBackupsOf(storage, current.id);
-  await deleteAvatarAssets(current.id);
-  await deleteProfileDownloads(current.id);
-  emitAccountsChanged();
+  deleteRepairBackupsOf(storage, accountId);
+  await deleteAvatarAssets(accountId);
+  await deleteProfileDownloads(accountId);
+  announceAccountChange();
+}
+
+function keysOfProfile(storage: Storage, accountId: string): string[] {
+  const prefix = PROFILE_STORAGE_PREFIX + accountId + ":";
+  return Array.from({ length: storage.length }, (_, index) => storage.key(index))
+    .filter((key): key is string => Boolean(key?.startsWith(prefix)));
+}
+
+/** The servers the guest chose for titles, by the key each is kept under. */
+export function guestPlaybackServerKeys(): string[] {
+  const prefix = profileKey(GUEST_ACCOUNT_ID, PLAYBACK_SERVER_PREFIX);
+  return keysOfProfile(localStorageOrThrow(), GUEST_ACCOUNT_ID)
+    .filter((key) => key.startsWith(prefix))
+    .map((key) => PLAYBACK_SERVER_PREFIX + key.slice(prefix.length));
+}
+
+/**
+ * Saves `value` for the signed-in profile and takes the guest's own away. When
+ * the device has no room for both, the guest's is taken first, and put back if
+ * that doesn't help either.
+ */
+export function takeFromGuest(accountId: string, key: string, value: string): void {
+  const storage = localStorageOrThrow();
+  const guestKey = profileKey(GUEST_ACCOUNT_ID, key);
+  const guestValue = storage.getItem(guestKey);
+  const own = getAccountStorage(accountId);
+  if (guestValue === null || accountId === GUEST_ACCOUNT_ID) return;
+  try {
+    own.setItem(key, value);
+  } catch (error) {
+    if (!isStorageFullError(error)) throw error;
+    storage.removeItem(guestKey);
+    try {
+      own.setItem(key, value);
+    } catch (again) {
+      storage.setItem(guestKey, guestValue);
+      throw again;
+    }
+  }
+  storage.removeItem(guestKey);
 }
 
 const REPAIR_BACKUP_PREFIX = ACCOUNTS_STORAGE_KEY + ":repair-backup:";
@@ -865,7 +1018,7 @@ function salvageAccounts(raw: string): LocalAccount[] {
   const salvaged: LocalAccount[] = [];
   for (const candidate of parsed.accounts.map(withSupportedAvatar)) {
     if (!validAccount(candidate) || candidate.kind !== "account") continue;
-    if (ids.has(candidate.id) || emails.has(candidate.emailNormalized)) continue;
+    if (ids.has(candidate.id) || (candidate.emailNormalized && emails.has(candidate.emailNormalized))) continue;
     ids.add(candidate.id);
     emails.add(candidate.emailNormalized);
     salvaged.push(candidate);
@@ -905,7 +1058,7 @@ export function isProfilePickerRequired(): boolean {
   return status.accounts.some((account) => account.kind === "account") && status.current.kind === "guest";
 }
 
-export function updateCurrentProfile(changes: { displayName?: string; avatar?: ProfileAvatar }, expectedAccountId?: string): LocalAccount {
+export function updateCurrentProfile(changes: { displayName?: string; email?: string; avatar?: ProfileAvatar }, expectedAccountId?: string): LocalAccount {
   const store = readStore();
   const id = store.activeAccountId ?? store.guestAccountId;
   if (expectedAccountId !== undefined && expectedAccountId !== id) {
@@ -918,13 +1071,20 @@ export function updateCurrentProfile(changes: { displayName?: string; avatar?: P
     const displayNameError = validateDisplayName(changes.displayName.trim());
     if (displayNameError) throw new Error(displayNameError);
   }
+  const email = (changes.email ?? current.email).trim();
+  const emailError = validateOptionalEmail(email);
+  if (emailError) throw new Error(emailError);
+  const emailNormalized = normalizeEmail(email);
+  if (emailNormalized && store.accounts.some((account) => account.id !== id && account.emailNormalized === emailNormalized)) throw emailTaken();
   if (changes.avatar && !validAvatar(changes.avatar)) throw new Error("Choose a supported avatar.");
   const updated = {
     ...current,
     displayName,
+    email,
+    emailNormalized,
     // Only regenerate the generated initials; a chosen or uploaded avatar must survive a rename.
     avatar: changes.avatar ?? (changes.displayName && current.avatar.kind === "initials"
-      ? createInitialAvatar(displayName, current.email)
+      ? createInitialAvatar(displayName, email)
       : current.avatar),
   };
   withStore((latest) => ({

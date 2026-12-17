@@ -4,7 +4,7 @@ import {
 } from "../../lib/keyboard-clipboard";
 import { KEYBOARD_LANGUAGES, languageInfo, lettersLabel, type KeyboardLanguage } from "../../lib/keyboard-layouts";
 import { wordKey } from "../../lib/keyboard-suggestions";
-import { createOwnField, deleteBack, insertText, type TextField } from "../../lib/keyboard-typing";
+import { createOwnField, deleteBack, insertText, isPasswordField, type TextField } from "../../lib/keyboard-typing";
 import { readStored, writeStored, type KeyboardWords } from "../../lib/keyboard-words";
 import { correctsWords, setCorrectsWords } from "../../lib/keyboard-correction";
 import { Icon, type IconName } from "../../ui/Icon";
@@ -252,7 +252,7 @@ export function ClipboardPanel({ field, words, language, onKeys }: PanelProps & 
   const pins = useSyncExternalStore(subscribeClips, getPins);
   const rows = [...pins.map((text) => ({ text, secret: false, pinned: true })), ...clips.map((clip) => ({ ...clip, pinned: false }))];
   // The browser does not copy out of password fields either.
-  const hidden = field.type === "password";
+  const hidden = isPasswordField(field);
   return (
     <div className="keyboard-panel keyboard-clipboard" dir={language === "ar" ? "rtl" : "ltr"}>
       <div className="keyboard-tools">
