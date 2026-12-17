@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { forgetClips, getClips, readClipboard, subscribeClips } from "../lib/keyboard-clipboard";
+import {
+  clearClips, deleteClip, deletePin, getClips, getPins, pinClip, readClipboard, subscribeClips, unpinClip,
+} from "../lib/keyboard-clipboard";
 import { KEYBOARD_LANGUAGES, languageInfo, lettersLabel, type KeyboardLanguage } from "../lib/keyboard-layouts";
 import { wordKey } from "../lib/keyboard-suggestions";
 import { createOwnField, deleteBack, insertText, type TextField } from "../lib/keyboard-typing";
@@ -241,13 +243,14 @@ function EmojiList({ field, words, language, onKeys, onSearch }: PanelProps & { 
 /* ---------- Clipboard ---------- */
 
 async function pasteInto(field: TextField): Promise<void> {
-  await readClipboard();
-  const [first] = getClips();
-  if (first) insertText(field, first.text);
+  const text = await readClipboard() ?? getClips()[0]?.text;
+  if (text) insertText(field, text);
 }
 
 export function ClipboardPanel({ field, words, language, onKeys }: PanelProps & { onKeys: () => void }) {
   const clips = useSyncExternalStore(subscribeClips, getClips);
+  const pins = useSyncExternalStore(subscribeClips, getPins);
+  const rows = [...pins.map((text) => ({ text, secret: false, pinned: true })), ...clips.map((clip) => ({ ...clip, pinned: false }))];
   // The browser does not copy out of password fields either.
   const hidden = field.type === "password";
   return (
@@ -269,21 +272,40 @@ export function ClipboardPanel({ field, words, language, onKeys }: PanelProps & 
           <Icon name="paste" size={20} /><span>{words.paste}</span>
         </button>
       </div>
-      {clips.length ? (
+      {rows.length ? (
         <div className="keyboard-clips">
-          {clips.map((clip) => (
-            <button
-              key={clip.text}
-              type="button"
-              tabIndex={-1}
-              className="keyboard-clip"
-              dir="auto"
-              onClick={() => insertText(field, clip.text)}
-            >
-              {clip.secret ? words.secret : clip.text.slice(0, 200)}
-            </button>
+          {rows.map(({ text, secret, pinned }) => (
+            <div key={text} className="keyboard-clip-row">
+              <button type="button" tabIndex={-1} className="keyboard-clip" dir="auto" onClick={() => insertText(field, text)}>
+                {secret ? words.secret : text.slice(0, 200)}
+              </button>
+              {/* A pin is saved, and a private text must not be. */}
+              {!secret && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className="keyboard-clip-tool"
+                  aria-label="Pin"
+                  aria-pressed={pinned}
+                  onClick={() => (pinned ? unpinClip : pinClip)(text)}
+                >
+                  <Icon name={pinned ? "pin-on" : "pin"} size={19} />
+                </button>
+              )}
+              <button
+                type="button"
+                tabIndex={-1}
+                className="keyboard-clip-tool"
+                aria-label="Delete from clipboard"
+                onClick={() => (pinned ? deletePin : deleteClip)(text)}
+              >
+                <Icon name="close" size={17} />
+              </button>
+            </div>
           ))}
-          <button type="button" tabIndex={-1} className="keyboard-clear" onClick={forgetClips}>{words.clear}</button>
+          {clips.length > 0 && (
+            <button type="button" tabIndex={-1} className="keyboard-clear" onClick={clearClips}>{words.clear}</button>
+          )}
         </div>
       ) : <p className="keyboard-empty">{words.empty}</p>}
     </div>

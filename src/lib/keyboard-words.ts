@@ -3,7 +3,7 @@ import { isKeyboardLanguage, type KeyboardLanguage } from "./keyboard-layouts";
 
 const EN = {
   copy: "Copy", cut: "Cut", paste: "Paste", all: "Select All", clear: "Clear",
-  empty: "What you copy appears here until you close the app.", secret: "Private text",
+  empty: "What you copy appears here until you close the app. What you pin stays.", secret: "Private text",
   recent: "Frequently Used", smileys: "Smileys & People", nature: "Animals & Nature", food: "Food & Drink",
   activity: "Activity", travel: "Travel & Places", objects: "Objects", symbols: "Symbols", flags: "Flags",
   correct: "Auto-Correction", search: "Search Emoji", none: "No Emoji Found",
@@ -15,7 +15,7 @@ const EN = {
 
 const AR: typeof EN = {
   copy: "نسخ", cut: "قص", paste: "لصق", all: "تحديد الكل", clear: "مسح",
-  empty: "ما تنسخه يظهر هنا حتى تغلق التطبيق.", secret: "نص خاص",
+  empty: "ما تنسخه يظهر هنا حتى تغلق التطبيق، وما تثبّته يبقى.", secret: "نص خاص",
   recent: "المستخدمة كثيرًا", smileys: "الوجوه والأشخاص", nature: "الحيوانات والطبيعة", food: "الطعام والشراب",
   activity: "الأنشطة", travel: "السفر والأماكن", objects: "الأشياء", symbols: "الرموز", flags: "الأعلام",
   correct: "التصحيح التلقائي", search: "البحث عن إيموجي", none: "لا يوجد إيموجي",

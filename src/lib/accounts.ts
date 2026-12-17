@@ -29,6 +29,8 @@ const PROFILE_KEYS = new Set([
   "a3:backup-transaction",
 ]);
 const LEGACY_KEYS = [...PROFILE_KEYS];
+/** Texts pinned in the phone keyboard's clipboard (lib/keyboard-clipboard.ts). */
+export const PINNED_CLIPS_KEY = "kurogane-keyboard-pins";
 const LIKED_MUSIC_KEY = "music-liked";
 const RECENT_MUSIC_KEY = "music-recent";
 const PLAYBACK_SERVER_PREFIX = "a3:playback-server:";
@@ -99,7 +101,7 @@ const isCorruptCopyKey = (key: string) => LEGACY_KEYS.some((known) => key.starts
 
 /** Whether a key belongs to one profile. Anything else is the device's own. */
 function isProfileKey(key: string): boolean {
-  return PROFILE_KEYS.has(key) || key === LIKED_MUSIC_KEY || key === RECENT_MUSIC_KEY ||
+  return PROFILE_KEYS.has(key) || key === LIKED_MUSIC_KEY || key === RECENT_MUSIC_KEY || key === PINNED_CLIPS_KEY ||
     key.startsWith(PLAYBACK_SERVER_PREFIX) ||
     // Copies of damaged data are that profile's data too.
     isCorruptCopyKey(key);

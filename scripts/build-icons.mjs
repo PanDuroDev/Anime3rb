@@ -57,6 +57,8 @@ const ICONS = {
   "paste": "clipboard-paste-line",
   "pause": "pause-fill",
   "people": "group-fill",
+  "pin": "pin-line",
+  "pin-on": "pin-fill",
   "person": "user-3-fill",
   "person-add": "user-add-2-fill",
   "pip": "miniplayer-fill",

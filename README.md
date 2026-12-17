@@ -154,7 +154,9 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
   also open the phone's own keyboard for any other language.
 - **Typing by voice** uses the phone's own speech service, which may send the sound to its maker's servers. The app
   asks for the microphone the first time.
-- What you copy is kept in memory until the app closes, and password fields are left out.
+- What you copy is kept in memory until the app closes, and password fields are left out. Pinned texts are saved on the
+  device with your profile. Android shares only the last copied text, so what is pinned in the phone's own keyboard
+  cannot be listed.
 - Fields inside embedded players still use the phone's keyboard.
 
 ### Profiles, library and data

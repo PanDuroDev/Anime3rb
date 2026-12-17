@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { forgetClips, getClips, readClipboard } from "../lib/keyboard-clipboard";
+import { clearClips, getClips, getPins, readClipboard } from "../lib/keyboard-clipboard";
 import { setCorrectsWords } from "../lib/keyboard-correction";
 import { completions, correction, forgetWords, learnWord, loadWords, nextWords, wordBefore } from "../lib/keyboard-suggestions";
 import { capitals, KEYBOARD_LANGUAGES, keyboardRows, languageInfo } from "../lib/keyboard-layouts";
@@ -34,7 +34,7 @@ beforeAll(async () => { await Promise.all([loadWords("en"), loadWords("ar"), loa
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
-  forgetClips();
+  clearClips();
   forgetWords();
 });
 afterEach(() => {
@@ -402,11 +402,11 @@ describe("emoji search", () => {
 });
 
 describe("the keyboard's clipboard", () => {
-  const android = (text: string | null, secret = false) => {
+  const android = (text: string | null, secret = false, copied = 0) => {
     window.Anime3rbAndroid = {
       setPlayerUiState: vi.fn(),
       setPlayerPlaybackActive: vi.fn(),
-      readClipboard: () => window.__kuroganeClipboard?.take(text, secret),
+      readClipboard: () => window.__kuroganeClipboard?.take(text, secret, copied),
     };
   };
 
@@ -424,6 +424,74 @@ describe("the keyboard's clipboard", () => {
     await act(async () => { fireEvent.click(key("Clipboard")); });
     expect(screen.queryByText("hunter2")).toBeNull();
     expect(key("Private text")).not.toBeNull();
+  });
+
+  /** Leaves the panel and opens it again, which reads the phone's clipboard. */
+  const openPanel = async () => {
+    if (screen.queryByRole("button", { name: "Letters" })) fireEvent.click(key("Letters"));
+    await act(async () => { fireEvent.click(key("Clipboard")); });
+  };
+
+  it.each([["Delete from clipboard", "Berserk"], ["Clear", "Monster"]])("does not bring a text back after %s", async (button, text) => {
+    open();
+    android(text, false, Date.now() - 5000);
+    await openPanel();
+    await act(async () => { fireEvent.click(key(button)); });
+    await openPanel();
+    expect(screen.queryByText(text)).toBeNull();
+    // The app is closed and opened; only the time of the copy was kept.
+    expect(JSON.stringify(localStorage)).not.toContain(text);
+    vi.setSystemTime(Date.now() + 1000);
+    android(text, false, Date.now());
+    await openPanel();
+    expect(screen.queryByText(text)).not.toBeNull();
+  });
+
+  it("remembers a deletion after a restart, where memory is empty", async () => {
+    open();
+    localStorage.setItem("kurogane-keyboard-deleted", "123");
+    android("Bleach", false, 123);
+    await openPanel();
+    expect(screen.queryByText("Bleach")).toBeNull();
+    android("Bleach", false, 456);
+    await openPanel();
+    expect(screen.queryByText("Bleach")).not.toBeNull();
+  });
+
+  it("still pastes what the phone holds after it was deleted from the list", async () => {
+    open();
+    android("Naruto");
+    await openPanel();
+    await act(async () => { fireEvent.click(key("Delete from clipboard")); });
+    await act(async () => { fireEvent.click(key("Paste")); });
+    expect(field().value).toBe("Naruto");
+    expect(getClips()).toEqual([]);
+  });
+
+  it("keeps pinned texts first, past Clear and a restart", async () => {
+    open();
+    android("pinned one");
+    await openPanel();
+    fireEvent.click(key("Pin"));
+    android("another");
+    await openPanel();
+    await act(async () => { fireEvent.click(key("Clear")); });
+    expect(getClips()).toEqual([]);
+    cleanup();
+    open();
+    expect(getPins()).toEqual(["pinned one"]);
+    await openPanel();
+    fireEvent.click(key("pinned one"));
+    expect(field().value).toBe("pinned one");
+    await act(async () => { fireEvent.click(key("Delete from clipboard")); });
+    expect(getPins()).toEqual([]);
+  });
+
+  it("does not offer to pin a private text", async () => {
+    open();
+    android("hunter2", true);
+    await openPanel();
+    expect(screen.queryByRole("button", { name: "Pin" })).toBeNull();
   });
 
   it("takes nothing that was not asked for", () => {

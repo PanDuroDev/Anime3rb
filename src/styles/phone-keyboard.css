@@ -376,15 +376,24 @@ html body .phone-keyboard .keyboard-tools button:disabled { opacity: .4; }
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.keyboard-clip-row { display: flex; flex: none; align-items: center; border-radius: 12px; background: var(--key); }
+html body .phone-keyboard .keyboard-clip-tool {
+  display: grid;
+  flex: none;
+  align-self: stretch;
+  place-items: center;
+  width: 40px;
+  color: color-mix(in srgb, var(--key-text) 55%, transparent);
+}
+html body .phone-keyboard .keyboard-clip-tool[aria-pressed="true"] { color: var(--accent-text); }
+html body .phone-keyboard .keyboard-clip-tool:active { opacity: .5; }
 html body .phone-keyboard .keyboard-clip {
   display: -webkit-box;
-  flex: none;
+  flex: 1;
   overflow: hidden;
   border: solid transparent;
   border-width: 10px 12px;
   border-radius: 12px;
-  background: var(--key);
-  background-clip: border-box;
   font-size: calc(15px * var(--text));
   line-height: 1.35;
   overflow-wrap: anywhere;

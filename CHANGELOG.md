@@ -9,6 +9,7 @@
   - **Suggestions:** the row above the letters finishes the word you are typing and offers the next one, in all 12 languages, with your lists' titles and the words you typed since the app was opened. What you type is never saved. Passwords and addresses get none.
   - **Auto-correction:** the space bar or punctuation repairs a clear slip, such as "becuase", "dont" or "الى". Delete right after it brings your word back. Accents, apostrophes and hamzas are put in for most languages; swapped, missing and neighbouring letters are repaired in English, French, Spanish, Italian, Portuguese and Indonesian. Pressing Search never changes what you typed. Hold the globe to turn it off.
   - **Emoji search** in the language of the keys and in English.
+  - **Clipboard:** a text you delete no longer comes back from the phone's clipboard. Each text has its own delete button, and a pin that keeps it, first in the list, after the app closes. Android does not let apps read what is pinned in the phone's own keyboard.
   - Holding the globe opens a list of languages over it. Slide to one without letting go.
   - The clipboard and the button that hides the keyboard are above the letters when there are no suggestions.
   - Search waits until there is something to search for, capitals follow the cursor, and a held delete repeats beside the emoji too.
