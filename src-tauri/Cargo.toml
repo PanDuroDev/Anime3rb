@@ -1,6 +1,6 @@
 [package]
 name = "kurogane-app"
-version = "1.1.0"
+version = "1.2.0"
 description = "Kurogane desktop and mobile client"
 authors = ["you"]
 edition = "2024"
