@@ -6,8 +6,9 @@ export type HeldKey = { key: KeyboardKey; box: DOMRect; more: boolean; choice: n
 const CHOICE_WIDTH = 38;
 /** Space around the row of choices. */
 const PAD = 6;
-const HEIGHT = 56;
-const NECK = 12;
+/** The head over the key, and the curve between them. */
+const HEIGHT = 53;
+const NECK = 18;
 /** Kept free at the edges of the screen. */
 const EDGE = 4;
 /** The gaps around a key's cap, as in phone-keyboard.css. */
@@ -19,7 +20,7 @@ function place({ key, box, more }: HeldKey): { left: number; width: number; reve
   const room = (left: number, width: number) =>
     Math.min(Math.max(EDGE, left), Math.max(EDGE, window.innerWidth - width - EDGE));
   if (!more || key.kind !== "char") {
-    const width = box.width + 20;
+    const width = box.width + 18;
     return { left: room(centre - width / 2, width), width, reversed: false };
   }
   const width = (key.more.length + 1) * CHOICE_WIDTH + PAD * 2;
@@ -37,8 +38,8 @@ export function choiceAt(held: HeldKey, x: number): number {
 
 /** Half of the balloon's outline, from its top down to the key's foot. */
 function edge(outer: number, inner: number, capHeight: number): string {
-  const r = 12;
-  const foot = 8;
+  const r = 14;
+  const foot = 8.5;
   const out = Math.sign(outer - inner) || 1;
   const reach = Math.abs(outer - inner);
   const top = HEIGHT + NECK;
@@ -63,7 +64,7 @@ export function KeyboardBalloon({ held, shown }: { held: HeldKey; shown: (text: 
   const { key, box, more, choice } = held;
   if (key.kind !== "char") return null;
   const { left, width, reversed } = place(held);
-  const capTop = box.height > 48 ? 4.5 : 3;
+  const capTop = box.height > 48 ? 5.5 : 3.5;
   const capHeight = Math.max(0, box.height - capTop * 2);
   const letters = [key.text, ...(more ? key.more : [])].map((text, index) => ({ text, index }));
   if (reversed) letters.reverse();

@@ -143,12 +143,20 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 
 ### Keyboard (Android)
 - The app has its own keyboard, drawn after the iPhone's, with numbers, symbols, emoji and a clipboard.
+- **Suggestions** finish the word being typed and offer the next one, in all 12 languages, from common words, the titles
+  in your lists and the words typed since the app was opened. What is typed is never saved, and passwords and addresses
+  are left out.
+- **Auto-correction** repairs clear slips when a word is finished. Delete right after it brings the word back, and the
+  list over the globe has a switch for it.
+- **Emoji search** works in the language of the keys and in English.
 - **12 languages**: English, Arabic, Persian, Urdu, Turkish, French, Spanish, German, Italian, Portuguese,
   Indonesian and Russian. The globe switches between the last two used. Holding it opens the whole list, which can
   also open the phone's own keyboard for any other language.
 - **Typing by voice** uses the phone's own speech service, which may send the sound to its maker's servers. The app
   asks for the microphone the first time.
-- What you copy is kept in memory until the app closes, and password fields are left out.
+- What you copy is kept in memory until the app closes, and password fields are left out. Pinned texts are saved on the
+  device with your profile. Android shares only the last copied text, so what is pinned in the phone's own keyboard
+  cannot be listed.
 - Fields inside embedded players still use the phone's keyboard.
 
 ### Profiles, library and data
@@ -234,6 +242,13 @@ on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in
 - Nogitsu's public API is free for non-commercial use with attribution. Episode artwork belongs to
   its source providers.
 - AniFillerPedia data is licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+- The keyboard's words come from [FrequencyWords](https://github.com/hermitdave/FrequencyWords)
+  ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)) and [Tatoeba](https://tatoeba.org)
+  ([CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/)), and the lists made from them in
+  `src/lib/keyboard-data` are under CC BY-SA 4.0. Emoji names come from Unicode CLDR
+  ([Unicode License](https://www.unicode.org/license.txt)).
+- The keyboard's fonts, [Inter](https://rsms.me/inter/) and [Vazirmatn](https://github.com/rastikerdar/vazirmatn), are
+  under the [SIL Open Font License 1.1](https://openfontlicense.org).
 - FillerLists data is licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - When the two filler sources disagree, the episode is labelled **Disputed**. Filler labels are fan
   references, not canon rulings.
