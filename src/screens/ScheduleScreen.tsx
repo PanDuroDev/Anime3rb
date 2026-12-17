@@ -1,9 +1,12 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { animeSchedule as fetchAnimeSchedule, type AnimeSchedule } from "../lib/api";
 import type { PersonalLibraryRecord } from "../lib/personal-library";
-import { usePersonalLibrary } from "../lib/use-personal-library";
-import { Icon } from "../components/Icon";
+import { useWatchlist } from "../lib/use-personal-library";
+import { Icon } from "../ui/Icon";
 import { Img } from "../components/Img";
+import { countOf, errorText } from "../lib/text";
+import { BrowseButton, EmptyState } from "../ui/EmptyState";
+import { PageHeader } from "../ui/Heading";
 
 type LoadState =
   | { status: "idle" }
@@ -56,7 +59,7 @@ function ScheduleEntry({ item }: { item: PersonalLibraryRecord }) {
       .then((data) => setState({ status: "success", data }))
       .catch((error: unknown) => setState({
         status: "error",
-        message: error instanceof Error ? error.message : "Unable to load release dates.",
+        message: errorText(error, "Unable to load release dates."),
       }));
   }, [item.name, item.url]);
 
@@ -135,21 +138,11 @@ function ScheduleEntry({ item }: { item: PersonalLibraryRecord }) {
 }
 
 export default function ScheduleScreen({ onBrowse }: { onBrowse: () => void }) {
-  const library = usePersonalLibrary();
-  const items = useMemo(() => library.entries
-    .filter((entry) => entry.lists.includes("watchlist"))
-    .sort((left, right) => right.addedAt - left.addedAt), [library.entries]);
+  const items = useWatchlist();
 
   return (
     <section className="results schedule-page" aria-labelledby="schedule-heading">
-      <header className="schedule-heading">
-        <div className="schedule-heading-row library-section-head">
-          <h1 id="schedule-heading">Upcoming releases</h1>
-          {items.length > 0 && (
-            <span className="count library-count">{items.length === 1 ? "1 title" : `${items.length} titles`}</span>
-          )}
-        </div>
-      </header>
+      <PageHeader id="schedule-heading" title="Upcoming releases" count={items.length > 0 && countOf(items.length, "title")} />
       <p className="schedule-intro">
         Upcoming episodes from your Watchlist. Dates only, no air times.
       </p>
@@ -158,12 +151,9 @@ export default function ScheduleScreen({ onBrowse }: { onBrowse: () => void }) {
           {items.map((item) => <ScheduleEntry key={item.url} item={item} />)}
         </ul>
       ) : (
-        <div className="empty-state schedule-empty">
-          <span className="empty-state-mark" aria-hidden="true"><Icon name="calendar" size={22} /></span>
-          <h2>Your Watchlist is empty</h2>
-          <p>Save anime to your Watchlist to see upcoming episodes.</p>
-          <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>
-        </div>
+        <EmptyState icon="calendar" title="Your Watchlist is empty" actions={<BrowseButton onClick={onBrowse} />}>
+          Save anime to your Watchlist to see upcoming episodes.
+        </EmptyState>
       )}
     </section>
   );

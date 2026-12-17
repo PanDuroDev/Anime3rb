@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { reportStorageWriteFailure } from "./storage-warning";
+import { isRecord } from "./values.ts";
 
 /**
  * Sleep mode: while it is on, watching at night gets quieter and darker, and
@@ -56,9 +57,6 @@ export type SleepState = {
 /** Plays the episode that the warning held back. */
 type Held = { play: () => void; auto: boolean };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readSettings(): SleepSettings {
   try {

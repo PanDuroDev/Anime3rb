@@ -10,14 +10,15 @@ import {
   type DiscoverSection,
 } from "../lib/home-sections";
 import { usePersonalLibrary } from "../lib/use-personal-library";
-import { HomeSpotlight } from "../components/HomeSpotlight";
+import { HomeSpotlight } from "../components/anime/HomeSpotlight";
 import { createLatestRequest, type RequestState } from "../lib/request-lifecycle";
 import {
   latestContinueWatchingProgress,
   progressEntriesForAnime,
 } from "../lib/continue-watching";
 import { animeUrlForEpisode as animeUrlFor, episodeNumber } from "../lib/episode-url";
-import { ErrorState, HomeSkeleton, Rail } from "../components/Catalog";
+import { HomeSkeleton, Rail } from "../components/anime/Catalog";
+import { ErrorState } from "../ui/EmptyState";
 
 const NO_FILTERS: BrowseSelection = { genre: null, catalogType: null };
 /** Shelves load a few at a time so Home never floods the provider. */

@@ -178,23 +178,10 @@ fn tidy(folder: &Path, max_bytes: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_scratch::Scratch;
 
     const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
-    struct Scratch(PathBuf);
-    impl Scratch {
-        fn new(name: &str) -> Self {
-            let path = std::env::temp_dir().join(format!("kurogane-disk-cache-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&path);
-            std::fs::create_dir_all(&path).unwrap();
-            Self(path)
-        }
-    }
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
 
     fn used_ago(folder: &Path, key: &str, ago: Duration) {
         std::fs::File::options()

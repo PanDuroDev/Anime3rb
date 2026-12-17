@@ -666,18 +666,17 @@ fn ps_quote(value: &str) -> String {
 fn run_powershell(script: &str) -> Result<(), String> {
     let mut command = Command::new("powershell.exe");
     command.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script]);
-    no_window(&mut command);
-    let output = command.output().map_err(|error| error.to_string())?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
-    }
+    run_quietly(command)
 }
 
 fn run_reg(args: &[&str]) -> Result<(), String> {
     let mut command = Command::new("reg");
     command.args(args);
+    run_quietly(command)
+}
+
+/// Runs a command without a console window; what it printed as an error comes back.
+fn run_quietly(mut command: Command) -> Result<(), String> {
     no_window(&mut command);
     let output = command.output().map_err(|error| error.to_string())?;
     if output.status.success() {

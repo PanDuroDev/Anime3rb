@@ -13,11 +13,11 @@ vi.mock("./components/Img", () => ({
   Img: ({ src }: { src?: string }) => <span data-testid="poster" aria-hidden="true">{src}</span>,
 }));
 
-vi.mock("./components/Player", () => ({
+vi.mock("./components/player/Player", () => ({
   default: () => <div data-testid="player">Mock player</div>,
 }));
 
-vi.mock("./components/UpdateBanner", () => ({
+vi.mock("./components/update/UpdateBanner", () => ({
   default: () => null,
 }));
 

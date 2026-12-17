@@ -12,6 +12,7 @@
 //! new CDN host, playback fails closed until that host is added. The embed
 //! players (cinesrc.st, vidfast.vc) play through the embedded-player allowlist.
 
+use crate::scrape::parsing::urls::plain_https;
 use crate::providers::{
     AdapterFuture, Capabilities, MediaKind, MediaWork, PlaybackItem, PlaybackOffer, ProviderAdapter,
     ProviderEntry, SubtitleTrack,
@@ -283,12 +284,8 @@ fn title_key(kind: &str, id: u64) -> String {
 fn validate_image_url(value: &str) -> Result<reqwest::Url, String> {
     let url = reqwest::Url::parse(value).map_err(|_| "Unsupported CNo image URL".to_owned())?;
     let host = url.host_str().unwrap_or_default();
-    if url.scheme() != "https"
+    if !plain_https(&url)
         || !matches!(host, "image.tmdb.org" | "media.themoviedb.org")
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.port_or_known_default() != Some(443)
-        || url.fragment().is_some()
     {
         return Err("Unsupported CNo image URL".to_owned());
     }
@@ -314,12 +311,8 @@ fn validate_media_url(value: &str) -> Result<reqwest::Url, String> {
         || host.ends_with(".cno.to")
         || host == "lumenbox.top"
         || host.ends_with(".lumenbox.top");
-    if url.scheme() != "https"
+    if !plain_https(&url)
         || !allowed
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.port_or_known_default() != Some(443)
-        || url.fragment().is_some()
     {
         return Err("Unsupported CNo media URL".to_owned());
     }

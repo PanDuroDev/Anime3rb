@@ -1,3 +1,5 @@
+import { isRecord } from "./values.ts";
+
 /**
  * A compact write-ahead journal makes the legacy localStorage records appear
  * as one logical snapshot. A prepared journal exposes old values; a committed
@@ -21,9 +23,6 @@ interface BackupTransactionJournal {
   before: StoredValues;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function parseJournal(raw: string | null): BackupTransactionJournal | null {
   if (raw === null) return null;

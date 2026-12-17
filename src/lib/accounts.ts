@@ -3,6 +3,7 @@ import { isBundledAvatarId } from "./avatars.ts";
 import { deleteProfileDownloads, sweepOrphanDownloads } from "./profile-downloads.ts";
 import { isStorageFullError } from "./storage-warning.ts";
 import { journaled } from "./write-journal.ts";
+import { isRecord } from "./values.ts";
 
 export const ACCOUNTS_STORAGE_KEY = "a3:accounts";
 export const ACCOUNT_CHANGE_EVENT = "anime3rb:accounts-change";
@@ -108,9 +109,6 @@ function isProfileKey(key: string): boolean {
 const profileKey = (accountId: string, key: string) =>
   PROFILE_STORAGE_PREFIX + accountId + ":" + (key.startsWith("a3:") ? key.slice(3) : key);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function cloneAccount(account: LocalAccount): LocalAccount {
   return { ...account, avatar: { ...account.avatar }, password: account.password ? { ...account.password } : null };
@@ -670,25 +668,22 @@ async function failureDelay(key: string): Promise<void> {
   await new Promise((resolve) => window.setTimeout(resolve, Math.min(2_000, 300 * failures)));
 }
 
-export async function signIn(email: string, password: string): Promise<LocalAccount> {
-  const normalized = normalizeEmail(email);
-  const account = readStore().accounts.find((item) =>
-    item.kind === "account" && item.emailNormalized === normalized
-  );
-  const valid = account?.password
-    ? await verifyPassword(password, account.password)
-    : (await verifyPassword(password, DUMMY_CREDENTIAL), false);
-  if (!valid || !account) {
-    await failureDelay(normalized || "unknown");
+/** `failureKey` counts the wrong passwords for this way of signing in. */
+async function signInTo(account: LocalAccount | undefined, password: string, failureKey: string): Promise<LocalAccount> {
+  const credential = account?.password;
+  // An unknown account takes as long as a wrong password.
+  const matches = await verifyPassword(password, credential ?? DUMMY_CREDENTIAL);
+  if (!account || !credential || !matches) {
+    await failureDelay(failureKey);
     throw new Error(GENERIC_SIGN_IN_ERROR);
   }
-  failedAttempts.delete(normalized);
+  failedAttempts.delete(failureKey);
   const latest = readStore();
   const latestAccount = latest.accounts.find((item) => item.id === account.id && item.kind === "account");
   if (!latestAccount?.password ||
-      latestAccount.password.salt !== account.password?.salt ||
-      latestAccount.password.hash !== account.password?.hash ||
-      latestAccount.password.iterations !== account.password?.iterations) {
+      latestAccount.password.salt !== credential.salt ||
+      latestAccount.password.hash !== credential.hash ||
+      latestAccount.password.iterations !== credential.iterations) {
     throw new Error(GENERIC_SIGN_IN_ERROR);
   }
   if ((latest.activeAccountId ?? latest.guestAccountId) !== account.id) flushActiveAccountProgress();
@@ -701,34 +696,18 @@ export async function signIn(email: string, password: string): Promise<LocalAcco
   return cloneAccount(updated);
 }
 
+export async function signIn(email: string, password: string): Promise<LocalAccount> {
+  const normalized = normalizeEmail(email);
+  const account = readStore().accounts.find((item) =>
+    item.kind === "account" && item.emailNormalized === normalized
+  );
+  return signInTo(account, password, normalized || "unknown");
+}
+
 /** Sign in to a profile picked from the switch list, without an email form. */
 export async function signInToAccount(accountId: string, password: string): Promise<LocalAccount> {
-  const store = readStore();
-  const account = store.accounts.find((item) => item.id === accountId && item.kind === "account");
-  const valid = account?.password
-    ? await verifyPassword(password, account.password)
-    : (await verifyPassword(password, DUMMY_CREDENTIAL), false);
-  if (!valid || !account?.password) {
-    await failureDelay("id:" + accountId);
-    throw new Error(GENERIC_SIGN_IN_ERROR);
-  }
-  failedAttempts.delete("id:" + accountId);
-  const latest = readStore();
-  const latestAccount = latest.accounts.find((item) => item.id === account.id && item.kind === "account");
-  if (!latestAccount?.password ||
-      latestAccount.password.salt !== account.password.salt ||
-      latestAccount.password.hash !== account.password.hash ||
-      latestAccount.password.iterations !== account.password.iterations) {
-    throw new Error(GENERIC_SIGN_IN_ERROR);
-  }
-  if ((latest.activeAccountId ?? latest.guestAccountId) !== account.id) flushActiveAccountProgress();
-  const updated = { ...latestAccount, lastLoginAt: Date.now() };
-  persistStore({
-    ...latest,
-    activeAccountId: account.id,
-    accounts: latest.accounts.map((item) => item.id === account.id ? updated : item),
-  });
-  return cloneAccount(updated);
+  const account = readStore().accounts.find((item) => item.id === accountId && item.kind === "account");
+  return signInTo(account, password, "id:" + accountId);
 }
 
 export async function changePassword(currentPassword: string, newPassword: string, confirmPassword: string): Promise<void> {

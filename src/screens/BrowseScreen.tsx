@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Icon } from "../components/Icon";
-import BrowseSelect from "../components/BrowseSelect";
+import { Select } from "../ui/Select";
 import { browse, browseFilters } from "../lib/api";
 import { browseFilterLabel, browseOptionLabel } from "../lib/browse-labels";
 import { getSelectedProvider } from "../lib/provider-selection";
 import type { BrowseFilterOptions, BrowseResult } from "../lib/api";
 import { createLatestRequest, type RequestState } from "../lib/request-lifecycle";
-import { CardGrid, CardSkeletonGrid, ErrorState } from "../components/Catalog";
+import { CardGrid, CardSkeletonGrid } from "../components/anime/Catalog";
+import { countOf } from "../lib/text";
+import { ArrowPair } from "../ui/Button";
+import { EmptyState, ErrorState } from "../ui/EmptyState";
 import { providerDefinition } from "../lib/provider-definitions";
 
 export default function BrowseScreen({
@@ -111,7 +113,7 @@ export default function BrowseScreen({
         <p className="sr-only" role="status">Loading anime page {page}.</p>
       ) : state.status === "success" ? (
         <p className="sr-only" role="status" aria-live="polite">
-          {state.data.items.length} {state.data.items.length === 1 ? "title" : "titles"} loaded on page {page}.
+          {countOf(state.data.items.length, "title")} loaded on page {page}.
         </p>
       ) : null}
       <section className="results catalog-page browse-page" aria-labelledby="browse-heading" aria-busy={state.status === "loading"}>
@@ -121,7 +123,7 @@ export default function BrowseScreen({
         <div className="browse-filters" role="group" aria-label="Catalog filters">
           <label className="browse-filter">
             <span>Genre</span>
-            <BrowseSelect
+            <Select
               label="Genre filter"
               value={genre ?? ""}
               disabled={!options}
@@ -131,7 +133,7 @@ export default function BrowseScreen({
           </label>
           <label className="browse-filter">
             <span>Type</span>
-            <BrowseSelect
+            <Select
               label="Type filter"
               value={catalogType ?? ""}
               disabled={!options}
@@ -165,7 +167,7 @@ export default function BrowseScreen({
             {state.status === "success" && state.data.sortOptions.length > 0 && (
               <label className="browse-sort-select">
                 <span>Sort by</span>
-                <BrowseSelect
+                <Select
                   label="Sort by"
                   value={selectedSort}
                   options={state.data.sortOptions.map((option) => ({ value: option.value, label: browseOptionLabel(option.value) }))}
@@ -185,28 +187,11 @@ export default function BrowseScreen({
               </label>
             )}
           </div>
-          <div className="rail-controls" role="group" aria-label="Browse page navigation">
-            <button
-              className="rail-arrow start"
-              type="button"
-              aria-label="Previous page"
-              title="Previous page"
-              disabled={page <= 1}
-              onClick={() => onPage(page - 1)}
-            >
-              <Icon name="chevron-right" size={18} />
-            </button>
-            <button
-              className="rail-arrow end"
-              type="button"
-              aria-label="Next page"
-              title="Next page"
-              disabled={!canAdvance}
-              onClick={() => onPage(page + 1)}
-            >
-              <Icon name="chevron-right" size={18} />
-            </button>
-          </div>
+          <ArrowPair
+            label="Browse page navigation"
+            back={{ label: "Previous page", disabled: page <= 1, onClick: () => onPage(page - 1) }}
+            forward={{ label: "Next page", disabled: !canAdvance, onClick: () => onPage(page + 1) }}
+          />
           <span className="count">Page {page}</span>
         </div>
         {state.status === "loading" ? (
@@ -216,10 +201,7 @@ export default function BrowseScreen({
         ) : state.data.items.length > 0 ? (
           <CardGrid items={state.data.items} open={open} />
         ) : (
-          <div className="empty-state compact">
-            <h2>No titles found</h2>
-            <p>There are no results for the current catalog selection.</p>
-          </div>
+          <EmptyState compact title="No titles found">There are no results for the current catalog selection.</EmptyState>
         )}
       </section>
     </>

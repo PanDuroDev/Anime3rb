@@ -19,7 +19,7 @@ vi.mock("../lib/api", async (importOriginal) => {
   };
 });
 
-vi.mock("../components/EpisodeCard", () => ({
+vi.mock("../components/anime/EpisodeCard", () => ({
   default: ({ item, current, onPlay }: {
     item: { number: number; seasonNumber?: number | null };
     current: boolean;
@@ -38,7 +38,7 @@ vi.mock("../components/EpisodeCard", () => ({
   episodeTitle: (name: string, number: number) => name || `Episode ${number}`,
 }));
 
-vi.mock("../components/Player", async () => {
+vi.mock("../components/player/Player", async () => {
   const React = await import("react");
   return {
     default: ({ url, next, onNext }: {

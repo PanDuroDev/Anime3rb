@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const [foundation, playerCss, playerComponent, settingsCss, ambientCss] = await Promise.all([
-  readFile("src/styles/foundation.css", "utf8"),
-  readFile("src/styles/player.css", "utf8"),
-  readFile("src/components/Player.tsx", "utf8"),
-  readFile("src/styles/settings.css", "utf8"),
-  readFile("src/styles/ambient.css", "utf8"),
+  readFile("src/styles/base/foundation.css", "utf8"),
+  readFile("src/styles/player/player.css", "utf8"),
+  readFile("src/components/player/Player.tsx", "utf8"),
+  readFile("src/styles/pages/settings.css", "utf8"),
+  readFile("src/styles/player/ambient.css", "utf8"),
 ]);
 
 function readRule(css, selector) {
@@ -40,7 +40,6 @@ const playerTokens = {
   "--accent": "#0a84ff",
   "--accent-contrast": "#ffffff",
   "--accent-tint": "rgba(10, 132, 255, .16)",
-  "--accent-tint-strong": "rgba(10, 132, 255, .28)",
   "--bg": "#2c2c2e",
   "--black": "#000000",
   "--line": "rgba(255, 255, 255, .12)",

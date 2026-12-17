@@ -1,0 +1,770 @@
+/* ---------- App shell ---------- */
+
+.app {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.app[data-shell="desktop"] .app-shell {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+}
+
+.app[data-shell="rail"] .app-shell {
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+}
+
+.app-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 var(--app-gutter) var(--space-8);
+}
+
+.app[data-shell="phone"] {
+  --app-gutter: 14px;
+}
+
+/* ---------- Persistent sidebar and compact rail ---------- */
+
+.app-sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-3);
+}
+
+.sidebar-groups {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.sidebar-group {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.sidebar-group-label {
+  margin: 0;
+}
+
+.sidebar-links {
+  display: grid;
+  min-width: 0;
+}
+
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  background: transparent;
+  text-align: start;
+}
+
+.sidebar-link svg {
+  flex: 0 0 auto;
+}
+
+.sidebar-link:hover {
+  background: var(--accent-tint);
+  color: var(--text);
+}
+
+.sidebar-link.is-active {
+  color: var(--selection-text);
+}
+
+.app[data-shell="rail"] .sidebar-groups {
+  gap: var(--space-4);
+}
+
+.app[data-shell="rail"] .sidebar-group-label,
+.app[data-shell="rail"] .sidebar-link-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.app[data-shell="rail"] .sidebar-link {
+  justify-content: center;
+}
+
+/* The pinned corner traffic lights (.window-chrome) are used at every window
+   size, so the inline toolbar copy stays hidden and the buttons never move
+   when the window is resized. --window-chrome-space is the strip they need:
+   14px inset + three 20px buttons + 14px gap. */
+.app[data-tauri-desktop="true"] {
+  --window-chrome-space: 88px;
+}
+
+/* Touch screens get 48px traffic-light hit areas: 14px + 3 x 48px + 14px. */
+@media (hover: none), (pointer: coarse) {
+  .app[data-tauri-desktop="true"] {
+    --window-chrome-space: 172px;
+  }
+}
+
+.topbar-start > .window-controls {
+  display: none;
+}
+
+/* Wide desktop: the controls sit above the sidebar, level with the toolbar. */
+
+/* Shells without a sidebar column under the controls reserve their strip
+   inside the toolbar itself. */
+.app[data-tauri-desktop="true"][data-shell="tablet"] .topbar,
+.app[data-tauri-desktop="true"][data-shell="phone"] .topbar {
+  padding-inline-start: var(--window-chrome-space);
+}
+
+/* At rail widths, place the toolbar above both the rail and page content.
+   The sidebar and page then begin below it, leaving the window controls in
+   the toolbar instead of floating over navigation icons. */
+.app[data-shell="rail"][data-tauri-desktop="true"] {
+  --rail-header-height: var(--topbar-height);
+}
+
+.app[data-shell="rail"][data-tauri-desktop="true"] .app-shell {
+  grid-template-rows: var(--rail-header-height) minmax(0, 1fr);
+}
+
+.app[data-shell="rail"][data-tauri-desktop="true"] .app-main {
+  display: contents;
+}
+
+.app[data-shell="rail"][data-tauri-desktop="true"] .topbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  min-height: var(--rail-header-height);
+  margin-inline: 0;
+  padding-inline: var(--window-chrome-space) var(--app-gutter);
+}
+
+.app[data-shell="rail"][data-tauri-desktop="true"] .app-sidebar {
+  grid-column: 1;
+  grid-row: 2;
+  top: var(--rail-header-height);
+  height: calc(100dvh - var(--rail-header-height));
+  padding-top: var(--space-4);
+}
+
+.app[data-shell="rail"][data-tauri-desktop="true"] #main-content {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  padding-inline: var(--app-gutter);
+  padding-bottom: var(--space-8);
+}
+
+/* ---------- Top bar ---------- */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--topbar-height);
+  margin-inline: calc(-1 * var(--app-gutter));
+  padding: var(--space-2) var(--app-gutter);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: var(--hit-desktop);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.brand b { color: var(--text); font-weight: var(--font-weight-bold); }
+.brand-name { display: inline; }
+
+.brand-logo {
+  display: block;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: var(--radius-control);
+}
+
+.topbar-start {
+  display: flex;
+  grid-column: 1;
+  grid-row: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.searchbox {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+  align-items: center;
+  max-width: 560px;
+  margin: 0 auto;
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+}
+
+.searchbox:focus-within {
+  border-color: var(--line-strong);
+  outline-offset: 2px;
+}
+
+.searchbox input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  outline: none;
+}
+
+.searchbox input::placeholder { color: var(--placeholder); }
+.searchbox input:focus-visible { outline: none; }
+
+.searchbox button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+}
+
+.topbar-actions {
+  position: relative;
+  display: flex;
+  grid-column: 3;
+  grid-row: 1;
+  align-items: center;
+  gap: var(--space-2);
+  justify-self: end;
+}
+
+.account-menu-toggle,
+.navigation-menu-toggle,
+.navigation-menu-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  min-width: var(--hit-desktop);
+  min-height: var(--hit-desktop);
+  padding: 0;
+  color: var(--text);
+}
+
+.account-menu-toggle {
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+}
+
+.account-menu-toggle:hover {
+  border-color: transparent;
+  background: transparent;
+}
+
+.account-menu-toggle span,
+.account-menu-toggle img {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.navigation-menu-toggle:hover,
+.navigation-menu-close:hover {
+  border-color: var(--line-strong);
+  background: var(--soft);
+}
+
+.app[data-shell="desktop"] .navigation-menu-toggle {
+  display: none;
+}
+
+.account-menu-popover {
+  position: absolute;
+  z-index: 120;
+  inset-inline-end: 0;
+  display: grid;
+}
+
+.account-menu-current {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.account-menu-current strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--font-size-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu-current small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu-popover button[role="menuitem"] {
+  background: transparent;
+  color: var(--text);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+
+.account-menu-popover button[role="menuitem"]:hover,
+.account-menu-popover button[role="menuitem"]:focus-visible {
+  border-color: var(--line);
+}
+
+/* ---------- Overlay drawer ---------- */
+
+.navigation-menu-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+}
+
+.navigation-menu-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+}
+
+.navigation-menu-drawer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  border-inline-end: 1px solid var(--line);
+  outline: none;
+}
+
+.navigation-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+  padding-inline: var(--space-1);
+  color: var(--text);
+}
+
+.navigation-menu-links {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.navigation-menu-group {
+  display: grid;
+}
+
+.navigation-menu-link {
+  width: 100%;
+  text-align: start;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.navigation-menu-link svg { flex: 0 0 var(--icon-touch); }
+
+.navigation-menu-link:hover:not(.is-active) {
+  border-color: var(--line);
+  background: var(--soft);
+  color: var(--text);
+}
+
+.navigation-menu-link.is-active {
+  border-color: transparent;
+}
+
+/* Phone drawer rows use the same rounded-rectangle language as the desktop menu. */
+.app[data-shell="phone"] .navigation-menu-link {
+  border-radius: var(--radius-control);
+}
+
+/* ---------- Floating iOS-inspired phone bottom navigation ---------- */
+
+.app[data-shell="phone"] {
+  --bottom-nav-height: 68px;
+}
+
+.app[data-shell="phone"][data-phone-nav="true"] .app-main {
+  padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 32px);
+}
+
+.app[data-shell="phone"][data-phone-nav="false"] .app-main {
+  padding-bottom: calc(env(safe-area-inset-bottom) + var(--space-6));
+}
+
+.app[data-shell="phone"] #main-content { overflow-x: clip; }
+
+.app[data-shell="phone"] .bottom-nav {
+  position: fixed;
+  inset-inline: 12px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .18), 0 1px 3px rgba(0, 0, 0, .10);
+}
+
+.app[data-shell="phone"] .bottom-nav-item {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: var(--font-weight-medium);
+}
+
+.app[data-shell="phone"] .bottom-nav-item:hover {
+  background: var(--accent-tint);
+  color: var(--text);
+}
+
+.app[data-shell="phone"] .bottom-nav-item.is-active {
+  border-radius: var(--radius-card);
+  box-shadow: none;
+}
+
+.app[data-shell="phone"] .bottom-nav-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+/* Keep floating menus and update notices clear of the lifted navigation. */
+.app[data-shell="phone"] .library-menu {
+  bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + 20px);
+}
+
+.library-menu {
+  position: fixed;
+  inset-inline: var(--space-2);
+  bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--space-2));
+  z-index: 70;
+  display: grid;
+  gap: 2px;
+}
+
+.library-menu button {
+  text-align: start;
+}
+
+.library-menu button:hover,
+.library-menu button:focus-visible {
+  border-color: var(--line);
+  background: var(--soft);
+}
+
+/* ---------- Phone top bar ---------- */
+
+.app[data-shell="phone"] .topbar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-3);
+  padding-block: var(--space-2) var(--space-3);
+}
+
+.app[data-shell="phone"] .topbar-start {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.app[data-shell="phone"] .topbar-actions {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.app[data-shell="phone"] .searchbox {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  max-width: none;
+  margin: 0;
+}
+
+.app[data-shell="phone"] .brand-name {
+  display: none;
+}
+
+/* Global update surfaces sit above the persistent phone navigation instead of
+   covering its primary entries. */
+.app[data-shell="phone"] .update-banner {
+  inset-block-end: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom) + var(--space-3));
+}
+
+/* Touch/hybrid input keeps the same essential actions at 48px. */
+@media (hover: none), (pointer: coarse) {
+  .account-menu-toggle,
+  .navigation-menu-toggle,
+  .navigation-menu-close,
+  .searchbox button,
+  .bottom-nav-item,
+  .library-menu button,
+  .account-menu-popover button[role="menuitem"] {
+    min-width: var(--hit-touch);
+    min-height: var(--hit-touch);
+  }
+
+  .account-menu-toggle,
+  .navigation-menu-toggle,
+  .navigation-menu-close {
+    width: var(--hit-touch);
+    height: var(--hit-touch);
+  }
+}
+
+/* ---------- Browse filters ---------- */
+
+.browse-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.browse-filter {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+.browse-filter select {
+  min-width: 180px;
+  min-height: var(--control-height-md);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.browse-filter select:disabled { opacity: .55; }
+
+.browse-filter-error {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+@media (max-width: 600px) {
+  .browse-filters { align-items: stretch; }
+  .browse-filter { flex: 1 1 100%; }
+  .browse-filter select { width: 100%; }
+}
+
+/* ---------- Shared controls ---------- */
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: var(--space-6) 0 var(--space-3);
+}
+
+.section-head h1,
+.section-head h2 {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -.01em;
+}
+
+.count {
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+}
+
+.ghost {
+  min-height: var(--control-height-sm);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-size: var(--font-size-md);
+}
+
+.ghost:disabled {
+  opacity: 0.45;
+  cursor: default;
+  color: var(--muted);
+}
+
+.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height-lg);
+  padding: var(--space-3) var(--space-5);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.primary:hover { background: var(--accent-hover); }
+.primary:disabled { opacity: 0.5; }
+
+.primary,
+.ghost,
+.rail-arrow,
+.card,
+.rail-card {
+  transition: background var(--transition-fast), border-color var(--transition-fast),
+    color var(--transition-fast), transform var(--transition-fast), outline-color var(--transition-fast);
+}
+
+/* ---------- Browse catalog sorting ---------- */
+
+.browse-head { flex-wrap: wrap; align-items: center; }
+
+.browse-sort-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-inline-start: auto;
+}
+
+.browse-sort-select,
+.browse-sort-direction {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+}
+
+.browse-sort-select select {
+  min-height: var(--control-height-sm);
+  max-width: min(240px, 42vw);
+  padding: 6px 30px 6px var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.browse-sort-direction { cursor: pointer; white-space: nowrap; }
+.browse-sort-direction input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+@media (max-width: 760px) {
+  .browse-sort-controls { order: 3; width: 100%; margin-inline-start: 0; }
+  .browse-head .rail-controls { margin-inline-start: auto; }
+}
+
+/* Native Windows desktop windows use one viewport-sized shell. The document
+   itself is clipped by foundation.css; only the active page region scrolls. */
+.app[data-tauri-windows="true"] {
+  overflow: clip;
+}
+
+.app[data-tauri-windows="true"] .app-shell {
+  height: 100%;
+  min-height: 0;
+}
+
+.app[data-tauri-windows="true"] .app-main {
+  height: 100%;
+  min-height: 0;
+}
+
+.app[data-tauri-windows="true"] #main-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+
+/* Desktop and tablet: keep the outer column free of padding so the page
+   scrollbar reaches the window edge, and put the visual gutter inside the
+   scrolling region. Rail already owns its padding on #main-content. */
+.app[data-tauri-windows="true"]:not([data-shell="rail"]):not([data-shell="phone"]) .app-main {
+  padding: 0;
+}
+
+.app[data-tauri-windows="true"]:not([data-shell="rail"]):not([data-shell="phone"]) .topbar {
+  margin-inline: 0;
+}
+
+.app[data-tauri-windows="true"]:not([data-shell="rail"]):not([data-shell="phone"]) #main-content {
+  padding: 0 var(--app-gutter) var(--space-8);
+  overflow-x: clip;
+}

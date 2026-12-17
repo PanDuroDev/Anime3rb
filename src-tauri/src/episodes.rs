@@ -424,24 +424,11 @@ pub async fn episode_download_cancel(id: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_scratch::Scratch;
 
     const ID: &str = "a375cb32-2cef-4e03-8537-fac1c65fdff0";
     const OTHER: &str = "b375cb32-2cef-4e03-8537-fac1c65fdff0";
 
-    struct Scratch(PathBuf);
-    impl Scratch {
-        fn new(name: &str) -> Self {
-            let path = std::env::temp_dir().join(format!("anime3rb-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&path);
-            std::fs::create_dir_all(&path).unwrap();
-            Self(path)
-        }
-    }
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
 
     fn video(length: usize) -> Vec<u8> {
         let mut bytes = b"\0\0\0\x20ftypisom".to_vec();

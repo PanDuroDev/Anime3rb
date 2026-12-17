@@ -1,5 +1,25 @@
 use super::super::KITSU_PAGE_SIZE;
 
+/// An ordinary HTTPS address: the default port, no credentials and no fragment.
+pub(crate) fn plain_https(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port_or_known_default() == Some(443)
+        && url.fragment().is_none()
+}
+
+/// Parses `value`, when it is such an address on `host`.
+fn plain_https_on(value: &str, host: impl Fn(&str) -> bool) -> Option<reqwest::Url> {
+    reqwest::Url::parse(value)
+        .ok()
+        .filter(|url| plain_https(url) && url.host_str().is_some_and(host))
+}
+
+fn anime3rb_host(host: &str) -> bool {
+    matches!(host, "anime3rb.com" | "www.anime3rb.com")
+}
+
 pub(crate) fn valid_kitsu_image_url(value: &str) -> bool {
     let Ok(url) = reqwest::Url::parse(value) else {
         return false;
@@ -20,12 +40,8 @@ pub(crate) fn valid_anime3rb_slug(slug: &str) -> bool {
 }
 
 pub(crate) fn valid_anime3rb_url(url: &reqwest::Url, route: &str) -> bool {
-    matches!(url.scheme(), "https")
-        && matches!(url.host_str(), Some("anime3rb.com" | "www.anime3rb.com"))
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
+    plain_https(url)
+        && url.host_str().is_some_and(anime3rb_host)
         && url
             .path()
             .strip_prefix(route)
@@ -41,19 +57,9 @@ pub(crate) fn anime3rb_title_slug(anime_url: &str) -> Result<String, String> {
 }
 
 pub(crate) fn valid_anime3rb_episode_url(value: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(value) else {
+    let Some(url) = plain_https_on(value, anime3rb_host) else {
         return false;
     };
-
-    if url.scheme() != "https"
-        || !matches!(url.host_str(), Some("anime3rb.com" | "www.anime3rb.com"))
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.port_or_known_default() != Some(443)
-        || url.fragment().is_some()
-    {
-        return false;
-    }
 
     let Some(route) = url.path().strip_prefix("/episode/") else {
         return false;
@@ -77,56 +83,24 @@ pub(crate) fn valid_anime3rb_episode_url(value: &str) -> bool {
 }
 
 pub(crate) fn valid_vid3rb_player_url(value: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(value) else {
-        return false;
-    };
-    let host = url.host_str().unwrap_or_default();
-    let path = url.path();
-    let supported_path = ["/player", "/embed"].iter().any(|prefix| {
-        let prefix = *prefix;
-        path == prefix
-            || path
-                .strip_prefix(prefix)
-                .is_some_and(|suffix| suffix.starts_with('/'))
-    });
-    url.scheme() == "https"
-        && (host == "vid3rb.com" || host.ends_with(".vid3rb.com"))
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
-        && supported_path
+    plain_https_on(value, |host| host == "vid3rb.com" || host.ends_with(".vid3rb.com")).is_some_and(|url| {
+        ["/player", "/embed"].iter().any(|prefix| {
+            url.path()
+                .strip_prefix(*prefix)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    })
 }
 
 pub(crate) fn valid_vid3rb_thumbnail_url(value: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(value) else {
-        return false;
-    };
-    url.scheme() == "https"
-        && url.host_str() == Some("thumbnails.vid3rb.com")
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
-        && url.path().starts_with('/')
-        && url.path().ends_with("/thumbnails.vtt")
+    plain_https_on(value, |host| host == "thumbnails.vid3rb.com")
+        .is_some_and(|url| url.path().ends_with("/thumbnails.vtt"))
 }
 
 /// Posters come from the image CDN, but catalogue cards with relative image
 /// paths resolve to the main site, so both Anime3rb hosts are accepted.
 pub(crate) fn valid_anime3rb_image_url(value: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(value) else {
-        return false;
-    };
-    url.scheme() == "https"
-        && matches!(
-            url.host_str(),
-            Some("images.anime3rb.com" | "anime3rb.com" | "www.anime3rb.com")
-        )
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
+    plain_https_on(value, |host| host == "images.anime3rb.com" || anime3rb_host(host)).is_some()
 }
 
 /// Video hosts are provider/CDN controlled and can change independently of Anime3rb.
@@ -147,11 +121,7 @@ pub(crate) fn valid_video_source_url(value: &str) -> bool {
         .unwrap_or(host)
         .trim_end_matches('.');
     let local_suffixes = [".localhost", ".local", ".internal", ".lan", ".home.arpa"];
-    url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
+    plain_https(&url)
         && !host.eq_ignore_ascii_case("localhost")
         && !local_suffixes.iter().any(|suffix| host.ends_with(suffix))
         && host.parse::<std::net::IpAddr>().is_err()
@@ -167,12 +137,7 @@ pub(crate) const FILEHOST_EMBEDS: &str = "filehost";
 /// Host matching is exact: subdomains and lookalike suffixes are not trusted.
 pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
     let url = reqwest::Url::parse(value).ok()?;
-    if url.scheme() != "https"
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.port_or_known_default() != Some(443)
-        || url.fragment().is_some()
-    {
+    if !plain_https(&url) {
         return None;
     }
 

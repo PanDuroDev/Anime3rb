@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Icon } from "./Icon";
+import { Icon } from "../ui/Icon";
 
 const GLYPHS = { close: "close", minimize: "minimize", maximize: "fullscreen", restore: "fullscreen-exit" } as const;
 

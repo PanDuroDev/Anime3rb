@@ -4,7 +4,7 @@ import App from "./App";
 import { act, render, screen } from "./test/test-utils";
 
 vi.mock("./components/Img", () => ({ Img: () => null }));
-vi.mock("./components/UpdateBanner", () => ({ default: () => null }));
+vi.mock("./components/update/UpdateBanner", () => ({ default: () => null }));
 
 it("loads Home again when it is pulled down, and only then", async () => {
   let answer = "First answer";

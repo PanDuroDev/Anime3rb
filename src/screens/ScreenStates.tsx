@@ -1,4 +1,4 @@
-import { Icon } from "../components/Icon";
+import { BackButton } from "../ui/Button";
 
 export function AnimeSkeleton() {
   return (
@@ -26,9 +26,7 @@ export function WatchSkeleton({ onBack }: { onBack: () => void }) {
   return (
     <div className="watch-page" role="status" aria-label="Loading episode">
       <div className="watch-bar">
-        <button className="ghost back" type="button" onClick={onBack} aria-label="Back" title="Back">
-          <Icon name="chevron-right" size={18} />
-        </button><span className="skeleton-heading" />
+        <BackButton onClick={onBack} /><span className="skeleton-heading" />
       </div>
       <div className="watch-layout">
         <div className="watch-player-skeleton" />

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { downloadedPoster } from "../lib/episode-downloads";
 import { IS_MOBILE } from "../lib/platform";
+import { wait } from "../lib/values";
 
 // Anime3rb's image CDN requires its own referer, so image bytes are proxied through Rust,
 // which also keeps them on the device. Defer that request until the poster approaches the
@@ -13,9 +14,6 @@ let cachedBytes = 0;
 const requests = new Map<string, Promise<string>>();
 const posterTargets = new Map<Element, () => void>();
 let posterObserver: IntersectionObserver | null = null;
-
-const wait = (milliseconds: number) =>
-  new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 
 /** A provider's poster as text, for a profile picture. */
 export async function loadPosterDataUrl(src: string): Promise<string> {

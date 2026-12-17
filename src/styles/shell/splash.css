@@ -1,0 +1,78 @@
+/* ---------- Opening splash ----------
+   One pen draws the KU mark over the app, the play button follows, and it
+   all fades away.
+   src/lib/splash.ts adds it, starts it (.is-playing) and removes it. The
+   styles live here because the CSP blocks \3c style> inside the SVG. */
+.splash {
+  --splash-ink: #fff;
+  --splash-tone-1: #fff;
+  --splash-tone-2: #d3f0ff;
+  --splash-tone-3: #5fc3ff;
+  --splash-tone-4: #0a5cff;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483001;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  color: var(--splash-ink);
+}
+:root[data-theme="light"] .splash {
+  --splash-ink: #0a1e4a;
+  --splash-tone-1: #0a1e4a;
+  --splash-tone-2: #0b4bc4;
+  --splash-tone-3: #1482ff;
+  --splash-tone-4: #4cc8ff;
+}
+
+/* The Windows app draws its own rounded window on a transparent page. The
+   splash is up before .app is, so it carries the same shape itself. */
+html.is-rounded-window:has(#root:empty),
+html.is-rounded-window:has(#root:empty) body,
+html:has(> body > .splash.is-windowed),
+body:has(> .splash.is-windowed) { background: transparent; }
+.splash.is-windowed { border-radius: 12px; }
+body:has(.app[data-maximized="true"]) > .splash.is-windowed { border-radius: 0; }
+.splash svg { display: block; width: min(40vmin, 210px); overflow: visible; }
+
+/* One light across the whole mark, so its pieces join without a seam. */
+.splash-tone-1 { stop-color: var(--splash-tone-1); }
+.splash-tone-2 { stop-color: var(--splash-tone-2); }
+.splash-tone-3 { stop-color: var(--splash-tone-3); }
+.splash-tone-4 { stop-color: var(--splash-tone-4); }
+
+/* The pen goes up the stem, over a loop, and down the arm into the ribbon.
+   The four pieces share one movement, cubic-bezier(.42, .02, .3, 1) over 1.2s:
+   each has the part of that curve where the pen is on it. Changing the curve
+   or a length means cutting it again. */
+.splash-stem, .splash-loop-1, .splash-loop-2, .splash-ribbon { stroke-dasharray: 1 2; }
+.splash-stem { animation: splash-draw .327s cubic-bezier(.471, .026, .757, .439) .04s both, splash-cap .15s linear .04s both; }
+/* The loop is not part of the mark: once drawn, it opens at its top and goes back into both ends. */
+.splash-loop-1 {
+  animation: splash-draw .042s cubic-bezier(.342, .32, .673, .654) .367s both, splash-appear .001s .367s both,
+    splash-undraw .5s cubic-bezier(.5, 0, .2, 1) .47s forwards;
+}
+.splash-loop-2 {
+  animation: splash-draw .039s cubic-bezier(.335, .325, .667, .66) .409s both, splash-appear .001s .409s both,
+    splash-follow .5s cubic-bezier(.5, 0, .2, 1) .47s forwards;
+}
+.splash-ribbon { animation: splash-draw .792s cubic-bezier(.183, .456, .378, 1) .448s both, splash-appear .001s .448s both; }
+.splash-play { transform-origin: 573px 546px; animation: splash-play .54s .96s both; }
+.splash-mark { transform-origin: 512px 542px; animation: splash-settle 1.5s cubic-bezier(.4, 0, .1, 1) both; }
+.splash:not(.is-playing) * { animation-play-state: paused; }
+
+.splash.is-leaving { animation: splash-leave .28s ease-in both; }
+.splash.is-leaving svg { animation: splash-grow .28s ease-in both; }
+
+@keyframes splash-appear { from { opacity: 0; } }
+@keyframes splash-settle { from { transform: scale(1.05); } }
+@keyframes splash-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes splash-cap { from { stroke-width: 0; } }
+@keyframes splash-undraw { to { stroke-dashoffset: 1; } }
+@keyframes splash-follow { to { stroke-dashoffset: -1; } }
+@keyframes splash-play {
+  from { opacity: 0; transform: scale(.4); animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+  57% { opacity: 1; transform: scale(1.07); animation-timing-function: cubic-bezier(.4, 0, .3, 1); }
+}
+@keyframes splash-leave { to { opacity: 0; } }
+@keyframes splash-grow { to { transform: scale(1.06); } }

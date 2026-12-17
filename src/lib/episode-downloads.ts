@@ -1,3 +1,4 @@
+import { oneAtATime } from "./work-queue.ts";
 import { useEffect, useSyncExternalStore } from "react";
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { ACCOUNT_CHANGE_EVENT, getCurrentAccountId, keptProfileIds } from "./accounts";
@@ -8,6 +9,8 @@ import { currentProviderUrl } from "./provider-definitions";
 import { keptStreamUrl } from "./cno-media-loader";
 import { IS_IOS } from "./platform";
 import { episodeRecords as transaction } from "./profile-downloads";
+import { errorText } from "./text.ts";
+import { wait } from "./values.ts";
 
 /* Episodes kept on this device to watch offline. Anime3rb has download links of
    its own, behind its browser check; only its free qualities are offered. The
@@ -60,9 +63,7 @@ let state = EMPTY;
 let account: string | null = null;
 let loading: Promise<void> | null = null;
 let swept: Promise<Set<string> | null> | null = null;
-let running = false;
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const keyOf = (url: string, accountId: string) => `${accountId}|${url}`;
 
 function emit(patch: Partial<EpisodeDownloads>) {
@@ -119,7 +120,7 @@ function ready(): Promise<void> {
         .map(asSaved);
       emit({ saved, ready: true });
     } catch (error) {
-      if (account === current) emit({ ready: true, error: message(error) });
+      if (account === current) emit({ ready: true, error: errorText(error) });
     }
   })();
   return loading;
@@ -198,7 +199,6 @@ export const episodeLabel = ({ anime, episode }: Pick<SavedEpisode, "anime" | "e
 
 type AndroidStatus = { state: "checking" | "downloading" | "done" | "failed"; received?: number; total?: number; error?: string };
 
-const wait = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 type Fetched = { size: number; kind: FileKind };
 
@@ -275,30 +275,23 @@ async function keep(job: EpisodeJob, accountId: string) {
 }
 
 /** One at a time: Anime3rb may open its check, and the files are large. */
-async function work() {
-  if (running) return;
-  running = true;
+const work = oneAtATime(async () => {
+  const job = state.jobs.find((entry) => entry.status === "waiting");
+  if (!job || !account) return false;
+  const accountId = account;
+  patchJob(job.file, { status: isAnime3rb(job.episode.url) ? "checking" : "finding", received: 0, total: null, error: undefined });
   try {
-    for (;;) {
-      const job = state.jobs.find((entry) => entry.status === "waiting");
-      if (!job || !account) return;
-      const accountId = account;
-      patchJob(job.file, { status: isAnime3rb(job.episode.url) ? "checking" : "finding", received: 0, total: null, error: undefined });
-      try {
-        await keep(job, accountId);
-      } catch (error) {
-        if (account === accountId) {
-          if (cancelled.has(job.file)) emit({ jobs: state.jobs.filter((entry) => entry.file !== job.file) });
-          else patchJob(job.file, { status: "failed", error: message(error) });
-        }
-      } finally {
-        cancelled.delete(job.file);
-      }
+    await keep(job, accountId);
+  } catch (error) {
+    if (account === accountId) {
+      if (cancelled.has(job.file)) emit({ jobs: state.jobs.filter((entry) => entry.file !== job.file) });
+      else patchJob(job.file, { status: "failed", error: errorText(error) });
     }
   } finally {
-    running = false;
+    cancelled.delete(job.file);
   }
-}
+  return true;
+});
 
 /** Downloads an episode in one of the offered qualities, or tries a failed one again. */
 export async function downloadEpisode(anime: Anime, episode: Episode, res: number) {

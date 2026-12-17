@@ -1,5 +1,5 @@
 /**
- * Writes src/lib/icons.ts and src/styles/icons.css from the official MingCute
+ * Writes src/lib/icons.ts and src/styles/base/icons.css from the official MingCute
  * package, so every icon in the app is the library's own drawing.
  *
  * To add an icon: add a line to ICONS, then run `npm run icons`.
@@ -110,7 +110,7 @@ const outputs = {
     "export type IconName = keyof typeof ICON_BODIES;",
     "",
   ].join("\n"),
-  "../src/styles/icons.css": [
+  "../src/styles/base/icons.css": [
     `/* ${banner} */`,
     ":root {",
     ...CSS_ICONS.map((name) => {

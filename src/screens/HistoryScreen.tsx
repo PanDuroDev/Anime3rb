@@ -3,7 +3,11 @@ import { englishEpisodeName, englishOr } from "../lib/english-text";
 import { formatTime, readProgress } from "../lib/api";
 import { watchedHistoryEntries, type WatchedHistoryEntry } from "../lib/watched-history";
 import { Img } from "../components/Img";
-import { Icon } from "../components/Icon";
+import { countOf } from "../lib/text";
+import { BrowseButton, EmptyState } from "../ui/EmptyState";
+import { PageHeader } from "../ui/Heading";
+import { Icon } from "../ui/Icon";
+import { ProgressBar } from "../ui/Poster";
 
 type HistoryScreenProps = {
   onOpenEpisode: (animeUrl: string, episodeNumber: number) => void;
@@ -51,26 +55,15 @@ function groupByPeriod(entries: WatchedHistoryEntry[]) {
 export default function HistoryScreen({ onOpenEpisode, onOpenTitle, onBrowse }: HistoryScreenProps) {
   const entries = useMemo(() => watchedHistoryEntries(readProgress()), []);
   const groups = useMemo(() => groupByPeriod(entries), [entries]);
-  const countLabel = entries.length === 1 ? "1 episode" : `${entries.length} episodes`;
 
   return (
     <section className="history-page" aria-labelledby="history-title">
-      <header className="history-header library-section-head">
-        <div className="history-heading-copy library-heading-copy">
-          <h1 id="history-title">Watch history</h1>
-        </div>
-        {entries.length > 0 && (
-          <span className="count library-count" aria-live="polite" aria-atomic="true">{countLabel}</span>
-        )}
-      </header>
+      <PageHeader id="history-title" title="Watch history" count={entries.length > 0 && countOf(entries.length, "episode")} />
 
       {entries.length === 0 ? (
-        <div className="empty-state history-empty" role="status">
-          <span className="empty-state-mark" aria-hidden="true"><Icon name="history" size={22} /></span>
-          <h2>No watch history yet</h2>
-          <p>Episodes you watch show up here.</p>
-          {onBrowse && <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>}
-        </div>
+        <EmptyState icon="history" title="No watch history yet" actions={onBrowse && <BrowseButton onClick={onBrowse} />}>
+          Episodes you watch show up here.
+        </EmptyState>
       ) : (
         groups.map((group, groupIndex) => (
           <section className="library-group" key={`${group.label}:${groupIndex}`} aria-labelledby={`history-group-${groupIndex}`}>
@@ -118,18 +111,7 @@ export default function HistoryScreen({ onOpenEpisode, onOpenTitle, onBrowse }: 
                             <> · <span>{formatTime(entry.time)} of {formatTime(entry.duration)}</span></>
                           )}
                         </span>
-                        {!entry.completed && (
-                          <span
-                            className="history-progress"
-                            role="progressbar"
-                            aria-label={`Playback progress for ${episodeName}`}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-valuenow={entry.progressPercent}
-                          >
-                            <i style={{ width: `${entry.progressPercent}%` }} />
-                          </span>
-                        )}
+                        {!entry.completed && <ProgressBar label={`Playback progress for ${episodeName}`} percent={entry.progressPercent} />}
                       </span>
                       <span className="history-side">
                         {dated && (

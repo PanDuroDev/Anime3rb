@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { UNSUPPORTED_THEMES } from "../lib/music-api";
-import { Unavailable } from "./MusicScreen";
+import { Unavailable } from "../components/music/MusicLists";
 
 afterEach(cleanup);
 

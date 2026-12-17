@@ -23,6 +23,7 @@ import { createFade } from "./fade";
 import { onScreenPlayerClosed, screenPlayer } from "./screen-player";
 import { openRing, type Ring } from "./sound-room";
 import { prepareSound, soundAvailable, soundReady, youTubeSound } from "./youtube-provider";
+import { errorText } from "./text.ts";
 
 /*
  * One audio element for the whole app, outside React, so music keeps playing
@@ -525,7 +526,7 @@ async function load(index: number, autoplay = true) {
     }
     // The element reports this one itself, and onError may still save it.
     if (error instanceof DOMException && (error.name === "NotSupportedError" || error.name === "AbortError")) return;
-    fail(error instanceof Error ? error.message : "This song can't be played.");
+    fail(errorText(error, "This song can't be played."));
   }
 }
 

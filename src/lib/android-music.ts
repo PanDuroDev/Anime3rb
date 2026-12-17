@@ -1,4 +1,4 @@
-import { readAccent } from "../components/MusicArt";
+import { readAccent } from "../components/music/MusicArt";
 import { onFloatingIslandChange, readFloatingIslandPreference, wantsFloatingIsland } from "./floating-island";
 import { lyricRows, lyricsMismatch, lyricsOffset } from "./lyrics-timing";
 import { itemArtwork, itemId, itemSubtitle, itemTitle, type MusicLyrics } from "./music-api";

@@ -1,10 +1,10 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import MusicIsland from "./components/MusicIsland";
+import MusicIsland from "./components/music/MusicIsland";
 import { startTooltips } from "./lib/tooltips";
-import "./styles/island.css";
-import "./styles/tooltips.css";
-import "./styles/sung-words.css";
+import "./styles/player/island.css";
+import "./styles/ui/tooltips.css";
+import "./styles/player/sung-words.css";
 
 startTooltips();
 

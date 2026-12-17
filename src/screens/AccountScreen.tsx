@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Icon } from "../components/Icon";
-import { ProfileAvatarImage } from "../components/ProfileAvatar";
+import { Icon } from "../ui/Icon";
+import { AccountIdentity, profileLabel, ProfileAvatarImage } from "../components/ProfileAvatar";
 import {
   accountInitials,
   createAccount,
@@ -17,7 +17,6 @@ import {
   validateEmail,
   validatePassword,
   MAX_LOCAL_ACCOUNTS,
-  type LocalAccount,
   type ProfileAvatar,
 } from "../lib/accounts";
 import {
@@ -25,8 +24,6 @@ import {
   avatarPosterKey,
   deleteAsset,
   deleteAvatarAssets,
-  getPickerBackground,
-  getPickerBackgroundPoster,
   putAsset,
 } from "../lib/avatar-assets";
 import { processAvatarFile } from "../lib/avatar-image";
@@ -34,8 +31,12 @@ import { avatarPosterChoices, posterDataUrlToFile } from "../lib/avatar-posters"
 import { readProgress } from "../lib/api";
 import { readPersonalLibrary } from "../lib/personal-library";
 import { Img, loadPosterDataUrl } from "../components/Img";
-import FilePickButton from "../components/FilePickButton";
+import { usePickerBackground } from "../lib/use-picker-background";
+import { Button } from "../ui/Button";
+import { ImagePickButton } from "../ui/FilePickButton";
+import { SettingsSection } from "../ui/Settings";
 import { t } from "../lib/i18n";
+import { errorText } from "../lib/text";
 
 export type AccountPage = "signin" | "signup" | "profiles" | "account";
 type AccountScreenProps = {
@@ -52,10 +53,6 @@ function downloadCorruptData(rawData: string | null): void {
   anchor.download = "kurogane-accounts-repair.json";
   anchor.click();
   URL.revokeObjectURL(url);
-}
-
-function profileLabel(account: LocalAccount): string {
-  return account.displayName || account.email || "Guest";
 }
 
 /** Which group of Account settings the last message belongs to. */
@@ -92,7 +89,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
     () => (requestedPage === "account" ? avatarPosterChoices([readPersonalLibrary(), readProgress()]) : []),
     [requestedPage, revision],
   );
-  const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
+  const backgroundUrl = usePickerBackground(revision);
 
   useEffect(() => subscribeAccounts(() => setRevision((value) => value + 1)), []);
   const status = useMemo(() => getAccountsStatus(), [revision]);
@@ -112,58 +109,47 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
     setEmail(selectedProfile?.email ?? "");
     setPassword("");
     setConfirmPassword("");
-    setError("");
-    setNotice("");
+    clearMessages();
   }, [page, current?.id, selectedProfile?.id]);
 
-  useEffect(() => {
-    let disposed = false;
-    let objectUrl: string | null = null;
-    void Promise.all([getPickerBackground(), getPickerBackgroundPoster()]).then(([asset, poster]) => {
-      if (disposed) return;
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      const chosen = reduced && poster ? poster : asset;
-      if (!chosen) {
-        setBackgroundUrl(null);
-        return;
-      }
-      objectUrl = URL.createObjectURL(chosen.blob);
-      setBackgroundUrl(objectUrl);
-    });
-    return () => {
-      disposed = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      setBackgroundUrl(null);
-    };
-  }, [revision]);
+  const clearMessages = () => {
+    setError("");
+    setNotice("");
+  };
+  /** Does one thing for the user, and says under `area` why it failed. */
+  const attempt = async (area: MessageArea, fallback: string, work: () => Promise<void> | void) => {
+    setMessageArea(area);
+    clearMessages();
+    setBusy(true);
+    try {
+      await work();
+    } catch (caught) {
+      setError(errorText(caught, fallback));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submitSignUp = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    setNotice("");
+    clearMessages();
     const emailError = validateEmail(email);
     const passwordError = validatePassword(password);
     if (emailError || passwordError || password !== confirmPassword) {
       setError(emailError ?? passwordError ?? "Passwords do not match.");
       return;
     }
-    setBusy(true);
-    try {
+    await attempt("profile", "Could not create the account.", async () => {
       await createAccount({ displayName, email, password, confirmPassword });
       setPassword("");
       setConfirmPassword("");
       onNavigate("home");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not create the account.");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const submitSignIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError("");
-    setNotice("");
+    clearMessages();
     if (!password) {
       setError("Enter your password.");
       return;
@@ -175,34 +161,21 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
         return;
       }
     }
-    setBusy(true);
-    try {
-      if (accountId) {
-        await signInToAccount(accountId, password);
-      } else {
-        await signIn(email, password);
-      }
+    await attempt("profile", "Email or password is incorrect.", async () => {
+      if (accountId) await signInToAccount(accountId, password);
+      else await signIn(email, password);
       setPassword("");
       onNavigate("home");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Email or password is incorrect.");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const saveProfile = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setMessageArea("profile");
-    setError("");
-    setNotice("");
-    try {
+    void attempt("profile", "Could not update the profile.", () => {
       updateCurrentProfile({ displayName }, current?.id);
       setNotice("Profile updated.");
       setRevision((value) => value + 1);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not update the profile.");
-    }
+    });
   };
 
   const applyAvatar = (avatar: ProfileAvatar) => {
@@ -218,7 +191,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
       setError("");
       setRevision((value) => value + 1);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not update the profile picture.");
+      setError(errorText(caught, "Could not update the profile picture."));
     }
   };
 
@@ -231,14 +204,13 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
   const chooseAnimePoster = async (image: string, name: string) => {
     if (!current) return;
     setMessageArea("picture");
-    setError("");
-    setNotice("");
+    clearMessages();
     setAvatarBusy(true);
     try {
       const file = await posterDataUrlToFile(await loadPosterDataUrl(image), name);
       await applyAvatarFile(file);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not use that picture.");
+      setError(errorText(caught, "Could not use that picture."));
       setAvatarBusy(false);
     }
   };
@@ -246,8 +218,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
   const applyAvatarFile = async (file: File) => {
     if (!current) return;
     setMessageArea("picture");
-    setError("");
-    setNotice("");
+    clearMessages();
     setAvatarBusy(true);
     const expectedAccountId = current.id;
     let createdKey: string | null = null;
@@ -256,23 +227,15 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
       const assetKey = avatarAssetKey(expectedAccountId);
       createdKey = assetKey;
       await putAsset({
+        ...processed.image,
         key: assetKey,
-        blob: processed.image.blob,
-        mime: processed.image.mime,
-        width: processed.image.width,
-        height: processed.image.height,
-        animated: processed.image.animated,
         updatedAt: Date.now(),
       });
       const posterKey = processed.poster ? avatarPosterKey(expectedAccountId) : undefined;
       if (processed.poster && posterKey) {
         await putAsset({
+          ...processed.poster,
           key: posterKey,
-          blob: processed.poster.blob,
-          mime: processed.poster.mime,
-          width: processed.poster.width,
-          height: processed.poster.height,
-          animated: false,
           updatedAt: Date.now(),
         });
       }
@@ -287,7 +250,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
         await deleteAsset(createdKey);
         await deleteAsset(avatarPosterKey(expectedAccountId));
       }
-      setError(caught instanceof Error ? caught.message : "Could not use that image.");
+      setError(errorText(caught, "Could not use that image."));
     } finally {
       setAvatarBusy(false);
     }
@@ -300,21 +263,13 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
 
   const submitPasswordChange = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setMessageArea("password");
-    setError("");
-    setNotice("");
-    setBusy(true);
-    try {
+    await attempt("password", "Could not change the password.", async () => {
       await changePassword(currentPassword, newPassword, confirmNewPassword);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmNewPassword("");
       setNotice("Password updated.");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not change the password.");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const movePickerFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -332,20 +287,12 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
 
   const submitDelete = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setMessageArea("delete");
-    setError("");
-    setNotice("");
-    setBusy(true);
-    try {
+    await attempt("delete", "Could not delete this account.", async () => {
       await deleteCurrentAccount(deletePassword, deleteConfirmed);
       setDeletePassword("");
       setDeleteConfirmed(false);
       onNavigate("home");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not delete this account.");
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   if (status.corrupt) {
@@ -361,21 +308,21 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
           Existing legacy and namespaced profile data is kept.
         </p>
         <div className="settings-actions account-repair-actions">
-          <button className="settings-action" type="button" disabled={status.rawData === null} onClick={() => downloadCorruptData(status.rawData)}>
+          <Button disabled={status.rawData === null} onClick={() => downloadCorruptData(status.rawData)}>
             Export account data
-          </button>
-          <button className="settings-action" type="button" onClick={() => {
+          </Button>
+          <Button onClick={() => {
             setError("");
             try {
               repairCorruptAccounts();
               onNavigate("home");
             } catch (caught) {
-              setError(caught instanceof Error ? caught.message : "Could not repair account data.");
+              setError(errorText(caught, "Could not repair account data."));
             }
           }}>
             Preserve data and repair
-          </button>
-          <button className="settings-action" type="button" onClick={() => onNavigate("home")}>Back to app</button>
+          </Button>
+          <Button onClick={() => onNavigate("home")}>Back to app</Button>
         </div>
         {error && <p className="notice state-error account-message" role="alert">{error}</p>}
       </section>
@@ -426,9 +373,9 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
           {error && <p className="notice state-error account-message" role="alert">{error}</p>}
           <div className="account-links">
             {current?.kind === "account" && (
-              <button className="settings-action" type="button" onClick={() => onNavigate("account")}>Account settings</button>
+              <Button onClick={() => onNavigate("account")}>Account settings</Button>
             )}
-            <button className="settings-action" type="button" onClick={() => onNavigate("home")}>Back to app</button>
+            <Button onClick={() => onNavigate("home")}>Back to app</Button>
           </div>
         </div>
       </section>
@@ -457,11 +404,11 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
           </div>
           <p className="account-gate-note">A forgotten password can't be recovered.</p>
           {messages}
-          <button className="primary account-submit" type="submit" disabled={busy}>{busy ? "Creating…" : "Create account"}</button>
+          <Button variant="primary" type="submit" className="account-submit" disabled={busy}>{busy ? "Creating…" : "Create account"}</Button>
         </form>
         <div className="account-links">
-          <button className="settings-action" type="button" onClick={() => onNavigate("signin")}>Already have an account? Sign in</button>
-          <button className="settings-action" type="button" onClick={() => onNavigate("home")}>Back to app</button>
+          <Button onClick={() => onNavigate("signin")}>Already have an account? Sign in</Button>
+          <Button onClick={() => onNavigate("home")}>Back to app</Button>
         </div>
       </section>
     );
@@ -483,10 +430,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
             <div className="settings-card">
               {signedOutProfiles.map((profile) => (
                 <button className="settings-row account-saved-row" type="button" key={profile.id} onClick={() => onNavigate("signin", profile.id)}>
-                  <span className="account-identity">
-                    <ProfileAvatarImage avatar={profile.avatar} initials={accountInitials(profile.displayName, profile.email)} />
-                    <span className="account-identity-copy"><strong>{profile.displayName}</strong><small>{profile.email}</small></span>
-                  </span>
+                  <AccountIdentity account={profile} />
                   <Icon name="chevron-right" size={16} />
                 </button>
               ))}
@@ -501,13 +445,13 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
             <AccountField key={selectedProfile?.id ?? "email"} label="Password" type="password" autoComplete="current-password" maxLength={128} required autoFocus={Boolean(selectedProfile)} value={password} onChange={(event) => setPassword(event.target.value)} />
           </div>
           {messages}
-          <button className="primary account-submit" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+          <Button variant="primary" type="submit" className="account-submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
         </form>
         <div className="account-links">
           {selectedProfile
-            ? <button className="settings-action" type="button" onClick={() => onNavigate("profiles")}>Choose another profile</button>
-            : <button className="settings-action" type="button" onClick={() => onNavigate("signup")}>Create a new account</button>}
-          <button className="settings-action" type="button" onClick={() => onNavigate("home")}>Back to app</button>
+            ? <Button onClick={() => onNavigate("profiles")}>Choose another profile</Button>
+            : <Button onClick={() => onNavigate("signup")}>Create a new account</Button>}
+          <Button onClick={() => onNavigate("home")}>Back to app</Button>
         </div>
       </section>
     );
@@ -520,37 +464,30 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
     <section className="settings-page account-manage" aria-labelledby="account-title">
       <header className="settings-intro"><h1 id="account-title">Account settings</h1></header>
 
-      <section className="settings-section" aria-labelledby="account-profile-title">
-        <div className="settings-section-heading">
-          <div><h2 id="account-profile-title">Profile</h2><p>Profiles stay on this device.</p></div>
-        </div>
+      <SettingsSection id="account-profile-title" title="Profile" note="Profiles stay on this device.">
         <div className="settings-card">
           <div className="settings-row account-identity-row">
-            <div className="account-identity">
-              <ProfileAvatarImage avatar={current.avatar} large initials={accountInitials(current.displayName, current.email)} />
-              <div className="account-identity-copy"><strong>{profileLabel(current)}</strong><small>{current.kind === "guest" ? "Guest profile" : current.email}</small></div>
-            </div>
+            <AccountIdentity account={current} large />
             <div className="settings-actions">
-              <button className="settings-action" type="button" onClick={() => onNavigate("profiles")}>{profiles.length > 0 ? "Switch profile" : "Create account"}</button>
-              {current.kind === "account" && <button className="settings-action" type="button" onClick={() => {
+              <Button onClick={() => onNavigate("profiles")}>{profiles.length > 0 ? "Switch profile" : "Create account"}</Button>
+              {current.kind === "account" && <Button onClick={() => {
                 signOut();
                 onNavigate(profiles.length > 0 ? "profiles" : "home");
-              }}>Sign out</button>}
+              }}>Sign out</Button>}
             </div>
           </div>
           <form className="settings-row account-row" onSubmit={saveProfile}>
             <label className="account-row-label" htmlFor="account-display-name">Display name</label>
             <span className="account-row-field">
               <input className="account-input" id="account-display-name" autoComplete="nickname" maxLength={60} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
-              <button className="primary account-submit" type="submit">Save</button>
+              <Button variant="primary" type="submit" className="account-submit">Save</Button>
             </span>
           </form>
         </div>
         {messagesFor("profile")}
-      </section>
+      </SettingsSection>
 
-      <section className="settings-section" aria-labelledby="account-picture-title">
-        <div className="settings-section-heading"><h2 id="account-picture-title">Profile picture</h2></div>
+      <SettingsSection id="account-picture-title" title="Profile picture">
         <div className="settings-card">
           {animePosters.length > 0 && (
             <div className="settings-row account-pictures">
@@ -574,38 +511,32 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
           )}
           <div className="settings-row account-inline-row">
             <span className="account-row-label">Your own image</span>
-            <FilePickButton accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" label="Upload image" disabled={avatarBusy} onChange={(event) => void onAvatarFile(event)} />
+            <ImagePickButton label="Upload image" disabled={avatarBusy} onChange={(event) => void onAvatarFile(event)} />
           </div>
           <div className="settings-row account-inline-row">
             <span className="account-row-label">Initials</span>
-            <button className="settings-action" type="button" onClick={resetAvatar}>Use initials</button>
+            <Button onClick={resetAvatar}>Use initials</Button>
           </div>
         </div>
         {messagesFor("picture")}
-      </section>
+      </SettingsSection>
 
       {current.kind === "account" && (
-        <section className="settings-section" aria-labelledby="account-password-title">
-          <div className="settings-section-heading">
-            <div><h2 id="account-password-title">Password</h2><p>A forgotten password can't be recovered.</p></div>
-          </div>
+        <SettingsSection id="account-password-title" title="Password" note="A forgotten password can't be recovered.">
           <form className="settings-card" onSubmit={(event) => void submitPasswordChange(event)}>
             <AccountField label="Current password" type="password" autoComplete="current-password" maxLength={128} required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
             <AccountField label="New password" type="password" placeholder="At least 8 characters" autoComplete="new-password" minLength={8} maxLength={128} required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
             <AccountField label="Confirm new password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} />
             <div className="settings-row account-row-end">
-              <button className="settings-action" type="submit" disabled={busy}>Update password</button>
+              <Button type="submit" disabled={busy}>Update password</Button>
             </div>
           </form>
           {messagesFor("password")}
-        </section>
+        </SettingsSection>
       )}
 
       {current.kind === "account" && (
-        <section className="settings-section" aria-labelledby="account-delete-title">
-          <div className="settings-section-heading">
-            <div><h2 id="account-delete-title">Delete account</h2><p>Permanently removes this account and all its data from this device. Backup files are kept.</p></div>
-          </div>
+        <SettingsSection id="account-delete-title" title="Delete account" note="Permanently removes this account and all its data from this device. Backup files are kept.">
           <form className="settings-card" onSubmit={(event) => void submitDelete(event)}>
             <AccountField label="Current password" type="password" autoComplete="current-password" maxLength={128} required value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} />
             <div className="settings-row account-row">
@@ -613,11 +544,11 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
                 <input type="checkbox" checked={deleteConfirmed} onChange={(event) => setDeleteConfirmed(event.target.checked)} />
                 <span>I understand this deletion cannot be undone.</span>
               </label>
-              <button className="settings-action account-delete-button" type="submit" disabled={busy || !deletePassword || !deleteConfirmed}>Delete account and its data</button>
+              <Button type="submit" className="account-delete-button" disabled={busy || !deletePassword || !deleteConfirmed}>Delete account and its data</Button>
             </div>
           </form>
           {messagesFor("delete")}
-        </section>
+        </SettingsSection>
       )}
     </section>
   );

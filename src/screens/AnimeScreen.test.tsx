@@ -19,7 +19,7 @@ vi.mock("../components/Img", () => ({
   Img: ({ alt = "" }: { alt?: string }) => <img alt={alt} />,
 }));
 
-vi.mock("../components/EpisodeCard", () => ({
+vi.mock("../components/anime/EpisodeCard", () => ({
   default: ({ item, onPlay }: {
     item: { number: number; seasonNumber?: number | null };
     onPlay: (number: number, seasonNumber?: number) => void;

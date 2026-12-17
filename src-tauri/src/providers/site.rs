@@ -5,10 +5,12 @@
 //! A provider describes its site once with a [`Site`] and keeps only its own
 //! URL rules and HTML parsers.
 
+use crate::scrape::parsing::urls::plain_https;
 use std::sync::OnceLock;
 use std::time::Duration;
 
 pub(crate) const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const PAGE_TYPES: &str = "text/html,application/xhtml+xml,*/*;q=0.8";
 const IMAGE_MAX_BYTES: usize = 6 * 1024 * 1024;
 
 /// One scraped website.
@@ -44,15 +46,6 @@ fn client() -> Result<&'static reqwest::Client, String> {
 
 fn host_of(url: &reqwest::Url) -> Option<String> {
     url.host_str().map(|host| host.trim_end_matches('.').to_ascii_lowercase())
-}
-
-/// HTTPS on the default port with no credentials or fragment.
-fn plain_https(url: &reqwest::Url) -> bool {
-    url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
 }
 
 impl Site {
@@ -113,13 +106,18 @@ impl Site {
         }
     }
 
-    /// GETs one of the site's pages and records the outcome as provider health.
-    pub async fn get(&self, url: &reqwest::Url) -> Result<String, String> {
+    /// Sends a request for one of the site's pages, and records how it went as
+    /// provider health. `urls` are the addresses that must be the site's own.
+    async fn page(
+        &self,
+        urls: &[&reqwest::Url],
+        request: impl FnOnce(&reqwest::Client) -> reqwest::RequestBuilder,
+    ) -> Result<String, String> {
         let result = async {
-            self.checked(url)?;
-            let response = client()?
-                .get(url.clone())
-                .header("accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+            for url in urls {
+                self.checked(url)?;
+            }
+            let response = request(client()?)
                 .send()
                 .await
                 .map_err(|error| format!("{} request failed: {error}", self.name))?;
@@ -130,28 +128,21 @@ impl Site {
         result
     }
 
+    /// GETs one of the site's pages.
+    pub async fn get(&self, url: &reqwest::Url) -> Result<String, String> {
+        self.page(&[url], |client| client.get(url.clone()).header("accept", PAGE_TYPES)).await
+    }
+
     /// GETs a page that only answers when it is opened from another page of
     /// the site (Ahwak's player page hides its servers otherwise).
-    pub async fn get_with_referer(
-        &self,
-        url: &reqwest::Url,
-        referer: &reqwest::Url,
-    ) -> Result<String, String> {
-        let result = async {
-            self.checked(url)?;
-            self.checked(referer)?;
-            let response = client()?
+    pub async fn get_with_referer(&self, url: &reqwest::Url, referer: &reqwest::Url) -> Result<String, String> {
+        self.page(&[url, referer], |client| {
+            client
                 .get(url.clone())
-                .header("accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+                .header("accept", PAGE_TYPES)
                 .header("referer", referer.as_str())
-                .send()
-                .await
-                .map_err(|error| format!("{} request failed: {error}", self.name))?;
-            self.read_body(response).await
-        }
-        .await;
-        self.record(&result);
-        result
+        })
+        .await
     }
 
     /// POSTs a form the way the site's own XHR does (same-site Referer and
@@ -162,16 +153,14 @@ impl Site {
         referer: &reqwest::Url,
         form: &[(&str, &str)],
     ) -> Result<String, String> {
-        let result = async {
-            self.checked(url)?;
-            self.checked(referer)?;
-            let body = form
-                .iter()
-                .map(|(key, value)| format!("{}={}", urlencoding::encode(key), urlencoding::encode(value)))
-                .collect::<Vec<_>>()
-                .join("&");
-            let origin = format!("https://{}", host_of(referer).unwrap_or_default());
-            let response = client()?
+        let body = form
+            .iter()
+            .map(|(key, value)| format!("{}={}", urlencoding::encode(key), urlencoding::encode(value)))
+            .collect::<Vec<_>>()
+            .join("&");
+        let origin = format!("https://{}", host_of(referer).unwrap_or_default());
+        self.page(&[url, referer], |client| {
+            client
                 .post(url.clone())
                 .header("accept", "*/*")
                 .header("x-requested-with", "XMLHttpRequest")
@@ -179,14 +168,8 @@ impl Site {
                 .header("origin", origin)
                 .header("content-type", "application/x-www-form-urlencoded; charset=UTF-8")
                 .body(body)
-                .send()
-                .await
-                .map_err(|error| format!("{} request failed: {error}", self.name))?;
-            self.read_body(response).await
-        }
-        .await;
-        self.record(&result);
-        result
+        })
+        .await
     }
 
     /// Fetches a poster from one of the site's image hosts, with
