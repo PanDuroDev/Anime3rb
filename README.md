@@ -73,6 +73,7 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 - **Personal shelves**: Your Watchlist, Your Favorites and *Because you watched…*, which suggests
   more from the genre of the last title you watched.
 - Genre and Movies shelves have **See all**, which opens Browse with that filter.
+- Opens with what it showed last time, then swaps in the provider's new answer.
 
 ### Browse, Search and Schedule
 - **Browse** the chosen provider's catalogue by genre or type, sorted where the provider allows it.
@@ -206,10 +207,15 @@ on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in
 | Lyrics | [LRCLIB](https://lrclib.net) and other lyrics services |
 
 - **Network:** requests to Anime3rb and the metadata providers run in Rust, which avoids CORS
-  limits. Anime3rb posters are proxied through Rust because its image CDN rejects foreign referers;
-  posters load only when they come near the viewport.
+  limits. Posters are proxied through Rust too, because image CDNs such as Anime3rb's reject foreign
+  referers; they load only when they come near the viewport.
 - **Caching:** catalogue responses are cached for 5 minutes (home, search) or 15 minutes (browse,
   anime details). Provider metadata is cached for 24 hours.
+- **Kept on the device** between starts, in the app's cache folder, with what was used longest ago removed first:
+  - Posters and music covers, for up to 30 days: 96 MB on computers, 48 MB on phones.
+  - Home's last answers, for up to 14 days. They are shown while the provider answers, or if it doesn't.
+  - Kitsu metadata and episode pictures, for 24 hours.
+  - Only what a provider shows to everyone: no searches, history or profile data.
 - **YouTube:** each tool has its own job, and they never work on the same thing at once.
   - youtube.js gets the lists: search and charts. There is no daily limit shared by everyone.
   - yt-dlp gets the sound of the next song before its turn, of songs YouTube's own player refuses, and on
