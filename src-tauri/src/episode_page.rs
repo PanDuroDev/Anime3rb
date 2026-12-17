@@ -78,7 +78,9 @@ mod desktop {
             self.speed = within(self.speed, 0.25, 4.0);
             self.quality = self.quality.filter(|name| {
                 name == "default"
-                    || (!name.is_empty() && name.len() <= 5 && name.bytes().all(|byte| byte.is_ascii_digit()))
+                    || (!name.is_empty()
+                        && name.len() <= 5
+                        && name.bytes().all(|byte| byte.is_ascii_digit()))
             });
             self
         }
@@ -165,12 +167,17 @@ mod desktop {
         url.as_str() == "about:blank"
             || (url.scheme() == "https"
                 && (cfg!(target_os = "linux")
-                    || url
-                        .host_str()
-                        .is_some_and(|host| host == "dailymotion.com" || host.ends_with(".dailymotion.com"))))
+                    || url.host_str().is_some_and(|host| {
+                        host == "dailymotion.com" || host.ends_with(".dailymotion.com")
+                    })))
     }
 
-    fn build(app: &AppHandle, page: Url, title: &str, inside: bool) -> Result<WebviewWindow, String> {
+    fn build(
+        app: &AppHandle,
+        page: Url,
+        title: &str,
+        inside: bool,
+    ) -> Result<WebviewWindow, String> {
         let opener = app.clone();
         let last = Mutex::new(None::<Instant>);
         let builder = WebviewWindowBuilder::new(app, WINDOW_LABEL, WebviewUrl::External(page))
@@ -178,7 +185,9 @@ mod desktop {
             .background_color(tauri::window::Color(0, 0, 0, 255));
         #[cfg(windows)]
         let builder = if inside {
-            let main = app.get_webview_window("main").ok_or("The app's window is gone")?;
+            let main = app
+                .get_webview_window("main")
+                .ok_or("The app's window is gone")?;
             let parent = main.hwnd().map_err(|error| error.to_string())?;
             builder
                 .parent_raw(parent)
@@ -188,19 +197,26 @@ mod desktop {
                 .focused(false)
                 .inner_size(16.0, 9.0)
         } else {
-            builder.inner_size(1120.0, 630.0).min_inner_size(360.0, 240.0).center()
+            builder
+                .inner_size(1120.0, 630.0)
+                .min_inner_size(360.0, 240.0)
+                .center()
         };
         #[cfg(not(windows))]
         let builder = {
             let _ = inside;
-            builder.inner_size(1120.0, 630.0).min_inner_size(360.0, 240.0).center()
+            builder
+                .inner_size(1120.0, 630.0)
+                .min_inner_size(360.0, 240.0)
+                .center()
         };
         builder
             .initialization_script(SCRIPT)
             .on_navigation(may_open)
             .on_new_window(move |url, _| {
                 if let Ok(mut last) = last.lock() {
-                    if url.scheme() == "https" && last.is_none_or(|at| at.elapsed() > BETWEEN_LINKS) {
+                    if url.scheme() == "https" && last.is_none_or(|at| at.elapsed() > BETWEEN_LINKS)
+                    {
                         *last = Some(Instant::now());
                         let _ = opener.opener().open_url(url.as_str(), None::<&str>);
                     }
@@ -261,8 +277,12 @@ mod desktop {
 
     #[cfg(windows)]
     fn is_inside(app: &AppHandle, window: &WebviewWindow) -> bool {
-        let parent = app.get_webview_window("main").and_then(|main| main.hwnd().ok());
-        parent.is_some_and(|parent| native::parent(window.hwnd().ok().map(|hwnd| hwnd.0)) == Some(parent.0 as isize))
+        let parent = app
+            .get_webview_window("main")
+            .and_then(|main| main.hwnd().ok());
+        parent.is_some_and(|parent| {
+            native::parent(window.hwnd().ok().map(|hwnd| hwnd.0)) == Some(parent.0 as isize)
+        })
     }
 
     #[cfg(not(windows))]
@@ -317,9 +337,12 @@ mod desktop {
         let window = app
             .get_webview_window(WINDOW_LABEL)
             .ok_or("The episode's page is closed")?;
-        let command = serde_json::to_string(&command.checked()).map_err(|error| error.to_string())?;
+        let command =
+            serde_json::to_string(&command.checked()).map_err(|error| error.to_string())?;
         window
-            .eval(format!("window.__kuroganePage && window.__kuroganePage.run({command})"))
+            .eval(format!(
+                "window.__kuroganePage && window.__kuroganePage.run({command})"
+            ))
             .map_err(|error| error.to_string())
     }
 
@@ -450,8 +473,21 @@ mod desktop {
                 if style & WS_CLIPSIBLINGS != 0 {
                     SetWindowLongPtrW(window, GWL_STYLE, style & !WS_CLIPSIBLINGS);
                 }
-                let flags = SWP_NOACTIVATE | if shown { SWP_SHOWWINDOW } else { SWP_HIDEWINDOW };
-                SetWindowPos(window, after as *mut c_void, place.x, place.y, width, height, flags);
+                let flags = SWP_NOACTIVATE
+                    | if shown {
+                        SWP_SHOWWINDOW
+                    } else {
+                        SWP_HIDEWINDOW
+                    };
+                SetWindowPos(
+                    window,
+                    after as *mut c_void,
+                    place.x,
+                    place.y,
+                    width,
+                    height,
+                    flags,
+                );
             }
         }
     }
@@ -462,8 +498,12 @@ mod desktop {
 
         #[test]
         fn only_an_episodes_page_opens() {
-            let (page, video) = page_at("https://www.dailymotion.com/video/x8k77uc", 100.9).unwrap();
-            assert_eq!(page.as_str(), "https://www.dailymotion.com/video/x8k77uc?start=100");
+            let (page, video) =
+                page_at("https://www.dailymotion.com/video/x8k77uc", 100.9).unwrap();
+            assert_eq!(
+                page.as_str(),
+                "https://www.dailymotion.com/video/x8k77uc?start=100"
+            );
             assert_eq!(video, "x8k77uc");
             let (page, _) = page_at("https://www.dailymotion.com/video/x8k77uc", f64::NAN).unwrap();
             assert_eq!(page.query(), None);
@@ -494,7 +534,12 @@ mod desktop {
                 fade: None,
             };
             let script = poll_script(&wish, "x8k77uc", true).unwrap();
-            let json = script.split_once("poll(").unwrap().1.strip_suffix(") : null").unwrap();
+            let json = script
+                .split_once("poll(")
+                .unwrap()
+                .1
+                .strip_suffix(") : null")
+                .unwrap();
             let asked: serde_json::Value = serde_json::from_str(json).unwrap();
             assert_eq!(asked["title"], wish.title);
             assert_eq!(asked["video"], "x8k77uc");
@@ -512,7 +557,10 @@ mod desktop {
                 (command.seek, command.volume, command.speed),
                 (Some(0.0), Some(1.0), Some(4.0))
             );
-            assert_eq!((command.quality.as_deref(), command.play), (Some("1080"), Some(true)));
+            assert_eq!(
+                (command.quality.as_deref(), command.play),
+                (Some("1080"), Some(true))
+            );
             for quality in ["'); alert(1)//", "", "123456", "auto"] {
                 let command = PageCommand {
                     quality: Some(quality.to_owned()),
@@ -535,7 +583,8 @@ mod desktop {
         #[test]
         fn the_page_cannot_say_it_closed() {
             let state: PageState =
-                serde_json::from_str(r#"{"time":5.5,"closed":true,"volumeSet":true,"x":1}"#).unwrap();
+                serde_json::from_str(r#"{"time":5.5,"closed":true,"volumeSet":true,"x":1}"#)
+                    .unwrap();
             assert_eq!(
                 state,
                 PageState {
@@ -544,7 +593,11 @@ mod desktop {
                     ..Default::default()
                 }
             );
-            assert!(serde_json::from_str::<Option<PageState>>("null").unwrap().is_none());
+            assert!(
+                serde_json::from_str::<Option<PageState>>("null")
+                    .unwrap()
+                    .is_none()
+            );
         }
     }
 }
