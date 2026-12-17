@@ -1,8 +1,10 @@
+use regex::Regex;
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 use serde_json::Value;
 
-use super::super::s;
+use super::super::{pattern, s};
 use crate::providers::{AudioTrack, SubtitleTrack, Transcript, TranscriptCue};
 use super::urls::{embedded_player_provider, valid_video_source_url, valid_vid3rb_player_url};
 
@@ -101,8 +103,10 @@ pub(crate) fn source_resolution(value: Option<&Value>) -> Option<u32> {
 /// `res` is missing, so the source is not shown as an unknown quality.
 pub(crate) fn label_resolution(value: Option<&Value>) -> Option<u32> {
     let label = value?.as_str()?;
-    let pattern = regex::Regex::new(r"(?i)(?:^|[^0-9])(2160|1440|1080|720|576|480|360|240)p(?:[^a-z0-9]|$)").ok()?;
-    pattern.captures(label)?.get(1)?.as_str().parse().ok()
+    static QUALITY: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(r"(?i)(?:^|[^0-9])(2160|1440|1080|720|576|480|360|240)p(?:[^a-z0-9]|$)")
+    });
+    QUALITY.captures(label)?.get(1)?.as_str().parse().ok()
 }
 
 pub(crate) fn source_label(value: Option<&Value>, resolution: Option<u32>) -> String {
@@ -385,11 +389,9 @@ pub(crate) fn extract_episode_player_url(html: &str) -> Option<String> {
     // Episode markup may contain a plain JSON object or a JSON-escaped object.
     // Match an optional escape before JSON quote delimiters, then normalize escaped
     // slashes before applying the strict Vid3rb URL validator.
-    let player = regex::Regex::new(
-        r#"\\?"video_url\\?"\s*:\s*\\?"(https:[^"]+)"#,
-    )
-    .ok()?;
-    player
+    static PLAYER: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r#"\\?"video_url\\?"\s*:\s*\\?"(https:[^"]+)"#));
+    PLAYER
         .captures(html)
         .and_then(|cap| cap.get(1))
         .map(|value| value.as_str().replace('\\', ""))
@@ -427,11 +429,11 @@ pub(crate) fn parse_video_sources(body: &str) -> Result<Vec<Source>, String> {
 /// Read a populated video_sources assignment from the player HTML without relying on
 /// a WebView. Parse balanced brackets so nested arrays and quoted brackets are safe.
 pub(crate) fn extract_video_sources_from_page(page: &str) -> Option<Vec<Source>> {
-    let assignment = regex::Regex::new(r"\bvideo_sources\s*=\s*\[").ok()?;
+    static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| pattern(r"\bvideo_sources\s*=\s*\["));
     let bytes = page.as_bytes();
     let mut best: Option<Vec<Source>> = None;
 
-    for matched in assignment.find_iter(page) {
+    for matched in ASSIGNMENT.find_iter(page) {
         let start = matched.end().checked_sub(1)?;
         let mut depth = 0usize;
         let mut in_string = false;

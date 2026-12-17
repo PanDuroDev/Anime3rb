@@ -18,6 +18,9 @@ pub(crate) mod wyn;
 
 pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
+/// An image's MIME type and its bytes.
+pub type ImageData = (String, Vec<u8>);
+
 pub const ANIME3RB_PROVIDER_ID: &str = "anime3rb";
 
 /// Optional providers ship on. Setting their environment variable to
@@ -319,7 +322,7 @@ pub trait ProviderAdapter: Send + Sync {
     fn subtitle_track(&self, _url: String, _format: String) -> AdapterFuture<'_, String> {
         Box::pin(async { Err("Provider does not implement subtitle tracks".to_owned()) })
     }
-    fn image(&self, _url: String) -> AdapterFuture<'_, String> {
+    fn image(&self, _url: String) -> AdapterFuture<'_, ImageData> {
         Box::pin(async { Err("Provider does not implement image proxying".to_owned()) })
     }
     /// Poster hosts this provider serves through [`ProviderAdapter::image`].

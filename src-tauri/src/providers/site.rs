@@ -189,9 +189,9 @@ impl Site {
         result
     }
 
-    /// Fetches a poster from one of the site's image hosts as a data URL, with
+    /// Fetches a poster from one of the site's image hosts, with
     /// the site as Referer (hotlink protection rejects the webview's own).
-    pub async fn image(&self, value: &str) -> Result<String, String> {
+    pub async fn image(&self, value: &str) -> Result<super::ImageData, String> {
         let name = self.name;
         let url = reqwest::Url::parse(value).map_err(|_| format!("Unsupported {name} image URL"))?;
         if !plain_https(&url) || !host_of(&url).is_some_and(|host| self.owns_image_host(&host)) {
@@ -205,31 +205,43 @@ impl Site {
             .send()
             .await
             .map_err(|error| format!("{name} image request failed: {error}"))?;
-        if !response.status().is_success() {
-            return Err(format!("{name} image request failed with HTTP {}", response.status()));
-        }
-        if response.content_length().is_some_and(|length| length > IMAGE_MAX_BYTES as u64) {
-            return Err(format!("{name} image exceeds the 6 MiB limit"));
-        }
-        let mime = response
-            .headers()
-            .get("content-type")
-            .and_then(|value| value.to_str().ok())
-            .unwrap_or("image/jpeg")
-            .to_owned();
-        if !mime.to_ascii_lowercase().starts_with("image/") {
-            return Err(format!("Unexpected {name} image content type: {mime}"));
-        }
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|error| format!("{name} image response could not be read: {error}"))?;
-        if bytes.is_empty() || bytes.len() > IMAGE_MAX_BYTES {
-            return Err(format!("{name} image response was empty or too large"));
-        }
-        use base64::Engine;
-        Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+        read_image(name, response).await
     }
+}
+
+/// An image answer, read no further than the size limit.
+pub(crate) async fn read_image(name: &str, mut response: reqwest::Response) -> Result<super::ImageData, String> {
+    if !response.status().is_success() {
+        return Err(format!("{name} image request failed with HTTP {}", response.status()));
+    }
+    let too_large = || format!("{name} image exceeds the {} MiB limit", IMAGE_MAX_BYTES / (1024 * 1024));
+    if response.content_length().is_some_and(|length| length > IMAGE_MAX_BYTES as u64) {
+        return Err(too_large());
+    }
+    let mime = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("image/jpeg")
+        .to_owned();
+    if !mime.to_ascii_lowercase().starts_with("image/") {
+        return Err(format!("Unexpected {name} image content type: {mime}"));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| format!("{name} image response could not be read: {error}"))?
+    {
+        if bytes.len() + chunk.len() > IMAGE_MAX_BYTES {
+            return Err(too_large());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if bytes.is_empty() {
+        return Err(format!("{name} image response was empty"));
+    }
+    Ok((mime, bytes))
 }
 
 #[cfg(test)]

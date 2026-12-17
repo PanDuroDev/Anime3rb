@@ -1,16 +1,18 @@
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import PhoneKeyboard from "./components/PhoneKeyboard";
 import { installerInfo } from "./lib/installer";
 import { IS_MOBILE } from "./lib/platform";
-import InstallerScreen from "./screens/InstallerScreen";
 import { installNativeContextMenuGuard } from "./lib/native-context-menu";
 import { lockProfileForNewSession, splitSharedProfileData } from "./lib/accounts";
 import { replayJournal } from "./lib/write-journal";
 import { clearEmptyWindow, showSplash } from "./lib/splash";
 import { startTooltips } from "./lib/tooltips";
 import "./styles.css";
+
+// A computer never shows the phone's keyboard, and the app itself never shows its setup.
+const PhoneKeyboard = lazy(() => import("./components/PhoneKeyboard"));
+const InstallerScreen = lazy(() => import("./screens/InstallerScreen"));
 
 async function waitForE2EHarness(): Promise<void> {
   if (import.meta.env.MODE !== "e2e") return;
@@ -34,6 +36,7 @@ async function start(): Promise<void> {
   await waitForE2EHarness();
   installNativeContextMenuGuard();
   startTooltips();
+  const installer = installerInfo();
   await replayJournal();
   lockProfileForNewSession();
   splitSharedProfileData();
@@ -41,7 +44,7 @@ async function start(): Promise<void> {
   const root = document.getElementById("root");
   if (!root) throw new Error("The application root element is missing.");
 
-  const info = await installerInfo();
+  const info = await installer;
   const installerMode = info && info.mode !== "app" ? info.mode : null;
 
   // The installer uses this page too, and the e2e journeys click right away.
@@ -49,8 +52,8 @@ async function start(): Promise<void> {
 
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
-      {installerMode ? <InstallerScreen mode={installerMode} /> : <App />}
-      {IS_MOBILE && <PhoneKeyboard />}
+      {installerMode ? <Suspense><InstallerScreen mode={installerMode} /></Suspense> : <App />}
+      {IS_MOBILE && <Suspense><PhoneKeyboard /></Suspense>}
     </React.StrictMode>,
   );
   playSplash?.();

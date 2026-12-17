@@ -1,10 +1,11 @@
 use crate::providers::{self, Capability};
+use regex::Regex;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     future::Future,
-    sync::{OnceLock, RwLock},
+    sync::{LazyLock, OnceLock, RwLock},
     time::{Duration, Instant},
 };
 
@@ -185,16 +186,16 @@ fn cache_mal_id(title: &str, mal_id: u64) {
 /// "الموسم 2", "II", or a small trailing number ("Spy x Family 2").
 fn season_marker(title: &str) -> Option<u32> {
     let lower = title.to_lowercase();
-    let patterns = [
+    static PATTERNS: LazyLock<[Regex; 4]> = LazyLock::new(|| [
         r"\bseason\s*(\d{1,2})\b",
         r"\b(\d{1,2})(?:st|nd|rd|th)\s+season\b",
         r"\bs(\d{1,2})\b",
         r"الموسم\s*(\d{1,2})",
-    ];
-    for pattern in patterns {
-        if let Some(number) = regex::Regex::new(pattern)
-            .ok()
-            .and_then(|re| re.captures(&lower))
+    ]
+    .map(|source| Regex::new(source).expect("valid season pattern")));
+    for pattern in PATTERNS.iter() {
+        if let Some(number) = pattern
+            .captures(&lower)
             .and_then(|captures| captures.get(1)?.as_str().parse::<u32>().ok())
         {
             return Some(number);

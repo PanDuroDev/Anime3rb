@@ -114,8 +114,12 @@ function maturityKeyForCard(item: Card): string | null {
   return target ? target.provider + ":" + target.url : null;
 }
 
-/** Resolve visibility before rendering cards so adult titles never flash. */
-export function useVisibleCatalogItems(items: Card[]): Card[] | null {
+/**
+ * Resolve visibility before rendering cards so adult titles never flash.
+ * With `early`, a list whose cards are mostly known shows those at once, and
+ * the few that are new join when their answers arrive.
+ */
+export function useVisibleCatalogItems(items: Card[], early = false): Card[] | null {
   const hideAdultContent = getPreference("hideAdultContent");
   const key = JSON.stringify(items);
   const stableItems = useMemo(() => items.map((item) => ({ ...item })), [key]);
@@ -149,7 +153,7 @@ export function useVisibleCatalogItems(items: Card[]): Card[] | null {
   if (!hideAdultContent || stableItems.length === 0) return stableItems;
   if (resolved?.key === key && resolved.hideAdultContent) return resolved.items;
   // Cards seen before show at once from remembered verdicts.
-  return filterFromRememberedVerdicts(stableItems, maturityKeyForCard);
+  return filterFromRememberedVerdicts(stableItems, maturityKeyForCard, early ? 0.5 : 1);
 }
 
 /** Where a card's long-press (or right-click) menu was asked for. */
@@ -326,7 +330,7 @@ export function Rail({
   const [contextMenu, setContextMenu] = useState<CardMenuAt | null>(null);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const library = usePersonalLibrary();
-  const visibleItems = useVisibleCatalogItems(items);
+  const visibleItems = useVisibleCatalogItems(items, true);
   useDragScroll(scroller, Boolean(visibleItems?.length));
 
   const measure = () => {

@@ -53,7 +53,7 @@ pub(crate) fn is_image_host(host: &str) -> bool {
 
 /// Posters were not loading at all: the image command had no TopCinema route,
 /// so every poster fell back to the placeholder.
-async fn fetch_image(url: &str) -> Result<String, String> {
+async fn fetch_image(url: &str) -> Result<super::ImageData, String> {
     let parsed = reqwest::Url::parse(url).map_err(|_| "Unsupported TopCinema image URL".to_owned())?;
     if !parsed.path().starts_with("/wp-content/") {
         return Err("Unsupported TopCinema image URL".to_owned());
@@ -1131,7 +1131,7 @@ impl ProviderAdapter for TopCinemaAdapter {
         Box::pin(async move { fetch_episode(&url).await })
     }
 
-    fn image(&self, url: String) -> AdapterFuture<'_, String> {
+    fn image(&self, url: String) -> AdapterFuture<'_, super::ImageData> {
         Box::pin(async move { fetch_image(&url).await })
     }
 

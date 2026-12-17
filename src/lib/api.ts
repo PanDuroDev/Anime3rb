@@ -6,7 +6,7 @@ import { readBackupConsistentValue } from "./backup-transaction.ts";
 import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
 import type { AudioTrack, MediaKind, PlaybackItem, ProviderEntry, ProviderHealth, SubtitleTrack, Transcript } from "./providers";
 import { downloadedEpisode } from "./episode-downloads";
-import { cachedRequest } from "./request-cache";
+import { cachedRequest, heldRequest, primeRequest } from "./request-cache";
 import { providerIdFromUrl } from "./media-identity";
 import {
   DEFAULT_PROVIDER_ID,
@@ -188,9 +188,13 @@ export async function reconcileProviderSelection() {
   }
 }
 
+const HOME_TTL = 5 * 60 * 1000;
+const BROWSE_TTL = 15 * 60 * 1000;
+const FILTERS_TTL = 60 * 60 * 1000;
+
 export const home = (provider?: string) => {
   const providerId = resolveProvider(provider);
-  return cachedRequest(`home:${providerId}`, 5 * 60 * 1000, () =>
+  return cachedRequest(`home:${providerId}`, HOME_TTL, () =>
     invoke<Home>("home", { provider: providerId })
   );
 };
@@ -205,10 +209,17 @@ export const search = (query: string, provider?: string) => {
 };
 export const browseFilters = (provider?: string) => {
   const providerId = resolveProvider(provider);
-  return cachedRequest(`browse-filters:${providerId}`, 60 * 60 * 1000, () =>
+  return cachedRequest(`browse-filters:${providerId}`, FILTERS_TTL, () =>
     invoke<BrowseFilterOptions>("browse_filters", { provider: providerId })
   );
 };
+const browseKey = (
+  providerId: string,
+  page: number,
+  { genre, catalogType }: BrowseSelection,
+  sortValue: string | null,
+  ascending: boolean | null,
+) => `${providerId}:browse:${page}:${genre ?? ""}:${catalogType ?? ""}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`;
 export const browse = (
   page: number,
   filters: BrowseSelection,
@@ -218,8 +229,7 @@ export const browse = (
 ) => {
   const { genre, catalogType } = filters;
   const providerId = resolveProvider(provider);
-  const key = `${providerId}:browse:${page}:${genre ?? ""}:${catalogType ?? ""}:${sortValue ?? "default"}:${ascending === null ? "default" : ascending}`;
-  return cachedRequest(key, 15 * 60 * 1000, () =>
+  return cachedRequest(browseKey(providerId, page, filters, sortValue, ascending), BROWSE_TTL, () =>
     invoke<BrowseResult>("browse", {
       page,
       genre,
@@ -230,6 +240,50 @@ export const browse = (
     })
   );
 };
+/** One of Home's requests: what `home`, `browseFilters` or `browse` asks for on its first page. */
+export type HomeRequest =
+  | { kind: "home" }
+  | { kind: "browseFilters" }
+  | { kind: "browse"; filters: BrowseSelection; sortValue?: string | null; ascending?: boolean | null };
+
+/**
+ * What these requests answered last time, from memory or from the device, so
+ * Home has something to show before the provider answers. One that is still
+ * fresh also answers the request itself, and nothing is downloaded.
+ */
+export async function keptAnswers(requests: readonly HomeRequest[]): Promise<unknown[]> {
+  const provider = resolveProvider();
+  const plans = requests.map((request) => {
+    if (request.kind === "home") return { key: `home:${provider}`, ttl: HOME_TTL, ask: { kind: request.kind, provider } };
+    if (request.kind === "browseFilters") {
+      return { key: `browse-filters:${provider}`, ttl: FILTERS_TTL, ask: { kind: request.kind, provider } };
+    }
+    const { filters, sortValue = null, ascending = null } = request;
+    return {
+      key: browseKey(provider, 1, filters, sortValue, ascending),
+      ttl: BROWSE_TTL,
+      ask: { kind: request.kind, provider, genre: filters.genre, catalogType: filters.catalogType, sortValue, ascending },
+    };
+  });
+  const answers: unknown[] = plans.map(({ key }) => heldRequest(key) ?? null);
+  const missing = plans.filter((_, index) => answers[index] === null);
+  if (!missing.length) return answers;
+  try {
+    const kept = await invoke<Array<{ age: number; value: unknown } | null>>("kept_catalog", {
+      requests: missing.map(({ ask }) => ask),
+    });
+    missing.forEach((plan, index) => {
+      const answer = kept?.[index];
+      if (!answer) return;
+      primeRequest(plan.key, answer.value, plan.ttl, answer.age);
+      answers[plans.indexOf(plan)] = answer.value;
+    });
+  } catch {
+    // Nothing kept: Home waits for the provider, as on the first start.
+  }
+  return answers;
+}
+
 /** An explicit provider wins, then the provider the URL belongs to, then Settings. */
 function providerForUrl(url: string, provider?: string): string {
   return provider?.trim() || providerIdFromUrl(url) || resolveProvider();

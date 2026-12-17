@@ -131,20 +131,24 @@ export function rememberMaturityVerdict(key: string, adult: boolean): void {
   saveVerdicts();
 }
 
-/** The filtered list when every item already has a remembered verdict, else null. */
-export function filterFromRememberedVerdicts<T>(items: readonly T[], keyFor: (item: T) => string | null): T[] | null {
+/**
+ * The items remembered as suitable, when verdicts are remembered for at least
+ * this share of the list, else null. Items without one are left out.
+ */
+export function filterFromRememberedVerdicts<T>(
+  items: readonly T[],
+  keyFor: (item: T) => string | null,
+  share = 1,
+): T[] | null {
   const visible: T[] = [];
+  let unknown = 0;
   for (const item of items) {
     const key = keyFor(item);
-    if (key === null) {
-      visible.push(item);
-      continue;
-    }
-    const adult = cachedMaturityVerdict(key);
-    if (adult === undefined) return null;
-    if (!adult) visible.push(item);
+    const adult = key === null ? false : cachedMaturityVerdict(key);
+    if (adult === undefined) unknown += 1;
+    else if (!adult) visible.push(item);
   }
-  return visible;
+  return items.length - unknown >= items.length * share ? visible : null;
 }
 
 export function resetMaturityVerdictsForTests(): void {

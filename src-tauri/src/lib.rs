@@ -1,4 +1,5 @@
 mod backup;
+mod disk_cache;
 // Downloaded episodes: the files, their window and their playback.
 mod episodes;
 mod navigation_guard;
@@ -73,6 +74,13 @@ pub fn run() {
         // Used from Rust only (no JavaScript fs permissions are granted).
         .plugin(tauri_plugin_fs::init())
         .setup(move |_app| {
+            // The setup window keeps nothing: it must not make the app's folder.
+            if !installer_mode {
+                use tauri::Manager;
+                if let Ok(folder) = _app.path().app_cache_dir() {
+                    disk_cache::keep_in(&folder);
+                }
+            }
             #[cfg(desktop)]
             {
                 if installer_mode {
@@ -102,6 +110,7 @@ pub fn run() {
             scrape::search,
             scrape::browse,
             scrape::browse_filters,
+            scrape::kept_catalog,
             scrape::anime,
             scrape::anime_metadata,
             scrape::anime_schedule,

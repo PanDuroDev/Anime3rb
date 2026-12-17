@@ -37,18 +37,42 @@ it("renders the poster from raw bytes through a Blob URL", async () => {
   mockInvoke.mockReset();
 });
 
-it("falls back to the data-URL command for images other providers serve", async () => {
-  const source = "https://image.tmdb.org/t/p/w500/poster.jpg";
-  mockInvoke.mockImplementation(async (command) => {
-    if (command === "image_bytes") throw new Error("This image is served by the data-URL image command");
-    return "data:image/png;base64,AA==";
+it("asks a dead poster's server twice, and not again through another command", async () => {
+  mockInvoke.mockRejectedValue(new Error("HTTP 404"));
+  render(<Img src="https://image.tmdb.org/t/p/w500/gone.jpg" alt="Movie poster" />);
+  await screen.findByText("KUROGANE", undefined, { timeout: 2000 });
+  // The failure used to clear itself, and the poster was asked for endlessly.
+  await act(() => new Promise((resolve) => { window.setTimeout(resolve, 800); }));
+  expect(screen.getByText("KUROGANE")).toBeTruthy();
+  const asked = mockInvoke.mock.calls.map(([command]) => command).filter((command) => command.startsWith("image"));
+  expect(asked).toEqual(["image_bytes", "image_bytes"]);
+  mockInvoke.mockReset();
+});
+
+it("lets the posters used longest ago go once they take too much memory", async () => {
+  const mime = new TextEncoder().encode("image/webp");
+  let made = 0;
+  const revoke = vi.fn();
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: () => `blob:large-${made += 1}` });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
+  mockInvoke.mockImplementation(async () => {
+    const framed = new Uint8Array(1 + mime.length + 10 * 1024 * 1024);
+    framed.set([mime.length, ...mime]);
+    return framed.buffer as never;
   });
-
-  render(<Img src={source} alt="Movie poster" />);
-
-  const image = await screen.findByRole("img", { name: "Movie poster" });
-  expect(image.getAttribute("src")).toBe("data:image/png;base64,AA==");
-  expect(mockInvoke).toHaveBeenCalledWith("image", { url: source });
+  const show = async (name: string) => {
+    const view = render(<Img src={`https://images.example.test/${name}.webp`} alt={name} />);
+    await screen.findByRole("img", { name });
+    view.unmount();
+  };
+  await show("one");
+  await show("two");
+  // Used again, so "two" is the older one when the third arrives.
+  await show("one");
+  await show("three");
+  expect(made).toBe(3);
+  expect(revoke.mock.calls.map(([url]) => url)).not.toContain("blob:large-1");
+  expect(revoke).toHaveBeenCalledWith("blob:large-2");
   mockInvoke.mockReset();
 });
 
