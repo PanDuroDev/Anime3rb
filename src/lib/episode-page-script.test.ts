@@ -43,6 +43,16 @@ afterEach(() => {
   document.getElementById("kurogane-style")?.remove();
 });
 
+it("starts before the page has a document element", () => {
+  const page = { dailymotion: undefined, addEventListener: vi.fn() } as Record<string, unknown>;
+  page.top = page;
+  const document = { documentElement: null, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] };
+  new Function("window", "location", "document", "addEventListener", script)(
+    page, { hostname: "www.dailymotion.com" }, document, page.addEventListener,
+  );
+  expect(page.__kuroganePage).toBeDefined();
+});
+
 it("leaves Dailymotion's buttons alone unless the app's are asked for", async () => {
   const answer = await polls(open(), { ...WISH, controls: false });
   expect(answer).toMatchObject({ ready: true, time: 50, duration: 2000, playing: true });

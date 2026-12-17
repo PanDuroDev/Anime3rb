@@ -418,7 +418,8 @@
   }
 
   addEventListener("pointermove", (event) => { pointer = { x: event.clientX, y: event.clientY }; }, true);
-  document.documentElement.addEventListener("pointerleave", () => { pointer = null; });
+  // Runs before the page has a document element: the window hears the pointer leave.
+  addEventListener("pointerout", (event) => { if (!event.relatedTarget) pointer = null; }, true);
 
   /** What the app's controls ask of the player. */
   function command(asked) {
