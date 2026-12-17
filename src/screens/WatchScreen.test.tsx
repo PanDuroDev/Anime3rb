@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Anime, Episode } from "../lib/api";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { anime, fillerClassifications, readProgress } from "../lib/api";
 import { render, screen, userEvent } from "../test/test-utils";
 import WatchScreen from "./WatchScreen";
@@ -41,8 +42,9 @@ vi.mock("../components/anime/EpisodeCard", () => ({
 vi.mock("../components/player/Player", async () => {
   const React = await import("react");
   return {
-    default: ({ url, next, onNext }: {
+    default: ({ url, next, onNext, onExternalPage }: {
       url: string;
+      onExternalPage?: (page: { name: string; url: string } | null) => void;
       next?: Episode;
       onNext: (item: Episode) => void;
     }) => {
@@ -53,6 +55,8 @@ vi.mock("../components/player/Player", async () => {
       return (
         <div data-testid="player" data-url={url} data-next-episode={next?.number ?? ""}>
           <button type="button" onClick={() => next && onNext(next)}>Player next</button>
+          <button type="button" onClick={() => onExternalPage?.({ name: "Dailymotion", url: "https://www.dailymotion.com/video/x7ns12d" })}>Found a copy</button>
+          <button type="button" onClick={() => onExternalPage?.(null)}>No copy</button>
         </div>
       );
     },
@@ -85,6 +89,19 @@ beforeEach(() => {
   mockReadProgress.mockReturnValue([]);
   playerLifecycle.mount.mockClear();
   playerLifecycle.unmount.mockClear();
+});
+
+it("links to an episode's copy on another site only while it has one", async () => {
+  render(<WatchScreen url={animeUrl} episodeNumber={1} onBack={vi.fn()} />);
+  await screen.findByRole("heading", { name: "Episode 1" });
+  expect(screen.queryByRole("button", { name: /^Watch on/ })).toBeNull();
+
+  await userEvent.click(screen.getByRole("button", { name: "Found a copy" }));
+  await userEvent.click(screen.getByRole("button", { name: "Watch on Dailymotion" }));
+  expect(openUrl).toHaveBeenCalledWith("https://www.dailymotion.com/video/x7ns12d");
+
+  await userEvent.click(screen.getByRole("button", { name: "No copy" }));
+  expect(screen.queryByRole("button", { name: /^Watch on/ })).toBeNull();
 });
 
 it("keeps Player mounted while changing episodes and cleans it up when Watch unmounts", async () => {

@@ -75,7 +75,7 @@ afterEach(() => {
 });
 
 it("offers the providers that give a file or a stream", () => {
-  for (const url of [episode(1).url, AKWAM, "https://topcineema.co/a/", "https://myseed.tv/a/", "https://wyn.ahwaktv.net/watch.php?vid=abcd1"]) {
+  for (const url of [episode(1).url, AKWAM, "https://topcineema.co/a/", "https://myseed.tv/a/", "https://wyn.ahwaktv.net/watch.php?vid=abcd1", "https://qesset.net/clarus/a/"]) {
     expect(downloads.canDownloadEpisode(url), url).toBe(true);
   }
   expect(downloads.canDownloadEpisode("https://cno.to/tv/1396/1/1")).toBe(false);

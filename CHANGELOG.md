@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Qissat Eshq, a new provider:** Turkish series and movies in their own sound, with Arabic subtitles, such as all 69 episodes of "زهرة الثالوث" (Hercai). Most are 720p and some 1080p.
+  - Its server can be slow. If a video keeps stopping, choose a lower quality in the player's settings.
+  - When an episode also has a copy on Dailymotion, a button beside Download opens it there. Its owner allows it only on Dailymotion's site.
 - **App controls for YouTube episodes**, a switch in Settings, off at first: hides YouTube's controls and shows this app's player instead, with its seek bar, keys, gestures, speed, quality and subtitles.
   - An episode then waits for Play, as with the other providers.
   - YouTube's ads stay, with their own buttons. If YouTube's controls can't be hidden, or an episode has a problem, YouTube's own player comes back.

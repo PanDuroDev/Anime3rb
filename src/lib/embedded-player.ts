@@ -53,6 +53,11 @@ export const EMBEDDED_PLAYER_HOSTS = {
     "bysesukior.com",
     "send.now",
     "uqload.vc",
+    // Qissat Eshq servers (December 2026).
+    "arabhd.onl",
+    "arabveturk.com",
+    "extreamnow.org",
+    "iplayerhls.com",
   ],
   cinesrc: ["cinesrc.st"],
   vidfast: ["vidfast.vc"],

@@ -1294,10 +1294,11 @@ html:has(.app[data-shell="phone"]) .now-playing-panel { touch-action: pan-y; }
 /* On the watch page, beside Previous and Next. */
 .episode-download { flex: 0 0 auto; margin-inline-start: auto; }
 .episode-download ~ .watch-nav { margin-inline-start: 0; }
+.watch-external { flex: 0 0 auto; }
 .episode-download-error { max-width: 220px; overflow: hidden; color: var(--danger, #ff453a); font-size: var(--font-size-xs); text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) {
   /* The title and Previous/Next are reordered here: stay between them. */
-  .episode-download, .episode-download-error { order: 2; }
+  .episode-download, .episode-download-error, .watch-external { order: 2; }
   .episode-download-error { max-width: 96px; }
 }
 .music-row-saved { display: inline-grid; margin-inline-end: 5px; color: var(--accent); vertical-align: -1px; }

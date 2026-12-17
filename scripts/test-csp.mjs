@@ -72,6 +72,11 @@ const embeddedPlayerOrigins = [
   "https://bysesukior.com",
   "https://send.now",
   "https://uqload.vc",
+  // Qissat Eshq servers (December 2026).
+  "https://arabhd.onl",
+  "https://arabveturk.com",
+  "https://extreamnow.org",
+  "https://iplayerhls.com",
   "https://vidfast.vc",
   "https://cinesrc.st"
 ];
