@@ -177,3 +177,28 @@ it("keeps the room open while a song plays, until its fade is over", async () =>
   expect(open).toHaveBeenCalledOnce();
   expect(JSON.parse(localStorage.getItem("a3:music-player")!).studio).toBe(false);
 });
+
+it("plays a song whose site won't share its sound, and asks that site once", async () => {
+  const refused: string[] = [];
+  vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(async function (this: HTMLMediaElement) {
+    media = this;
+    if (this.crossOrigin) {
+      refused.push(this.src);
+      queueMicrotask(() => this.dispatchEvent(new Event("error")));
+      throw new DOMException("Failed to load because no supported source was found.", "NotSupportedError");
+    }
+    paused = false;
+    this.dispatchEvent(new Event("playing"));
+  });
+  time = 0;
+  player.playQueue([song("three"), song("four")]);
+  await pass(10_000);
+  expect(status()).toBe("playing");
+  expect(player.getMusicPlayerState().index).toBe(0);
+  expect(media.crossOrigin).toBeNull();
+  player.next();
+  await pass(2000);
+  expect(status()).toBe("playing");
+  expect(player.getMusicPlayerState().index).toBe(1);
+  expect(refused).toHaveLength(1);
+});

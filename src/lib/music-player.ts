@@ -298,13 +298,24 @@ function releaseObjectUrl() {
   objectUrl = null;
 }
 
+/** Sites that don't let other pages read their sound. */
+const refusesRing = new Set<string>();
+const siteOf = (src: string) => {
+  try {
+    return new URL(src).host;
+  } catch {
+    return "";
+  }
+};
+
 /**
- * Audius and AnimeThemes let other pages read their sound, which the ring at
- * a pause needs. Asked of a site that doesn't, the song wouldn't play at all,
- * so a second try goes without.
+ * The ring at a pause needs to read the song's sound. Asked of a site that
+ * doesn't allow it, the song wouldn't play at all, so a second try goes
+ * without, and the site isn't asked again.
  */
-function allowRing(item: PlayableItem, second = false) {
-  element().crossOrigin = !second && item.kind === "track" ? "anonymous" : null;
+function allowRing(item: PlayableItem, src: string, second = false) {
+  const asks = !second && item.kind === "track" && !refusesRing.has(siteOf(src));
+  element().crossOrigin = asks ? "anonymous" : null;
 }
 
 async function sourceFor(item: PlayableItem): Promise<string> {
@@ -496,7 +507,7 @@ async function load(index: number, autoplay = true) {
   try {
     const src = await sourceFor(item);
     if (token !== loadToken) return;
-    allowRing(item);
+    allowRing(item, src);
     media.src = src;
     media.currentTime = 0;
     if (wanted) {
@@ -512,6 +523,8 @@ async function load(index: number, autoplay = true) {
       emit({ status: "paused" });
       return;
     }
+    // The element reports this one itself, and onError may still save it.
+    if (error instanceof DOMException && (error.name === "NotSupportedError" || error.name === "AbortError")) return;
     fail(error instanceof Error ? error.message : "This song can't be played.");
   }
 }
@@ -540,13 +553,18 @@ async function onError() {
   if (item.kind === "track" && item.track.source !== "local" && retriedId !== item.track.id) {
     retriedId = item.track.id;
     const at = audio.currentTime;
+    const asked = audio.crossOrigin !== null;
     try {
       const src = await sourceFor(item);
       if (token !== loadToken) return;
-      allowRing(item, true);
+      allowRing(item, src, true);
       audio.src = src;
       audio.currentTime = at;
-      if (wanted) await audio.play();
+      if (wanted) {
+        await audio.play();
+        rememberPlayed(item);
+      }
+      if (asked && !at) refusesRing.add(siteOf(src));
       return;
     } catch {
       // Falls through to the error below.
