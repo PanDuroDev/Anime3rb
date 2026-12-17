@@ -4,7 +4,7 @@
  * Fields inside embedded players belong to other sites and keep the phone's.
  */
 import { pageScroller } from "./motion";
-import { refusePhoneKeyboard, textField, type TextField } from "./keyboard-typing";
+import { allowPhoneKeyboard, refusePhoneKeyboard, textField, type TextField } from "./keyboard-typing";
 
 /** How often an open keyboard checks that its field is still on the page. */
 const CHECK_MS = 300;
@@ -13,6 +13,8 @@ const FIELD_GAP = 24;
 
 let field: TextField | null = null;
 let check = 0;
+/** The field that was given the phone's keyboard, until it loses the focus. */
+let phones: TextField | null = null;
 const listeners = new Set<() => void>();
 
 export const keyboardField = () => field;
@@ -33,6 +35,25 @@ function setField(next: TextField | null): void {
   listeners.forEach((listener) => listener());
 }
 
+/**
+ * Opens the phone's own keyboard for this field, for languages this one does
+ * not have. The next field, or this one the next time, has the app's again.
+ */
+export function openPhonesKeyboard(target: TextField): void {
+  phones = target;
+  setField(null);
+  allowPhoneKeyboard(target);
+  const bridge = window.Anime3rbAndroid;
+  if (bridge?.showPhoneKeyboard) {
+    bridge.showPhoneKeyboard();
+    return;
+  }
+  // Elsewhere a fresh focus brings it.
+  target.blur();
+  phones = target;
+  target.focus();
+}
+
 /** Closes the keyboard as Android's Back does. False when it was not open. */
 export function closePhoneKeyboard(): boolean {
   if (!field) return false;
@@ -50,18 +71,23 @@ export function startPhoneKeyboard(): () => void {
   // Before the focus arrives, so the phone's keyboard never starts to open.
   document.addEventListener("pointerdown", (event) => {
     const pressed = textField(event.target);
-    if (!pressed) return;
+    if (!pressed || pressed === phones) return;
     refusePhoneKeyboard(pressed);
     // Pressing the field again brings the keyboard back.
     if (pressed === document.activeElement) setField(pressed);
   }, on);
   document.addEventListener("focusin", (event) => {
     const focused = textField(event.target);
+    if (focused && focused === phones) return;
+    phones = null;
     if (focused) refusePhoneKeyboard(focused);
     setField(focused);
   }, on);
   document.addEventListener("focusout", () => {
-    window.setTimeout(() => { if (field && focusedField() !== field) setField(focusedField()); }, 0);
+    window.setTimeout(() => {
+      if (focusedField() !== phones) phones = null;
+      if (field && focusedField() !== field) setField(focusedField());
+    }, 0);
   }, on);
   // Typing on a real keyboard needs none on the screen.
   document.addEventListener("keydown", (event) => {

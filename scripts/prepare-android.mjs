@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const sources = ["MainActivity.kt", "EpisodeDownloads.kt", "MusicService.kt", "FloatingIsland.kt", "YtDlp.kt"];
+const sources = ["MainActivity.kt", "EpisodeDownloads.kt", "MusicService.kt", "FloatingIsland.kt", "YtDlp.kt", "VoiceTyping.kt"];
 const configPath = resolve(root, "src-tauri/tauri.conf.json");
 const androidMain = resolve(root, "src-tauri/gen/android/app/src/main");
 
@@ -38,8 +38,9 @@ manifest = manifest
   .replace(/\s+android:allowBackup="[^"]*"/g, "")
   .replace(/<application\b/, '<application android:allowBackup="false"');
 
-// Music that plays on with the app off the screen (MusicService.kt).
-const permissions = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK", "SYSTEM_ALERT_WINDOW"]
+// Music that plays on with the app off the screen (MusicService.kt), and the
+// microphone for typing by voice (VoiceTyping.kt).
+const permissions = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK", "SYSTEM_ALERT_WINDOW", "RECORD_AUDIO"]
   .map((name) => `android.permission.${name}`)
   .filter((name) => !manifest.includes(`"${name}"`))
   .map((name) => `    <uses-permission android:name="${name}" />\n`)
@@ -51,6 +52,21 @@ if (!manifest.includes('".MusicService"') && !manifest.includes(`"${identifier}.
 }
 if (!manifest.includes("FOREGROUND_SERVICE_MEDIA_PLAYBACK") || !manifest.includes(".MusicService")) {
   throw new Error("The music service could not be added to AndroidManifest.xml.");
+}
+// Android 11 and later hide the phone's speech service from an app that does
+// not say it uses one. Phones without a microphone can still install the app.
+if (!manifest.includes("android.speech.RecognitionService")) {
+  manifest = manifest.replace(/^[ \t]*<application\b/m, (tag) =>
+    `    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+${tag}`);
+}
+if (!manifest.includes("android.speech.RecognitionService") || !manifest.includes("RECORD_AUDIO")) {
+  throw new Error("Typing by voice could not be added to AndroidManifest.xml.");
 }
 await writeFile(manifestPath, manifest);
 

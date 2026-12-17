@@ -65,8 +65,8 @@ html body .phone-keyboard button {
 .keyboard-row::before,
 .keyboard-row::after { content: ""; flex: var(--side) 1 0; }
 html body .phone-keyboard .keyboard-key { display: block; flex: 1 1 0; height: 100%; padding: 4.5px 3px; border-radius: 0; }
-html body .phone-keyboard .keyboard-key.is-delete { margin-inline-start: calc(var(--gap) * 10%); }
-html body .phone-keyboard .keyboard-row:nth-child(3) .keyboard-key:is(.is-shift, .is-plane) { margin-inline-end: calc(var(--gap) * 10%); }
+html body .phone-keyboard .keyboard-key.is-delete { margin-inline-start: calc(var(--gap) * 1%); }
+html body .phone-keyboard .keyboard-row:nth-child(3) .keyboard-key:is(.is-shift, .is-plane) { margin-inline-end: calc(var(--gap) * 1%); }
 
 .keyboard-cap {
   display: grid;
@@ -97,7 +97,7 @@ html body .phone-keyboard .keyboard-row:nth-child(3) .keyboard-key:is(.is-shift,
 .keyboard-key.is-return.is-action .keyboard-cap { background: var(--accent); color: var(--accent-contrast); }
 .keyboard-key.is-return.is-action.is-held .keyboard-cap { background: var(--accent-hover); }
 /* Arabic letters hang below the line, so they sit a little higher. */
-[data-language="ar"][data-plane="letters"] .is-char .keyboard-cap { padding-bottom: 6px; font-size: 20px; }
+[data-script="arabic"][data-plane="letters"] .is-char .keyboard-cap { padding-bottom: 6px; font-size: 20px; }
 /* One character as wide as a word. */
 .keyboard-key[data-key="﷼"] .keyboard-cap { font-size: 14px; }
 [data-plane="pad"] .is-char .keyboard-cap { font-size: 26px; }
@@ -123,7 +123,7 @@ html body .phone-keyboard .keyboard-row:nth-child(3) .keyboard-key:is(.is-shift,
 }
 .keyboard-balloon-shape { position: absolute; inset: 0; background: var(--key); }
 .keyboard-balloon-letters { position: relative; display: grid; place-items: center; font-size: 36px; line-height: 1; }
-[data-language="ar"] .keyboard-balloon-letters { padding-bottom: 8px; }
+[data-script="arabic"] .keyboard-balloon-letters { padding-bottom: 8px; }
 .keyboard-balloon-letters.has-more { display: flex; padding: 6px; font-size: 23px; }
 .keyboard-balloon-letters.has-more span { display: grid; flex: 1; place-items: center; height: 100%; border-radius: 8px; }
 .keyboard-balloon-letters .is-chosen { background: var(--accent); color: var(--accent-contrast); }
@@ -143,7 +143,24 @@ html body .phone-keyboard .keyboard-bar button {
 html body .phone-keyboard .keyboard-bar button:active { background: color-mix(in srgb, var(--key-text) 10%, transparent); }
 html body .phone-keyboard .keyboard-bar button[aria-pressed="true"] { color: var(--accent); }
 
-/* ---------- Emoji and clipboard ---------- */
+.keyboard-status {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--key-text) 72%, transparent);
+  font-size: 14px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html body .phone-keyboard .keyboard-bar button.keyboard-voice[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  animation: keyboard-listening 1.4s ease-in-out infinite;
+}
+@keyframes keyboard-listening { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 25%, transparent); } }
+
+/* ---------- Emoji, clipboard and languages ---------- */
 
 /* As tall as the four rows, so the sheet does not jump. */
 .keyboard-panel { display: flex; flex-direction: column; height: calc(var(--row) * 4); max-width: 760px; margin-inline: auto; }
@@ -229,6 +246,27 @@ html body .phone-keyboard .keyboard-clip {
 }
 html body .phone-keyboard .keyboard-clip:active { background: var(--key-held); }
 html body .phone-keyboard .keyboard-clear { flex: none; align-self: center; padding: 6px 16px; color: var(--accent-text); font-size: 14px; }
+html body .phone-keyboard .keyboard-languages {
+  display: grid;
+  grid-auto-rows: minmax(40px, 1fr);
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 0 5px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html body .phone-keyboard .keyboard-languages button { border-radius: 12px; background: var(--key); padding: 0 2px; font-size: 15px; }
+html body .phone-keyboard .keyboard-languages button:active { background: var(--key-held); }
+html body .phone-keyboard .keyboard-languages button[aria-pressed="true"] { background: var(--accent); color: var(--accent-contrast); }
+html body .phone-keyboard .keyboard-languages .keyboard-phones {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  background: var(--key-action);
+}
+.keyboard-phones small { margin-inline-start: 8px; font-size: 12px; opacity: .7; }
 .keyboard-empty {
   margin: auto;
   padding-inline: 24px;
@@ -260,5 +298,6 @@ html[data-keyboard] body :is(.search-suggestions, .search-provider-menu) {
 @media (prefers-reduced-motion: reduce) {
   .phone-keyboard,
   .keyboard-language,
-  .keyboard-space { animation: none; }
+  .keyboard-space,
+  html body .phone-keyboard .keyboard-bar button.keyboard-voice[aria-pressed="true"] { animation: none; }
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { forgetClips, getClips, readClipboard, subscribeClips } from "../lib/keyboard-clipboard";
-import { LETTERS_LABEL, type KeyboardLanguage } from "../lib/keyboard-layouts";
+import { KEYBOARD_LANGUAGES, languageInfo, lettersLabel, type KeyboardLanguage } from "../lib/keyboard-layouts";
 import { deleteBack, insertText, type TextField } from "../lib/keyboard-typing";
 import { readStored, writeStored, type KeyboardWords } from "../lib/keyboard-words";
+import { openPhonesKeyboard } from "../lib/phone-keyboard";
 import { Icon, type IconName } from "./Icon";
 
 /* ---------- Emoji ---------- */
@@ -89,7 +90,7 @@ export function EmojiPanel({ field, words, language, onKeys }: PanelProps & { on
       </div>
       <div className="keyboard-emoji-groups">
         <button type="button" tabIndex={-1} className="keyboard-emoji-back" aria-label="Letters" onClick={onKeys}>
-          {LETTERS_LABEL[language]}
+          {lettersLabel(language)}
         </button>
         {groups.map(([id, icon]) => (
           <button
@@ -159,6 +160,31 @@ export function ClipboardPanel({ field, words, language }: PanelProps) {
           <button type="button" tabIndex={-1} className="keyboard-clear" onClick={forgetClips}>{words.clear}</button>
         </div>
       ) : <p className="keyboard-empty">{words.empty}</p>}
+    </div>
+  );
+}
+
+/* ---------- Languages ---------- */
+
+export function LanguagePanel({ field, words, language, onPick }: PanelProps & { onPick: (language: KeyboardLanguage) => void }) {
+  return (
+    <div className="keyboard-panel keyboard-languages">
+      {KEYBOARD_LANGUAGES.map((entry) => (
+        <button
+          key={entry}
+          type="button"
+          tabIndex={-1}
+          lang={entry}
+          aria-pressed={entry === language}
+          onClick={() => onPick(entry)}
+        >
+          {languageInfo(entry).name}
+        </button>
+      ))}
+      <button type="button" tabIndex={-1} className="keyboard-phones" onClick={() => openPhonesKeyboard(field)}>
+        <Icon name="keyboard" size={22} />
+        <span dir="auto">{words.phone}<small>{words.phoneNote}</small></span>
+      </button>
     </div>
   );
 }

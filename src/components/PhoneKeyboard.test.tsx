@@ -2,8 +2,9 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetClips, getClips, readClipboard } from "../lib/keyboard-clipboard";
-import { keyboardRows } from "../lib/keyboard-layouts";
+import { capitals, KEYBOARD_LANGUAGES, keyboardRows, languageInfo } from "../lib/keyboard-layouts";
 import { closePhoneKeyboard } from "../lib/phone-keyboard";
+import { stopVoice } from "../lib/voice-typing";
 import PhoneKeyboard from "./PhoneKeyboard";
 
 function Field(props: InputHTMLAttributes<HTMLInputElement>) {
@@ -33,7 +34,7 @@ beforeEach(() => {
   forgetClips();
 });
 afterEach(() => {
-  act(() => { closePhoneKeyboard(); });
+  act(() => { stopVoice(); closePhoneKeyboard(); });
   cleanup();
   delete window.Anime3rbAndroid;
   vi.useRealTimers();
@@ -134,7 +135,7 @@ describe("PhoneKeyboard", () => {
   });
 
   it("starts an e-mail in English with @ beside the space bar", () => {
-    localStorage.setItem("kurogane-keyboard-language", "ar");
+    localStorage.setItem("kurogane-keyboard-languages", "ar en");
     open({ type: "email" });
     type("a@b.c");
     expect(field().value).toBe("a@b.c");
@@ -246,20 +247,154 @@ describe("the keyboard's clipboard", () => {
   });
 });
 
-describe("keyboardRows", () => {
-  it("has every Arabic letter and no key twice", () => {
-    const keys = keyboardRows("ar", "letters", "text").flatMap((row) => row.keys);
-    const letters = keys.flatMap((entry) => (entry.kind === "char" ? [entry.text] : []));
-    expect([..."ابتثجحخدذرزسشصضطظعغفقكلمنهويىةء"].filter((letter) => !letters.includes(letter))).toEqual([]);
-    expect(new Set(keys.map((entry) => entry.id)).size).toBe(keys.length);
+describe("the keyboard's languages", () => {
+  const openList = () => {
+    const globe = screen.getByRole("button", { name: /^Keyboard language/ });
+    fireEvent.pointerDown(globe, { pointerId: 1, button: 0 });
+    act(() => { vi.advanceTimersByTime(450); });
+    fireEvent.pointerUp(globe, { pointerId: 1 });
+    fireEvent.click(globe);
+  };
+
+  it("lists them on a long press, and then switches between the last two", () => {
+    open({ autoCapitalize: "none" });
+    openList();
+    fireEvent.click(key("Türkçe"));
+    press("ı");
+    expect(field().value).toBe("ı");
+    fireEvent.click(key("Keyboard language: Türkçe"));
+    expect(key("Keyboard language: English")).not.toBeNull();
+    fireEvent.click(key("Keyboard language: English"));
+    expect(key("Keyboard language: Türkçe")).not.toBeNull();
   });
 
-  it.each(["en", "ar"] as const)("gives every plane of %s rows of one width", (language) => {
+  it("hands the field to the phone's keyboard, until the next time", () => {
+    const showPhoneKeyboard = vi.fn();
+    window.Anime3rbAndroid = { setPlayerUiState: vi.fn(), setPlayerPlaybackActive: vi.fn(), showPhoneKeyboard };
+    open();
+    openList();
+    fireEvent.click(screen.getByRole("button", { name: /^Phone\u2019s keyboard/ }));
+    expect(showPhoneKeyboard).toHaveBeenCalledTimes(1);
+    expect(keyboard()).toBeNull();
+    expect(field().hasAttribute("inputmode")).toBe(false);
+    // Pressing the same field keeps the phone's keyboard.
+    fireEvent.pointerDown(field());
+    expect(keyboard()).toBeNull();
+    act(() => field().blur());
+    act(() => { vi.advanceTimersByTime(10); });
+    act(() => field().focus());
+    expect(keyboard()).not.toBeNull();
+    expect(field().getAttribute("inputmode")).toBe("none");
+  });
+});
+
+describe("typing by voice", () => {
+  const startListening = vi.fn();
+  const stopListening = vi.fn();
+  const answer = (value: Parameters<NonNullable<typeof window.__kuroganeVoice>["answer"]>[0]) =>
+    act(() => window.__kuroganeVoice?.answer(value));
+  const listen = (props: InputHTMLAttributes<HTMLInputElement> = {}) => {
+    window.Anime3rbAndroid = {
+      setPlayerUiState: vi.fn(), setPlayerPlaybackActive: vi.fn(), canListen: () => true, startListening, stopListening,
+    };
+    open({ autoCapitalize: "none", ...props });
+  };
+  const mic = () => screen.queryByRole("button", { name: "Type by voice" });
+
+  it("has no button where the phone cannot listen, nor over a password", () => {
+    open();
+    expect(mic()).toBeNull();
+    cleanup();
+    listen({ type: "password" });
+    expect(mic()).toBeNull();
+  });
+
+  it("types what is heard, each answer in place of the last", () => {
+    listen();
+    type("watch");
+    fireEvent.click(mic()!);
+    expect(startListening).toHaveBeenCalledWith("en-US");
+    expect(screen.getByRole("status").textContent).toBe("Listening\u2026");
+    answer({ text: "one" });
+    answer({ text: "one peace" });
+    answer({ text: "one piece", final: true });
+    expect(field().value).toBe("watch one piece");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(window.__kuroganeVoice?.wanted()).toBe(false);
+  });
+
+  it("listens in the language of the keys", () => {
+    listen();
+    fireEvent.click(key("Keyboard language: English"));
+    fireEvent.click(mic()!);
+    expect(startListening).toHaveBeenCalledWith("ar-SA");
+  });
+
+  it("stops when something is typed meanwhile", () => {
+    listen();
+    fireEvent.click(mic()!);
+    answer({ text: "one" });
+    type("x");
+    answer({ text: "one piece" });
+    expect(field().value).toBe("onex");
+    expect(stopListening).toHaveBeenCalled();
+  });
+
+  it("stops on a second press and when the keyboard closes", () => {
+    listen();
+    fireEvent.click(mic()!);
+    fireEvent.click(mic()!);
+    expect(stopListening).toHaveBeenCalledTimes(1);
+    fireEvent.click(mic()!);
+    act(() => { closePhoneKeyboard(); });
+    expect(stopListening).toHaveBeenCalledTimes(2);
+    expect(window.__kuroganeVoice?.wanted()).toBe(false);
+  });
+
+  it("says why it could not listen, for a moment", () => {
+    listen();
+    fireEvent.click(mic()!);
+    answer({ problem: "denied" });
+    expect(screen.getByRole("status").textContent).toContain("Allow the microphone");
+    act(() => { vi.advanceTimersByTime(4000); });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("keyboardRows", () => {
+  const letters = (language: (typeof KEYBOARD_LANGUAGES)[number]) => keyboardRows(language, "letters", "text")
+    .flatMap((row) => row.keys).flatMap((entry) => (entry.kind === "char" ? [entry.text, ...entry.more] : []));
+
+  it.each([
+    ["ar", "ابتثجحخدذرزسشصضطظعغفقكلمنهويىةءأإآؤئ"],
+    ["fa", "ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی"],
+    ["ur", "ابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنںوہھءیے"],
+    ["tr", "abcçdefgğhıijklmnoöprsştuüvyz"],
+    ["ru", "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"],
+    ["de", "abcdefghijklmnopqrstuvwxyzäöüß"],
+  ] as const)("can write every letter of %s", (language, alphabet) => {
+    const keys = letters(language);
+    expect([...alphabet].filter((letter) => !keys.includes(letter))).toEqual([]);
+  });
+
+  it.each(KEYBOARD_LANGUAGES)("has no key twice and rows of one width in %s", (language) => {
     for (const plane of ["letters", "numbers", "symbols"] as const) {
-      const [first, ...others] = keyboardRows(language, plane, "text").slice(0, 3)
-        .map((row) => row.keys.reduce((sum, entry) => sum + entry.width, row.side * 2));
-      // The gaps beside the third row's outer keys are margins.
-      for (const width of others) expect(first - width).toBeLessThanOrEqual(0.41);
+      const rows = keyboardRows(language, plane, "text");
+      const ids = rows.flatMap((row) => row.keys.map((entry) => entry.id));
+      expect(new Set(ids).size).toBe(ids.length);
+      const widths = rows.slice(0, 3).map((row) => {
+        const keys = row.keys.reduce((sum, entry) => sum + entry.width, row.side * 2);
+        const gaps = row.keys.filter((entry) => ["shift", "plane", "delete"].includes(entry.kind)).length;
+        return keys / (1 - gaps * row.gap / 100);
+      });
+      for (const width of widths) expect(width).toBeCloseTo(widths[0], 5);
     }
+  });
+
+  it("uses each language's own capitals", () => {
+    expect(capitals("tr", "i")).toBe("İ");
+    expect(capitals("en", "i")).toBe("I");
+    expect(capitals("de", "ß")).toBe("ß");
+    expect(KEYBOARD_LANGUAGES.every((language) => /^[a-z]{2}-[A-Z]{2}$/.test(languageInfo(language).tag))).toBe(true);
   });
 });

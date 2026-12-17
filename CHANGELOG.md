@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- **The app's own keyboard (Android):** text fields open a keyboard drawn after the iPhone's instead of the phone's. It has Arabic and English, numbers, symbols, emoji and a clipboard.
+- **The app's own keyboard (Android):** text fields open a keyboard drawn after the iPhone's instead of the phone's. It has 12 languages including Arabic and English, numbers, symbols, emoji, a clipboard and typing by voice.
   - Hold a key for its other letters, hold the space bar to move the cursor, and slide from 123 to a symbol.
+  - The globe switches between your last two languages. Hold it for the whole list, which can also open the phone's keyboard for any other language.
+  - Typing by voice uses the phone's own speech service, and asks for the microphone the first time.
   - What you copy is listed until the app closes, and is never saved. Fields inside embedded players still use the phone's keyboard.
 
 ## 1.1.0 — 2026-12-16

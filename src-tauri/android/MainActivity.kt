@@ -1,9 +1,11 @@
 package app.kurogane.player
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -13,6 +15,9 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -28,6 +33,12 @@ class MainActivity : TauriActivity() {
   /** A song that may go on with the app off the screen is loaded, and playing. */
   @Volatile private var musicLoaded = false
   private var musicPlaying = false
+  private val voice by lazy { VoiceTyping(this) }
+  /** The language to listen in once the microphone is allowed. */
+  private var voiceLanguage = ""
+  private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+    if (allowed) voice.start(voiceLanguage) else answerVoice(JSONObject().put("problem", "denied"))
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -111,6 +122,8 @@ class MainActivity : TauriActivity() {
 
   override fun onStop() {
     super.onStop()
+    // The microphone is never on with the app off the screen.
+    voice.stop()
     MusicService.setAway(true)
   }
 
@@ -182,6 +195,48 @@ class MainActivity : TauriActivity() {
         val value = if (text == null) "null" else JSONObject.quote(text)
         page?.evaluateJavascript("window.__kuroganeClipboard && window.__kuroganeClipboard.take($value, $secret)", null)
       }
+    }
+  }
+
+  internal fun canListen(): Boolean = voice.isAvailable()
+
+  /**
+   * Types by voice, for the app's keyboard. As with the clipboard, the app's
+   * page is asked first, so a page inside an embedded player cannot turn the
+   * microphone on, and only the app's page is given the words.
+   */
+  internal fun startListening(language: String) {
+    if (!LANGUAGE_TAG.matches(language)) return
+    runOnUiThread {
+      page?.evaluateJavascript("Boolean(window.__kuroganeVoice && window.__kuroganeVoice.wanted())") { wanted ->
+        if (wanted != "true") return@evaluateJavascript
+        voiceLanguage = language
+        val allowed = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (allowed) voice.start(language) else askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+      }
+    }
+  }
+
+  internal fun stopListening() {
+    runOnUiThread { voice.stop() }
+  }
+
+  internal fun answerVoice(answer: JSONObject) {
+    // Stopped while Android was asking for the microphone: let it go again.
+    page?.evaluateJavascript("Boolean(window.__kuroganeVoice && window.__kuroganeVoice.wanted() && (window.__kuroganeVoice.answer($answer), true))") { wanted ->
+      if (wanted != "true") voice.stop()
+    }
+  }
+
+  /** The phone's own keyboard, for languages the app's has no keys for. */
+  internal fun showPhoneKeyboard() {
+    runOnUiThread {
+      val view = page ?: return@runOnUiThread
+      // The page has just said that the field may have it; Android hears that a moment later.
+      view.postDelayed({
+        view.requestFocus()
+        (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)?.showSoftInput(view, 0)
+      }, 120)
     }
   }
 
@@ -266,6 +321,7 @@ class MainActivity : TauriActivity() {
 
   companion object {
     private const val CLIPBOARD_LIMIT = 5000
+    private val LANGUAGE_TAG = Regex("[a-z]{2}-[A-Z]{2}")
     private const val STATE_ORIENTATION_BEFORE_PLAYER_FULLSCREEN =
       "orientation_before_player_fullscreen"
   }
@@ -317,6 +373,18 @@ class PlayerUiBridge(private val activity: MainActivity) {
 
   @JavascriptInterface
   fun readClipboard() = activity.readClipboard()
+
+  @JavascriptInterface
+  fun showPhoneKeyboard() = activity.showPhoneKeyboard()
+
+  @JavascriptInterface
+  fun canListen(): Boolean = activity.canListen()
+
+  @JavascriptInterface
+  fun startListening(language: String) = activity.startListening(language)
+
+  @JavascriptInterface
+  fun stopListening() = activity.stopListening()
 
   @JavascriptInterface
   fun leaveWithMusic(): Boolean = activity.leaveWithMusic()

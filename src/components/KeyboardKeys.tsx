@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  keyboardRows, type KeyboardKey, type KeyboardLanguage, type KeyboardPlane, type ReturnAction,
+  capitals, keyboardRows, languageInfo, type KeyboardKey, type KeyboardLanguage, type KeyboardPlane, type ReturnAction,
 } from "../lib/keyboard-layouts";
 import {
   deleteBack, fieldKind, insertText, moveCursor, pressReturn, returnAction, startsSentence, textBefore, type TextField,
 } from "../lib/keyboard-typing";
-import { KEYBOARD_WORDS } from "../lib/keyboard-words";
 import { Icon, type IconName } from "./Icon";
 import { choiceAt, KeyboardBalloon, type HeldKey } from "./KeyboardBalloon";
 
@@ -41,12 +40,6 @@ type Touch = {
   tracking: boolean;
   x: number;
 };
-
-function capitals(text: string): string {
-  // "ß".toUpperCase() is two letters.
-  const upper = text.toUpperCase();
-  return Array.from(upper).length === Array.from(text).length ? upper : text;
-}
 
 export default function KeyboardKeys({ field, language, onEmoji }: {
   field: TextField;
@@ -87,7 +80,7 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
   }, [field, firstPlane]);
   useEffect(() => () => { window.clearTimeout(touch.current?.timer); touch.current = null; }, []);
 
-  const shown = (text: string) => (language === "en" && now.current.shift !== "off" ? capitals(text) : text);
+  const shown = (text: string) => (now.current.shift === "off" ? text : capitals(language, text));
 
   const type = (text: string) => {
     insertText(field, shown(text));
@@ -262,8 +255,8 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
       // The language's name shows for a moment, then the usual label.
       case "space": return (
         <>
-          <i className="keyboard-language">{KEYBOARD_WORDS[language].name}</i>
-          <i className="keyboard-space">{KEYBOARD_WORDS[language].space}</i>
+          <i className="keyboard-language">{languageInfo(language).name}</i>
+          <i className="keyboard-space">{languageInfo(language).space}</i>
         </>
       );
     }
@@ -284,7 +277,7 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
     <div
       ref={board}
       className={`keyboard-keys${tracking ? " is-tracking" : ""}`}
-      data-language={language}
+      data-script={languageInfo(language).arabic ? "arabic" : undefined}
       data-plane={plane}
       onPointerDown={onDown}
       onPointerMove={onMove}

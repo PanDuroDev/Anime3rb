@@ -27,6 +27,14 @@ export function refusePhoneKeyboard(field: TextField): void {
   field.setAttribute("virtualkeyboardpolicy", "manual");
 }
 
+/** Gives the phone's keyboard back to a field. */
+export function allowPhoneKeyboard(field: TextField): void {
+  const mode = wantedModes.get(field);
+  if (mode) field.setAttribute("inputmode", mode);
+  else field.removeAttribute("inputmode");
+  field.removeAttribute("virtualkeyboardpolicy");
+}
+
 export function fieldKind(field: TextField): FieldKind {
   const mode = wantedModes.get(field) ?? field.getAttribute("inputmode") ?? "";
   if (["numeric", "decimal", "tel"].includes(mode) || field.type === "tel" || field.type === "number") return "number";

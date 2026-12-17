@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { readClipboard, startClipboard } from "../lib/keyboard-clipboard";
-import type { KeyboardLanguage } from "../lib/keyboard-layouts";
+import { languageInfo, type KeyboardLanguage } from "../lib/keyboard-layouts";
 import { fieldKind, type TextField } from "../lib/keyboard-typing";
-import { KEYBOARD_WORDS, readStored, writeStored } from "../lib/keyboard-words";
+import { keyboardWords, readLanguages, writeLanguages, type LanguagePair } from "../lib/keyboard-words";
 import {
   closePhoneKeyboard, keepClickOnKeyboard, keyboardField, showFieldAbove, startPhoneKeyboard, subscribeKeyboardField,
 } from "../lib/phone-keyboard";
+import { canTypeByVoice, getVoice, startVoice, stopVoice, subscribeVoice } from "../lib/voice-typing";
 import { exits } from "../lib/motion";
 import { Icon } from "./Icon";
 import KeyboardKeys from "./KeyboardKeys";
-import { ClipboardPanel, EmojiPanel } from "./KeyboardPanels";
+import { ClipboardPanel, EmojiPanel, LanguagePanel } from "./KeyboardPanels";
 
-const LANGUAGE_KEY = "kurogane-keyboard-language";
+/** A press on the globe this long opens the list of languages. */
+const HOLD_MS = 400;
 
-type Panel = "keys" | "emoji" | "clipboard";
+type Panel = "keys" | "emoji" | "clipboard" | "languages";
 
 /** The app's own keyboard on phones, in place of the phone's. */
 export default function PhoneKeyboard() {
@@ -25,29 +27,46 @@ export default function PhoneKeyboard() {
   return field ? <Keyboard field={field} /> : null;
 }
 
+/** Passwords and addresses start in English, whatever was used last. */
+function firstLanguages(plain: boolean): LanguagePair {
+  const [current, before] = readLanguages();
+  return plain || current === "en" ? [current, before] : ["en", current];
+}
+
 function Keyboard({ field }: { field: TextField }) {
   const kind = fieldKind(field);
-  const node = useRef<HTMLDivElement>(null);
-  const [chosen, setChosen] = useState<KeyboardLanguage>(() => (readStored(LANGUAGE_KEY) === "ar" ? "ar" : "en"));
-  // Passwords and addresses start in English, whatever was used last.
-  const [latin, setLatin] = useState(true);
   const plain = kind === "text" || kind === "number";
-  const language = !plain && latin ? "en" : chosen;
+  const node = useRef<HTMLDivElement>(null);
+  const [languages, setLanguages] = useState(() => firstLanguages(plain));
   const [panel, setPanel] = useState<Panel>("keys");
-  const words = KEYBOARD_WORDS[language];
+  const [language, before] = languages;
+  const words = keyboardWords(language);
+  const voice = useSyncExternalStore(subscribeVoice, getVoice);
+  const [hears] = useState(canTypeByVoice);
 
   useEffect(() => {
-    setLatin(true);
+    setLanguages(firstLanguages(plain));
     setPanel("keys");
-  }, [field]);
+    return stopVoice;
+  }, [field, plain]);
 
-  const switchLanguage = () => {
-    const next = language === "en" ? "ar" : "en";
-    setLatin(next === "en");
-    setChosen(next);
-    if (plain) writeStored(LANGUAGE_KEY, next);
+  const useLanguage = (next: KeyboardLanguage) => {
     setPanel("keys");
+    if (next === language) return;
+    stopVoice();
+    setLanguages([next, language]);
+    if (plain) writeLanguages([next, language]);
   };
+
+  // The globe: a press goes to the other language, a long one to the list.
+  const holding = useRef(0);
+  const held = useRef(false);
+  const holdGlobe = () => {
+    held.current = false;
+    window.clearTimeout(holding.current);
+    holding.current = window.setTimeout(() => { held.current = true; setPanel("languages"); }, HOLD_MS);
+  };
+  useEffect(() => () => window.clearTimeout(holding.current), []);
 
   // The page makes room for the keyboard, and shows the field above it.
   useLayoutEffect(() => {
@@ -76,6 +95,8 @@ function Keyboard({ field }: { field: TextField }) {
     return () => { node.current = null; leave?.(); };
   }, []);
 
+  const status = voice.status === "off" ? "" : words[voice.status === "problem" ? voice.problem : "listening"];
+
   return (
     <div
       ref={setNode}
@@ -99,27 +120,61 @@ function Keyboard({ field }: { field: TextField }) {
         <EmojiPanel field={field} words={words} language={language} onKeys={() => setPanel("keys")} />
       )}
       {panel === "clipboard" && <ClipboardPanel field={field} words={words} language={language} />}
+      {panel === "languages" && <LanguagePanel field={field} words={words} language={language} onPick={useLanguage} />}
       <div className="keyboard-bar">
         {kind === "number" ? <span /> : (
-          <button type="button" tabIndex={-1} aria-label={`Keyboard language: ${words.name}`} onClick={switchLanguage}>
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={`Keyboard language: ${languageInfo(language).name}`}
+            aria-pressed={panel === "languages"}
+            onPointerDown={holdGlobe}
+            onPointerUp={() => window.clearTimeout(holding.current)}
+            onPointerCancel={() => window.clearTimeout(holding.current)}
+            onClick={() => {
+              if (held.current) held.current = false;
+              else useLanguage(before);
+            }}
+          >
             <Icon name="globe" size={25} />
           </button>
         )}
-        <button type="button" tabIndex={-1} aria-label="Hide keyboard" onClick={() => closePhoneKeyboard()}>
-          <Icon name="chevron-down" size={24} />
-        </button>
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label="Clipboard"
-          aria-pressed={panel === "clipboard"}
-          onClick={() => {
-            if (panel !== "clipboard") void readClipboard();
-            setPanel(panel === "clipboard" ? "keys" : "clipboard");
-          }}
-        >
-          <Icon name="clipboard" size={24} />
-        </button>
+        {status ? (
+          <p className="keyboard-status" role="status" dir="auto">{status}</p>
+        ) : (
+          <>
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="Clipboard"
+              aria-pressed={panel === "clipboard"}
+              onClick={() => {
+                if (panel !== "clipboard") void readClipboard();
+                setPanel(panel === "clipboard" ? "keys" : "clipboard");
+              }}
+            >
+              <Icon name="clipboard" size={24} />
+            </button>
+            <button type="button" tabIndex={-1} aria-label="Hide keyboard" onClick={() => closePhoneKeyboard()}>
+              <Icon name="chevron-down" size={24} />
+            </button>
+          </>
+        )}
+        {hears && kind === "text" ? (
+          <button
+            type="button"
+            tabIndex={-1}
+            className="keyboard-voice"
+            aria-label="Type by voice"
+            aria-pressed={voice.status === "listening"}
+            onClick={() => {
+              if (voice.status === "listening") stopVoice();
+              else startVoice(field, languageInfo(language).tag);
+            }}
+          >
+            <Icon name="mic" size={25} />
+          </button>
+        ) : <span />}
       </div>
     </div>
   );
