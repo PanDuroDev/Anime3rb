@@ -86,8 +86,10 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 ### Anime page
 - A Spotlight-style header with the cover, genres, synopsis, Play, Watchlist and Favorites.
 - Year, season, studio, status and score from Kitsu.
-- An episode grid with search, pagination, episode stills, watched markers and filler labels.
-- Related anime.
+- An episode grid with search, pagination, episode stills, the time left, watched markers and filler labels.
+- Right-click an episode (long-press on phones) to play it, mark it as watched or unwatched, or download it where
+  the provider allows it.
+- The title's openings and endings, and related anime.
 
 ### Player
 - HLS and MP4 playback, with several servers and qualities per episode, including Auto quality.
@@ -97,6 +99,8 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
   frame thumbnail.
 - **Auto Next** (off by default) moves to the next episode when one ends.
 - **Cinematic light**: a glow from the video around the player.
+- **Sleep mode** (off by default) dims the video and slowly lowers its volume. After a few episodes it asks if you
+  are still awake, and without an answer it stops and closes the app.
 - Hover previews on the seek bar, and an app-styled right-click menu on the video.
 - Each episode resumes where you left it.
 - Keyboard shortcuts:
@@ -127,12 +131,24 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 - **Search** YouTube, anime themes, Audius and radio together, or one at a time.
 - **Library**: liked songs, recently played, and your own music files.
 - A mini player and a full Now Playing view with a queue, shuffle and repeat.
+- **Studio sound** (on by default): a light room echo that rings on after a pause, a skip or a stop, where the
+  source shares its sound. Music also fades when it starts and stops.
 - **Outside the app** (Android): songs go on after you leave the app, with Android's media controls. A YouTube
   song can too once the app has fetched it, though YouTube refuses some. A switch in Settings shows the
   island with the lyrics over other apps.
 - **Synced lyrics**, filled in word by word for songs that have word timing. The timing can be adjusted for each song.
 - **Dynamic Island** (desktop): while the app is in the background, a small pill at the top of the
   screen shows the song and the line being sung.
+
+### Keyboard (Android)
+- The app has its own keyboard, drawn after the iPhone's, with numbers, symbols, emoji and a clipboard.
+- **12 languages**: English, Arabic, Persian, Urdu, Turkish, French, Spanish, German, Italian, Portuguese,
+  Indonesian and Russian. The globe switches between the last two used. Holding it opens the whole list, which can
+  also open the phone's own keyboard for any other language.
+- **Typing by voice** uses the phone's own speech service, which may send the sound to its maker's servers. The app
+  asks for the microphone the first time.
+- What you copy is kept in memory until the app closes, and password fields are left out.
+- Fields inside embedded players still use the phone's keyboard.
 
 ### Profiles, library and data
 - Up to 8 **local profiles** on the *Who's watching?* screen, each with its own avatar, history,
@@ -197,7 +213,8 @@ on `site.rs`), one line in `OPTIONAL_PROVIDERS` and one entry in
 - **YouTube:** each tool has its own job, and they never work on the same thing at once.
   - youtube.js gets the lists: search and charts. There is no daily limit shared by everyone.
   - yt-dlp gets the sound of the next song before its turn, of songs YouTube's own player refuses, and on
-    phones of songs played with the app off the screen. It also gets the lists when youtube.js fails.
+    phones of songs played with the app off the screen. With Studio sound on, it also gets songs that started in
+    YouTube's own player, except with Data Saver on. It also gets the lists when youtube.js fails.
   - The Data API comes last, for lists only. A tool that fails at a job is left out of it for five minutes.
 - **yt-dlp** on computers isn't in the installer. The first time it is needed, the app downloads its official
   release from GitHub (24 MB on Windows, 41 MB on Linux), checks its SHA-256, and keeps it up to date. On
