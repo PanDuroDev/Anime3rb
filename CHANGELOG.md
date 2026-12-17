@@ -1,12 +1,24 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 2026-12-17
 
 - **The app's own keyboard (Android):** text fields open a keyboard drawn after the iPhone's instead of the phone's. It has 12 languages including Arabic and English, numbers, symbols, emoji, a clipboard and typing by voice.
   - Hold a key for its other letters, hold the space bar to move the cursor, and slide from 123 to a symbol.
   - The globe switches between your last two languages. Hold it for the whole list, which can also open the phone's keyboard for any other language.
   - Typing by voice uses the phone's own speech service, and asks for the microphone the first time.
   - What you copy is listed until the app closes, and is never saved. Fields inside embedded players still use the phone's keyboard.
+- **Sleep mode:** dims the video and slowly lowers its volume. After 3 episodes (1 to 5) it asks if you are still awake, and without an answer it stops and closes the app. Off until you turn it on in Settings or the player's menu.
+- **Studio sound for music:** a light room echo that rings on after a pause, a skip or a stop. On by default, with a switch in Settings. Most radio stations and some songs play without it. A YouTube song that starts in YouTube's player is also downloaded for it, except with Data Saver on.
+- **Softer starts and stops:** music fades on pause, play, skip and seek, and pausing a video is softer too.
+- **Episode lists:**
+  - Tiles look like Home's cards, say how much of a started episode is left, and dim watched ones. Phones show two wide tiles per row.
+  - Episodes beside the player look like the Music page's songs.
+  - A right click or long press opens a menu with Play, Mark as watched and, where the provider allows it, Download.
+  - Searching by number accepts Arabic digits.
+- **Openings and endings** have arrows and mouse drag, and now show for Anime3rb titles the site calls "series", such as One Piece.
+- Media keys and the system's controls work the video while one is open, instead of starting a song over it.
+- Muting by dragging the volume to zero keeps the last level.
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v1.2.0)
 
 ## 1.1.0 — 2026-12-16
 
