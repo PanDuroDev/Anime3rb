@@ -87,6 +87,12 @@ function Keyboard({ field }: { field: TextField }) {
     const element = node.current;
     if (!element) return;
     const root = document.documentElement;
+    // Android enlarges text with its own setting, but a key has no room for it.
+    const probe = document.createElement("i");
+    probe.className = "keyboard-probe";
+    element.append(probe);
+    if (probe.offsetHeight) element.style.setProperty("--text", String(100 / probe.offsetHeight));
+    probe.remove();
     const measure = () => root.style.setProperty("--phone-keyboard", `${element.offsetHeight}px`);
     root.dataset.keyboard = "open";
     measure();
@@ -160,7 +166,7 @@ function Keyboard({ field }: { field: TextField }) {
               else useLanguage(before);
             }}
           >
-            <Icon name="globe" size={27} />
+            <Icon name="globe" size={29} />
           </button>
         )}
         {status && <p className="keyboard-status" role="status" dir="auto">{status}</p>}
@@ -176,7 +182,7 @@ function Keyboard({ field }: { field: TextField }) {
               else startVoice(field, languageInfo(language).tag);
             }}
           >
-            <Icon name="mic" size={27} />
+            <Icon name="mic" size={30} />
           </button>
         ) : <span />}
       </div>

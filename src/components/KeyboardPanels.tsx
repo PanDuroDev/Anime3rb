@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { forgetClips, getClips, readClipboard, subscribeClips } from "../lib/keyboard-clipboard";
 import { KEYBOARD_LANGUAGES, languageInfo, lettersLabel, type KeyboardLanguage } from "../lib/keyboard-layouts";
-import { deleteBack, insertText, type TextField } from "../lib/keyboard-typing";
+import { wordKey } from "../lib/keyboard-suggestions";
+import { createOwnField, deleteBack, insertText, type TextField } from "../lib/keyboard-typing";
 import { readStored, writeStored, type KeyboardWords } from "../lib/keyboard-words";
+import { correctsWords, setCorrectsWords } from "../lib/keyboard-correction";
 import { Icon, type IconName } from "./Icon";
+import KeyboardKeys from "./KeyboardKeys";
 
 /* ---------- Emoji ---------- */
 
@@ -15,7 +18,7 @@ const HOLD_MS = 400;
 const REPEAT_MS = 90;
 
 /** As in phone-keyboard.css. */
-const ROWS = 5;
+const ROWS = 4;
 const COLUMN = 44;
 const SECTION_GAP = 20;
 
@@ -32,7 +35,102 @@ function recentEmoji(): string[] {
 
 type PanelProps = { field: TextField; words: KeyboardWords; language: KeyboardLanguage };
 
-export function EmojiPanel({ field, words, language, onKeys }: PanelProps & { onKeys: () => void }) {
+const NAMES: Record<KeyboardLanguage, () => Promise<{ EMOJI_NAMES: string }>> = {
+  en: () => import("../lib/keyboard-data/emoji-en"), ar: () => import("../lib/keyboard-data/emoji-ar"),
+  fa: () => import("../lib/keyboard-data/emoji-fa"), ur: () => import("../lib/keyboard-data/emoji-ur"),
+  tr: () => import("../lib/keyboard-data/emoji-tr"), fr: () => import("../lib/keyboard-data/emoji-fr"),
+  es: () => import("../lib/keyboard-data/emoji-es"), de: () => import("../lib/keyboard-data/emoji-de"),
+  it: () => import("../lib/keyboard-data/emoji-it"), pt: () => import("../lib/keyboard-data/emoji-pt"),
+  id: () => import("../lib/keyboard-data/emoji-id"), ru: () => import("../lib/keyboard-data/emoji-ru"),
+};
+const FOUND_LIMIT = 60;
+
+type Named = { emoji: string; names: readonly string[] };
+
+async function namedEmoji(language: KeyboardLanguage): Promise<Named[]> {
+  const [{ EMOJI }, own, english] = await Promise.all([import("../lib/emoji"), NAMES[language](), NAMES.en()]);
+  const lists = [...new Set([own.EMOJI_NAMES, english.EMOJI_NAMES])].map((names) => names.split("|"));
+  // The names are in the order of the emoji.
+  return Object.values(EMOJI).flatMap((list) => list.split(" ")).map((emoji, index) => ({
+    emoji,
+    names: lists.flatMap((names) => names[index]?.split(" ").map(wordKey) ?? []),
+  }));
+}
+
+/** Emoji with a name for every word of the search. Those called by it come before those about it. */
+function findEmoji(all: readonly Named[], search: string): string[] {
+  const terms = search.split(/\s+/).map(wordKey).filter(Boolean);
+  if (!terms.length) return [];
+  return all.flatMap(({ emoji, names }) => {
+    const places = terms.map((term) => {
+      const whole = names.indexOf(term);
+      const start = whole < 0 ? names.findIndex((name) => name.startsWith(term)) : -1;
+      return start < 0 ? whole : 100 + start;
+    });
+    return places.includes(-1) ? [] : [{ emoji, order: Math.max(...places) }];
+  }).sort((left, right) => left.order - right.order).slice(0, FOUND_LIMIT).map(({ emoji }) => emoji);
+}
+
+function noteRecent(emoji: string): void {
+  const recent = [emoji, ...recentEmoji().filter((entry) => entry !== emoji)];
+  writeStored(RECENT_KEY, recent.slice(0, RECENT_LIMIT).join(" "));
+}
+
+/** The iPhone's emoji search: the letters type into it, and the page's field keeps its place. */
+function EmojiSearch({ field, words, language, onClose }: PanelProps & { onClose: () => void }) {
+  const [own] = useState(createOwnField);
+  const [{ text, cursor }, setTyped] = useState({ text: "", cursor: 0 });
+  const [all, setAll] = useState<readonly Named[]>([]);
+  useEffect(() => {
+    let active = true;
+    void namedEmoji(language).then((named) => { if (active) setAll(named); }, () => undefined);
+    return () => { active = false; };
+  }, [language]);
+  useEffect(() => {
+    const read = () => setTyped({ text: own.value, cursor: own.selectionStart ?? own.value.length });
+    const done = (event: KeyboardEvent) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      onClose();
+    };
+    own.addEventListener("input", read);
+    own.addEventListener("keydown", done);
+    return () => {
+      own.removeEventListener("input", read);
+      own.removeEventListener("keydown", done);
+    };
+  }, [own, onClose]);
+  const found = useMemo(() => (text.trim() ? findEmoji(all, text) : recentEmoji()), [all, text]);
+
+  return (
+    <>
+      <div className="keyboard-search-head">
+        <div className="keyboard-search" role="status" aria-label={words.search} dir="auto">
+          <Icon name="search-line" size={17} />
+          {text ? <span>{text.slice(0, cursor)}<i />{text.slice(cursor)}</span> : <span><i /><small>{words.search}</small></span>}
+        </div>
+        <button type="button" tabIndex={-1} aria-label="Close emoji search" onClick={onClose}>
+          <Icon name="close" size={18} />
+        </button>
+      </div>
+      <div className="keyboard-found">
+        {found.map((emoji) => (
+          <button key={emoji} type="button" tabIndex={-1} onClick={() => { insertText(field, emoji); noteRecent(emoji); }}>{emoji}</button>
+        ))}
+        {!found.length && text.trim() !== "" && all.length > 0 && <p>{words.none}</p>}
+      </div>
+      <KeyboardKeys key={language} field={own} language={language} onEmoji={onClose} />
+    </>
+  );
+}
+
+export function EmojiPanel(props: PanelProps & { onKeys: () => void }) {
+  const [searching, setSearching] = useState(false);
+  const close = useCallback(() => setSearching(false), []);
+  return searching ? <EmojiSearch {...props} onClose={close} /> : <EmojiList {...props} onSearch={() => setSearching(true)} />;
+}
+
+function EmojiList({ field, words, language, onKeys, onSearch }: PanelProps & { onKeys: () => void; onSearch: () => void }) {
   const strip = useRef<HTMLDivElement>(null);
   const [lists, setLists] = useState<Lists>({});
   const [current, setCurrent] = useState<Group>("smileys");
@@ -69,12 +167,14 @@ export function EmojiPanel({ field, words, language, onKeys }: PanelProps & { on
   };
   const pick = (emoji: string) => {
     insertText(field, emoji);
-    const recent = [emoji, ...recentEmoji().filter((entry) => entry !== emoji)];
-    writeStored(RECENT_KEY, recent.slice(0, RECENT_LIMIT).join(" "));
+    noteRecent(emoji);
   };
 
   return (
     <div className="keyboard-panel keyboard-emoji">
+      <button type="button" tabIndex={-1} className="keyboard-search" dir="auto" onClick={onSearch}>
+        <Icon name="search-line" size={17} /><small>{words.search}</small>
+      </button>
       <div
         ref={strip}
         className="keyboard-emoji-strip"
@@ -205,6 +305,7 @@ export function LanguageMenu({ words, current, before, chosen, onPick, onPhone, 
 }) {
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, []);
+  const [corrects, setCorrects] = useState(correctsWords);
   const others = KEYBOARD_LANGUAGES.filter((entry) => entry !== current && entry !== before);
   return (
     <>
@@ -213,6 +314,15 @@ export function LanguageMenu({ words, current, before, chosen, onPick, onPhone, 
         <button type="button" tabIndex={-1} data-language="phone" data-chosen={chosen === "phone" || undefined} onClick={onPhone}>
           <span dir="auto">{words.phone}<small>{words.phoneNote}</small></span>
           <Icon name="keyboard" size={20} />
+        </button>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-pressed={corrects}
+          onClick={() => { setCorrectsWords(!corrects); setCorrects(!corrects); }}
+        >
+          <span dir="auto">{words.correct}</span>
+          {corrects && <Icon name="check" size={18} />}
         </button>
         {[...others, before, current].map((entry) => (
           <button

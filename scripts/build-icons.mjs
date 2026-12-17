@@ -38,6 +38,7 @@ const ICONS = {
   "fullscreen-exit": "fullscreen-exit-fill",
   "globe": "earth-4-line",
   "grin": "emoji-2-line",
+  "grin-on": "emoji-2-fill",
   "hamburger": "hamburger-fill",
   "heart": "heart-fill",
   "heart-outline": "heart-line",

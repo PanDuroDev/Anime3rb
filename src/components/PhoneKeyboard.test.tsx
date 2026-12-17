@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState, type FormEvent, type InputHTMLAttributes } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetClips, getClips, readClipboard } from "../lib/keyboard-clipboard";
-import { completions, forgetWords, knownWords, learnWord, wordBefore } from "../lib/keyboard-suggestions";
+import { setCorrectsWords } from "../lib/keyboard-correction";
+import { completions, correction, forgetWords, learnWord, loadWords, nextWords, wordBefore } from "../lib/keyboard-suggestions";
 import { capitals, KEYBOARD_LANGUAGES, keyboardRows, languageInfo } from "../lib/keyboard-layouts";
 import { closePhoneKeyboard } from "../lib/phone-keyboard";
 import { stopVoice } from "../lib/voice-typing";
@@ -29,6 +30,7 @@ function press(name: string, hold = 0) {
 }
 const type = (text: string) => Array.from(text).forEach((letter) => press(letter === " " ? "Space" : letter));
 
+beforeAll(async () => { await Promise.all([loadWords("en"), loadWords("ar"), loadWords("tr"), loadWords("fr")]); });
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
@@ -233,12 +235,13 @@ describe("as on the iPhone", () => {
   });
 
   it("finishes a word from the row above the letters", () => {
-    open();
+    open({ type: "search" });
     type("Nar");
     fireEvent.click(key("Naruto"));
     expect(field().value).toBe("Naruto ");
-    expect(screen.queryByRole("group", { name: "Suggestions" })).toBeNull();
     expect(key("Clipboard")).not.toBeNull();
+    fireEvent.click(key("shippuden"));
+    expect(field().value).toBe("Naruto shippuden ");
   });
 
   it("suggests nothing over passwords and addresses, and learns nothing from them", () => {
@@ -246,7 +249,7 @@ describe("as on the iPhone", () => {
     type("nar");
     expect(screen.queryByRole("group", { name: "Suggestions" })).toBeNull();
     type("uzzz x");
-    expect(knownWords("en")).not.toContain("naruzzz");
+    expect(completions("naruz", "en", false)).toEqual([]);
   });
 
   it("goes on deleting while the delete beside the emoji is held", async () => {
@@ -269,29 +272,132 @@ describe("suggestions", () => {
   });
 
   it("keeps the capitals a word was started with", () => {
-    const known = ["naruto"];
-    expect(completions(known, "nar", "en")).toEqual(["naruto"]);
-    expect(completions(known, "Nar", "en")).toEqual(["Naruto"]);
-    expect(completions(known, "NAR", "en")).toEqual(["NARUTO"]);
+    expect(completions("naru", "en", true)[0]).toBe("naruto");
+    expect(completions("Naru", "en", true)[0]).toBe("Naruto");
+    expect(completions("NARU", "en", true)[0]).toBe("NARUTO");
   });
 
   it("looks past the ways a letter is written, and corrects it", () => {
-    expect(completions(["أحمد", "أحمر"], "احمد", "ar")).toEqual(["أحمد"]);
-    expect(completions(["Pokémon"], "poke", "en")).toEqual(["Pokémon"]);
-    expect(completions(["naruto"], "naruto", "en")).toEqual([]);
+    expect(completions("احمد", "ar", false)[0]).toBe("أحمد");
+    expect(completions("naruto", "en", true)).not.toContain("naruto");
   });
 
   it("puts words typed before first, in their own language only", () => {
     learnWord("Narnia");
-    expect(completions(knownWords("en"), "nar", "en")[0]).toBe("Narnia");
-    expect(knownWords("ar")).not.toContain("Narnia");
+    expect(completions("nar", "en", true)[0]).toBe("Narnia");
+    expect(completions("nar", "ar", true)).not.toContain("Narnia");
   });
 
   it("forgets them when the profile changes", () => {
     render(<PhoneKeyboard />);
     learnWord("Narnia");
     window.dispatchEvent(new Event("anime3rb:accounts-change"));
-    expect(knownWords("en")).not.toContain("Narnia");
+    expect(completions("narni", "en", false)).toEqual([]);
+  });
+
+  it("offers the next word, and starts no sentences in a search", () => {
+    expect(nextWords("attack on ", "en", true)).toContain("titan");
+    expect(nextWords("thank ", "en", false)).toContain("you");
+    expect(nextWords("السلام ", "ar", false)).toContain("عليكم");
+    expect(nextWords("", "en", false)).toContain("I");
+    expect(nextWords("", "en", true)).toEqual([]);
+    learnWord("Kurogane", "thank");
+    expect(nextWords("thank ", "en", false)[0]).toBe("Kurogane");
+  });
+
+  it.each(KEYBOARD_LANGUAGES)("has words and emoji names for %s", async (language) => {
+    const [{ WORDS, NEXT }, { EMOJI_NAMES }, { EMOJI }] = await Promise.all([
+      import(`../lib/keyboard-data/${language}.ts`), import(`../lib/keyboard-data/emoji-${language}.ts`), import("../lib/emoji"),
+    ]);
+    expect(WORDS.split(" ").length).toBeGreaterThanOrEqual(3000);
+    expect(NEXT.startsWith("^ ")).toBe(true);
+    // One entry for each emoji, or the search would show the wrong ones.
+    expect(EMOJI_NAMES.split("|")).toHaveLength(Object.values(EMOJI).join(" ").split(" ").length);
+  });
+});
+
+describe("correcting", () => {
+  it.each([
+    ["teh", "en", "the"], ["becuase", "en", "because"], ["freind", "en", "friend"], ["Peopel", "en", "People"],
+    ["dont", "en", "don't"], ["im", "en", "I'm"], ["i", "en", "I"],
+    ["الى", "ar", "إلى"], ["cok", "tr", "çok"], ["meme", "fr", "même"],
+  ] as const)("%s in %s becomes %s", (typed, language, meant) => {
+    expect(correction(typed, language, false)).toBe(meant);
+  });
+
+  it.each([
+    ["well", "en"], ["its", "en"], ["ill", "en"], ["naruto", "en"], ["iPhone", "en"], ["kurogane", "en"], ["USA", "en"],
+    ["علي", "ar"], ["على", "ar"], ["كوروغاني", "ar"],
+  ] as const)("leaves %s in %s", (typed, language) => {
+    expect(correction(typed, language, false)).toBeNull();
+  });
+
+  it("corrects on a space, and brings the word back with Delete for good", () => {
+    open({ autoCapitalize: "none" });
+    type("becuase");
+    expect(key("because").dataset.corrects).toBe("true");
+    type(" ");
+    expect(field().value).toBe("because ");
+    press("Delete");
+    expect(field().value).toBe("becuase");
+    type(" ");
+    expect(field().value).toBe("becuase ");
+  });
+
+  it("keeps the word when its own row entry is pressed", () => {
+    open({ autoCapitalize: "none" });
+    type("becuase");
+    fireEvent.click(key("\u201cbecuase\u201d"));
+    expect(field().value).toBe("becuase ");
+  });
+
+  it("puts punctuation next to a word from the row", () => {
+    open({ autoCapitalize: "none" });
+    type("becuase");
+    fireEvent.click(key("because"));
+    press("Numbers");
+    press(",");
+    expect(field().value).toBe("because,");
+  });
+
+  it("does nothing when it is off, or where the page says so", () => {
+    setCorrectsWords(false);
+    open({ autoCapitalize: "none" });
+    type("becuase ");
+    expect(field().value).toBe("becuase ");
+    cleanup();
+    setCorrectsWords(true);
+    open({ autoCapitalize: "none", autoCorrect: "off" });
+    type("becuase ");
+    expect(field().value).toBe("becuase ");
+  });
+
+  it("never changes what is searched for when Search is pressed", () => {
+    render(<><form onSubmit={(event) => event.preventDefault()}><Field type="search" autoCapitalize="none" /></form><PhoneKeyboard /></>);
+    act(() => field().focus());
+    type("becuase");
+    press("Search");
+    expect(field().value).toBe("becuase");
+  });
+});
+
+describe("emoji search", () => {
+  it("types into the search and puts the emoji in the page's field", async () => {
+    vi.useRealTimers();
+    open({ autoCapitalize: "none" });
+    type("ab");
+    press("Emoji");
+    fireEvent.click(await screen.findByRole("button", { name: "Search Emoji" }));
+    type("pizza");
+    expect(field().value).toBe("ab");
+    expect(document.activeElement).toBe(field());
+    fireEvent.click(await screen.findByRole("button", { name: "\u{1F355}" }));
+    expect(field().value).toBe("ab\u{1F355}");
+    "pizza".split("").forEach(() => press("Delete"));
+    type("zzzz");
+    expect(await screen.findByText("No Emoji Found")).not.toBeNull();
+    fireEvent.click(key("Close emoji search"));
+    expect(key("Search Emoji")).not.toBeNull();
   });
 });
 

@@ -5,6 +5,7 @@ import {
 import {
   deleteBack, fieldKind, insertText, moveCursor, pressReturn, returnAction, startsSentence, textBefore, type TextField,
 } from "../lib/keyboard-typing";
+import { dropSuggestedSpace, finishWord, undoCorrection } from "../lib/keyboard-correction";
 import { Icon, type IconName } from "./Icon";
 import { choiceAt, KeyboardBalloon, type HeldKey } from "./KeyboardBalloon";
 
@@ -116,7 +117,13 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
   const shown = (text: string) => (now.current.shift === "off" ? text : capitals(language, text));
 
   const type = (text: string) => {
-    insertText(field, shown(text));
+    const typed = shown(text);
+    if (/^[.,!?;:،؟؛۔…]$/.test(typed)) {
+      dropSuggestedSpace(field);
+      finishWord(field, language, typed);
+    } else {
+      insertText(field, typed);
+    }
     if (now.current.plane !== "numbers" && now.current.plane !== "symbols") return;
     // As on the iPhone, an apostrophe goes back to the letters, and so does a space after a symbol.
     if (text === "'") goTo("letters");
@@ -130,7 +137,7 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
       deleteBack(field);
       insertText(field, ". ");
     } else {
-      insertText(field, " ");
+      finishWord(field, language, " ");
     }
     if (now.current.symbolTyped) goTo("letters");
   };
@@ -147,7 +154,7 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
 
   const remove = (count: number) => {
     const words = count > REPEATS_BEFORE_WORDS;
-    deleteBack(field, words);
+    if (count > 0 || !undoCorrection(field)) deleteBack(field, words);
     const wait = count === 0 ? HOLD_MS : words ? WORD_REPEAT_MS : REPEAT_MS;
     if (touch.current) touch.current.timer = window.setTimeout(() => remove(count + 1), wait);
   };
@@ -237,7 +244,7 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
     if (current.tracking) {
       const steps = Math.trunc((event.clientX - current.x) / TRACK_STEP);
       current.x += steps * TRACK_STEP;
-      for (let step = 0; step < Math.abs(steps); step += 1) moveCursor(steps > 0 ? "right" : "left");
+      for (let step = 0; step < Math.abs(steps); step += 1) moveCursor(field, steps > 0 ? "right" : "left");
       return;
     }
     const open = now.current.held;
@@ -259,7 +266,7 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
 
   /** Screen readers press a key without a finger on it. */
   const onPress = (key: KeyboardKey) => {
-    if (key.kind === "delete") deleteBack(field);
+    if (key.kind === "delete") { if (!undoCorrection(field)) deleteBack(field); }
     else if (key.kind === "shift") pressShift();
     else if (key.kind === "plane" && key.to) goTo(key.to);
     else commit(key);
@@ -284,8 +291,8 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
         : shown(key.text);
       case "plane": return key.label;
       case "shift": return <Icon name={shift === "off" ? "shift" : "shift-on"} size={22} />;
-      case "delete": return <Icon name={held?.key.id === key.id ? "backspace-on" : "backspace"} size={24} />;
-      case "emoji": return <Icon name="grin" size={25} />;
+      case "delete": return <Icon name={held?.key.id === key.id ? "backspace-on" : "backspace"} size={23} />;
+      case "emoji": return <><Icon name="grin" size={23} /><Icon name="grin-on" size={23} /></>;
       case "return": return <Icon name={RETURN_ICONS[action]} size={22} />;
       // The language's name shows for a moment; its code stays in the corner.
       case "space": return (

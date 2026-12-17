@@ -68,7 +68,22 @@ export function startsSentence(field: TextField): boolean {
   return /(^|[.!?؟]\s+|\n)$/.test(textBefore(field));
 }
 
-const canCommand = () => typeof document.execCommand === "function";
+/** Marks the emoji search, which is typed in while the page's field keeps the focus. */
+const OWN = "data-keyboard-own";
+
+export function createOwnField(): HTMLInputElement {
+  const field = document.createElement("input");
+  field.setAttribute(OWN, "");
+  field.setAttribute("autocapitalize", "none");
+  field.setAttribute("autocorrect", "off");
+  return field;
+}
+const isOwn = (field: TextField) => field.hasAttribute(OWN);
+
+const canCommand = (field: TextField) => !isOwn(field) && typeof document.execCommand === "function";
+const focusField = (field: TextField) => {
+  if (!isOwn(field) && document.activeElement !== field) field.focus({ preventScroll: true });
+};
 
 /** Where the browser has no editing commands: the same change, with the event React listens for. */
 function replace(field: TextField, from: number, to: number, text: string, inputType: string): void {
@@ -89,8 +104,8 @@ export function insertText(field: TextField, text: string): void {
   // A one-line field has no room for line breaks from the clipboard.
   const clean = field instanceof HTMLTextAreaElement ? text : text.replace(/\s*[\r\n]+\s*/g, " ");
   if (!clean) return;
-  if (document.activeElement !== field) field.focus({ preventScroll: true });
-  if (canCommand()) document.execCommand("insertText", false, clean);
+  focusField(field);
+  if (canCommand(field)) document.execCommand("insertText", false, clean);
   else replace(field, ...selection(field), clean, "insertText");
 }
 
@@ -99,13 +114,14 @@ export function replaceBefore(field: TextField, length: number, text: string): v
   const end = field.selectionStart;
   if (end === null) return;
   field.setSelectionRange(end - length, end);
-  insertText(field, text);
+  if (text) insertText(field, text);
+  else deleteBack(field);
 }
 
 export function deleteBack(field: TextField, word = false): void {
-  if (document.activeElement !== field) field.focus({ preventScroll: true });
+  focusField(field);
   let [from, to] = selection(field);
-  if (canCommand()) {
+  if (canCommand(field)) {
     if (word && from === to) window.getSelection()?.modify("extend", "backward", "word");
     document.execCommand("delete");
     return;
@@ -119,7 +135,13 @@ export function deleteBack(field: TextField, word = false): void {
 }
 
 /** Moves the cursor one letter towards the left or right of the screen. */
-export function moveCursor(direction: "left" | "right"): void {
+export function moveCursor(field: TextField, direction: "left" | "right"): void {
+  if (isOwn(field)) {
+    const place = Math.max(0, (field.selectionStart ?? 0) + (direction === "left" ? -1 : 1));
+    field.setSelectionRange(place, place);
+    field.dispatchEvent(new Event("input"));
+    return;
+  }
   window.getSelection()?.modify("move", direction, "character");
 }
 
@@ -131,7 +153,7 @@ export function pressReturn(field: TextField): void {
   field.dispatchEvent(new KeyboardEvent("keyup", enter));
   if (handled) return;
   if (action === "return") {
-    if (canCommand()) document.execCommand("insertLineBreak");
+    if (canCommand(field)) document.execCommand("insertLineBreak");
     else replace(field, ...selection(field), "\n", "insertLineBreak");
     return;
   }
