@@ -94,6 +94,14 @@ export function insertText(field: TextField, text: string): void {
   else replace(field, ...selection(field), clean, "insertText");
 }
 
+/** Puts a text in place of what is just before the cursor. */
+export function replaceBefore(field: TextField, length: number, text: string): void {
+  const end = field.selectionStart;
+  if (end === null) return;
+  field.setSelectionRange(end - length, end);
+  insertText(field, text);
+}
+
 export function deleteBack(field: TextField, word = false): void {
   if (document.activeElement !== field) field.focus({ preventScroll: true });
   let [from, to] = selection(field);

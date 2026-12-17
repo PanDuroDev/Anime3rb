@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { forgetClips, getClips, readClipboard, subscribeClips } from "../lib/keyboard-clipboard";
 import { KEYBOARD_LANGUAGES, languageInfo, lettersLabel, type KeyboardLanguage } from "../lib/keyboard-layouts";
 import { deleteBack, insertText, type TextField } from "../lib/keyboard-typing";
 import { readStored, writeStored, type KeyboardWords } from "../lib/keyboard-words";
-import { openPhonesKeyboard } from "../lib/phone-keyboard";
 import { Icon, type IconName } from "./Icon";
 
 /* ---------- Emoji ---------- */
@@ -11,13 +10,17 @@ import { Icon, type IconName } from "./Icon";
 const RECENT_KEY = "kurogane-keyboard-emoji";
 const RECENT_LIMIT = 30;
 
+/** A held delete starts to repeat after the first, and goes on at the second. */
+const HOLD_MS = 400;
+const REPEAT_MS = 90;
+
 /** As in phone-keyboard.css. */
-const ROWS = 4;
-const COLUMN = 42;
+const ROWS = 5;
+const COLUMN = 44;
 const SECTION_GAP = 20;
 
 const GROUPS = [
-  ["recent", "history"], ["smileys", "emoji"], ["nature", "leaf"], ["food", "hamburger"], ["activity", "football"],
+  ["recent", "history"], ["smileys", "grin"], ["nature", "leaf"], ["food", "hamburger"], ["activity", "football"],
   ["travel", "car"], ["objects", "bulb"], ["symbols", "heart-outline"], ["flags", "flag"],
 ] as const satisfies readonly (readonly [string, IconName])[];
 type Group = (typeof GROUPS)[number][0];
@@ -46,6 +49,16 @@ export function EmojiPanel({ field, words, language, onKeys }: PanelProps & { on
     });
     return () => { active = false; };
   }, []);
+
+  // Held, it goes on deleting, as the key under the letters does.
+  const deleting = useRef(0);
+  const stop = () => window.clearTimeout(deleting.current);
+  const remove = (wait: number) => {
+    deleteBack(field);
+    stop();
+    deleting.current = window.setTimeout(() => remove(REPEAT_MS), wait);
+  };
+  useEffect(() => stop, []);
 
   const groups = GROUPS.filter(([id]) => lists[id]?.length);
   const section = (id: Group) => strip.current?.querySelector<HTMLElement>(`[data-group="${id}"]`);
@@ -107,7 +120,17 @@ export function EmojiPanel({ field, words, language, onKeys }: PanelProps & { on
             <Icon name={icon} size={19} />
           </button>
         ))}
-        <button type="button" tabIndex={-1} aria-label="Delete" onClick={() => deleteBack(field)}>
+        <button
+          type="button"
+          tabIndex={-1}
+          className="keyboard-emoji-delete"
+          aria-label="Delete"
+          onPointerDown={() => remove(HOLD_MS)}
+          onPointerUp={stop}
+          onPointerCancel={stop}
+          // Screen readers press it without a finger.
+          onClick={(event) => { if (event.detail === 0) deleteBack(field); }}
+        >
           <Icon name="backspace" size={22} />
         </button>
       </div>
@@ -123,13 +146,16 @@ async function pasteInto(field: TextField): Promise<void> {
   if (first) insertText(field, first.text);
 }
 
-export function ClipboardPanel({ field, words, language }: PanelProps) {
+export function ClipboardPanel({ field, words, language, onKeys }: PanelProps & { onKeys: () => void }) {
   const clips = useSyncExternalStore(subscribeClips, getClips);
   // The browser does not copy out of password fields either.
   const hidden = field.type === "password";
   return (
     <div className="keyboard-panel keyboard-clipboard" dir={language === "ar" ? "rtl" : "ltr"}>
       <div className="keyboard-tools">
+        <button type="button" tabIndex={-1} aria-label="Letters" onClick={onKeys}>
+          <Icon name="keyboard" size={20} /><span>{lettersLabel(language)}</span>
+        </button>
         <button type="button" tabIndex={-1} onClick={() => field.select()}>
           <Icon name="select-all" size={20} /><span>{words.all}</span>
         </button>
@@ -166,25 +192,44 @@ export function ClipboardPanel({ field, words, language }: PanelProps) {
 
 /* ---------- Languages ---------- */
 
-export function LanguagePanel({ field, words, language, onPick }: PanelProps & { onPick: (language: KeyboardLanguage) => void }) {
+/** The iPhone's list over the globe. The two in use are last, next to the finger. */
+export function LanguageMenu({ words, current, before, chosen, onPick, onPhone, onClose }: {
+  words: KeyboardWords;
+  current: KeyboardLanguage;
+  before: KeyboardLanguage;
+  /** The row under a finger that came from the globe. */
+  chosen: string | null;
+  onPick: (language: KeyboardLanguage) => void;
+  onPhone: () => void;
+  onClose: () => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, []);
+  const others = KEYBOARD_LANGUAGES.filter((entry) => entry !== current && entry !== before);
   return (
-    <div className="keyboard-panel keyboard-languages">
-      {KEYBOARD_LANGUAGES.map((entry) => (
-        <button
-          key={entry}
-          type="button"
-          tabIndex={-1}
-          lang={entry}
-          aria-pressed={entry === language}
-          onClick={() => onPick(entry)}
-        >
-          {languageInfo(entry).name}
+    <>
+      <div className="keyboard-menu-away" onClick={onClose} />
+      <div ref={list} className="keyboard-menu">
+        <button type="button" tabIndex={-1} data-language="phone" data-chosen={chosen === "phone" || undefined} onClick={onPhone}>
+          <span dir="auto">{words.phone}<small>{words.phoneNote}</small></span>
+          <Icon name="keyboard" size={20} />
         </button>
-      ))}
-      <button type="button" tabIndex={-1} className="keyboard-phones" onClick={() => openPhonesKeyboard(field)}>
-        <Icon name="keyboard" size={22} />
-        <span dir="auto">{words.phone}<small>{words.phoneNote}</small></span>
-      </button>
-    </div>
+        {[...others, before, current].map((entry) => (
+          <button
+            key={entry}
+            type="button"
+            tabIndex={-1}
+            lang={entry}
+            data-language={entry}
+            data-chosen={chosen === entry || undefined}
+            aria-pressed={entry === current}
+            onClick={() => onPick(entry)}
+          >
+            <span>{languageInfo(entry).name}</span>
+            {entry === current && <Icon name="check" size={18} />}
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

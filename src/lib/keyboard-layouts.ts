@@ -34,7 +34,6 @@ type Layout = {
   name: string;
   /** For capitals and for typing by voice. */
   tag: string;
-  space: string;
   letters: readonly [string, string, string];
   /** Written right to left, with no capitals. */
   arabic?: boolean;
@@ -49,27 +48,27 @@ const PERSIAN = "۱۲۳۴۵۶۷۸۹۰";
 const QWERTY = ["qwertyuiop", "asdfghjkl", "zxcvbnm"] as const;
 
 const LAYOUTS: Record<KeyboardLanguage, Layout> = {
-  en: { name: "English", tag: "en-US", space: "space", letters: QWERTY },
+  en: { name: "English", tag: "en-US", letters: QWERTY },
   ar: {
-    name: "العربية", tag: "ar-SA", space: "مسافة", letters: ["ضصثقفغعهخحج", "شسيبلاتنمكة", "ءظطذدزروى"],
+    name: "العربية", tag: "ar-SA", letters: ["ضصثقفغعهخحج", "شسيبلاتنمكة", "ءظطذدزروى"],
     arabic: true, digits: EASTERN, currency: "﷼", abc: "أ‌ب‌ج",
   },
   fa: {
-    name: "فارسی", tag: "fa-IR", space: "فاصله", letters: ["ضصثقفغعهخحج", "شسیبلاتنمکگ", "ظطزرذدپوچ"],
+    name: "فارسی", tag: "fa-IR", letters: ["ضصثقفغعهخحج", "شسیبلاتنمکگ", "ظطزرذدپوچ"],
     arabic: true, digits: PERSIAN, currency: "﷼", abc: "ا‌ب‌پ",
   },
   ur: {
-    name: "اردو", tag: "ur-PK", space: "وقفہ", letters: ["طصھدٹپتبجح", "مورنلہاکیے", "قفعسشغزخچگں"],
+    name: "اردو", tag: "ur-PK", letters: ["طصھدٹپتبجح", "مورنلہاکیے", "قفعسشغزخچگں"],
     arabic: true, abc: "ا‌ب‌پ",
   },
-  tr: { name: "Türkçe", tag: "tr-TR", space: "boşluk", letters: ["qwertyuıopğü", "asdfghjklşi", "zxcvbnmöç"], currency: "₺" },
-  fr: { name: "Français", tag: "fr-FR", space: "espace", letters: ["azertyuiop", "qsdfghjklm", "wxcvbn'"], currency: "€" },
-  es: { name: "Español", tag: "es-ES", space: "espacio", letters: ["qwertyuiop", "asdfghjklñ", "zxcvbnm"], currency: "€" },
-  de: { name: "Deutsch", tag: "de-DE", space: "Leerzeichen", letters: ["qwertzuiopü", "asdfghjklöä", "yxcvbnm"], currency: "€" },
-  it: { name: "Italiano", tag: "it-IT", space: "spazio", letters: QWERTY, currency: "€" },
-  pt: { name: "Português", tag: "pt-BR", space: "espaço", letters: QWERTY },
-  id: { name: "Indonesia", tag: "id-ID", space: "spasi", letters: QWERTY },
-  ru: { name: "Русский", tag: "ru-RU", space: "пробел", letters: ["йцукенгшщзх", "фывапролджэ", "ячсмитьбю"], currency: "₽", abc: "АБВ" },
+  tr: { name: "Türkçe", tag: "tr-TR", letters: ["qwertyuıopğü", "asdfghjklşi", "zxcvbnmöç"], currency: "₺" },
+  fr: { name: "Français", tag: "fr-FR", letters: ["azertyuiop", "qsdfghjklm", "wxcvbn'"], currency: "€" },
+  es: { name: "Español", tag: "es-ES", letters: ["qwertyuiop", "asdfghjklñ", "zxcvbnm"], currency: "€" },
+  de: { name: "Deutsch", tag: "de-DE", letters: ["qwertzuiopü", "asdfghjklöä", "yxcvbnm"], currency: "€" },
+  it: { name: "Italiano", tag: "it-IT", letters: QWERTY, currency: "€" },
+  pt: { name: "Português", tag: "pt-BR", letters: QWERTY },
+  id: { name: "Indonesia", tag: "id-ID", letters: QWERTY },
+  ru: { name: "Русский", tag: "ru-RU", letters: ["йцукенгшщзх", "фывапролджэ", "ячсмитьбю"], currency: "₽", abc: "АБВ" },
 };
 
 export const KEYBOARD_LANGUAGES = Object.keys(LAYOUTS) as KeyboardLanguage[];

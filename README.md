@@ -143,6 +143,8 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 
 ### Keyboard (Android)
 - The app has its own keyboard, drawn after the iPhone's, with numbers, symbols, emoji and a clipboard.
+- **Suggestions** finish the word being typed, in English and Arabic, from common words, the titles in your lists and
+  the words typed since the app was opened. They are never saved, and passwords and addresses are left out.
 - **12 languages**: English, Arabic, Persian, Urdu, Turkish, French, Spanish, German, Italian, Portuguese,
   Indonesian and Russian. The globe switches between the last two used. Holding it opens the whole list, which can
   also open the phone's own keyboard for any other language.

@@ -12,6 +12,7 @@ import { createRequire } from "node:module";
 const ICONS = {
   "arrow-right": "arrow-right-fill",
   "backspace": "delete-back-line",
+  "backspace-on": "delete-back-fill",
   "bookmark": "bookmark-fill",
   "bulb": "bulb-fill",
   "calendar": "calendar-fill",
@@ -36,6 +37,7 @@ const ICONS = {
   "fullscreen": "fullscreen-fill",
   "fullscreen-exit": "fullscreen-exit-fill",
   "globe": "earth-4-line",
+  "grin": "emoji-2-line",
   "hamburger": "hamburger-fill",
   "heart": "heart-fill",
   "heart-outline": "heart-line",
@@ -68,6 +70,7 @@ const ICONS = {
   "rewind-back-10": "rewind-backward-10-fill",
   "rewind-forward-10": "rewind-forward-10-fill",
   "search": "search-fill",
+  "search-line": "search-line",
   "select-all": "multiselect-line",
   "settings": "settings-3-fill",
   "shift": "large-arrow-up-line",

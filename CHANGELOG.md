@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Keyboard (Android), closer to the iPhone's:** keys of one colour with iOS 26's sizes, a space bar with only the language's code, and new balloons and icons.
+  - **Suggestions:** the row above the letters finishes the word you are typing, in English and Arabic, with your lists' titles and the words you typed since the app was opened. What you type is never saved. Passwords and addresses get none.
+  - Holding the globe opens a list of languages over it. Slide to one without letting go.
+  - The clipboard and the button that hides the keyboard are above the letters when there are no suggestions.
+  - Search waits until there is something to search for, capitals follow the cursor, and a held delete repeats beside the emoji too.
+  - A field that was ready for typing before the keyboard had loaded opened the phone's keyboard. It now opens the app's.
+
 ## 1.2.1 — 2026-12-17
 
 - **The app opens faster:** Home shows what it showed last time, then swaps in the new answer. If the provider doesn't answer, it stays, with a Try again button. The first start after the update still waits for the provider.

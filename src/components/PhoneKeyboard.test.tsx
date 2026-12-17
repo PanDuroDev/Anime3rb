@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetClips, getClips, readClipboard } from "../lib/keyboard-clipboard";
+import { completions, forgetWords, knownWords, learnWord, wordBefore } from "../lib/keyboard-suggestions";
 import { capitals, KEYBOARD_LANGUAGES, keyboardRows, languageInfo } from "../lib/keyboard-layouts";
 import { closePhoneKeyboard } from "../lib/phone-keyboard";
 import { stopVoice } from "../lib/voice-typing";
@@ -32,6 +33,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
   forgetClips();
+  forgetWords();
 });
 afterEach(() => {
   act(() => { stopVoice(); closePhoneKeyboard(); });
@@ -195,6 +197,101 @@ describe("PhoneKeyboard", () => {
     rerender(<><PhoneKeyboard key="keyboard" /></>);
     act(() => { vi.advanceTimersByTime(400); });
     expect(keyboard()).toBeNull();
+  });
+});
+
+describe("as on the iPhone", () => {
+  it("opens for a field that had the focus before the keyboard loaded", () => {
+    const { rerender } = render(<Field key="field" />);
+    act(() => field().focus());
+    rerender(<><Field key="field" /><PhoneKeyboard /></>);
+    expect(keyboard()).not.toBeNull();
+    expect(field().getAttribute("inputmode")).toBe("none");
+  });
+
+  it("has nothing to search for in an empty field", () => {
+    const onSubmit = vi.fn((event: FormEvent) => event.preventDefault());
+    render(<><form onSubmit={onSubmit}><Field type="search" /><button type="submit">Send</button></form><PhoneKeyboard /></>);
+    act(() => field().focus());
+    press("Search");
+    expect(onSubmit).not.toHaveBeenCalled();
+    type("A");
+    press("Search");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers capitals where the cursor is, and keeps a shift pressed by hand", () => {
+    open();
+    type("Abc");
+    expect(key("Shift").getAttribute("aria-pressed")).toBe("false");
+    act(() => { field().setSelectionRange(0, 0); document.dispatchEvent(new Event("selectionchange")); });
+    expect(key("Shift").getAttribute("aria-pressed")).toBe("true");
+    act(() => { field().setSelectionRange(2, 2); document.dispatchEvent(new Event("selectionchange")); });
+    press("Shift");
+    act(() => { document.dispatchEvent(new Event("selectionchange")); });
+    expect(key("Shift").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("finishes a word from the row above the letters", () => {
+    open();
+    type("Nar");
+    fireEvent.click(key("Naruto"));
+    expect(field().value).toBe("Naruto ");
+    expect(screen.queryByRole("group", { name: "Suggestions" })).toBeNull();
+    expect(key("Clipboard")).not.toBeNull();
+  });
+
+  it("suggests nothing over passwords and addresses, and learns nothing from them", () => {
+    open({ type: "password" });
+    type("nar");
+    expect(screen.queryByRole("group", { name: "Suggestions" })).toBeNull();
+    type("uzzz x");
+    expect(knownWords("en")).not.toContain("naruzzz");
+  });
+
+  it("goes on deleting while the delete beside the emoji is held", async () => {
+    open({ autoCapitalize: "none" });
+    type("abcdef");
+    press("Emoji");
+    fireEvent.pointerDown(key("Delete"), { pointerId: 1, button: 0 });
+    act(() => { vi.advanceTimersByTime(400 + 90 + 10); });
+    fireEvent.pointerUp(key("Delete"), { pointerId: 1 });
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(field().value).toBe("abc");
+  });
+});
+
+describe("suggestions", () => {
+  it("finds the word before the cursor", () => {
+    expect(wordBefore("one pie")).toBe("pie");
+    expect(wordBefore("one ")).toBe("");
+    expect(wordBefore("ون بي")).toBe("بي");
+  });
+
+  it("keeps the capitals a word was started with", () => {
+    const known = ["naruto"];
+    expect(completions(known, "nar", "en")).toEqual(["naruto"]);
+    expect(completions(known, "Nar", "en")).toEqual(["Naruto"]);
+    expect(completions(known, "NAR", "en")).toEqual(["NARUTO"]);
+  });
+
+  it("looks past the ways a letter is written, and corrects it", () => {
+    expect(completions(["أحمد", "أحمر"], "احمد", "ar")).toEqual(["أحمد"]);
+    expect(completions(["Pokémon"], "poke", "en")).toEqual(["Pokémon"]);
+    expect(completions(["naruto"], "naruto", "en")).toEqual([]);
+  });
+
+  it("puts words typed before first, in their own language only", () => {
+    learnWord("Narnia");
+    expect(completions(knownWords("en"), "nar", "en")[0]).toBe("Narnia");
+    expect(knownWords("ar")).not.toContain("Narnia");
+  });
+
+  it("forgets them when the profile changes", () => {
+    render(<PhoneKeyboard />);
+    learnWord("Narnia");
+    window.dispatchEvent(new Event("anime3rb:accounts-change"));
+    expect(knownWords("en")).not.toContain("Narnia");
   });
 });
 

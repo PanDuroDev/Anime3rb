@@ -14,13 +14,15 @@ const HOLD_MS = 400;
 const REPEAT_MS = 90;
 const WORD_REPEAT_MS = 240;
 const REPEATS_BEFORE_WORDS = 20;
+/** The balloon of a quick tap stays this long, or it would not be seen. */
+const BALLOON_MS = 70;
 const DOUBLE_TAP_MS = 350;
 const DOUBLE_SPACE_MS = 700;
 /** Finger travel that moves the cursor by one letter. */
 const TRACK_STEP = 9;
 
 const RETURN_ICONS: Record<ReturnAction, IconName> = {
-  search: "search", go: "arrow-right", next: "arrow-right", done: "check", return: "return",
+  search: "search-line", go: "arrow-right", next: "arrow-right", done: "check", return: "return",
 };
 const RETURN_NAMES: Record<ReturnAction, string> = {
   search: "Search", go: "Go", next: "Next", done: "Done", return: "Return",
@@ -28,6 +30,9 @@ const RETURN_NAMES: Record<ReturnAction, string> = {
 const PLANE_NAMES: Record<KeyboardPlane, string> = {
   letters: "Letters", numbers: "Numbers", symbols: "Symbols", pad: "Numbers",
 };
+
+/** The letters under the digits of the number pad. */
+const PAD_LETTERS = ["", "", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"];
 
 type Shift = "off" | "once" | "lock";
 
@@ -54,6 +59,9 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
   const [shift, setShift] = useState<Shift>(() => (startsSentence(field) ? "once" : "off"));
   const [held, setHeld] = useState<HeldKey | null>(null);
   const [tracking, setTracking] = useState(false);
+  const [empty, setEmpty] = useState(() => !field.value);
+  // As on the iPhone, there is nothing to search for yet.
+  const idle = action === "search" && empty;
   const rows = useMemo(() => keyboardRows(language, plane, kind), [language, plane, kind]);
   const touch = useRef<Touch | null>(null);
   const last = useRef({ id: "", at: 0 });
@@ -66,19 +74,44 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
     setPlane(next);
   };
   const turnShift = (next: Shift) => { now.current.shift = next; setShift(next); };
-  const hold = (next: HeldKey | null) => { now.current.held = next; setHeld(next); };
+  const lingering = useRef(0);
+  const hold = (next: HeldKey | null) => {
+    const before = now.current.held;
+    now.current.held = next;
+    window.clearTimeout(lingering.current);
+    if (!next && before?.key.kind === "char" && !before.more) {
+      lingering.current = window.setTimeout(() => setHeld(null), BALLOON_MS);
+    } else {
+      setHeld(next);
+    }
+  };
 
   useEffect(() => {
     goTo(firstPlane);
     turnShift(startsSentence(field) ? "once" : "off");
-    // Capitals follow the text, also when the app clears the field.
+    const place = () => `${field.selectionStart} ${field.value}`;
+    let last = place();
+    setEmpty(!field.value);
+    // Capitals follow the text and the cursor, but a shift pressed by hand stays.
     const follow = () => {
+      const next = place();
+      if (next === last) return;
+      last = next;
+      setEmpty(!field.value);
       if (now.current.shift !== "lock") turnShift(startsSentence(field) ? "once" : "off");
     };
     field.addEventListener("input", follow);
-    return () => field.removeEventListener("input", follow);
+    document.addEventListener("selectionchange", follow);
+    return () => {
+      field.removeEventListener("input", follow);
+      document.removeEventListener("selectionchange", follow);
+    };
   }, [field, firstPlane]);
-  useEffect(() => () => { window.clearTimeout(touch.current?.timer); touch.current = null; }, []);
+  useEffect(() => () => {
+    window.clearTimeout(touch.current?.timer);
+    window.clearTimeout(lingering.current);
+    touch.current = null;
+  }, []);
 
   const shown = (text: string) => (now.current.shift === "off" ? text : capitals(language, text));
 
@@ -107,7 +140,7 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
     const open = now.current.held;
     if (key.kind === "char") type(open?.more ? [key.text, ...key.more][open.choice] : key.text);
     else if (key.kind === "space") space();
-    else if (key.kind === "return") pressReturn(field);
+    else if (key.kind === "return") { if (field.value || action !== "search") pressReturn(field); }
     else if (key.kind === "emoji") onEmoji();
     last.current = { id: key.id, at: performance.now() };
   };
@@ -246,17 +279,19 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
 
   const keyFace = (key: KeyboardKey) => {
     switch (key.kind) {
-      case "char": return shown(key.text);
+      case "char": return plane === "pad"
+        ? <>{key.text}<small>{PAD_LETTERS[Number(key.text)]}</small></>
+        : shown(key.text);
       case "plane": return key.label;
       case "shift": return <Icon name={shift === "off" ? "shift" : "shift-on"} size={22} />;
-      case "delete": return <Icon name="backspace" size={23} />;
-      case "emoji": return <Icon name="emoji" size={24} />;
+      case "delete": return <Icon name={held?.key.id === key.id ? "backspace-on" : "backspace"} size={24} />;
+      case "emoji": return <Icon name="grin" size={25} />;
       case "return": return <Icon name={RETURN_ICONS[action]} size={22} />;
-      // The language's name shows for a moment, then the usual label.
+      // The language's name shows for a moment; its code stays in the corner.
       case "space": return (
         <>
           <i className="keyboard-language">{languageInfo(language).name}</i>
-          <i className="keyboard-space">{languageInfo(language).space}</i>
+          <i className="keyboard-code">{language.toUpperCase()}</i>
         </>
       );
     }
@@ -267,7 +302,7 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
     `is-${key.kind}`,
     held?.key.id === key.id ? "is-held" : "",
     key.kind === "shift" && shift === "lock" ? "is-locked" : "",
-    key.kind === "return" && action !== "return" ? "is-action" : "",
+    key.kind === "return" && action !== "return" && !idle ? "is-action" : "",
   ].filter(Boolean).join(" ");
 
   // The iPhone shows no balloons over a password, where others could read along.
@@ -279,6 +314,7 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
       className={`keyboard-keys${tracking ? " is-tracking" : ""}`}
       data-script={languageInfo(language).arabic ? "arabic" : undefined}
       data-plane={plane}
+      data-capitals={shift === "off" ? undefined : ""}
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={(event) => onEnd(event, true)}
@@ -295,6 +331,7 @@ export default function KeyboardKeys({ field, language, onEmoji }: {
               className={keyClass(key)}
               style={{ flexGrow: key.width }}
               aria-label={keyName(key)}
+              aria-disabled={key.kind === "return" && idle ? true : undefined}
               aria-pressed={key.kind === "shift" ? shift !== "off" : undefined}
               onClick={(event) => { if (event.detail === 0) onPress(key); }}
             >
