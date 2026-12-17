@@ -135,6 +135,8 @@ pub fn run() {
             episode_page::episode_page_open,
             episode_page::episode_page_wish,
             episode_page::episode_page_close,
+            episode_page::episode_page_place,
+            episode_page::episode_page_run,
             provider_downloads::episode_save,
             provider_downloads::episode_save_cancel,
             scrape::thumbnail_info,

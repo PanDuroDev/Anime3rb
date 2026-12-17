@@ -38,6 +38,8 @@ export function DailymotionPage(props: Props) {
   const wish: EpisodePageWish = {
     title,
     controls: appControls,
+    // In a window of its own the page draws the app's buttons itself.
+    bar: appControls,
     next: Boolean(onNext),
     fade: sleep?.fading ? sleepVolume(1, sleep) : null,
   };
@@ -90,7 +92,7 @@ export function DailymotionPage(props: Props) {
 
   useEffect(() => {
     page.current?.update(wishRef.current);
-  }, [wish.title, wish.controls, wish.next, wish.fade]);
+  }, [wish.title, wish.controls, wish.bar, wish.next, wish.fade]);
 
   return (
     <div className="player-error" role="status">

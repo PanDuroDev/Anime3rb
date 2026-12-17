@@ -1,13 +1,16 @@
 /*
- * Runs in Dailymotion's page of an episode, in the app's episode window
- * (episode_page.rs; EpisodePage.kt on Android). The page cannot call the app:
- * the app calls `__kuroganePage.poll(wish)` about twice a second, and the
- * answer says where the episode is.
+ * Runs in Dailymotion's page of an episode, inside the app's window or in a
+ * window of its own (episode_page.rs; EpisodePage.kt on Android). The page
+ * cannot call the app: the app calls `__kuroganePage.poll(wish)` a few times a
+ * second, and the answer says where the episode is. `__kuroganePage.run()`
+ * passes on what the app's controls ask.
  *
- * The video fills the window and the rest of the page is hidden. Dailymotion's
- * player stays what it is and is driven through its own page API
+ * The video fills the page and the rest of it is hidden. Dailymotion's player
+ * stays what it is and is driven through its own page API
  * (`dailymotion.getPlayer()`). With `wish.controls` its buttons make way for
- * the app's. During ads, and whenever anything is not as expected, they stay.
+ * the app's: the app's player over the page (`wish.inside`), or buttons this
+ * script draws (`wish.bar`). During ads, and whenever anything is not as
+ * expected, Dailymotion's stay.
  */
 (() => {
   if (window.top !== window || location.hostname !== "www.dailymotion.com" || window.__kuroganePage) return;
@@ -99,6 +102,10 @@
   let volumeSet = false;
   let filledAt = 0;
   let bar = null;
+  /** Where the pointer last was on the page, if it is on it. */
+  let pointer = null;
+  /** The quality asked for last; Dailymotion says "Auto" for its own choice. */
+  let picked = "default";
 
   const number = (value) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
   const root = () => document.documentElement;
@@ -282,7 +289,6 @@
     const time = part("time");
     const speed = choice("Speed", (value) => run("setPlaybackSpeed", +value));
     const quality = choice("Quality", (value) => { picked = value; run("setQuality", value); });
-    let picked = "default";
     const next = button("next", "Next episode", askNext);
     const size = button("full", "Full screen", setFull);
 
@@ -361,13 +367,17 @@
     const want = Boolean(wish.controls && !stay && !trouble && !state.adIsPlaying && root().hasAttribute("data-kurogane") && current());
     if (want !== ours && (want || ours !== null)) {
       run("setControls", !want);
-      if (want) {
+      if (want && wish.bar) {
         bar ??= build();
         bar.wake();
       }
       ours = want;
     }
     if (!bar) return;
+    if (!wish.bar) {
+      bar.node.hidden = true;
+      return;
+    }
     if (!bar.node.isConnected) document.body.append(bar.node);
     bar.node.hidden = !ours;
     if (ours) bar.draw();
@@ -398,7 +408,48 @@
     }
   }
 
+  /** Dailymotion's notice about its cookies, or another of its dialogs. */
+  function notice() {
+    for (const node of document.querySelectorAll('[class*="CookiePopup__"], [role="dialog"], [role="alertdialog"], #didomi-host')) {
+      const box = node.getBoundingClientRect();
+      if (box.width > 20 && box.height > 20 && getComputedStyle(node).display !== "none") return box;
+    }
+    return null;
+  }
+
+  addEventListener("pointermove", (event) => { pointer = { x: event.clientX, y: event.clientY }; }, true);
+  document.documentElement.addEventListener("pointerleave", () => { pointer = null; });
+
+  /** What the app's controls ask of the player. */
+  function command(asked) {
+    if (!player || !asked || typeof asked !== "object") return;
+    if (typeof asked.play === "boolean") {
+      state = { ...state, playerIsPlaying: asked.play };
+      run(asked.play ? "play" : "pause");
+    }
+    if (typeof asked.seek === "number") {
+      if (ended && asked.seek < number(state.videoDuration) - STEP_S) ended = false;
+      state = { ...state, videoTime: asked.seek };
+      run("seek", asked.seek);
+    }
+    if (typeof asked.volume === "number") {
+      state = { ...state, playerVolume: asked.volume };
+      run("setVolume", asked.volume);
+    }
+    if (typeof asked.muted === "boolean") {
+      state = { ...state, playerIsMuted: asked.muted };
+      run("setMute", asked.muted);
+    }
+    if (typeof asked.speed === "number") run("setPlaybackSpeed", asked.speed);
+    if (typeof asked.quality === "string") {
+      picked = asked.quality;
+      run("setQuality", asked.quality);
+    }
+    if (asked.fullscreen === false && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+
   window.__kuroganePage = Object.freeze({
+    run: command,
     poll(asked) {
       mine ||= asked.video;
       // The window is on its way to another episode: this page has no say in it.
@@ -413,12 +464,13 @@
           seen = true;
           if (ended && number(state.videoTime) < number(state.videoDuration) - STEP_S) ended = false;
           if (!state.adIsPlaying) fade(wish.fade);
-        } else if (wish.controls && !stay && seen && state.playerIsPlaying) {
+        } else if ((wish.inside || (wish.controls && !stay)) && seen && state.playerIsPlaying) {
           // Dailymotion goes on to a video of its own; the app decides what plays next.
           run("pause");
         }
         show();
       }
+      const box = notice();
       const answer = {
         ready: Boolean(player) && current(),
         time: current() ? number(state.videoTime) : 0,
@@ -430,6 +482,15 @@
         fullscreen: Boolean(full || document.fullscreenElement),
         volumeSet,
         error: trouble || (state.playerError ? "video" : ""),
+        volume: number(state.playerVolume),
+        muted: Boolean(state.playerIsMuted),
+        speed: number(state.playerPlaybackSpeed) || 1,
+        quality: picked,
+        qualities: Array.isArray(state.videoQualitiesList) ? state.videoQualitiesList.map(String).filter((value) => /^\d{2,4}$/.test(value)) : [],
+        buffering: Boolean(state.playerIsBuffering),
+        notice: Boolean(box),
+        hover: Boolean(box && pointer && pointer.x >= box.left && pointer.x <= box.right && pointer.y >= box.top && pointer.y <= box.bottom),
+        noticeBox: box ? [box.left / innerWidth, box.top / innerHeight, box.width / innerWidth, box.height / innerHeight] : null,
       };
       volumeSet = false;
       return answer;

@@ -388,6 +388,54 @@ html[data-anime3rb-cinema="true"] .watch-details {
   display: none;
 }
 
+/* Dailymotion's page lies in the window under the player (Windows,
+   DailymotionVideo.tsx). The app's page is see-through only where the player is:
+   the hole, at the player's place, keeps the app's background around it. */
+.app.has-site-page { background: transparent; }
+
+.player-site-hole {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  border-radius: 8px;
+  box-shadow: 0 0 0 200vmax var(--bg);
+  pointer-events: none;
+}
+
+.player:has(> .player-site) { background: transparent; }
+
+.player .player-site {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--black);
+  touch-action: none;
+}
+
+.player .player-site.is-shown { background: transparent; }
+.player-site-notice { position: absolute; cursor: pointer; }
+
+/* Dailymotion's own buttons, its ad or its notice are above the app's page now. */
+.player:has(> .player-site.is-over) .controls,
+.player:has(> .player-site.is-over) .center {
+  visibility: hidden;
+}
+
+/* Full screen and Cinema: nothing of the app's shows through the player. */
+.app.has-site-page:has(.player:is(.theater, .is-native-fullscreen, :fullscreen) > .player-site)
+  *:not(:has(.player-site), .player:has(> .player-site), .player:has(> .player-site) *, .player-site-hole) {
+  visibility: hidden !important;
+}
+
+.app.has-site-page:has(.player:is(.theater, .is-native-fullscreen, :fullscreen) > .player-site) .player-site-hole {
+  border-radius: 0;
+}
+
+.player:has(> .player-site)::backdrop { background: transparent; }
+
 .player.is-embedded .center,
 .player.is-embedded .controls .pills,
 .player.is-embedded .controls .seek-wrap,

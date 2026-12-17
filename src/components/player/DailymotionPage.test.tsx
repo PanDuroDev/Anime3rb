@@ -38,7 +38,7 @@ it("opens the page where the episode was left and follows it", () => {
   render(<DailymotionPage url={FIRST} title="Baraj, episode 1" episodeUrl="one" startAt={300} appControls
     onProgress={onProgress} onPlaybackStateChange={onPlaybackStateChange} />);
   expect(calls[0]).toEqual(["episode_page_open", expect.objectContaining({
-    url: FIRST, start: 300, wish: { title: "Baraj, episode 1", controls: true, next: false, fade: null },
+    url: FIRST, start: 300, wish: { title: "Baraj, episode 1", controls: true, bar: true, next: false, fade: null },
   })]);
 
   said({ time: 0, ad: true, playing: false });

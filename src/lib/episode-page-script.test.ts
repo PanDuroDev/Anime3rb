@@ -14,7 +14,7 @@ const player = {
   pause: vi.fn(),
   seek: vi.fn(),
 };
-const WISH = { video: "x1aaaa", title: "Baraj", controls: true, next: true, fade: null, fullscreen: false };
+const WISH = { video: "x1aaaa", title: "Baraj", controls: true, bar: true, next: true, fade: null, fullscreen: false };
 
 function open(): Page {
   const page = { dailymotion: { getPlayer: async () => player, events: { VIDEO_END: "video_end", AD_START: "ad_start", AD_END: "ad_end", AD_PLAY: "ad_play" } } } as Record<string, unknown>;
