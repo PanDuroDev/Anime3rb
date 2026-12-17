@@ -66,27 +66,6 @@ body {
 
 .catalog-page-heading h1 { font-size: 1.75rem; letter-spacing: -0.03em; }
 
-/* ---------- Episode grid density ---------- */
-
-.ep-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
-  gap: 10px;
-}
-
-.ep-card.is-grid .ep-card-play {
-  min-height: 0;
-  padding: 10px 12px;
-}
-
-/* Only the watched toggle of a watched episode stays visible on hover-capable
-   screens, so unwatched rows no longer all look ticked. */
-@media (hover: hover) and (pointer: fine) {
-  .ep-card.is-grid .ep-status-toggle[aria-pressed="false"] { opacity: 0; }
-
-  .ep-card.is-grid:hover .ep-status-toggle,
-  .ep-card.is-grid:focus-within .ep-status-toggle { opacity: 1; }
-}
-
 /* ---------- Phone ---------- */
 
 /* One-row header: logo, search, account. */
@@ -173,20 +152,6 @@ html body .app[data-shell="phone"][data-phone-nav="false"][data-music="on"] .upd
 
 .app[data-shell="phone"] .catalog-page-heading { min-height: 0; margin-block: var(--space-3) 0; }
 
-/* Phone episode lists: two compact columns instead of one tall card per row. */
-.app[data-shell="phone"] .ep-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.app[data-shell="phone"] .ep-card.is-grid .ep-card-play { padding: 8px; }
-.app[data-shell="phone"] .ep-card.is-grid .ep-text { padding-inline-end: 48px; font-size: 12px; }
-
-.app[data-shell="phone"] .ep-card.is-grid .ep-status-toggle {
-  top: 4px;
-  inset-inline-end: 4px;
-}
-
 /* Browse filters: genre and type side by side, so results start sooner. */
 @media (max-width: 600px) {
   .browse-page .browse-filters {
@@ -226,13 +191,6 @@ html body .app[data-shell="phone"][data-phone-nav="false"][data-music="on"] .upd
 .settings-file-input::file-selector-button:hover { background: var(--soft); }
 
 /* ---------- Watch ---------- */
-
-/* The playing episode is marked with the tint color, like a selected row in
-   a macOS source list. */
-.watch-page .ep-card.is-sidebar.is-current {
-  border-inline-start-color: var(--accent);
-  background: var(--accent-tint);
-}
 
 /* iPhone and iPad: the page reaches under the notch and the home indicator
    (viewport-fit=cover), so the top bar and the sides keep clear of them. */

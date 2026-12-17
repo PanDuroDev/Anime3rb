@@ -114,9 +114,9 @@ function Equalizer() {
 /* A section's sideways list registers here, so the section's header can
    page it with arrow buttons, as Home's shelves do. */
 type Scroller = { ref: (node: HTMLElement | null) => void; onScroll: () => void };
-const ScrollerContext = createContext<Scroller | null>(null);
+export const ScrollerContext = createContext<Scroller | null>(null);
 
-function useShelfScroller() {
+export function useShelfScroller() {
   const [node, setNode] = useState<HTMLElement | null>(null);
   const box = useRef<HTMLElement | null>(null);
   box.current = node;
@@ -153,7 +153,7 @@ function useShelfScroller() {
   return { scroller, edges, page, active: Boolean(node) };
 }
 
-function ShelfArrows({ title, edges, page }: { title: string; edges: { start: boolean; end: boolean }; page: (direction: number) => void }) {
+export function ShelfArrows({ title, edges, page }: { title: string; edges: { start: boolean; end: boolean }; page: (direction: number) => void }) {
   if (edges.start && edges.end) return null;
   return (
     <div className="rail-controls" role="group" aria-label={`Scroll ${title} shelf`}>
