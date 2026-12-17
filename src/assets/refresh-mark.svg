@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="158 188.5 708 708" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-<circle class="pull-ring" cx="512" cy="542" r="300" stroke-width="30"/>
-<path class="pull-ghost" d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276M224 809V276" stroke-width="108"/>
-<path class="pull-ribbon" pathLength="1" d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276" stroke-width="108"/>
-<g class="pull-lean"><path class="pull-stem" pathLength="1" d="M224 809V276" stroke-width="108"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="158 188.5 708 708" fill="none" stroke="currentColor" stroke-width="108" stroke-linecap="round" stroke-linejoin="round">
+<g class="pull-ghost"><path d="M224 809V276"/><path d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276"/><path d="M518 444.8L681.9 546L518 647.2Z" fill="currentColor" stroke-width="48"/></g>
+<path class="pull-ribbon" pathLength="1" d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276"/>
+<path class="pull-loop-2" pathLength="1" d="M332 168A108 108 0 0 1 440 276"/>
+<path class="pull-loop-1" pathLength="1" d="M224 276A108 108 0 0 1 332 168"/>
+<path class="pull-stem" pathLength="1" d="M224 809V276"/>
 <path class="pull-play" d="M518 444.8L681.9 546L518 647.2Z" fill="currentColor" stroke-width="48"/>
 </svg>

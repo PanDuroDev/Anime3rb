@@ -4,7 +4,7 @@ import { applyStoredTheme } from "./use-theme-preference";
 
 const SHOWN_KEY = "kurogane.splash-shown";
 /** The length of the drawing in splash.css, then its fade. */
-export const SPLASH_MS = 2150;
+export const SPLASH_MS = 1700;
 export const SPLASH_LEAVE_MS = 280;
 
 /** True once per launch. sessionStorage survives a reload but not a restart. */

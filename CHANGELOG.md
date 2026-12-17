@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Simpler opening animation:** one pen draws the mark in a single line, and the play button follows. It is shorter than before. Pull to refresh draws the mark the same way, as far as you pull.
+
 ## 1.2.0 — 2026-12-17
 
 - **The app's own keyboard (Android):** text fields open a keyboard drawn after the iPhone's instead of the phone's. It has 12 languages including Arabic and English, numbers, symbols, emoji, a clipboard and typing by voice.
