@@ -164,7 +164,7 @@ export default function AnimeScreen({
                 ? "Movie"
                 : mediaKind === "series" && seasons.length > 0
                   ? `${seasons.length} seasons`
-                  : `${data.episodes.length} episodes`}
+                  : `${data.episodes.length} ${data.episodes.length === 1 ? "episode" : "episodes"}`}
             </span>
             {englishGenres(data.genres).map((genre) => (
               <span className="genre" key={genre} dir="auto">
@@ -311,7 +311,7 @@ export default function AnimeScreen({
               disabled={activePage <= 1}
               onClick={() => changeEpisodePage(Math.max(1, activePage - 1))}
             >
-              <Icon name="arrow-right" size={18} />
+              <Icon name="chevron-right" size={18} />
             </button>
             <span className="episode-pagination-info" aria-live="polite">
               <span
@@ -331,14 +331,15 @@ export default function AnimeScreen({
               disabled={activePage >= pageCount}
               onClick={() => changeEpisodePage(Math.min(pageCount, activePage + 1))}
             >
-              <Icon name="arrow-right" size={18} />
+              <Icon name="chevron-right" size={18} />
             </button>
           </nav>
         )}
       </section>
       )}
 
-      {mediaKind === "anime" && <AnimeThemes title={data.name} />}
+      {/* Anime3rb calls many of its anime "series". */}
+      {(mediaKind === "anime" || (mediaKind === "series" && (data.provider ?? "anime3rb") === "anime3rb")) && <AnimeThemes title={data.name} />}
 
       <section className="related-anime" aria-labelledby="related-anime-heading">
         <div className="section-head">

@@ -25,8 +25,7 @@
 }
 
 /* ---------- Count chips: capsules everywhere ---------- */
-.section-head .count,
-.episodes-toolbar .count {
+.section-head .count {
   border: 0;
   border-radius: var(--radius-pill);
 }
@@ -442,23 +441,6 @@ html body .app[data-shell="phone"] .searchbox {
   html body .searchbox button { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
 }
 
-/* The episode filter on the title page follows the same field style. */
-html body .episode-search input {
-  height: 34px;
-  border: 0;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--text) 9%, transparent);
-  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 12%, transparent);
-  font-size: 14px;
-}
-html body .episode-search input:focus,
-html body .episode-search input:focus-visible {
-  outline: none;
-  box-shadow:
-    inset 0 0 0 .5px color-mix(in srgb, var(--accent) 55%, transparent),
-    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
 /* ---------- Browse: filters and pop-up menus ----------
    The filter bar sits on the page instead of in a framed box, the selects are
    macOS pop-up buttons, and their menus use the translucent menu material with
@@ -836,89 +818,6 @@ html body .watch-nav-icon.is-previous svg { transform: rotate(180deg); }
   html body .watch-bar .back { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
 }
 
-/* ---------- Watch page: Episodes list ----------
-   A macOS source list: rows sit directly on the panel without boxes, the
-   playing episode gets a tinted rounded row (no thick left bar), Watched is a
-   small green tag, and the watched toggle is a round icon button. */
-html body .watch-side {
-  border: 0;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-  box-shadow: inset 0 0 0 .5px var(--line);
-}
-html body .watch-side .side-list { background: transparent; gap: 2px; }
-html body .app .ep-card.ep-card.is-sidebar {
-  border: 0;
-  border-left: 0;
-  border-radius: 10px;
-  background: transparent;
-  box-shadow: none;
-  transition: background-color var(--motion-fast) ease;
-}
-html body .app .ep-card.ep-card.is-sidebar:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
-html body .app .ep-card.ep-card.is-sidebar.is-current,
-html body .app .ep-card.ep-card.is-current {
-  border: 0;
-  border-left: 0;
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
-  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 45%, transparent);
-}
-html body .app .ep-card.ep-card .ep-card-play,
-html body .app .ep-card.ep-card .ep-card-play.is-current {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-html body .app .ep-card.ep-card .ep-card-play:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
-  outline-offset: -2px;
-}
-html body .app .ep-card.ep-card.is-sidebar .ep-thumb {
-  overflow: hidden;
-  border: 0;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .25), inset 0 0 0 .5px rgba(255, 255, 255, .12);
-}
-html body .app .ep-card.ep-card.is-current .ep-num { color: var(--text); }
-html body .app .ep-done.ep-done {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 7px;
-  border: 0;
-  border-radius: 999px;
-  background: rgba(48, 209, 88, .16);
-  color: #30d158;
-  font-size: 11px;
-  font-weight: 600;
-}
-:root[data-theme="light"] .ep-done { color: #248a3d; }
-html body .app .ep-status-toggle.ep-status-toggle {
-  display: inline-grid;
-  place-items: center;
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  min-height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--text) 9%, transparent);
-  color: var(--muted);
-}
-html body .app .ep-status-toggle.ep-status-toggle:hover:not(:disabled) {
-  border: 0;
-  background: color-mix(in srgb, var(--text) 15%, transparent);
-  color: var(--text);
-}
-html body .app .ep-status-toggle.ep-status-toggle.is-watched {
-  border: 0;
-  background: color-mix(in srgb, var(--text) 9%, transparent);
-  color: var(--muted);
-}
-@media (pointer: coarse) {
-  html body .app .ep-status-toggle.ep-status-toggle { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
-}
-
 /* Lock the toolbar control sizes so older touch rules (min-height 44-48px,
    8px radius) cannot turn the back circle into an oval or square off the
    segmented control's hover highlight. */
@@ -1183,10 +1082,6 @@ html body .navigation-menu-drawer {
   margin-inline-end: 0;
 }
 
-/* ---------- Anime page: season pop-up menu ---------- */
-html body .anime-page .season-select { min-width: 150px; }
-html body .anime-page .season-select .browse-select-menu { inset-inline: auto 0; min-width: 100%; }
-
 /* ---------- Narrow desktop windows keep a place to grab ----------
    In the phone and tablet layouts of the desktop app the search field
    filled the whole top bar, leaving no empty spot to drag the window by.
@@ -1415,11 +1310,6 @@ html body :is(.rail-card, .card) .poster-caption .badge {
 }
 html body .badge,
 html body :is(.home-page, .catalog-page, .favorites-page, .related-anime) .badge {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-html body .ep-card.is-grid::after,
-html body .ep-card.is-sidebar::after {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

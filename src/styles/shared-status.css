@@ -196,11 +196,6 @@
   border: 1px solid var(--line);
 }
 
-.episode-skeleton {
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-
 @keyframes shared-skeleton-shimmer {
   to { background-position: -220% 0; }
 }

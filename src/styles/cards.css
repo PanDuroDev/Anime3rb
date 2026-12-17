@@ -252,27 +252,6 @@
 
 .pbar i { display: block; height: 100%; background: var(--accent); }
 
-.ep-bar {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.ep-bar i { display: block; height: 100%; background: var(--accent); }
-
-.ep-done {
-  margin-inline-start: 8px;
-  padding: 1px 6px;
-  border-radius: var(--radius-badge);
-  background: var(--accent-tint);
-  color: var(--accent-soft-text);
-  font-size: 10px;
-  font-weight: 600;
-}
-
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
@@ -291,9 +270,6 @@
 .skeleton-meta { display: block; width: min(220px, 70%); height: 14px; border-radius: var(--radius-pill); background: var(--soft); }
 .skeleton-copy { display: block; width: min(520px, 95%); height: 54px; border-radius: var(--radius-sm); background: var(--soft); }
 .skeleton-action { display: block; width: 150px; height: 42px; border-radius: var(--radius-pill); background: var(--soft); }
-.episode-skeleton { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 96px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
-.episode-skeleton i { display: block; flex: 0 0 54px; width: 54px; height: 81px; border-radius: var(--radius-media); background: var(--soft); }
-.episode-skeleton span { display: block; width: min(120px, 55%); height: 12px; border-radius: var(--radius-pill); background: var(--soft); }
 .watch-player-skeleton { width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-md); background: var(--soft); }
 .state-error { border-style: solid; border-color: var(--line); }
 

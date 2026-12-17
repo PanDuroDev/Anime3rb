@@ -145,3 +145,35 @@ it("never shows a non-English episode subtitle", () => {
   expect(episodeTitle("Episode 3 - Romance Dawn", 3)).toBe("Romance Dawn");
   expect(episodeTitle("Episode 3", 3)).toBe("");
 });
+
+it("says how much is left, and offers its actions on a right click", async () => {
+  const episode: Episode = { number: 3, name: "Episode 3", url: "https://anime3rb.com/episode/example/3" };
+  const onPlay = vi.fn();
+  const onToggleWatched = vi.fn();
+  mockInvoke.mockResolvedValue("");
+  render(
+    <EpisodeCard
+      animeUrl="https://anime3rb.com/titles/example"
+      animeName="Example Anime"
+      fallbackImage=""
+      item={episode}
+      current={false}
+      progress={{ url: episode.url, name: episode.name, anime: "Example Anime", image: "", time: 600, duration: 1410, at: 1 }}
+      onPlay={onPlay}
+      onToggleWatched={onToggleWatched}
+    />,
+  );
+  expect(screen.getByText("14 min left")).toBeTruthy();
+
+  const user = userEvent.setup();
+  const card = screen.getByRole("button", { name: /^Episode 3/ });
+  await user.pointer({ keys: "[MouseRight]", target: card });
+  expect(screen.getByRole("menu", { name: "Actions for episode 3" })).toBeTruthy();
+  await user.click(screen.getByRole("menuitem", { name: "Mark as watched" }));
+  expect(onToggleWatched).toHaveBeenCalledWith(true);
+  expect(onPlay).not.toHaveBeenCalled();
+
+  await user.pointer({ keys: "[MouseRight]", target: card });
+  await user.click(screen.getByRole("menuitem", { name: "Play" }));
+  expect(onPlay).toHaveBeenCalledExactlyOnceWith(3);
+});
