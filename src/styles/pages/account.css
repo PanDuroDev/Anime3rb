@@ -139,6 +139,9 @@ html body .account-delete-button:hover:not(:disabled) { background: #e0001a; }
 .account-gate .account-message { margin-top: 12px; text-align: start; }
 .account-gate-note { margin: 10px 4px 0; color: var(--muted); font-size: var(--font-size-xs); line-height: 1.5; }
 html body .account-gate .account-submit { width: 100%; min-height: 40px; margin-top: 16px; font-size: var(--font-size-md); }
+.account-google { margin-top: 16px; }
+html body .account-google .settings-action { width: 100%; min-height: 40px; }
+.account-google .account-gate-note { text-align: center; }
 .account-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 24px; }
 .account-saved { margin-bottom: 20px; text-align: start; }
 .account-saved h2 { margin: 0 0 8px; padding-inline: 4px; color: var(--text); font-size: var(--font-size-callout); font-weight: 600; letter-spacing: -.01em; }

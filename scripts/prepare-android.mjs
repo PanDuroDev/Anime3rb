@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const sources = ["MainActivity.kt", "EpisodeDownloads.kt", "MusicService.kt", "FloatingIsland.kt", "YtDlp.kt", "VoiceTyping.kt"];
+const sources = ["MainActivity.kt", "EpisodeDownloads.kt", "MusicService.kt", "FloatingIsland.kt", "YtDlp.kt", "VoiceTyping.kt", "GoogleAccess.kt"];
 const configPath = resolve(root, "src-tauri/tauri.conf.json");
 const androidMain = resolve(root, "src-tauri/gen/android/app/src/main");
 
@@ -77,7 +77,7 @@ const gradle = resolve(root, "src-tauri/gen/android");
 async function addTo(path, marker, anchor, addition) {
   const text = await readFile(path, "utf8");
   if (text.includes(marker)) return;
-  if (!anchor.test(text)) throw new Error(`${path} has changed: yt-dlp could not be added.`);
+  if (!anchor.test(text)) throw new Error(`${path} has changed: yt-dlp could not be changed.`);
   await writeFile(path, text.replace(anchor, (found) => found + addition));
 }
 await addTo(resolve(gradle, "build.gradle.kts"), "com.chaquo.python", /classpath\("com\.android\.tools\.build:gradle:[^"]+"\)/,
@@ -94,6 +94,8 @@ chaquopy {
     }
 }
 `);
+// Sign-in for the copy in the person's Google Drive (GoogleAccess.kt).
+await addTo(appGradle, "play-services-auth", /\ndependencies \{/, '\n    implementation("com.google.android.gms:play-services-auth:21.4.0")');
 await mkdir(resolve(androidMain, "python"), { recursive: true });
 await copyFile(resolve(root, "src-tauri/android/kurogane_ytdlp.py"), resolve(androidMain, "python/kurogane_ytdlp.py"));
 

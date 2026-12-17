@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Icon } from "../ui/Icon";
 import { AccountCheck, AccountField } from "../components/account/AccountField";
+import { GoogleSignUp, GoogleSyncSection } from "../components/account/GoogleSync";
 import { describeGuestData, useGuestData } from "../components/account/guest-data";
 import { RecoveryCode } from "../components/account/RecoveryCode";
 import { setRecoveryStep, useRecoveryStep } from "../components/account/recovery-step";
@@ -513,6 +514,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
           {messages}
           <Button variant="primary" type="submit" className="account-submit" disabled={busy}>{busy ? "Creating…" : "Create account"}</Button>
         </form>
+        <GoogleSignUp onDone={() => onNavigate("account")} />
         <div className="account-links">
           <Button onClick={() => onNavigate("signin")}>Already have an account? Sign in</Button>
           <Button onClick={() => onNavigate("home")}>Back to app</Button>
@@ -665,6 +667,8 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
           {messagesFor("guest")}
         </SettingsSection>
       )}
+
+      {current.kind === "account" && <GoogleSyncSection key={current.id} />}
 
       <SettingsSection id="account-picture-title" title="Profile picture">
         <div className="settings-card">

@@ -242,6 +242,7 @@ mod program {
             .args(["--ignore-config", "--no-warnings", "--no-cache-dir", "--no-playlist", "--force-ipv4", "--encoding", "utf-8"])
             .args(arguments)
             .env_remove("YOUTUBE_API_KEY")
+            .env_remove("GOOGLE_CLIENT_SECRET")
             .stdin(Stdio::null())
             .kill_on_drop(true);
         // No console window.

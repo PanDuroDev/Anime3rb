@@ -24,7 +24,7 @@ The app was called Anime3rb up to version 0.9.1. See [Moving from Anime3rb](#mov
 - **Watch** from six providers, with search across all of them at once.
 - **Download** episodes, movies and songs, and play them without a connection.
 - **Listen** to full songs, radio and anime themes, with synced lyrics.
-- **Keep it yours**: local profiles, history and lists stay on your device, with no account to create online.
+- **Keep it yours**: local profiles, history and lists stay on your device, with no account to create online. Syncing through your own Google Drive is optional.
 
 ## Download
 
@@ -163,11 +163,20 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 - Up to 8 **local profiles** on the *Who's watching?* screen, each with its own avatar, history,
   Watchlist, Favorites and settings. Only a name is needed. An email and a password are optional; the
   password is stored as a salted PBKDF2 hash and asked for each time the app starts, unless you choose to
-  stay signed in on that device. Everything stays on the device: there is no server account.
+  stay signed in on that device. Everything stays on the device unless you turn on the sync: there is no server account.
   Deleting a profile deletes its downloads and music files too.
 - **Recovery code**: shown once when a password is set. It sets a new password if you forget yours. Without
   it, the profile can only be deleted.
 - **Guest**: what you watched, saved and downloaded before making a profile can move into it.
+- **Sync with Google** (optional, Windows, macOS, Linux and Android): keeps a profile's history, Watchlist,
+  Favorites, liked songs and settings the same on your devices, through one file in your own Google Drive.
+  - The file is in a hidden folder that only Kurogane can open. The app can't see your other files, and
+    there is no server of ours in between.
+  - It syncs after the app starts, every few minutes in use, and when you leave the app. Removing something on one
+    device removes it on the others.
+  - Downloads, the profile's password and picture, the volume, the appearance and pinned keyboard texts stay on the device.
+  - Disconnect, or delete the copy in Drive, in Account settings. Your devices keep their data.
+  - Android needs Google Play services.
 - Progress, lists and settings are on disk at once, so a power cut doesn't lose them. On Android they are
   kept out of the Google account's backup.
 - **Watch history**, **Watchlist** and **Favorites** screens.
@@ -273,6 +282,8 @@ npm run tauri dev
 ```
 
 YouTube music works without a key. With a YouTube Data API key in `YOUTUBE_API_KEY`, the Data API is there as the last resort.
+
+Sync with Google needs the desktop client's secret in `GOOGLE_CLIENT_SECRET` on computers; without it, the app does not offer it. On Android, Google only answers builds signed with the release key.
 
 The app is single-instance, so close an installed copy before starting the dev build.
 
