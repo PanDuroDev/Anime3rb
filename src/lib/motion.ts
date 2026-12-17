@@ -26,7 +26,7 @@ export function spring(): string {
 
 /* ---------- Leaving ---------- */
 
-export type ExitKind = "fade" | "menu" | "dialog" | "sink" | "context";
+export type ExitKind = "fade" | "menu" | "dialog" | "sink" | "sheet" | "context";
 
 const EXIT_MS = 170;
 const EXIT_FRAMES: Record<Exclude<ExitKind, "context">, Keyframe> = {
@@ -34,6 +34,7 @@ const EXIT_FRAMES: Record<Exclude<ExitKind, "context">, Keyframe> = {
   menu: { opacity: 0, transform: "scale(.96)" },
   dialog: { opacity: 0 },
   sink: { opacity: 0, translate: "0 18px" },
+  sheet: { translate: "0 100%" },
 };
 
 function leave(node: Element, frame: Keyframe, pseudoElement?: string): Animation {
@@ -83,6 +84,7 @@ export const exits: Record<ExitKind, (node: HTMLElement | null) => (() => void) 
   menu: exitRef("menu"),
   dialog: exitRef("dialog"),
   sink: exitRef("sink"),
+  sheet: exitRef("sheet"),
   context: exitRef("context"),
 };
 

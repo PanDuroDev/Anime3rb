@@ -372,7 +372,7 @@ describe("what belongs to one profile", () => {
   const server = "a3:playback-server:anime3rb:naruto";
 
   it("keeps music, chosen servers and copies of damaged data in the profile", async () => {
-    const keys = ["music-liked", "music-recent", server, "a3:progress:corrupt:1"];
+    const keys = ["music-liked", "music-recent", "kurogane-keyboard-pins", server, "a3:progress:corrupt:1"];
     for (const key of keys) getAccountStorage().setItem(key, "guest's");
     const account = await newAccount();
     for (const key of keys) {

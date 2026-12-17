@@ -192,8 +192,10 @@ class MainActivity : TauriActivity() {
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.take(CLIPBOARD_LIMIT)
         // ClipDescription.EXTRA_IS_SENSITIVE, which has a name since Android 13.
         val secret = clip?.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
+        // When it was copied, so a text deleted from the app's list does not come back.
+        val copied = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) clip?.description?.timestamp ?: 0L else 0L
         val value = if (text == null) "null" else JSONObject.quote(text)
-        page?.evaluateJavascript("window.__kuroganeClipboard && window.__kuroganeClipboard.take($value, $secret)", null)
+        page?.evaluateJavascript("window.__kuroganeClipboard && window.__kuroganeClipboard.take($value, $secret, $copied)", null)
       }
     }
   }

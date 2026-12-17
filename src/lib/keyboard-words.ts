@@ -3,9 +3,10 @@ import { isKeyboardLanguage, type KeyboardLanguage } from "./keyboard-layouts";
 
 const EN = {
   copy: "Copy", cut: "Cut", paste: "Paste", all: "Select All", clear: "Clear",
-  empty: "What you copy appears here until you close the app.", secret: "Private text",
+  empty: "What you copy appears here until you close the app. What you pin stays.", secret: "Private text",
   recent: "Frequently Used", smileys: "Smileys & People", nature: "Animals & Nature", food: "Food & Drink",
   activity: "Activity", travel: "Travel & Places", objects: "Objects", symbols: "Symbols", flags: "Flags",
+  correct: "Auto-Correction", search: "Search Emoji", none: "No Emoji Found",
   phone: "Phone’s keyboard", phoneNote: "For every other language",
   listening: "Listening…", denied: "Allow the microphone in Android’s settings",
   unavailable: "This phone has no speech service", language: "Voice typing lacks this language",
@@ -14,9 +15,10 @@ const EN = {
 
 const AR: typeof EN = {
   copy: "نسخ", cut: "قص", paste: "لصق", all: "تحديد الكل", clear: "مسح",
-  empty: "ما تنسخه يظهر هنا حتى تغلق التطبيق.", secret: "نص خاص",
+  empty: "ما تنسخه يظهر هنا حتى تغلق التطبيق، وما تثبّته يبقى.", secret: "نص خاص",
   recent: "المستخدمة كثيرًا", smileys: "الوجوه والأشخاص", nature: "الحيوانات والطبيعة", food: "الطعام والشراب",
   activity: "الأنشطة", travel: "السفر والأماكن", objects: "الأشياء", symbols: "الرموز", flags: "الأعلام",
+  correct: "التصحيح التلقائي", search: "البحث عن إيموجي", none: "لا يوجد إيموجي",
   phone: "لوحة مفاتيح الهاتف", phoneNote: "لكل اللغات الأخرى",
   listening: "أستمع…", denied: "اسمح بالميكروفون من إعدادات أندرويد",
   unavailable: "لا توجد خدمة صوت في هذا الهاتف", language: "الكتابة بالصوت لا تدعم هذه اللغة",

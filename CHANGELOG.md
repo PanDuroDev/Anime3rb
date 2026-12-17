@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- **Keyboard (Android), closer to the iPhone's:** keys of one colour with iOS 26's sizes, a space bar with only the language's code, and new balloons and icons.
+  - Letters and icons are as large as the iPhone's, rows are shorter on narrow phones, and Android's font size setting no longer enlarges the keys.
+  - The background is lighter, more see-through glass with a stronger blur, made from the colour of the app's menus in dark mode.
+  - The letters are Inter and Vazirmatn, open fonts close to Apple's.
+  - **Suggestions:** the row above the letters finishes the word you are typing and offers the next one, in all 12 languages, with your lists' titles and the words you typed since the app was opened. What you type is never saved. Passwords and addresses get none.
+  - **Auto-correction:** the space bar or punctuation repairs a clear slip, such as "becuase", "dont" or "الى". Delete right after it brings your word back. Accents, apostrophes and hamzas are put in for most languages; swapped, missing and neighbouring letters are repaired in English, French, Spanish, Italian, Portuguese and Indonesian. Pressing Search never changes what you typed. Hold the globe to turn it off.
+  - **Emoji search** in the language of the keys and in English.
+  - **Clipboard:** a text you delete no longer comes back from the phone's clipboard. Each text has its own delete button, and a pin that keeps it, first in the list, after the app closes. Android does not let apps read what is pinned in the phone's own keyboard.
+  - Holding the globe opens a list of languages over it. Slide to one without letting go.
+  - The clipboard and the button that hides the keyboard are above the letters when there are no suggestions.
+  - Search waits until there is something to search for, capitals follow the cursor, and a held delete repeats beside the emoji too.
+  - A field that was ready for typing before the keyboard had loaded opened the phone's keyboard. It now opens the app's.
+
 ## 1.2.1 — 2026-12-17
 
 - **The app opens faster:** Home shows what it showed last time, then swaps in the new answer. If the provider doesn't answer, it stays, with a Try again button. The first start after the update still waits for the provider.

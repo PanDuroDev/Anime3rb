@@ -94,6 +94,13 @@ export function startPhoneKeyboard(): () => void {
     if (event.isTrusted && (event.key.length === 1 || /^(Backspace|Enter|Tab|Arrow)/.test(event.key))) setField(null);
   }, on);
 
+  // The keyboard loads after the page, which can have focused a field by then.
+  const waiting = focusedField();
+  if (waiting) {
+    refusePhoneKeyboard(waiting);
+    setField(waiting);
+  }
+
   return () => {
     stop.abort();
     setField(null);

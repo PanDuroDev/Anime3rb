@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState, type FormEvent, type InputHTMLAttributes } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { forgetClips, getClips, readClipboard } from "../../lib/keyboard-clipboard";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearClips, getClips, getPins, readClipboard } from "../../lib/keyboard-clipboard";
+import { setCorrectsWords } from "../../lib/keyboard-correction";
+import { completions, correction, forgetWords, learnWord, loadWords, nextWords, wordBefore } from "../../lib/keyboard-suggestions";
 import { capitals, KEYBOARD_LANGUAGES, keyboardRows, languageInfo } from "../../lib/keyboard-layouts";
 import { closePhoneKeyboard } from "../../lib/phone-keyboard";
 import { stopVoice } from "../../lib/voice-typing";
@@ -28,10 +30,12 @@ function press(name: string, hold = 0) {
 }
 const type = (text: string) => Array.from(text).forEach((letter) => press(letter === " " ? "Space" : letter));
 
+beforeAll(async () => { await Promise.all([loadWords("en"), loadWords("ar"), loadWords("tr"), loadWords("fr")]); });
 beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
-  forgetClips();
+  clearClips();
+  forgetWords();
 });
 afterEach(() => {
   act(() => { stopVoice(); closePhoneKeyboard(); });
@@ -198,12 +202,211 @@ describe("PhoneKeyboard", () => {
   });
 });
 
+describe("as on the iPhone", () => {
+  it("opens for a field that had the focus before the keyboard loaded", () => {
+    const { rerender } = render(<Field key="field" />);
+    act(() => field().focus());
+    rerender(<><Field key="field" /><PhoneKeyboard /></>);
+    expect(keyboard()).not.toBeNull();
+    expect(field().getAttribute("inputmode")).toBe("none");
+  });
+
+  it("has nothing to search for in an empty field", () => {
+    const onSubmit = vi.fn((event: FormEvent) => event.preventDefault());
+    render(<><form onSubmit={onSubmit}><Field type="search" /><button type="submit">Send</button></form><PhoneKeyboard /></>);
+    act(() => field().focus());
+    press("Search");
+    expect(onSubmit).not.toHaveBeenCalled();
+    type("A");
+    press("Search");
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers capitals where the cursor is, and keeps a shift pressed by hand", () => {
+    open();
+    type("Abc");
+    expect(key("Shift").getAttribute("aria-pressed")).toBe("false");
+    act(() => { field().setSelectionRange(0, 0); document.dispatchEvent(new Event("selectionchange")); });
+    expect(key("Shift").getAttribute("aria-pressed")).toBe("true");
+    act(() => { field().setSelectionRange(2, 2); document.dispatchEvent(new Event("selectionchange")); });
+    press("Shift");
+    act(() => { document.dispatchEvent(new Event("selectionchange")); });
+    expect(key("Shift").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("finishes a word from the row above the letters", () => {
+    open({ type: "search" });
+    type("Nar");
+    fireEvent.click(key("Naruto"));
+    expect(field().value).toBe("Naruto ");
+    expect(key("Clipboard")).not.toBeNull();
+    fireEvent.click(key("shippuden"));
+    expect(field().value).toBe("Naruto shippuden ");
+  });
+
+  it("suggests nothing over passwords and addresses, and learns nothing from them", () => {
+    open({ type: "password" });
+    type("nar");
+    expect(screen.queryByRole("group", { name: "Suggestions" })).toBeNull();
+    type("uzzz x");
+    expect(completions("naruz", "en", false)).toEqual([]);
+  });
+
+  it("goes on deleting while the delete beside the emoji is held", async () => {
+    open({ autoCapitalize: "none" });
+    type("abcdef");
+    press("Emoji");
+    fireEvent.pointerDown(key("Delete"), { pointerId: 1, button: 0 });
+    act(() => { vi.advanceTimersByTime(400 + 90 + 10); });
+    fireEvent.pointerUp(key("Delete"), { pointerId: 1 });
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(field().value).toBe("abc");
+  });
+});
+
+describe("suggestions", () => {
+  it("finds the word before the cursor", () => {
+    expect(wordBefore("one pie")).toBe("pie");
+    expect(wordBefore("one ")).toBe("");
+    expect(wordBefore("ون بي")).toBe("بي");
+  });
+
+  it("keeps the capitals a word was started with", () => {
+    expect(completions("naru", "en", true)[0]).toBe("naruto");
+    expect(completions("Naru", "en", true)[0]).toBe("Naruto");
+    expect(completions("NARU", "en", true)[0]).toBe("NARUTO");
+  });
+
+  it("looks past the ways a letter is written, and corrects it", () => {
+    expect(completions("احمد", "ar", false)[0]).toBe("أحمد");
+    expect(completions("naruto", "en", true)).not.toContain("naruto");
+  });
+
+  it("puts words typed before first, in their own language only", () => {
+    learnWord("Narnia");
+    expect(completions("nar", "en", true)[0]).toBe("Narnia");
+    expect(completions("nar", "ar", true)).not.toContain("Narnia");
+  });
+
+  it("forgets them when the profile changes", () => {
+    render(<PhoneKeyboard />);
+    learnWord("Narnia");
+    window.dispatchEvent(new Event("anime3rb:accounts-change"));
+    expect(completions("narni", "en", false)).toEqual([]);
+  });
+
+  it("offers the next word, and starts no sentences in a search", () => {
+    expect(nextWords("attack on ", "en", true)).toContain("titan");
+    expect(nextWords("thank ", "en", false)).toContain("you");
+    expect(nextWords("السلام ", "ar", false)).toContain("عليكم");
+    expect(nextWords("", "en", false)).toContain("I");
+    expect(nextWords("", "en", true)).toEqual([]);
+    learnWord("Kurogane", "thank");
+    expect(nextWords("thank ", "en", false)[0]).toBe("Kurogane");
+  });
+
+  it.each(KEYBOARD_LANGUAGES)("has words and emoji names for %s", async (language) => {
+    const [{ WORDS, NEXT }, { EMOJI_NAMES }, { EMOJI }] = await Promise.all([
+      import(`../../lib/keyboard-data/${language}.ts`), import(`../../lib/keyboard-data/emoji-${language}.ts`), import("../../lib/emoji"),
+    ]);
+    expect(WORDS.split(" ").length).toBeGreaterThanOrEqual(3000);
+    expect(NEXT.startsWith("^ ")).toBe(true);
+    // One entry for each emoji, or the search would show the wrong ones.
+    expect(EMOJI_NAMES.split("|")).toHaveLength(Object.values(EMOJI).join(" ").split(" ").length);
+  });
+});
+
+describe("correcting", () => {
+  it.each([
+    ["teh", "en", "the"], ["becuase", "en", "because"], ["freind", "en", "friend"], ["Peopel", "en", "People"],
+    ["dont", "en", "don't"], ["im", "en", "I'm"], ["i", "en", "I"],
+    ["الى", "ar", "إلى"], ["cok", "tr", "çok"], ["meme", "fr", "même"],
+  ] as const)("%s in %s becomes %s", (typed, language, meant) => {
+    expect(correction(typed, language, false)).toBe(meant);
+  });
+
+  it.each([
+    ["well", "en"], ["its", "en"], ["ill", "en"], ["naruto", "en"], ["iPhone", "en"], ["kurogane", "en"], ["USA", "en"],
+    ["علي", "ar"], ["على", "ar"], ["كوروغاني", "ar"],
+  ] as const)("leaves %s in %s", (typed, language) => {
+    expect(correction(typed, language, false)).toBeNull();
+  });
+
+  it("corrects on a space, and brings the word back with Delete for good", () => {
+    open({ autoCapitalize: "none" });
+    type("becuase");
+    expect(key("because").dataset.corrects).toBe("true");
+    type(" ");
+    expect(field().value).toBe("because ");
+    press("Delete");
+    expect(field().value).toBe("becuase");
+    type(" ");
+    expect(field().value).toBe("becuase ");
+  });
+
+  it("keeps the word when its own row entry is pressed", () => {
+    open({ autoCapitalize: "none" });
+    type("becuase");
+    fireEvent.click(key("\u201cbecuase\u201d"));
+    expect(field().value).toBe("becuase ");
+  });
+
+  it("puts punctuation next to a word from the row", () => {
+    open({ autoCapitalize: "none" });
+    type("becuase");
+    fireEvent.click(key("because"));
+    press("Numbers");
+    press(",");
+    expect(field().value).toBe("because,");
+  });
+
+  it("does nothing when it is off, or where the page says so", () => {
+    setCorrectsWords(false);
+    open({ autoCapitalize: "none" });
+    type("becuase ");
+    expect(field().value).toBe("becuase ");
+    cleanup();
+    setCorrectsWords(true);
+    open({ autoCapitalize: "none", autoCorrect: "off" });
+    type("becuase ");
+    expect(field().value).toBe("becuase ");
+  });
+
+  it("never changes what is searched for when Search is pressed", () => {
+    render(<><form onSubmit={(event) => event.preventDefault()}><Field type="search" autoCapitalize="none" /></form><PhoneKeyboard /></>);
+    act(() => field().focus());
+    type("becuase");
+    press("Search");
+    expect(field().value).toBe("becuase");
+  });
+});
+
+describe("emoji search", () => {
+  it("types into the search and puts the emoji in the page's field", async () => {
+    vi.useRealTimers();
+    open({ autoCapitalize: "none" });
+    type("ab");
+    press("Emoji");
+    fireEvent.click(await screen.findByRole("button", { name: "Search Emoji" }));
+    type("pizza");
+    expect(field().value).toBe("ab");
+    expect(document.activeElement).toBe(field());
+    fireEvent.click(await screen.findByRole("button", { name: "\u{1F355}" }));
+    expect(field().value).toBe("ab\u{1F355}");
+    "pizza".split("").forEach(() => press("Delete"));
+    type("zzzz");
+    expect(await screen.findByText("No Emoji Found")).not.toBeNull();
+    fireEvent.click(key("Close emoji search"));
+    expect(key("Search Emoji")).not.toBeNull();
+  });
+});
+
 describe("the keyboard's clipboard", () => {
-  const android = (text: string | null, secret = false) => {
+  const android = (text: string | null, secret = false, copied = 0) => {
     window.Anime3rbAndroid = {
       setPlayerUiState: vi.fn(),
       setPlayerPlaybackActive: vi.fn(),
-      readClipboard: () => window.__kuroganeClipboard?.take(text, secret),
+      readClipboard: () => window.__kuroganeClipboard?.take(text, secret, copied),
     };
   };
 
@@ -221,6 +424,74 @@ describe("the keyboard's clipboard", () => {
     await act(async () => { fireEvent.click(key("Clipboard")); });
     expect(screen.queryByText("hunter2")).toBeNull();
     expect(key("Private text")).not.toBeNull();
+  });
+
+  /** Leaves the panel and opens it again, which reads the phone's clipboard. */
+  const openPanel = async () => {
+    if (screen.queryByRole("button", { name: "Letters" })) fireEvent.click(key("Letters"));
+    await act(async () => { fireEvent.click(key("Clipboard")); });
+  };
+
+  it.each([["Delete from clipboard", "Berserk"], ["Clear", "Monster"]])("does not bring a text back after %s", async (button, text) => {
+    open();
+    android(text, false, Date.now() - 5000);
+    await openPanel();
+    await act(async () => { fireEvent.click(key(button)); });
+    await openPanel();
+    expect(screen.queryByText(text)).toBeNull();
+    // The app is closed and opened; only the time of the copy was kept.
+    expect(JSON.stringify(localStorage)).not.toContain(text);
+    vi.setSystemTime(Date.now() + 1000);
+    android(text, false, Date.now());
+    await openPanel();
+    expect(screen.queryByText(text)).not.toBeNull();
+  });
+
+  it("remembers a deletion after a restart, where memory is empty", async () => {
+    open();
+    localStorage.setItem("kurogane-keyboard-deleted", "123");
+    android("Bleach", false, 123);
+    await openPanel();
+    expect(screen.queryByText("Bleach")).toBeNull();
+    android("Bleach", false, 456);
+    await openPanel();
+    expect(screen.queryByText("Bleach")).not.toBeNull();
+  });
+
+  it("still pastes what the phone holds after it was deleted from the list", async () => {
+    open();
+    android("Naruto");
+    await openPanel();
+    await act(async () => { fireEvent.click(key("Delete from clipboard")); });
+    await act(async () => { fireEvent.click(key("Paste")); });
+    expect(field().value).toBe("Naruto");
+    expect(getClips()).toEqual([]);
+  });
+
+  it("keeps pinned texts first, past Clear and a restart", async () => {
+    open();
+    android("pinned one");
+    await openPanel();
+    fireEvent.click(key("Pin"));
+    android("another");
+    await openPanel();
+    await act(async () => { fireEvent.click(key("Clear")); });
+    expect(getClips()).toEqual([]);
+    cleanup();
+    open();
+    expect(getPins()).toEqual(["pinned one"]);
+    await openPanel();
+    fireEvent.click(key("pinned one"));
+    expect(field().value).toBe("pinned one");
+    await act(async () => { fireEvent.click(key("Delete from clipboard")); });
+    expect(getPins()).toEqual([]);
+  });
+
+  it("does not offer to pin a private text", async () => {
+    open();
+    android("hunter2", true);
+    await openPanel();
+    expect(screen.queryByRole("button", { name: "Pin" })).toBeNull();
   });
 
   it("takes nothing that was not asked for", () => {
