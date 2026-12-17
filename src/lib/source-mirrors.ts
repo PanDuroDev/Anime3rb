@@ -1,4 +1,5 @@
 import type { Source } from "./api";
+import { sourceHost } from "./source-host.ts";
 
 export type SourceMirrorOption = {
   /** The exact host (including a non-default port) supplied in the media URL. */
@@ -8,16 +9,6 @@ export type SourceMirrorOption = {
   /** All same-quality entries returned for this host. */
   sourceIndices: number[];
 };
-
-function sourceHost(source: Source): string | null {
-  try {
-    const url = new URL(source.src);
-    if (url.protocol !== "https:" || !url.hostname) return null;
-    return url.host.toLowerCase();
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Expose mirror choices only when the selected source's exact numeric resolution
@@ -37,13 +28,13 @@ export function sourceMirrorOptionsForSource(
     selected.res <= 0
   ) return [];
 
-  const selectedHost = sourceHost(selected);
+  const selectedHost = sourceHost(selected.src);
   if (!selectedHost) return [];
 
   const groups = new Map<string, number[]>();
   sources.forEach((source, index) => {
     if (source.premium || source.res !== selected.res) return;
-    const host = sourceHost(source);
+    const host = sourceHost(source.src);
     if (!host) return;
     const indices = groups.get(host) ?? [];
     indices.push(index);
@@ -66,7 +57,7 @@ export function mirrorFallbackIndexes(
 ): number[] {
   const selected = sources[selectedIndex];
   if (!selected) return [];
-  const selectedHost = sourceHost(selected);
+  const selectedHost = sourceHost(selected.src);
   if (!selectedHost) return [];
 
   return sourceMirrorOptionsForSource(sources, selectedIndex)

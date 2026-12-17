@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Icon } from "./Icon";
+import { Icon } from "../ui/Icon";
 import { exits } from "../lib/motion";
 import { STORAGE_FULL_EVENT } from "../lib/storage-warning";
 

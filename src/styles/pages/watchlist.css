@@ -1,0 +1,66 @@
+/* ---------- Local Watchlist ---------- */
+.watchlist-page { min-width: 0; margin-block-start: 8px; }
+.watchlist-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+.watchlist-entry:hover,
+.watchlist-entry:focus-within {
+  border-color: var(--line-strong);
+}
+.watchlist-open {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: start;
+}
+.watchlist-open .poster {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-media);
+  background: var(--soft);
+}
+.watchlist-open .poster::after { display: none; }
+.watchlist-open .poster img,
+.watchlist-open .poster .image-fallback,
+.watchlist-open .poster .image-placeholder {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.watchlist-open .poster .image-fallback { background: var(--soft); color: var(--muted); }
+.watchlist-open .poster .image-fallback::before { display: none; }
+.watchlist-open:hover .poster { outline: 1px solid var(--line-strong); outline-offset: 1px; }
+.watchlist-open:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+.watchlist-remove {
+  align-self: stretch;
+  min-height: 40px;
+  margin-block-start: auto;
+  padding: 7px 12px;
+  font-size: var(--font-size-xs);
+  transition: color var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast), transform var(--motion-fast) ease;
+}
+.watchlist-remove:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+.watchlist-remove:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .watchlist-entry { gap: 8px; padding: 9px; }
+}
+@media (any-pointer: coarse) { .watchlist-remove { min-height: var(--control-height-touch); } }
+@media (prefers-reduced-motion: reduce) {
+  .watchlist-entry,
+  .watchlist-remove { transition: none; }
+}

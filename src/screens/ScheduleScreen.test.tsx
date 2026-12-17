@@ -4,16 +4,14 @@ import ScheduleScreen from "./ScheduleScreen";
 import { render, screen, userEvent } from "../test/test-utils";
 
 vi.mock("../lib/use-personal-library", () => ({
-  usePersonalLibrary: () => ({
-    entries: [{
-      url: "https://anime3rb.com/titles/schedule-fixture",
-      name: "Schedule Fixture",
-      image: "",
-      lists: ["watchlist"],
-      addedAt: 1,
-      updatedAt: 1,
-    }],
-  }),
+  useWatchlist: () => [{
+  url: "https://anime3rb.com/titles/schedule-fixture",
+  name: "Schedule Fixture",
+  image: "",
+  lists: ["watchlist"],
+  addedAt: 1,
+  updatedAt: 1,
+  }],
 }));
 
 vi.mock("../lib/api", () => ({

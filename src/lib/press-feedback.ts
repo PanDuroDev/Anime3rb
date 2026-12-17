@@ -1,4 +1,4 @@
-import { canMove, spring } from "./motion";
+import { canMove, spring } from "./motion.ts";
 
 /* One press for every button: it gives under the finger and springs back.
    The `scale` property is animated, not `transform`, so a button's own

@@ -22,6 +22,7 @@
 //! it. A missing container is treated as a layout change and returned as an
 //! error instead of an empty result.
 
+use crate::scrape::parsing::urls::plain_https;
 use crate::providers::{
     AdapterFuture, Capabilities, MediaKind, MediaWork, PlaybackItem, PlaybackOffer,
     ProviderAdapter, ProviderEntry,
@@ -115,12 +116,8 @@ fn site_url(value: &str) -> Option<reqwest::Url> {
     {
         parsed.set_host(Some(HOST)).ok()?;
     }
-    if parsed.scheme() != "https"
+    if !plain_https(&parsed)
         || parsed.host_str() != Some(HOST)
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
-        || parsed.port_or_known_default() != Some(443)
-        || parsed.fragment().is_some()
     {
         return None;
     }
@@ -683,11 +680,7 @@ fn parse_detail(url: &str, html: &str, season_pages: &[(u32, String)]) -> Result
 fn embed_url(value: &str) -> Option<reqwest::Url> {
     let url = reqwest::Url::parse(value).ok()?;
     let host = url.host_str()?;
-    if url.scheme() != "https"
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.port_or_known_default() != Some(443)
-        || url.fragment().is_some()
+    if !plain_https(&url)
         || host.eq_ignore_ascii_case("localhost")
         || host.parse::<std::net::IpAddr>().is_ok()
         || host.split('.').count() < 2

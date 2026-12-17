@@ -1,0 +1,225 @@
+/* ---------- Watch page ---------- */
+
+.watch-page {
+  min-width: 0;
+  container-name: watch-content;
+  container-type: inline-size;
+}
+
+.watch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.watch-bar .back {
+  flex: 0 0 36px;
+}
+
+.watch-bar .back svg { fill: currentColor; }
+
+.watch-title {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.watch-title h1 { margin: 0; }
+
+.watch-title span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.watch-nav {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
+.watch-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+/* RustPath-inspired watch-page shell. The Player component and its styles are
+   intentionally outside this section and retain their existing dimensions. */
+
+.watch-page {
+  padding-top: 8px;
+}
+
+.watch-bar {
+  gap: 12px;
+  min-height: 64px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+}
+
+.watch-bar .back {
+  flex-basis: 40px;
+}
+
+.watch-bar .back:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.watch-title {
+  gap: 3px;
+}
+
+.watch-title h1 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.watch-title span {
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
+
+.watch-nav .ghost {
+  min-height: 40px;
+  padding: 7px 13px;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-2, var(--muted));
+  font-size: var(--font-size-sm);
+}
+
+.watch-nav .ghost:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface-2, var(--soft));
+  color: var(--text);
+}
+
+
+/* Use the actual Watch content region, not the outer window width, for the split. */
+@container watch-content (min-width: 880px) {
+  .watch-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
+  }
+}
+
+/* Short landscape viewports need a stacked page and a naturally scrollable episode panel. */
+@media (max-height: 480px) {
+  .watch-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.watch-main {
+  min-width: 0;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .watch-bar .back,
+  .watch-nav .ghost {
+    min-height: 48px;
+  }
+}
+
+
+/* Keep the player and its loading frame inside the Watch content region. */
+.watch-page .watch-main {
+  margin-inline: 0;
+  min-width: 0;
+}
+
+.watch-page .watch-player-skeleton {
+  border-radius: var(--radius-control);
+}
+
+/* ---------- Watch layout refinements ---------- */
+
+/* Series name sits above the episode heading, like a macOS window subtitle. */
+.watch-title .watch-series {
+  order: -1;
+  color: var(--accent-text);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+/* About card fills the space under the player instead of leaving it empty. */
+.watch-details {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+}
+
+.watch-details h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.watch-details-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.watch-details-genres li {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.watch-details-desc {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  text-align: start;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+/* On wide layouts the episode panel matches the player column's height, so
+   the page no longer scrolls a list that is taller than the video. */
+@container watch-content (min-width: 880px) {
+  .watch-layout { align-items: stretch; }
+}
+
+/* Phones keep back, title and episode navigation on one compact row. */
+@media (max-width: 560px) {
+  .watch-bar {
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-height: 0;
+    padding: 8px;
+  }
+
+  .watch-title { flex: 1 1 auto; flex-basis: auto; }
+  .watch-title h1 { font-size: var(--font-size-base); }
+
+  .watch-nav {
+    flex-wrap: nowrap;
+    width: auto;
+    margin-inline-start: auto;
+    padding-inline-start: 0;
+  }
+
+  .watch-nav .ghost { padding-inline: 10px; font-size: var(--font-size-xs); }
+
+  .watch-details { margin-inline: 14px; padding: 14px; }
+  .watch-details-desc { -webkit-line-clamp: 3; }
+}

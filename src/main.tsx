@@ -9,9 +9,10 @@ import { replayJournal } from "./lib/write-journal";
 import { clearEmptyWindow, showSplash } from "./lib/splash";
 import { startTooltips } from "./lib/tooltips";
 import "./styles.css";
+import { errorText } from "./lib/text";
 
 // A computer never shows the phone's keyboard, and the app itself never shows its setup.
-const PhoneKeyboard = lazy(() => import("./components/PhoneKeyboard"));
+const PhoneKeyboard = lazy(() => import("./components/keyboard/PhoneKeyboard"));
 const InstallerScreen = lazy(() => import("./screens/InstallerScreen"));
 
 async function waitForE2EHarness(): Promise<void> {
@@ -60,7 +61,7 @@ async function start(): Promise<void> {
 }
 
 void start().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorText(error);
   const root = document.getElementById("root");
   if (root) root.textContent = message;
   console.error("Kurogane failed to start:", error);

@@ -3,11 +3,11 @@ import { exit, onBackButtonPress } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
-import UpdateBanner from "./components/UpdateBanner";
+import UpdateBanner from "./components/update/UpdateBanner";
 import { WindowControls } from "./components/WindowControls";
-import { Icon, type IconName } from "./components/Icon";
-import MusicSearchBox from "./components/MusicSearchBox";
-import SearchBox from "./components/SearchBox";
+import { Icon, type IconName } from "./ui/Icon";
+import MusicSearchBox from "./components/music/MusicSearchBox";
+import SearchBox from "./components/anime/SearchBox";
 import { cleanSearchText } from "./lib/search-text";
 import { IS_DESKTOP } from "./lib/ambient";
 import { IS_IOS, IS_MACOS } from "./lib/platform";
@@ -22,7 +22,7 @@ import {
   type NavigationHistory,
 } from "./lib/navigation-history";
 import { parseRoute, providerUrlFromMediaId, serializeRoute, type AppRoute, type MusicRouteSource } from "./lib/routes";
-import { MiniPlayer, NowPlaying } from "./components/MusicPlayer";
+import { MiniPlayer, NowPlaying } from "./components/music/MusicPlayer";
 import { pauseMusic, setExpanded as setMusicExpanded, useMusicPlayer } from "./lib/music-player";
 import { setYouTubeHidden } from "./lib/youtube-player";
 import { startMusicIsland } from "./lib/music-island";
@@ -55,8 +55,11 @@ import { useThemePreference } from "./lib/use-theme-preference";
 import { reconcileProviderSelection } from "./lib/api";
 import AccountScreen from "./screens/AccountScreen";
 import StorageFullNotice from "./components/StorageFullNotice";
-import SleepOverlay from "./components/SleepOverlay";
+import SleepOverlay from "./components/player/SleepOverlay";
 import { ProfileAvatarImage } from "./components/ProfileAvatar";
+import { Button } from "./ui/Button";
+import { EmptyState } from "./ui/EmptyState";
+import { keepTabInside, useMenu } from "./ui/focus";
 import appLogo from "../src-tauri/icons/128x128.png";
 import {
   accountInitials,
@@ -635,71 +638,8 @@ export default function App() {
     mainRef.current?.focus({ preventScroll: true });
   }, [activeViewKey]);
 
-  useEffect(() => {
-    if (!accountMenuOpen) return;
-    accountMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setAccountMenuOpen(false);
-        accountMenuToggleRef.current?.focus();
-        return;
-      }
-      if (event.key === "Tab") { setAccountMenuOpen(false); return; }
-      const menu = accountMenuRef.current;
-      if (!menu) return;
-      const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not([disabled])'));
-      if (!items.length) return;
-      const index = items.indexOf(document.activeElement as HTMLButtonElement);
-      let next = -1;
-      if (event.key === "ArrowDown") next = (index + 1 + items.length) % items.length;
-      else if (event.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
-      else if (event.key === "Home") next = 0;
-      else if (event.key === "End") next = items.length - 1;
-      if (next >= 0) { event.preventDefault(); items[next].focus(); }
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (accountMenuRef.current?.contains(target) || accountMenuToggleRef.current?.contains(target)) return;
-      setAccountMenuOpen(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [accountMenuOpen]);
-
-  useEffect(() => {
-    if (!libraryMenuOpen) return;
-
-    libraryMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      setLibraryMenuOpen(false);
-      libraryMenuToggleRef.current?.focus();
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (
-        libraryMenuRef.current?.contains(target) ||
-        libraryMenuToggleRef.current?.contains(target)
-      ) return;
-      setLibraryMenuOpen(false);
-    };
-
-    document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [libraryMenuOpen]);
+  useMenu(accountMenuOpen, accountMenuRef, accountMenuToggleRef, () => setAccountMenuOpen(false));
+  useMenu(libraryMenuOpen, libraryMenuRef, libraryMenuToggleRef, () => setLibraryMenuOpen(false));
 
   const closeNavigationMenu = useCallback((restoreFocus = true) => {
     restoreNavigationMenuFocusRef.current = restoreFocus;
@@ -735,30 +675,7 @@ export default function App() {
         closeNavigationMenu(true);
         return;
       }
-      if (event.key !== "Tab") return;
-
-      const dialog = navigationMenuDialogRef.current;
-      if (!dialog) return;
-      const focusable = Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      );
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      keepTabInside(event, navigationMenuDialogRef.current);
     };
 
     document.addEventListener("keydown", handleKeyDown);
@@ -1383,26 +1300,14 @@ export default function App() {
       <main id="main-content" ref={mainRef} tabIndex={-1} key={accountStatus.corrupt ? "corrupt" : currentAccount?.id ?? "guest"} data-account-revision={accountRevision}>
         <Suspense key={pageRevision} fallback={<div className="screen-loading" aria-busy="true" />}>
         {view.kind === "provider-not-found" && (
-          <section className="empty-state state-error" role="alert">
-            <span className="empty-state-mark" aria-hidden="true"><Icon name="warning" size={22} /></span>
-            <h1>Provider unavailable</h1>
-            <p>
-              This link uses the provider "{view.providerId}", which is not registered in this version of Kurogane.
-            </p>
-            <button className="primary" type="button" onClick={() => go({ kind: "home" })}>
-              Go home
-            </button>
-          </section>
+          <EmptyState error level={1} icon="warning" title="Provider unavailable" actions={<Button variant="primary" onClick={() => go({ kind: "home" })}>Go home</Button>}>
+            This link uses the provider "{view.providerId}", which is not registered in this version of Kurogane.
+          </EmptyState>
         )}
         {view.kind === "not-found" && (
-          <section className="empty-state state-error" role="alert">
-            <span className="empty-state-mark" aria-hidden="true"><Icon name="search" size={22} /></span>
-            <h1>Page not found</h1>
-            <p>This URL is invalid or is not supported by Kurogane.</p>
-            <button className="primary" type="button" onClick={() => go({ kind: "home" })}>
-              Go home
-            </button>
-          </section>
+          <EmptyState error level={1} icon="search" title="Page not found" actions={<Button variant="primary" onClick={() => go({ kind: "home" })}>Go home</Button>}>
+            This URL is invalid or is not supported by Kurogane.
+          </EmptyState>
         )}
         {view.kind === "home" && (
           <HomeScreen

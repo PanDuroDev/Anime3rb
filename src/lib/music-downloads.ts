@@ -1,7 +1,9 @@
+import { oneAtATime } from "./work-queue.ts";
 import { useEffect, useSyncExternalStore } from "react";
 import { ACCOUNT_CHANGE_EVENT, getCurrentAccountId, keptProfileIds } from "./accounts";
 import { musicDownload, musicImageBlob, musicLyrics, type MusicLyrics, type MusicTrack } from "./music-api";
 import { songRecords as transaction } from "./profile-downloads";
+import { errorText } from "./text.ts";
 
 /* Songs kept on this device to play offline, with their cover and lyrics.
    Only songs their source offers as a download can be kept. Per profile. */
@@ -30,7 +32,6 @@ const EMPTY: Downloads = { saved: [], jobs: [], ready: false, error: null };
 let state: Downloads = EMPTY;
 let account: string | null = null;
 let loading: Promise<void> | null = null;
-let running = false;
 const listeners = new Set<() => void>();
 
 function emit(patch: Partial<Downloads>) {
@@ -55,7 +56,7 @@ function ready(): Promise<void> {
       emit({ saved, ready: true });
     },
     (error) => {
-      if (account === current) emit({ ready: true, error: error instanceof Error ? error.message : String(error) });
+      if (account === current) emit({ ready: true, error: errorText(error) });
     },
   );
   return loading;
@@ -112,27 +113,20 @@ async function keep(track: MusicTrack, accountId: string) {
 }
 
 /** One at a time, so the sources aren't asked for everything at once. */
-async function work() {
-  if (running) return;
-  running = true;
+const work = oneAtATime(async () => {
+  const job = state.jobs.find((entry) => entry.status === "waiting");
+  if (!job || !account) return false;
+  const accountId = account;
+  patchJob(job.track.id, { status: "downloading", received: 0, total: null, error: undefined });
   try {
-    for (;;) {
-      const job = state.jobs.find((entry) => entry.status === "waiting");
-      if (!job || !account) return;
-      const accountId = account;
-      patchJob(job.track.id, { status: "downloading", received: 0, total: null, error: undefined });
-      try {
-        await keep(job.track, accountId);
-      } catch (error) {
-        if (account === accountId) {
-          patchJob(job.track.id, { status: "failed", error: error instanceof Error ? error.message : String(error) });
-        }
-      }
+    await keep(job.track, accountId);
+  } catch (error) {
+    if (account === accountId) {
+      patchJob(job.track.id, { status: "failed", error: errorText(error) });
     }
-  } finally {
-    running = false;
   }
-}
+  return true;
+});
 
 /** Downloads the song, or tries a failed one again. */
 export async function downloadSong(track: MusicTrack) {

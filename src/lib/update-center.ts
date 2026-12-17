@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { findUpdate, isSignatureError, updateErrorText, type DownloadProgress, type PendingUpdate } from "./update";
+import { errorText } from "./text.ts";
 
 /**
  * One updater for the whole app. The start-up panel and the window in Settings
@@ -129,7 +130,7 @@ export async function startUpdate() {
       if (state.phase === "downloading") set({ progress });
     });
   } catch (cause) {
-    const blocked = isSignatureError(cause instanceof Error ? cause.message : String(cause));
+    const blocked = isSignatureError(errorText(cause));
     set({ phase: blocked ? "blocked" : "available", progress: null, error: updateErrorText(cause), dismissed: false });
     return;
   }
@@ -146,7 +147,7 @@ export async function installUpdate() {
   try {
     await update.install();
   } catch (cause) {
-    const blocked = isSignatureError(cause instanceof Error ? cause.message : String(cause));
+    const blocked = isSignatureError(errorText(cause));
     set({ phase: blocked ? "blocked" : "ready", error: updateErrorText(cause), dismissed: false });
   }
 }

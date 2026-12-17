@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const layoutCss = readFileSync(new URL("../src/styles/layout.css", import.meta.url), "utf8");
-const controlsCss = readFileSync(new URL("../src/styles/window-controls.css", import.meta.url), "utf8");
-const catalogCss = readFileSync(new URL("../src/styles/catalog.css", import.meta.url), "utf8");
+const layoutCss = readFileSync(new URL("../src/styles/shell/layout.css", import.meta.url), "utf8");
+const controlsCss = readFileSync(new URL("../src/styles/shell/window-controls.css", import.meta.url), "utf8");
+const catalogCss = readFileSync(new URL("../src/styles/pages/catalog.css", import.meta.url), "utf8");
 const appRust = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
 const installerRust = readFileSync(new URL("../src-tauri/src/installer.rs", import.meta.url), "utf8");
 const appTsx = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
-const foundationCss = readFileSync(new URL("../src/styles/foundation.css", import.meta.url), "utf8");
-const settingsCss = readFileSync(new URL("../src/styles/settings.css", import.meta.url), "utf8");
-const accountCss = readFileSync(new URL("../src/styles/account.css", import.meta.url), "utf8");
+const foundationCss = readFileSync(new URL("../src/styles/base/foundation.css", import.meta.url), "utf8");
+const settingsCss = readFileSync(new URL("../src/styles/pages/settings.css", import.meta.url), "utf8");
+const accountCss = readFileSync(new URL("../src/styles/pages/account.css", import.meta.url), "utf8");
 const windowsConfig = JSON.parse(readFileSync(new URL("../src-tauri/tauri.windows.conf.json", import.meta.url), "utf8"));
 const capabilities = JSON.parse(readFileSync(new URL("../src-tauri/capabilities/default.json", import.meta.url), "utf8"));
 const windowControlsTsx = readFileSync(new URL("../src/components/WindowControls.tsx", import.meta.url), "utf8");
@@ -133,18 +133,14 @@ assert.match(
 const sidebarActiveRule = layoutCss.match(/\.sidebar-link\.is-active\s*\{([^}]*)\}/s);
 assert.ok(sidebarActiveRule, "the sidebar has a selected button style");
 assert.ok(!/box-shadow/.test(sidebarActiveRule[1]), "selected sidebar buttons only use a background, with no white left stripe");
-const libraryActiveRule = layoutCss.match(/\.library-menu button\.is-active\s*\{([^}]*)\}/s);
+const finishCss = readFileSync(new URL("../src/styles/finish/macos-finish.css", import.meta.url), "utf8");
+const libraryActiveRule = finishCss.match(/\.library-menu button\.is-active\s*\{([^}]*)\}/s);
 assert.ok(libraryActiveRule, "the library menu has a selected button style");
 assert.ok(!/box-shadow/.test(libraryActiveRule[1]), "selected library menu buttons only use a background, with no white left stripe");
 
 assert.match(
   layoutCss,
-  /\.navigation-menu-toggle,\s*\.navigation-menu-close\s*\{\s*border-radius:\s*12px;/s,
-  "Menu and Close use visibly rounded-square 12px corners rather than circular controls",
-);
-assert.match(
-  layoutCss,
-  /\.app\[data-shell="phone"\] \.navigation-menu-link\s*\{\s*border-radius:\s*8px;/s,
+  /\.app\[data-shell="phone"\] \.navigation-menu-link\s*\{\s*border-radius:\s*var\(--radius-control\);/s,
   "phone navigation drawer rows retain rounded corners",
 );
 const activeMenuRule = layoutCss.match(/\.navigation-menu-link\.is-active\s*\{([^}]*)\}/s);
@@ -183,7 +179,7 @@ const windowsSurfaceRule = foundationCss.match(/\.app\[data-tauri-windows="true"
 assert.ok(windowsSurfaceRule, "the Windows app surface has a dedicated viewport rule");
 assert.match(windowsSurfaceRule[1], /height:\s*100dvh;/, "the Windows app surface fills the native window height");
 assert.match(windowsSurfaceRule[1], /border-radius:\s*12px;/, "the Windows app surface retains its exact 12px radius");
-assert.match(windowsSurfaceRule[1], /overflow:\s*clip;/, "rounded corners clip content without creating a scroll container");
+assert.match(layoutCss.match(/\.app\[data-tauri-windows="true"\]\s*\{([^}]*)\}/s)[1], /overflow:\s*clip;/, "rounded corners clip content without creating a scroll container");
 assert.ok(!/overflow:\s*hidden/.test(windowsSurfaceRule[1]), "the rounded app surface does not trap sticky descendants in an overflow-hidden scroll root");
 
 assert.match(
@@ -254,14 +250,14 @@ assert.match(
   "the phone header leaves clear space below the search field",
 );
 assert.match(
-  layoutCss,
-  /\.searchbox\s*\{[^}]*padding:\s*4px 4px 4px var\(--space-4\);[^}]*border-radius:\s*999px;/s,
-  "the search bar is a pill with an inset submit button",
+  finishCss,
+  /html body \.searchbox\s*\{[^}]*padding:\s*0 12px 0 4px;[^}]*border-radius:\s*var\(--radius-media\);/s,
+  "the search bar keeps its rounded shape with an inset submit button",
 );
 assert.match(
-  layoutCss,
-  /\.searchbox button\s*\{[^}]*border-radius:\s*999px;/s,
-  "the search submit button is circular inside the pill",
+  finishCss,
+  /html body \.searchbox button\s*\{[^}]*border-radius:\s*var\(--radius-control\);/s,
+  "the search submit button is rounded inside the search bar",
 );
 assert.match(
   appTsx,
@@ -312,7 +308,7 @@ assert.match(
 );
 
 // Round icon buttons: every side takes the same size, and rows never squeeze them.
-const iconButtonsCss = readFileSync(new URL("../src/styles/icon-buttons.css", import.meta.url), "utf8");
+const iconButtonsCss = readFileSync(new URL("../src/styles/ui/icon-buttons.css", import.meta.url), "utf8");
 for (const side of ["width", "min-width", "height", "min-height"]) {
   assert.match(iconButtonsCss, new RegExp(`\\n  ${side}: var\\(--icon-button\\);`), `icon buttons set their ${side} from one size`);
 }

@@ -1,9 +1,11 @@
-import { useMemo } from "react";
 import { Img } from "../components/Img";
-import { Icon } from "../components/Icon";
-import type { PersonalLibraryRecord } from "../lib/personal-library";
-import { usePersonalLibrary } from "../lib/use-personal-library";
+import { Icon } from "../ui/Icon";
+import { countOf } from "../lib/text";
+import { usePersonalLibrary, useWatchlist } from "../lib/use-personal-library";
 import { isOpenableProvider } from "../lib/media-identity";
+import { BrowseButton, EmptyState } from "../ui/EmptyState";
+import { PageHeader } from "../ui/Heading";
+import { Poster } from "../ui/Poster";
 
 export default function WatchlistScreen({
   open,
@@ -13,27 +15,14 @@ export default function WatchlistScreen({
   onBrowse: () => void;
 }) {
   const library = usePersonalLibrary();
-  const items = useMemo(() =>
-    library.entries
-      .filter(entry => entry.lists.includes("watchlist"))
-      .sort((left, right) => right.addedAt - left.addedAt),
-  [library.entries]);
+  const items = useWatchlist();
 
   return (
     <section className="results watchlist-page" aria-labelledby="watchlist-heading">
-      <header className="library-section-head">
-        <div className="library-heading-copy">
-          <h1 id="watchlist-heading">Watchlist</h1>
-        </div>
-        {items.length > 0 && (
-          <span className="count library-count" aria-live="polite" aria-atomic="true">
-            {items.length === 1 ? "1 title" : `${items.length} titles`}
-          </span>
-        )}
-      </header>
+      <PageHeader id="watchlist-heading" title="Watchlist" count={items.length > 0 && countOf(items.length, "title")} />
       {items.length ? (
         <div className="grid watchlist-grid">
-          {items.map((item: PersonalLibraryRecord) => (
+          {items.map((item) => (
             <article className="watchlist-entry" key={JSON.stringify([item.providerId, item.mediaId])}>
               <button
                 className="watchlist-open card"
@@ -42,12 +31,7 @@ export default function WatchlistScreen({
                 disabled={!isOpenableProvider(item.providerId)}
                 onClick={() => open(item.url)}
               >
-                <span className="poster">
-                  <Img src={item.image} alt={"Poster for " + item.name} />
-                  <span className="poster-caption">
-                    <span className="card-name" dir="auto" title={item.name}>{item.name}</span>
-                  </span>
-                </span>
+                <Poster art={<Img src={item.image} alt={"Poster for " + item.name} />} name={item.name} />
               </button>
               <button
                 className="watchlist-remove"
@@ -62,12 +46,9 @@ export default function WatchlistScreen({
           ))}
         </div>
       ) : (
-        <div className="empty-state watchlist-empty" role="status">
-          <span className="empty-state-mark" aria-hidden="true"><Icon name="bookmark" size={22} /></span>
-          <h2>Your Watchlist is empty</h2>
-          <p>Save anime to watch later.</p>
-          <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>
-        </div>
+        <EmptyState icon="bookmark" title="Your Watchlist is empty" actions={<BrowseButton onClick={onBrowse} />}>
+          Save anime to watch later.
+        </EmptyState>
       )}
     </section>
   );

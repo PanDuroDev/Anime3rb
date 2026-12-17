@@ -29,6 +29,7 @@
 //! instead of an empty result.
 
 
+use crate::scrape::parsing::urls::plain_https;
 use crate::providers::{
     AdapterFuture, Capabilities, MediaKind, MediaWork, PlaybackItem, PlaybackOffer,
     ProviderAdapter, ProviderEntry,
@@ -189,12 +190,8 @@ fn site_url(value: &str) -> Option<reqwest::Url> {
         reqwest::Url::parse(value).ok()?
     };
     let host = parsed.host_str()?.trim_end_matches('.').to_ascii_lowercase();
-    if parsed.scheme() != "https"
+    if !plain_https(&parsed)
         || !INPUT_HOSTS.contains(&host.as_str())
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
-        || parsed.port_or_known_default() != Some(443)
-        || parsed.fragment().is_some()
     {
         return None;
     }
@@ -297,11 +294,7 @@ fn direct_url(value: &str) -> Option<reqwest::Url> {
         || host.ends_with(".localhost")
         || host.ends_with(".local")
         || host.ends_with(".internal");
-    if url.scheme() != "https"
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.port_or_known_default() != Some(443)
-        || url.fragment().is_some()
+    if !plain_https(&url)
         || host.starts_with('[')
         || host.parse::<std::net::IpAddr>().is_ok()
         || local

@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { act, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { render, screen } from "../test/test-utils";
-import SleepOverlay from "../components/SleepOverlay";
+import SleepOverlay from "../components/player/SleepOverlay";
 import { closeApp } from "./close-app";
 import { hasRunningEpisodeDownload } from "./episode-downloads";
 import { usePlayerMediaLifecycle } from "./use-player-media-lifecycle";

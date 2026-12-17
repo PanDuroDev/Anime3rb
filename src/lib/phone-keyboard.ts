@@ -3,7 +3,7 @@
  * phone's: every text field that gets the focus is told not to open that one.
  * Fields inside embedded players belong to other sites and keep the phone's.
  */
-import { pageScroller } from "./motion";
+import { pageScroller } from "./motion.ts";
 import { allowPhoneKeyboard, refusePhoneKeyboard, textField, type TextField } from "./keyboard-typing";
 
 /** How often an open keyboard checks that its field is still on the page. */

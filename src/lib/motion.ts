@@ -7,9 +7,12 @@ const SPRING_POINTS =
 /** Slows into place, like an iOS sheet. */
 export const EASE = "cubic-bezier(.32, .72, 0, 1)";
 
+export function prefersReducedMotion(): boolean {
+  return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+}
+
 export function canMove(): boolean {
-  return typeof Element !== "undefined" && typeof Element.prototype.animate === "function" &&
-    !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return typeof Element !== "undefined" && typeof Element.prototype.animate === "function" && !prefersReducedMotion();
 }
 
 let springEasing: string | undefined;

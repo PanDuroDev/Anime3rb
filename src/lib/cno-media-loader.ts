@@ -9,6 +9,7 @@ import type {
   LoaderStats,
   PlaylistLoaderContext,
 } from "hls.js";
+import { errorText } from "./text.ts";
 
 const CNO_MEDIA_HOSTS = ["cno.to", "lumenbox.top"] as const;
 
@@ -105,7 +106,7 @@ class CnoMediaLoader<T extends LoaderContext = LoaderContext> implements Loader<
           callbacks.onAbort?.(this.stats, context, null);
           return;
         }
-        const text = error instanceof Error ? error.message : String(error);
+        const text = errorText(error);
         callbacks.onError({ code: 0, text }, context, null, this.stats);
       })
       .finally(() => {

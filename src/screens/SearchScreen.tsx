@@ -1,7 +1,9 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { Card } from "../lib/api";
-import { CardGrid, CardSkeletonGrid, ErrorState } from "../components/Catalog";
-import { Icon } from "../components/Icon";
+import { CardGrid, CardSkeletonGrid } from "../components/anime/Catalog";
+import { countOf } from "../lib/text";
+import { EmptyState, ErrorState } from "../ui/EmptyState";
+import { Icon } from "../ui/Icon";
 import { getSelectedProvider, subscribeProvider } from "../lib/provider-selection";
 import { groupCard, type SearchGroup } from "../lib/search-grouping";
 import { providerProblem, useUnifiedSearch, type ProviderSearch } from "../lib/unified-search";
@@ -112,7 +114,7 @@ export default function SearchScreen({
         <p className="sr-only" role="status">Loading results for {query}.</p>
       ) : done && !everyProviderFailed ? (
         <p className="sr-only" role="status" aria-live="polite">
-          {groups.length} {groups.length === 1 ? "result" : "results"} found for {query}.
+          {countOf(groups.length, "result")} found for {query}.
         </p>
       ) : null}
       <section className="results catalog-page search-page" aria-labelledby="search-results-heading" aria-busy={!done}>
@@ -123,7 +125,7 @@ export default function SearchScreen({
           {multiple && <span className="search-page-provider"> across {providers.length} providers</span>}
         </h1>
         {groups.length > 0 && (
-          <span className="count">{groups.length === 1 ? "1 result" : `${groups.length} results`}</span>
+          <span className="count">{countOf(groups.length, "result")}</span>
         )}
       </div>
       {multiple && !loading && pending.length > 0 && (
@@ -138,7 +140,7 @@ export default function SearchScreen({
         <ErrorState message={errorMessage} onRetry={() => retry()} />
       ) : groups.length === 0 ? (
         done ? (
-          <div className="empty-state"><span className="empty-state-mark" aria-hidden="true"><Icon name="search" size={22} /></span><h2>No results found</h2><p>Try another title or check the spelling.</p></div>
+          <EmptyState icon="search" title="No results found">Try another title or check the spelling.</EmptyState>
         ) : null
       ) : (
         <CardGrid items={cards} open={open} footer={footer} />

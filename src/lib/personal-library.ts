@@ -1,5 +1,4 @@
-import { preserveCorruptCopy } from "./progress-store";
-import { reportStorageWriteFailure } from "./storage-warning";
+import { readStoredJson, writeStoredJson } from "./progress-store";
 import { readBackupConsistentValue } from "./backup-transaction.ts";
 import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./accounts";
 import {
@@ -301,42 +300,19 @@ export function createPersonalLibraryStore(
     }
     records = cloneRecords(nextRecords);
     const payload: StoredLibraryV2 = { version: PERSONAL_LIBRARY_VERSION, records: cloneRecords(records) };
-    try {
-      storage.setItem(key, JSON.stringify(payload));
-    } catch (error) {
-      // Keep this session's updates in memory, and tell the user when the
-      // device is full instead of failing silently.
-      reportStorageWriteFailure(error);
-    }
+    writeStoredJson(storage, key, payload);
   };
 
   const load = (): PersonalLibraryRecord[] => {
     if (loaded) return records;
     loaded = true;
-    let serialized: string | null;
-    try {
-      serialized = storage.getItem(key);
-    } catch {
-      // Unreadable is not empty: saving now would overwrite the user's data.
-      readOnly = true;
+    const saved = readStoredJson(storage, key);
+    if (!("value" in saved)) {
+      readOnly = saved.readOnly;
       records = [];
       return records;
     }
-    if (serialized === null) {
-      records = [];
-      return records;
-    }
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(serialized);
-    } catch {
-      // Keep the damaged text beside the store before starting over, so a
-      // fresh save never destroys the only copy of the user's library.
-      readOnly = !preserveCorruptCopy(storage, key, serialized);
-      records = [];
-      return records;
-    }
+    const parsed = saved.value;
 
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       const stored = parsed as Record<string, unknown>;

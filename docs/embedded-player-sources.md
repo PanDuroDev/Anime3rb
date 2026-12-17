@@ -63,7 +63,7 @@ so a user can switch away from a rejected or broken embed.
 
 YouTube is the exception: it refuses a page that doesn't say who it is, so its
 frame sends the app's origin as the referrer (`strict-origin-when-cross-origin`)
-and has no sandbox. `components/YouTubeEmbed.tsx` follows it through the
+and has no sandbox. `components/player/YouTubeEmbed.tsx` follows it through the
 postMessage channel of YouTube's IFrame API, accepting messages only from that
 origin and that exact frame. It starts where the episode was left, saves
 progress and moves on to the next episode. A video whose channel only allows it

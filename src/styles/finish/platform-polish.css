@@ -1,0 +1,179 @@
+/* macOS / iOS presentation layer.
+   Loaded last so it refines the shared screen styles without rewriting them:
+   translucent "vibrancy" chrome, source-list sidebar, iOS tab bar, compact
+   phone header and denser episode grids. The player keeps its own isolated
+   design (see foundation.css) and is not touched here. */
+
+/* ---------- Typography ---------- */
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
+    "IBM Plex Sans Arabic", Tahoma, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Provider titles and descriptions mix Arabic and Latin text: resolve each
+   paragraph's direction from its own content and align to its start. */
+[dir="auto"] { unicode-bidi: plaintext; text-align: start; }
+
+/* ---------- Vibrancy chrome ---------- */
+
+.account-menu-popover,
+.library-menu {
+  border-color: var(--line);
+}
+
+/* ---------- Controls ---------- */
+
+/* Secondary buttons use the filled-gray style of macOS/iOS rather than outlines. */
+.ghost {
+  border-color: transparent;
+  background: var(--panel);
+  font-weight: var(--font-weight-medium);
+}
+
+.ghost:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--soft);
+}
+
+.ghost:disabled { border-color: transparent; background: var(--surface); }
+
+.primary { box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+
+.rail-arrow {
+  border-color: transparent;
+}
+
+.rail-arrow:hover:not(:disabled) { border-color: transparent; }
+
+/* ---------- Cards ---------- */
+
+/* Card hover and press motion live in macos-finish.css (pointer devices only). */
+
+/* Page titles read as large titles; the divider under them is redundant. */
+.catalog-page-heading {
+  border-block-end: 0;
+  padding-block-end: 0;
+}
+
+/* ---------- Phone ---------- */
+
+/* One-row header: logo, search, account. */
+.app[data-shell="phone"] .topbar:has(.searchbox) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.app[data-shell="phone"] .topbar:has(.searchbox) .searchbox {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 40px;
+}
+
+.app[data-shell="phone"] .topbar:has(.searchbox) .topbar-actions { grid-column: 3; }
+
+.app[data-shell="phone"] .searchbox input { padding-block: 6px; }
+
+/* The bar runs edge to edge, its ends line up with the page below, and logo
+   and picture are the same 36px beside the 40px search field. */
+html body .app[data-shell="phone"] .topbar {
+  column-gap: 10px;
+  margin-inline: calc(-1 * var(--app-gutter));
+  padding-inline-end: var(--app-gutter);
+}
+html body .app[data-shell="phone"]:not([data-tauri-desktop="true"]) .topbar { padding-inline-start: var(--app-gutter); }
+html body .app[data-shell="phone"]:not([data-platform="ios"]) .topbar { padding-block: 8px; }
+.app[data-shell="phone"] .brand { min-height: 40px; padding: 0; }
+.app[data-shell="phone"] .brand-logo { flex-basis: 36px; width: 36px; height: 36px; border-radius: 9px; }
+/* The picture is 36px; the button around it is 44px for the finger and takes
+   its extra from the spacing, so nothing moves. */
+html body .app[data-shell="phone"] .account-menu-toggle {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -2px -4px;
+  padding: 4px;
+}
+html body .app[data-shell="phone"] .account-menu-toggle .account-avatar { flex: none; width: 36px; height: 36px; border: 0; font-size: var(--font-size-sm); }
+.app[data-shell="phone"] .searchbox input { text-overflow: ellipsis; }
+
+/* A page opened from another one has only Back, in the logo's place. */
+.topbar-back {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+}
+.topbar-back:hover { background: color-mix(in srgb, var(--text) 15%, transparent); }
+.app[data-shell="phone"] .topbar-back { position: relative; margin-block: 2px; }
+.app[data-shell="phone"] .topbar-back::after { content: ""; position: absolute; inset: -6px; }
+
+/* Full-screen tasks have no top bar, so the page itself clears the notch. */
+.app[data-topbar="none"] .app-main { padding-top: 10px; }
+.app[data-platform="ios"][data-topbar="none"] .app-main { padding-top: calc(env(safe-area-inset-top, 0px) + 10px); }
+
+/* Without the tab bar, a notice sits just above the edge or the mini player. */
+html body .app[data-shell="phone"][data-phone-nav="false"] .update-banner { inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+html body .app[data-shell="phone"][data-phone-nav="false"][data-music="on"] .update-banner { inset-block-end: calc(env(safe-area-inset-bottom, 0px) + 76px); }
+
+/* The tab bar does not ride up on the keyboard while typing. */
+@media (pointer: coarse) and (max-height: 520px) {
+  .app[data-shell="phone"]:has(:is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="file"]), textarea):focus) .bottom-nav { display: none; }
+}
+
+/* iOS tab bar: selection is shown with the tint color, not a filled pill. */
+.app[data-shell="phone"] .bottom-nav {
+  border-color: var(--line);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+}
+
+.app[data-shell="phone"] .bottom-nav-item.is-active {
+  background: transparent;
+  color: var(--accent);
+}
+
+.app[data-shell="phone"] .catalog-page-heading { min-height: 0; margin-block: var(--space-3) 0; }
+
+/* Browse filters: genre and type side by side, so results start sooner. */
+@media (max-width: 600px) {
+  .browse-page .browse-filters {
+    flex-wrap: wrap;
+  }
+
+  .browse-page .browse-filter { flex: 1 1 calc(50% - var(--space-2)); min-width: 0; }
+  .browse-page .browse-filter select { min-width: 0; }
+
+  .browse-sort-select { flex: 1 1 auto; white-space: nowrap; }
+}
+
+/* Touch screens scroll rails with a swipe; the arrow buttons only take space. */
+@media (hover: none) and (pointer: coarse) {
+  .home-page .rail-head .rail-controls { display: none; }
+}
+
+/* ---------- Settings ---------- */
+
+/* The native file picker button matches the app's filled controls. */
+
+/* ---------- Watch ---------- */
+
+/* iPhone and iPad: the page reaches under the notch and the home indicator
+   (viewport-fit=cover), so the top bar and the sides keep clear of them. */
+.app[data-platform="ios"] .topbar {
+  padding-top: env(safe-area-inset-top, 0px);
+  min-height: calc(var(--topbar-height, 52px) + env(safe-area-inset-top, 0px));
+}
+.app[data-platform="ios"] .app-main {
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}

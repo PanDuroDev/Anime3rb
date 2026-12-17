@@ -1,4 +1,5 @@
 import { useRef, useSyncExternalStore, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { prefersReducedMotion } from "./motion.ts";
 import { setExpanded } from "./music-player";
 
 /**
@@ -78,7 +79,7 @@ export function settleSheet(open: boolean) {
   };
   // Its controls work at once, while it still glides.
   if (open) setExpanded(true);
-  if (!element?.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+  if (!element?.animate || prefersReducedMotion()) {
     done();
     return;
   }
