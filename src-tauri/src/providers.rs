@@ -127,7 +127,7 @@ impl Capabilities {
     }
 
     /// Dailymotion here is a list of series from their own channels. Episodes
-    /// open as Dailymotion's page, in a window of their own.
+    /// play from Dailymotion's page (episode_page.rs).
     pub const fn dailymotion() -> Self {
         Self {
             movies: false,

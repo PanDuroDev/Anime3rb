@@ -7,8 +7,8 @@
 //!
 //! - Home, Browse and Search read the list, so they cost nothing.
 //! - Episodes come from Dailymotion's public API when a title is opened.
-//! - Playback is Dailymotion's own page of the episode, in a window of its own
-//!   (`episode_page.rs`): Dailymotion lets only its paying customers embed its
+//! - Playback is Dailymotion's own page of the episode, under the player on
+//!   Windows and in a window of its own elsewhere (`episode_page.rs`): Dailymotion lets only its paying customers embed its
 //!   player, and refuses to show the page in a frame. No stream is taken out of
 //!   it, so there are no downloads.
 //!
@@ -197,7 +197,7 @@ impl Series {
             url: self.url(),
             image: self.image(),
             description: format!(
-                "Full episodes from the Dailymotion channel \"{}\". They play in a window of their own.",
+                "Full episodes from the Dailymotion channel \"{}\". They play from Dailymotion's own page.",
                 self.channel
             ),
             genres: Vec::new(),

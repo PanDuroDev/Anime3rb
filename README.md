@@ -208,7 +208,7 @@ downloaded only in the free qualities a provider offers, and servers that encryp
 | ArabSeed | Movies and series | App player |
 | Ahwak TV | Series, movies and anime | App player where the server allows it, otherwise its embedded player |
 | YouTube | Turkish, Syrian, Lebanese and Egyptian series from their official channels | YouTube's own player, or the app's controls over it (a switch in Settings) |
-| Dailymotion | Turkish and Egyptian series from their own channels | Dailymotion's page in a window that shows only the video, with its controls or the app's (the same switch) |
+| Dailymotion | Turkish and Egyptian series from their own channels | Dailymotion's page, showing only the video: in the player on Windows, in a window of its own elsewhere. Its controls or the app's (the same switch) |
 
 Setting `ANIME3RB_ENABLE_<CNO|TOPCINEMA|AKWAM|ARABSEED|WYN|YOUTUBE|DAILYMOTION>_PROVIDER=0` hides one (`WYN` is Ahwak TV).
 
