@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { PROVIDER_DEFINITIONS, providerDefinition, providerIdentityFromUrl } from "./provider-definitions";
+import { currentProviderUrl, PROVIDER_DEFINITIONS, providerDefinition, providerIdentityFromUrl } from "./provider-definitions";
 
 /** One canonical title URL per provider; every provider must have one. */
 const SAMPLE_TITLE_URLS: Record<string, string> = {
   anime3rb: "https://anime3rb.com/titles/one-piece",
   cno: "https://cno.to/movie/550",
-  topcinema: "https://topcineema.com/series/fringe/",
+  topcinema: "https://topcineema.co/series/fringe/",
   akwam: "https://akwam.ss/movie/11331/batman-knightfall-part-1-knightfall",
   arabseed: "https://myseed.tv/selary/%D9%85%D8%B3%D9%84%D8%B3%D9%84-fringe/",
   wyn: "https://wyn.ahwaktv.net/view-serie.php?name=khamsin-khamsin-series",
@@ -15,7 +15,7 @@ describe("provider definitions", () => {
   it("have unique ids and never share a host", () => {
     const ids = PROVIDER_DEFINITIONS.map((definition) => definition.id);
     expect(new Set(ids).size).toBe(ids.length);
-    const hosts = PROVIDER_DEFINITIONS.flatMap((definition) => definition.hosts);
+    const hosts = PROVIDER_DEFINITIONS.flatMap((definition) => [...definition.hosts, ...(definition.aliasHosts ?? [])]);
     expect(new Set(hosts).size).toBe(hosts.length);
   });
 
@@ -84,5 +84,31 @@ describe("provider definitions", () => {
     expect(providerDefinition("cno")!.urlFromMediaId("topcinema:abc")).toBeNull();
     expect(providerDefinition("topcinema")!.urlFromMediaId("cno:movie:1")).toBeNull();
     expect(providerDefinition("missing")).toBeUndefined();
+  });
+});
+
+describe("links to a site that moved", () => {
+  it("name the same work and get the current host", () => {
+    for (const { id, hosts, aliasHosts = [] } of PROVIDER_DEFINITIONS) {
+      const sample = SAMPLE_TITLE_URLS[id];
+      for (const alias of aliasHosts) {
+        const old = sample.replace(hosts[0], alias);
+        expect(currentProviderUrl(old), alias).toBe(sample);
+        expect(providerIdentityFromUrl(new URL(old)), alias).toEqual(providerIdentityFromUrl(new URL(sample)));
+      }
+    }
+  });
+
+  it("keep the path as it was written", () => {
+    expect(currentProviderUrl("https://topcineema.com/wp-content/uploads/a%D9%81%d9@@.jpg"))
+      .toBe("https://topcineema.co/wp-content/uploads/a%D9%81%d9@@.jpg");
+  });
+
+  it("leave every other address alone", () => {
+    for (const value of [
+      "", "legacy", "https://topcineema.co/a/", "https://anime3rb.com/titles/one-piece",
+      "http://topcineema.com/a/", "https://topcineema.com.evil.test/a/", "https://evil-topcineema.com/a/",
+      "https://topcineema.com:8443/a/", "https://user@topcineema.com/a/",
+    ]) expect(currentProviderUrl(value)).toBe(value);
   });
 });

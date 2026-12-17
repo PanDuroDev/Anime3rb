@@ -35,6 +35,7 @@ const warningOutput = ts.transpileModule(warningSource, {
 const warningModuleUrl = `data:text/javascript;base64,${Buffer.from(warningOutput).toString("base64")}`;
 const outputText = rawOutputText
   .replaceAll('"./media-identity.js"', `"${identityModuleUrl}"`)
+  .replaceAll('"./provider-definitions.ts"', `"${definitionsModuleUrl}"`)
   .replaceAll('"./storage-warning.js"', `"${warningModuleUrl}"`);
 const errors = diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
 assert.equal(errors.length, 0, "Progress store should transpile without TypeScript errors");

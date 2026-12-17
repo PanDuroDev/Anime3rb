@@ -4,6 +4,7 @@ import {
   playbackIdentityKey,
   type ProgressIdentityFields,
 } from "./media-identity.js";
+import { currentProviderUrl } from "./provider-definitions.ts";
 
 export const PROGRESS_STORAGE_VERSION = 2;
 
@@ -53,25 +54,27 @@ export function normalizeStoredProgress(value: unknown): StoredProgress | null {
     (item.manualWatched === undefined || typeof item.manualWatched === "boolean");
   if (!valid) return null;
 
-  const url = item.url as string;
+  const url = currentProviderUrl(item.url as string);
   const identity = normalizePlaybackIdentity({
     providerId: typeof item.providerId === "string" ? item.providerId : undefined,
     mediaId: typeof item.mediaId === "string" ? item.mediaId : undefined,
     canonicalWorkId: typeof item.canonicalWorkId === "string" ? item.canonicalWorkId : undefined,
-    playbackItemId: typeof item.playbackItemId === "string" ? item.playbackItemId : undefined,
+    // An item without an id of its own is named by its address.
+    playbackItemId: typeof item.playbackItemId !== "string" ? undefined
+      : item.playbackItemId === "item:" + item.url ? "item:" + url : item.playbackItemId,
     canonicalPlaybackItemId: typeof item.canonicalPlaybackItemId === "string"
       ? item.canonicalPlaybackItemId
       : undefined,
   }, url);
   const mediaUrl = typeof item.mediaUrl === "string" && item.mediaUrl.trim()
-    ? item.mediaUrl
+    ? currentProviderUrl(item.mediaUrl)
     : undefined;
 
   return {
     url,
     name: item.name as string,
     anime: item.anime as string,
-    image: item.image as string,
+    image: currentProviderUrl(item.image as string),
     time: item.time as number,
     duration: item.duration as number,
     at: item.at as number,
@@ -252,7 +255,7 @@ export function createProgressStore(
       const current = read();
       let next: StoredProgress[];
       if (isAddressList(target)) {
-        const urls = new Set(target);
+        const urls = new Set(target.map(currentProviderUrl));
         next = current.filter((entry) => !urls.has(entry.url));
       } else {
         const removed = playbackIdentityKey(target, target.mediaUrl ?? "");
@@ -263,7 +266,8 @@ export function createProgressStore(
       return true;
     },
 
-    find(url, identity) {
+    find(address, identity) {
+      const url = currentProviderUrl(address);
       const current = read();
       if (identity) {
         const key = playbackIdentityKey(identity, url);

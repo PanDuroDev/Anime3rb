@@ -311,3 +311,41 @@ describe("unreadable stored library", () => {
       .toEqual([[expect.any(String), "{damaged"]]);
   });
 });
+
+describe("favourites of a site that moved", () => {
+  const record = (host: string, updatedAt = 1) => ({
+    url: `https://${host}/series/fringe/`,
+    name: "Fringe",
+    image: `https://${host}/wp-content/uploads/a.jpg`,
+    providerId: "topcinema",
+    mediaId: "topcinema:series:fringe",
+    sources: [{ providerId: "topcinema", mediaId: "topcinema:series:fringe", url: `https://${host}/series/fringe/` }],
+    lists: ["favorites"],
+    addedAt: 1,
+    updatedAt,
+  });
+  const libraryOf = (...records: object[]) =>
+    createPersonalLibraryStore(createMemoryStorage(JSON.stringify({ version: PERSONAL_LIBRARY_VERSION, records })).storage, { now: () => 9 });
+
+  it("are read once, with the current links", () => {
+    expect(libraryOf(record("topcineema.com")).read()).toEqual([record("topcineema.co")]);
+    expect(libraryOf(record("topcineema.com", 2), record("topcinema.guru")).read()).toEqual([record("topcineema.co", 2)]);
+  });
+
+  it("stay one title when it is added to the watchlist from its new page", () => {
+    const store = libraryOf(record("topcineema.com"));
+    const { url, name, image } = record("topcineema.co");
+    store.add({ url, name, image, lists: ["watchlist"] });
+    expect(store.read()).toEqual([{ ...record("topcineema.co", 9), lists: ["favorites", "watchlist"] }]);
+  });
+
+  it("are removed by either link", () => {
+    for (const host of ["topcineema.com", "topcineema.co"]) {
+      for (const target of [record(host).url, { url: record(host).url }]) {
+        const store = libraryOf(record("topcineema.com"));
+        expect(store.remove(target)).toBe(true);
+        expect(store.read()).toEqual([]);
+      }
+    }
+  });
+});

@@ -46,7 +46,7 @@ describe("groupSearchResults", () => {
     const groups = groupSearchResults([
       { providerId: "akwam", cards: [card("The Dark Knight", "https://akwam.ss/movie/1")] },
       { providerId: "arabseed", cards: [card("فيلم The Dark Knight 2008 مترجم", "https://myseed.tv/the-dark-knight/")] },
-      { providerId: "topcinema", cards: [card("The Dark Knight Rises", "https://topcineema.com/rises/")] },
+      { providerId: "topcinema", cards: [card("The Dark Knight Rises", "https://topcineema.co/rises/")] },
     ]);
     expect(groups).toHaveLength(2);
     expect(groups[0].options.map((option) => option.providerId)).toEqual(["akwam", "arabseed"]);

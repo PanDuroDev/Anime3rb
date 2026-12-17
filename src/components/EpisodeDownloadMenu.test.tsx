@@ -59,7 +59,7 @@ it("says why the qualities can't be shown", async () => {
 });
 
 it("removes a kept episode, and offers nothing while one downloads", async () => {
-  store.state = { ...store.state, saved: [{ ...entry, size: 1 }] };
+  store.state = { ...store.state, saved: [{ ...entry, key: "default|episode", size: 1 }] };
   await openMenu();
   expect(screen.queryByRole("menuitem", { name: "Download" })).toBeNull();
   await userEvent.click(screen.getByRole("menuitem", { name: "Remove download" }));
@@ -76,8 +76,8 @@ it("leaves titles and other providers without a download", async () => {
 });
 
 it("downloads another provider's episode from Continue watching, with the title it was watched from", async () => {
-  const watch = "https://topcineema.com/naruto-episode-2/";
-  const title = "https://topcineema.com/series/naruto/";
+  const watch = "https://topcineema.co/naruto-episode-2/";
+  const title = "https://topcineema.co/series/naruto/";
   const kept = { number: 2, name: "Episode 2", url: watch };
   store.anime.mockResolvedValue({ ...anime, url: title, episodes: [kept] });
   const seen = { url: watch, mediaUrl: title, name: "", anime: "Naruto", image: "", time: 1, duration: 9, at: 1 };

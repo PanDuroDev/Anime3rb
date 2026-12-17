@@ -25,6 +25,8 @@ export type ProviderDefinition = {
   catalogTypes: readonly string[];
   /** Exact HTTPS hosts of the provider's title and episode pages. */
   hosts: readonly string[];
+  /** Other and earlier hosts of a site that moved. Links on them become links to `hosts[0]`. */
+  aliasHosts?: readonly string[];
   /** The work (and episode, when the URL names one) a page URL points to. */
   identityFromUrl(url: URL): ProviderUrlIdentity | null;
   /** The canonical title URL for a work id, or null for a foreign id. */
@@ -110,7 +112,12 @@ const topcinema: ProviderDefinition = {
   name: "TopCinema",
   anime: false,
   catalogTypes: ["movies", "series"],
-  hosts: ["topcineema.com", "www.topcineema.com", "topcinema.guru", "www.topcinema.guru"],
+  hosts: ["topcineema.co"],
+  // Mirrors `ALIAS_HOSTS` in src-tauri/src/providers/topcinema.rs.
+  aliasHosts: [
+    "www.topcineema.co", "topcineema.net", "www.topcineema.net", "topcineema.com", "www.topcineema.com",
+    "topcinema.guru", "www.topcinema.guru",
+  ],
   identityFromUrl(url) {
     const post = postSlug(url, TOPCINEMA_RESERVED);
     if (!post) return null;
@@ -120,8 +127,8 @@ const topcinema: ProviderDefinition = {
     const match = mediaId.match(/^topcinema:(?:(series):)?(.+)$/);
     if (!match || !WORDPRESS_SLUG.test(match[2])) return null;
     return match[1]
-      ? `https://topcineema.com/series/${match[2]}/`
-      : `https://topcineema.com/${match[2]}/`;
+      ? `https://topcineema.co/series/${match[2]}/`
+      : `https://topcineema.co/${match[2]}/`;
   },
 };
 
@@ -249,12 +256,28 @@ export function providerDisplayName(
   return registered.find((entry) => entry.id === id)?.name ?? providerDefinition(id)?.name ?? id;
 }
 
+const CURRENT_HOSTS: ReadonlyMap<string, string> = new Map(
+  PROVIDER_DEFINITIONS.flatMap(({ hosts, aliasHosts = [] }) => aliasHosts.map((alias) => [alias, hosts[0]] as const)),
+);
+
+/**
+ * A page or poster link with its site's current host, or the value unchanged.
+ * Saved items keep the host their site had that day, while providers return
+ * the current one, so links are compared and stored in this form.
+ */
+export function currentProviderUrl(value: string): string {
+  const host = value.match(/^https:\/\/([^/?#]+)/i)?.[1];
+  const current = host && CURRENT_HOSTS.get(host.toLowerCase());
+  return current ? "https://" + current + value.slice("https://".length + host.length) : value;
+}
+
 /** The provider whose page a plain HTTPS URL is, with the work it names. */
 export function providerIdentityFromUrl(
   url: URL,
 ): (ProviderUrlIdentity & { providerId: string }) | null {
   if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
-  const host = url.hostname.toLowerCase();
+  const hostname = url.hostname.toLowerCase();
+  const host = CURRENT_HOSTS.get(hostname) ?? hostname;
   for (const definition of PROVIDER_DEFINITIONS) {
     if (!definition.hosts.includes(host)) continue;
     const identity = definition.identityFromUrl(url);

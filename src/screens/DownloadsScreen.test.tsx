@@ -30,7 +30,7 @@ vi.mock("../components/Img", () => ({ Img: () => null }));
 const anime: Anime = { name: "One Piece", url: "https://anime3rb.com/titles/one-piece", image: "", description: "", genres: [], episodes: [] };
 const episode = (number: number) => ({ number, name: `Episode ${number}`, url: `https://anime3rb.com/episode/one-piece/${number}` });
 const MB = 1024 * 1024;
-const saved = (number: number) => ({ file: `f${number}`, anime, episode: episode(number), res: 720, size: 100 * MB, addedAt: number });
+const saved = (number: number) => ({ key: `default|${number}`, file: `f${number}`, anime, episode: episode(number), res: 720, size: 100 * MB, addedAt: number });
 const job = (number: number, more: object) => ({ file: `j${number}`, anime, episode: episode(number), res: 720, status: "downloading" as const, received: 0, total: null, ...more });
 
 const show = () => {

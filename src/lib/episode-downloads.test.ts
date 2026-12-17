@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getCurrentAccountId } from "./accounts";
 import type { Anime, Episode } from "./api";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -74,7 +75,7 @@ afterEach(() => {
 });
 
 it("offers the providers that give a file or a stream", () => {
-  for (const url of [episode(1).url, AKWAM, "https://topcineema.com/a/", "https://myseed.tv/a/", "https://wyn.ahwaktv.net/watch.php?vid=abcd1"]) {
+  for (const url of [episode(1).url, AKWAM, "https://topcineema.co/a/", "https://myseed.tv/a/", "https://wyn.ahwaktv.net/watch.php?vid=abcd1"]) {
     expect(downloads.canDownloadEpisode(url), url).toBe(true);
   }
   expect(downloads.canDownloadEpisode("https://cno.to/tv/1396/1/1")).toBe(false);
@@ -162,7 +163,7 @@ it("goes on after a failed episode, which can be tried again", async () => {
 it("removes the file with the episode", async () => {
   await downloads.downloadEpisode(anime, episode(1), 720);
   const [file] = files;
-  await downloads.removeEpisode({ file, anime, episode: episode(1), res: 720, size: 100, addedAt: 0 });
+  await downloads.removeEpisode({ key: `${getCurrentAccountId()}|${episode(1).url}`, file, anime, episode: episode(1), res: 720, size: 100, addedAt: 0 });
   expect(files.size).toBe(0);
   expect(await downloads.downloadedEpisode(episode(1).url)).toBeNull();
 });
@@ -192,4 +193,40 @@ it("does not keep an episode cancelled just as it finished", async () => {
   await downloads.downloadEpisode(series, akwamEpisode, 720);
   expect(files.size).toBe(0);
   expect(await downloads.downloadedEpisode(AKWAM)).toBeNull();
+});
+
+it("finds, shows and removes an episode kept before its site moved", async () => {
+  const at = (host: string) => ({
+    title: {
+      ...anime, name: "Fringe", url: `https://${host}/series/fringe/`, image: `https://${host}/wp-content/uploads/a.jpg`, episodes: [],
+    } as Anime,
+    episode: { number: 1, name: "Episode 1", url: `https://${host}/fringe-1/` } as Episode,
+  });
+  const old = at("topcineema.com");
+  const current = at("topcineema.co");
+  const { episodeRecords } = await import("./profile-downloads");
+  const accountId = getCurrentAccountId();
+  files.add("kept");
+  await episodeRecords("readwrite", (store) => store.put({
+    key: `${accountId}|${old.episode.url}`, accountId, file: "kept", anime: old.title, episode: old.episode,
+    res: 720, size: 42, kind: "mp4", cover: new Blob(["cover"]), addedAt: 1,
+  }));
+  await restart();
+
+  for (const { title, episode: { url } } of [old, current]) {
+    expect((await downloads.downloadedEpisode(url))?.sources).toHaveLength(1);
+    expect((await downloads.downloadedAnime(title.url))?.episodes).toEqual([current.episode]);
+    expect(await downloads.downloadedPoster(title.image)).not.toBeNull();
+  }
+  // Already kept, so it isn't downloaded a second time.
+  await downloads.downloadEpisode(current.title, current.episode, 720);
+  expect(invoke).not.toHaveBeenCalledWith("episode_save", expect.anything());
+
+  // Loaded after the restart, so both use the same React.
+  const { renderHook } = await import("@testing-library/react");
+  const { result } = renderHook(() => downloads.useEpisodeDownloads());
+  expect(result.current.saved).toHaveLength(1);
+  await downloads.removeEpisode(result.current.saved[0]);
+  await restart();
+  expect(await downloads.downloadedEpisode(current.episode.url)).toBeNull();
 });

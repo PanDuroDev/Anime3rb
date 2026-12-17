@@ -10,6 +10,7 @@ import {
   type MediaIdentity,
   type MediaSourceReference,
 } from "./media-identity";
+import { currentProviderUrl } from "./provider-definitions.ts";
 
 export const PERSONAL_LIBRARY_STORAGE_KEY = "a3:personal-library";
 export const PERSONAL_LIBRARY_VERSION = 2;
@@ -75,7 +76,7 @@ const isTimestamp = (value: unknown): value is number =>
 
 function canonicalUrlOrOriginal(value: string): string {
   const canonical = canonicalAnimeLibraryUrl(value);
-  return canonical ?? value.trim();
+  return canonical ?? currentProviderUrl(value.trim());
 }
 
 /** Preserve the old canonical Anime3rb URL behavior for compatibility callers. */
@@ -111,7 +112,7 @@ function normalizeSourceReference(value: unknown): MediaSourceReference | null {
   const item = value as Record<string, unknown>;
   const providerId = normalizeProviderId(item.providerId);
   const mediaId = typeof item.mediaId === "string" ? item.mediaId.trim() : "";
-  const url = typeof item.url === "string" ? item.url.trim() : "";
+  const url = typeof item.url === "string" ? currentProviderUrl(item.url.trim()) : "";
   if (!providerId || !mediaId || !url) return null;
   const canonicalWorkId = typeof item.canonicalWorkId === "string" && item.canonicalWorkId.trim()
     ? item.canonicalWorkId.trim()
@@ -160,7 +161,7 @@ export function findPersonalLibraryRecord(
   target: PersonalLibraryTarget,
 ): PersonalLibraryRecord | undefined {
   if (typeof target === "string") {
-    const canonical = canonicalAnimeLibraryUrl(target);
+    const canonical = canonicalUrlOrOriginal(target);
     return entries.find((entry) =>
       entry.url === target ||
       entry.url === canonical ||
@@ -168,7 +169,7 @@ export function findPersonalLibraryRecord(
     );
   }
 
-  const targetUrl = typeof target.url === "string" ? target.url : "";
+  const targetUrl = typeof target.url === "string" ? currentProviderUrl(target.url) : "";
   const identity = normalizeMediaIdentity(target, targetUrl);
   return entries.find((entry) => {
     if (targetUrl && (
@@ -217,7 +218,7 @@ export function normalizePersonalLibraryRecord(
     ...(identity.canonicalWorkId ? { canonicalWorkId: identity.canonicalWorkId } : {}),
     sources,
     name,
-    image: typeof item.image === "string" ? item.image : "",
+    image: typeof item.image === "string" ? currentProviderUrl(item.image) : "",
     lists,
     addedAt,
     updatedAt,
