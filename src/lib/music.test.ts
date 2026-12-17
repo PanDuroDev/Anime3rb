@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { activeLyricIndex } from "../components/MusicPlayer";
+import { activeLyricIndex } from "../components/music/MusicPlayer";
 import { formatTime, playableStations, playableTracks, resetPlaybackSupport, type MusicStation, type MusicTrack } from "./music-api";
 import { trackNamesFromFile } from "./music-library";
 import { parseRoute, serializeRoute } from "./routes";

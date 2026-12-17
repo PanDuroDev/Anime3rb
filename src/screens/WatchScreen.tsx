@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Player from "../components/Player";
-import EpisodeCard, { episodeTitle } from "../components/EpisodeCard";
-import EpisodeDownloadButton from "../components/EpisodeDownloadButton";
-import { Icon } from "../components/Icon";
+import Player from "../components/player/Player";
+import EpisodeCard, { episodeTitle } from "../components/anime/EpisodeCard";
+import EpisodeDownloadButton from "../components/anime/EpisodeDownloadButton";
+import { Icon } from "../ui/Icon";
 import { canMove } from "../lib/motion";
 import { readProgress, setEpisodeManualWatched, type Anime, type Episode } from "../lib/api";
 import { armEpisodeAutoplay } from "../lib/episode-autoplay";
 import { canonicalWorkIdFromMetadata, type ProgressIdentityFields } from "../lib/media-identity";
-import { ErrorState } from "../components/Catalog";
+import { BackButton } from "../ui/Button";
+import { ErrorState } from "../ui/EmptyState";
+import { SectionHead } from "../ui/Heading";
+import { EpisodePager, pageOf } from "../ui/Pager";
 import { WatchSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
 import { englishDescription, englishGenres, westernDigits } from "../lib/english-text";
@@ -80,12 +83,9 @@ export default function WatchScreen({
   }, [seasonEpisodes, episodeQuery]);
 
   const [sidebarPage, setSidebarPage] = useState(1);
-  const sidebarPageCount = Math.max(1, Math.ceil(filteredEpisodes.length / WATCH_EPISODES_PER_PAGE));
-  const activeSidebarPage = Math.min(sidebarPage, sidebarPageCount);
-  const firstSidebarIndex = (activeSidebarPage - 1) * WATCH_EPISODES_PER_PAGE;
-  const visibleSidebarEpisodes = useMemo(
-    () => filteredEpisodes.slice(firstSidebarIndex, firstSidebarIndex + WATCH_EPISODES_PER_PAGE),
-    [filteredEpisodes, firstSidebarIndex],
+  const { page: activeSidebarPage, shown: visibleSidebarEpisodes } = useMemo(
+    () => pageOf(filteredEpisodes, sidebarPage, WATCH_EPISODES_PER_PAGE),
+    [filteredEpisodes, sidebarPage],
   );
 
   useEffect(() => {
@@ -129,9 +129,7 @@ export default function WatchScreen({
   // Phones have no top bar here, so every state needs its own way back.
   const backBar = (
     <div className="watch-bar">
-      <button className="ghost back" type="button" onClick={onBack} aria-label="Back" title="Back">
-        <Icon name="chevron-right" size={18} />
-      </button>
+      <BackButton onClick={onBack} />
     </div>
   );
   if (state.status === "error") {
@@ -153,9 +151,7 @@ export default function WatchScreen({
     return (
       <div className="watch-page">
         <div className="watch-bar">
-          <button className="ghost back" type="button" onClick={onBack} aria-label="Back to movie" title="Back to movie">
-            <Icon name="chevron-right" size={18} />
-          </button>
+          <BackButton label="Back to movie" onClick={onBack} />
           <div className="watch-title">
             <h1>{data.name}</h1>
             <span>Movie</span>
@@ -202,9 +198,7 @@ export default function WatchScreen({
   return (
     <div className="watch-page">
       <div className="watch-bar">
-        <button className="ghost back" type="button" onClick={onBack} aria-label="Back to anime" title="Back to anime">
-          <Icon name="chevron-right" size={18} />
-        </button>
+        <BackButton label="Back to anime" onClick={onBack} />
         <div className="watch-title">
           <span className="watch-series">{data.name}</span>
           <h1>Episode {current.number}</h1>
@@ -254,9 +248,7 @@ export default function WatchScreen({
           </section>
         </div>
         <aside className="watch-side" aria-labelledby="watch-episodes-heading">
-          <div className="section-head">
-            <h2 id="watch-episodes-heading">Episodes</h2>
-            <span className="count">{seasonEpisodes.length}</span>
+          <SectionHead id="watch-episodes-heading" title="Episodes" count={seasonEpisodes.length}>
             <label className="side-episode-search">
               <input
                 type="search"
@@ -270,7 +262,7 @@ export default function WatchScreen({
                 aria-label="Search episodes by number"
               />
             </label>
-          </div>
+          </SectionHead>
           <div className="side-list" ref={setSide} role="group" aria-label={`Episodes for ${data.name}`}>
             {visibleSidebarEpisodes.length ? visibleSidebarEpisodes.map((item) => (
               <EpisodeCard
@@ -304,39 +296,7 @@ export default function WatchScreen({
               </div>
             )}
           </div>
-          {filteredEpisodes.length > WATCH_EPISODES_PER_PAGE && (
-            <nav className="episode-pagination watch-episode-pagination" aria-label="Episode pages">
-              <button
-                className="ghost episode-page-arrow is-previous"
-                type="button"
-                aria-label="Previous episodes"
-                disabled={activeSidebarPage <= 1}
-                onClick={() => setSidebarPage(Math.max(1, activeSidebarPage - 1))}
-              >
-                <Icon name="chevron-right" size={18} />
-              </button>
-              <span className="episode-pagination-info" aria-live="polite">
-                <span
-                  className="episode-range"
-                  aria-label={`Episodes ${firstSidebarIndex + 1} to ${firstSidebarIndex + visibleSidebarEpisodes.length} of ${filteredEpisodes.length}`}
-                >
-                  {firstSidebarIndex + 1}–{firstSidebarIndex + visibleSidebarEpisodes.length} / {filteredEpisodes.length}
-                </span>
-                <span className="episode-page-number" aria-label={`Page ${activeSidebarPage} of ${sidebarPageCount}`}>
-                  {activeSidebarPage} / {sidebarPageCount}
-                </span>
-              </span>
-              <button
-                className="ghost episode-page-arrow"
-                type="button"
-                aria-label="Next episodes"
-                disabled={activeSidebarPage >= sidebarPageCount}
-                onClick={() => setSidebarPage(Math.min(sidebarPageCount, activeSidebarPage + 1))}
-              >
-                <Icon name="chevron-right" size={18} />
-              </button>
-            </nav>
-          )}
+          <EpisodePager className="watch-episode-pagination" page={activeSidebarPage} perPage={WATCH_EPISODES_PER_PAGE} total={filteredEpisodes.length} onPage={setSidebarPage} />
         </aside>
       </div>
     </div>

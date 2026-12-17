@@ -236,12 +236,17 @@ fn normalize_subtitle_tracks(value: Option<&Value>) -> Vec<SubtitleTrack> {
                 language,
                 url,
                 format: format.to_owned(),
-                is_default: item.get("isDefault").and_then(Value::as_bool)
-                    .or_else(|| item.get("default").and_then(Value::as_bool))
-                    .unwrap_or(false),
+                is_default: is_default_track(item),
             })
         })
         .collect()
+}
+
+fn is_default_track(item: &Value) -> bool {
+    ["isDefault", "default"]
+        .iter()
+        .find_map(|name| item.get(*name).and_then(Value::as_bool))
+        .unwrap_or(false)
 }
 
 fn normalize_audio_tracks(value: Option<&Value>) -> Vec<AudioTrack> {
@@ -261,9 +266,7 @@ fn normalize_audio_tracks(value: Option<&Value>) -> Vec<AudioTrack> {
                 id: if id.is_empty() { format!("audio-{index}") } else { id },
                 label: if label.is_empty() { language.clone() } else { label },
                 language,
-                is_default: item.get("isDefault").and_then(Value::as_bool)
-                    .or_else(|| item.get("default").and_then(Value::as_bool))
-                    .unwrap_or(false),
+                is_default: is_default_track(item),
             })
         })
         .collect()

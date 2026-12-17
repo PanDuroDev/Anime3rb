@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import { parseSupportedAbis, selectCompatibleApk } from "./android-updater-abi.js";
+import { errorText } from "./text.ts";
 
 const RELEASE_API = "https://api.github.com/repos/PanDuroDev/Kurogane/releases/latest";
 const ANDROID = /Android/i.test(navigator.userAgent);
@@ -85,7 +86,7 @@ export async function findUpdate(): Promise<PendingUpdate | null> {
   const [update, currentVersion] = await Promise.all([
     check({ timeout: CHECK_TIMEOUT_MS }).catch((cause: unknown) => {
       // A release without a build for this system has nothing to offer here.
-      if (NO_BUILD.test(cause instanceof Error ? cause.message : String(cause))) return null;
+      if (NO_BUILD.test(errorText(cause))) return null;
       throw cause;
     }),
     getVersion(),

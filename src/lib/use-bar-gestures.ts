@@ -1,4 +1,5 @@
 import { useRef, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { prefersReducedMotion } from "./motion.ts";
 
 type Drag = { bar: HTMLElement; top: number; pulling: boolean; id: number; x: number; y: number; axis: "x" | "y" | null; lastX: number; lastY: number; at: number; vx: number; vy: number };
 
@@ -28,7 +29,7 @@ export function useBarGestures({ onDismiss, sheet }: { onDismiss: () => void; sh
   /** Animates from where the finger left the bar, or ends at once without motion. */
   const glide = (bar: HTMLElement, to: Keyframe, ms: number, done: () => void) => {
     const from = { transform: bar.style.transform || "none", opacity: bar.style.opacity || "1" };
-    if (!bar.animate || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (!bar.animate || prefersReducedMotion()) {
       done();
       return;
     }

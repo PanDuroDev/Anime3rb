@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const cardsCss = readFileSync("src/styles/cards.css", "utf8");
-const catalogCss = readFileSync("src/styles/catalog.css", "utf8");
-const favoritesCss = readFileSync("src/styles/favorites.css", "utf8");
-const animeCss = readFileSync("src/styles/anime.css", "utf8");
-const foundationCss = readFileSync("src/styles/foundation.css", "utf8");
+const cardsCss = readFileSync("src/styles/ui/cards.css", "utf8");
+const catalogCss = readFileSync("src/styles/pages/catalog.css", "utf8");
+const favoritesCss = readFileSync("src/styles/pages/favorites.css", "utf8");
+const animeCss = readFileSync("src/styles/pages/anime.css", "utf8");
+const foundationCss = readFileSync("src/styles/base/foundation.css", "utf8");
 const appStyles = readFileSync("src/styles.css", "utf8");
 
 function ruleBody(stylesheet: string, selector: string): string {
@@ -55,8 +55,8 @@ describe("catalogue and Anime details corner contracts", () => {
   });
 
   it("keeps the final catalogue stylesheet after Favorites in the cascade", () => {
-    const favoritesImport = appStyles.indexOf('@import "./styles/favorites.css";');
-    const catalogueImport = appStyles.indexOf('@import "./styles/catalog.css";');
+    const favoritesImport = appStyles.indexOf('@import "./styles/pages/favorites.css";');
+    const catalogueImport = appStyles.indexOf('@import "./styles/pages/catalog.css";');
 
     expect(favoritesImport).toBeGreaterThanOrEqual(0);
     expect(catalogueImport).toBeGreaterThan(favoritesImport);

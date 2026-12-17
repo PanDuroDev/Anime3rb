@@ -20,12 +20,10 @@ export type TranscriptCue = {
 };
 
 import { getAccountStorage } from "./accounts";
+import { isRecord } from "./values.ts";
 
 const STORAGE_KEY = "a3:track-preferences";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function validPreference(value: unknown): value is string | null {
   return value === null || (

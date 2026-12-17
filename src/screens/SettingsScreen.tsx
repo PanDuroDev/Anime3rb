@@ -1,9 +1,8 @@
 import { useEffect, useState, type ChangeEvent } from "react";
-import { ToggleSwitch } from "../components/ToggleSwitch";
 import { version as appVersion } from "../../package.json";
-import UpdateWindow from "../components/UpdateWindow";
+import UpdateWindow from "../components/update/UpdateWindow";
 import { useUpdateState } from "../lib/update-center";
-import { Icon } from "../components/Icon";
+import { Icon } from "../ui/Icon";
 import {
   readAmbientPreference,
   readDesktopHaloPreference,
@@ -38,25 +37,26 @@ import {
 } from "../lib/backup";
 import { pickBackupFile, readBackupFile, writeBackupFile } from "../lib/backup-file";
 import { readPersonalLibrary } from "../lib/personal-library";
-import { accountInitials, getAccountStorage, getAccountsStatus, subscribeAccounts } from "../lib/accounts";
+import { getAccountStorage, getAccountsStatus, subscribeAccounts } from "../lib/accounts";
 import {
-  getPickerBackground,
-  getPickerBackgroundPoster,
   resetPickerBackground,
   setPickerBackground,
 } from "../lib/avatar-assets";
 import { processPickerBackgroundFile } from "../lib/avatar-image";
 import { readAllTrackPreferences } from "../lib/media-tracks";
 import { readPreferences, setPreference, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
-import BrowseSelect from "../components/BrowseSelect";
-import FilePickButton from "../components/FilePickButton";
-import { ProfileAvatarImage } from "../components/ProfileAvatar";
+import { Button } from "../ui/Button";
+import { ImagePickButton } from "../ui/FilePickButton";
+import { SelectRow, SettingsCard, SettingsNote, SettingsRow, SettingsSection, Switch, SwitchRow } from "../ui/Settings";
+import { AccountIdentity } from "../components/ProfileAvatar";
+import { usePickerBackground } from "../lib/use-picker-background";
 import {
   readAutoSkipEndingPreference,
   readAutoSkipOpeningPreference,
   writeAutoSkipEndingPreference,
   writeAutoSkipOpeningPreference,
 } from "../lib/auto-skip";
+import { countOf, errorText } from "../lib/text";
 
 type SettingsScreenProps = {
   themePreference: ThemePreference;
@@ -87,25 +87,45 @@ const THEME_OPTIONS: Array<{ value: ThemePreference; title: string }> = [
   { value: "system", title: "System" },
 ];
 
-/** One on/off setting: what it does at the start of the row, its switch at the end. */
-function SwitchRow({ title, description, on, onToggle }: {
-  title: string;
-  description: string;
-  on: boolean;
-  onToggle: () => void;
-}) {
+/** When a provider last answered, and what it last said. */
+function ProviderDetails({ provider }: { provider: ProviderHealth }) {
+  const { lastSuccessAt, lastFailureAt, circuitOpenUntil } = provider;
   return (
-    <div className="settings-row">
-      <div className="settings-row-copy">
-        <h3>{title}</h3>
-        <p>{description}</p>
-      </div>
-      <button className="settings-switch" type="button" role="switch" aria-label={title} aria-checked={on} onClick={onToggle}>
-        <ToggleSwitch on={on} />
-      </button>
-    </div>
+    <>
+      {(lastSuccessAt !== null || lastFailureAt !== null || circuitOpenUntil !== null) && (
+        // Folded so five providers still fit on one screen; an error stays visible below.
+        <details className="provider-health-details" open={provider.status === "unavailable"}>
+          <summary>Details<Icon name="chevron-down" size={12} /></summary>
+          {lastSuccessAt !== null && <p>Last successful request: {new Date(lastSuccessAt).toLocaleString()}</p>}
+          {lastFailureAt !== null && <p>Last failed request: {new Date(lastFailureAt).toLocaleString()}</p>}
+          {circuitOpenUntil !== null && <p>Circuit open until: {new Date(circuitOpenUntil).toLocaleTimeString()}</p>}
+        </details>
+      )}
+      {provider.lastError && <p className="provider-health-error">{provider.lastError}</p>}
+    </>
   );
 }
+
+/** A preference that is read once and written each time it is switched. */
+function useStoredSwitch(read: () => boolean, write: (on: boolean) => void) {
+  const [on, setOn] = useState(read);
+  return {
+    on,
+    onToggle: () => {
+      setOn(!on);
+      write(!on);
+    },
+  };
+}
+
+/** Everything a backup holds, as it is on this device now. */
+const currentData = () => ({
+  preferences: readPreferences(),
+  library: readPersonalLibrary(),
+  progress: readProgress(),
+  trackPreferences: readAllTrackPreferences(),
+  volume: readProfileVolume(),
+});
 
 export default function SettingsScreen({
   themePreference,
@@ -113,15 +133,18 @@ export default function SettingsScreen({
   onThemePreferenceChange,
   onOpenAccount,
 }: SettingsScreenProps) {
-  const [cinematicLight, setCinematicLight] = useState(readAmbientPreference);
+  const cinematicLight = useStoredSwitch(readAmbientPreference, writeAmbientPreference);
   const floatingIsland = useFloatingIsland();
   const { settings: sleep } = useSleep();
   const studioSound = useStudioSound();
-  const [desktopHalo, setDesktopHalo] = useState(readDesktopHaloPreference);
-  const [autoNext, setAutoNext] = useState(readAutoNextPreference);
-  const [autoSkipOpening, setAutoSkipOpening] = useState(readAutoSkipOpeningPreference);
-  const [autoSkipEnding, setAutoSkipEnding] = useState(readAutoSkipEndingPreference);
-  const [hideAdultContent, setHideAdultContent] = useState(() => readPreferences().hideAdultContent);
+  const desktopHalo = useStoredSwitch(readDesktopHaloPreference, writeDesktopHaloPreference);
+  const autoNext = useStoredSwitch(readAutoNextPreference, writeAutoNextPreference);
+  const autoSkipOpening = useStoredSwitch(readAutoSkipOpeningPreference, writeAutoSkipOpeningPreference);
+  const autoSkipEnding = useStoredSwitch(readAutoSkipEndingPreference, writeAutoSkipEndingPreference);
+  const hideAdultContent = useStoredSwitch(
+    () => readPreferences().hideAdultContent,
+    (on) => setPreference("hideAdultContent", on),
+  );
   const [busy, setBusy] = useState(false);
   const [pendingBackup, setPendingBackup] = useState<ParsedBackupFile | null>(null);
   const [policy, setPolicy] = useState<ImportPolicy>("merge");
@@ -134,34 +157,13 @@ export default function SettingsScreen({
   const [providersError, setProvidersError] = useState<string | null>(null);
   const [selectedProvider, setSelectedProviderId] = useState(getSelectedProvider);
   const [excludedFromSearch, setExcludedFromSearch] = useState(getExcludedSearchProviders);
-  const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
   const [backgroundRevision, setBackgroundRevision] = useState(0);
+  const backgroundUrl = usePickerBackground(backgroundRevision);
   const [backgroundError, setBackgroundError] = useState("");
   const [accountsStatus, setAccountsStatus] = useState(getAccountsStatus);
   const account = accountsStatus.corrupt ? null : accountsStatus.current;
   useEffect(() => subscribeAccounts(() => setAccountsStatus(getAccountsStatus())), []);
   const currentAppearance = resolvedTheme === "dark" ? "Dark" : "Light";
-
-  useEffect(() => {
-    let disposed = false;
-    let objectUrl: string | null = null;
-    void Promise.all([getPickerBackground(), getPickerBackgroundPoster()]).then(([asset, poster]) => {
-      if (disposed) return;
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      const chosen = reduced && poster ? poster : asset;
-      if (!chosen) {
-        setBackgroundUrl(null);
-        return;
-      }
-      objectUrl = URL.createObjectURL(chosen.blob);
-      setBackgroundUrl(objectUrl);
-    });
-    return () => {
-      disposed = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      setBackgroundUrl(null);
-    };
-  }, [backgroundRevision]);
 
   const onPickerBackgroundChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -170,27 +172,14 @@ export default function SettingsScreen({
     setBackgroundError("");
     try {
       const processed = await processPickerBackgroundFile(file);
+      const updatedAt = Date.now();
       await setPickerBackground(
-        {
-          blob: processed.image.blob,
-          mime: processed.image.mime,
-          width: processed.image.width,
-          height: processed.image.height,
-          animated: processed.image.animated,
-          updatedAt: Date.now(),
-        },
-        processed.poster && {
-          blob: processed.poster.blob,
-          mime: processed.poster.mime,
-          width: processed.poster.width,
-          height: processed.poster.height,
-          animated: false,
-          updatedAt: Date.now(),
-        },
+        { ...processed.image, updatedAt },
+        processed.poster && { ...processed.poster, updatedAt },
       );
       setBackgroundRevision((value) => value + 1);
     } catch (caught) {
-      setBackgroundError(caught instanceof Error ? caught.message : "Could not use that background.");
+      setBackgroundError(errorText(caught, "Could not use that background."));
     }
   };
 
@@ -200,7 +189,7 @@ export default function SettingsScreen({
       await resetPickerBackground();
       setBackgroundRevision((value) => value + 1);
     } catch (caught) {
-      setBackgroundError(caught instanceof Error ? caught.message : "Could not reset the background.");
+      setBackgroundError(errorText(caught, "Could not reset the background."));
     }
   };
 
@@ -210,7 +199,7 @@ export default function SettingsScreen({
     try {
       setProviders(await providerHealth());
     } catch (error) {
-      setProvidersError(error instanceof Error ? error.message : "Could not load provider health.");
+      setProvidersError(errorText(error, "Could not load provider health."));
     } finally {
       setProvidersLoading(false);
     }
@@ -228,42 +217,6 @@ export default function SettingsScreen({
     []
   );
 
-  const toggleCinematicLight = () => {
-    const next = !cinematicLight;
-    setCinematicLight(next);
-    writeAmbientPreference(next);
-  };
-
-  const toggleDesktopHalo = () => {
-    const next = !desktopHalo;
-    setDesktopHalo(next);
-    writeDesktopHaloPreference(next);
-  };
-
-  const toggleAutoNext = () => {
-    const enabled = !autoNext;
-    setAutoNext(enabled);
-    writeAutoNextPreference(enabled);
-  };
-
-  const toggleAutoSkipOpening = () => {
-    const enabled = !autoSkipOpening;
-    setAutoSkipOpening(enabled);
-    writeAutoSkipOpeningPreference(enabled);
-  };
-
-  const toggleAutoSkipEnding = () => {
-    const enabled = !autoSkipEnding;
-    setAutoSkipEnding(enabled);
-    writeAutoSkipEndingPreference(enabled);
-  };
-
-  const toggleHideAdultContent = () => {
-    const enabled = !hideAdultContent;
-    setHideAdultContent(enabled);
-    setPreference("hideAdultContent", enabled);
-  };
-
   const resetBackupMessages = () => {
     setNotice(null);
     setProblem(null);
@@ -273,18 +226,12 @@ export default function SettingsScreen({
     resetBackupMessages();
     setBusy(true);
     try {
-      const backup = createBackup({
-        preferences: readPreferences(),
-        library: readPersonalLibrary(),
-        progress: readProgress(),
-        trackPreferences: readAllTrackPreferences(),
-        volume: readProfileVolume(),
-      });
+      const backup = createBackup(currentData());
       if (await writeBackupFile(JSON.stringify(backup, null, 2))) {
         setNotice("Backup saved.");
       }
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : "Could not export your data.");
+      setProblem(errorText(error, "Could not export your data."));
     } finally {
       setBusy(false);
     }
@@ -297,7 +244,7 @@ export default function SettingsScreen({
       const path = await pickBackupFile();
       if (path) setPendingBackup(parseBackup(await readBackupFile(path)));
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : "Could not read that backup.");
+      setProblem(errorText(error, "Could not read that backup."));
     } finally {
       setBusy(false);
     }
@@ -308,21 +255,14 @@ export default function SettingsScreen({
     resetBackupMessages();
     setBusy(true);
     try {
-      const current = {
-        preferences: readPreferences(),
-        library: readPersonalLibrary(),
-        progress: readProgress(),
-        trackPreferences: readAllTrackPreferences(),
-        volume: readProfileVolume(),
-      };
-      applyBackup(prepareBackupImport(current, pendingBackup, policy), getAccountStorage());
+      applyBackup(prepareBackupImport(currentData(), pendingBackup, policy), getAccountStorage());
       const skipped = pendingBackup.importReport.skippedLibrary + pendingBackup.importReport.skippedProgress;
       setNotice(skipped > 0
-        ? "Backup imported. Skipped " + skipped + " invalid record" + (skipped === 1 ? "" : "s") + ". Reloading…"
+        ? `Backup imported. Skipped ${countOf(skipped, "invalid record")}. Reloading…`
         : "Backup imported. Reloading…");
       window.location.reload();
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : "Could not import that backup.");
+      setProblem(errorText(error, "Could not import that backup."));
       setBusy(false);
     }
   };
@@ -336,41 +276,29 @@ export default function SettingsScreen({
       </header>
 
       {onOpenAccount && (
-        <section className="settings-section" aria-labelledby="settings-account-title">
-          <div className="settings-section-heading">
-            <h2 id="settings-account-title">Account</h2>
-          </div>
-          <div className="settings-card">
+        <SettingsSection id="settings-account-title" title="Account">
+          <SettingsCard>
             <div className="settings-row">
               {account ? (
-                <div className="account-identity">
-                  <ProfileAvatarImage avatar={account.avatar} large initials={accountInitials(account.displayName, account.email)} />
-                  <div className="account-identity-copy">
-                    <strong>{account.displayName || account.email || "Guest"}</strong>
-                    <small>{account.kind === "guest" ? "Guest profile" : account.email}</small>
-                  </div>
-                </div>
+                <AccountIdentity account={account} large />
               ) : (
                 <div className="settings-row-copy"><h3>Local profiles</h3></div>
               )}
               <div className="settings-actions">
-                <button className="settings-action" type="button" onClick={onOpenAccount}>Manage account</button>
+                <Button onClick={onOpenAccount}>Manage account</Button>
               </div>
             </div>
-          </div>
-        </section>
+          </SettingsCard>
+        </SettingsSection>
       )}
 
-      <section className="settings-section" aria-labelledby="settings-appearance-title">
-        <div className="settings-section-heading">
-          <h2 id="settings-appearance-title">Appearance</h2>
-        </div>
-        <div className="settings-card">
-          <div className="settings-row settings-theme-row">
-            <div className="settings-row-copy">
-              <h3>Theme</h3>
-              {themePreference === "system" && <p aria-live="polite">Matches your device. Using {currentAppearance} mode.</p>}
-            </div>
+      <SettingsSection id="settings-appearance-title" title="Appearance">
+        <SettingsCard>
+          <SettingsRow
+            className="settings-theme-row"
+            title="Theme"
+            details={themePreference === "system" && <p aria-live="polite">Matches your device. Using {currentAppearance} mode.</p>}
+          >
             <div className="theme-options" role="group" aria-label="Theme">
               {THEME_OPTIONS.map((option) => (
                 <button
@@ -387,38 +315,23 @@ export default function SettingsScreen({
                 </button>
               ))}
             </div>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-copy">
-              <h3>Profile picker background</h3>
-              <p>Shown on Who's watching? Images up to 20 MB.</p>
-            </div>
+          </SettingsRow>
+          <SettingsRow title="Profile picker background" description="Shown on Who's watching? Images up to 20 MB.">
             <div className="settings-actions">
-              <FilePickButton
-                accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"
-                label="Profile picker background image"
-                onChange={(event) => void onPickerBackgroundChange(event)}
-              />
-              {backgroundUrl && (
-                <button className="settings-action" type="button" onClick={() => void clearPickerBackground()}>
-                  Remove background
-                </button>
-              )}
+              <ImagePickButton label="Profile picker background image" onChange={(event) => void onPickerBackgroundChange(event)} />
+              {backgroundUrl && <Button onClick={() => void clearPickerBackground()}>Remove background</Button>}
             </div>
-          </div>
-          {backgroundError && <p className="settings-note state-error" role="alert">{backgroundError}</p>}
-        </div>
-      </section>
+          </SettingsRow>
+          {backgroundError && <SettingsNote tone="error">{backgroundError}</SettingsNote>}
+        </SettingsCard>
+      </SettingsSection>
 
-      <section className="settings-section" aria-labelledby="settings-playback-title">
-        <div className="settings-section-heading">
-          <h2 id="settings-playback-title">Playback</h2>
-        </div>
-        <div className="settings-card">
-          <SwitchRow title="Auto-play next episode" description="Plays the next episode when one ends." on={autoNext} onToggle={toggleAutoNext} />
-          <SwitchRow title="Auto-skip openings" description="Skips known openings." on={autoSkipOpening} onToggle={toggleAutoSkipOpening} />
-          <SwitchRow title="Auto-skip endings" description="Skips known endings." on={autoSkipEnding} onToggle={toggleAutoSkipEnding} />
-          <SwitchRow title="Cinematic light" description="A soft glow that matches the video." on={cinematicLight} onToggle={toggleCinematicLight} />
+      <SettingsSection id="settings-playback-title" title="Playback">
+        <SettingsCard>
+          <SwitchRow title="Auto-play next episode" description="Plays the next episode when one ends." {...autoNext} />
+          <SwitchRow title="Auto-skip openings" description="Skips known openings." {...autoSkipOpening} />
+          <SwitchRow title="Auto-skip endings" description="Skips known endings." {...autoSkipEnding} />
+          <SwitchRow title="Cinematic light" description="A soft glow that matches the video." {...cinematicLight} />
           <SwitchRow
             title="Studio sound for music"
             description="A light room echo that rings on when a song stops. On metered connections, some YouTube songs play without it."
@@ -436,19 +349,13 @@ export default function SettingsScreen({
             />
           )}
           {IS_DESKTOP && IS_WINDOWS && (
-            <SwitchRow title="Desktop window halo" description="Extends the glow outside the window." on={desktopHalo} onToggle={toggleDesktopHalo} />
+            <SwitchRow title="Desktop window halo" description="Extends the glow outside the window." {...desktopHalo} />
           )}
-        </div>
-      </section>
+        </SettingsCard>
+      </SettingsSection>
 
-      <section className="settings-section" aria-labelledby="settings-sleep-title">
-        <div className="settings-section-heading">
-          <div>
-            <h2 id="settings-sleep-title">Sleep mode</h2>
-            <p>For watching in bed. It works on this device, for every profile.</p>
-          </div>
-        </div>
-        <div className="settings-card has-select">
+      <SettingsSection id="settings-sleep-title" title="Sleep mode" note="For watching in bed. It works on this device, for every profile.">
+        <SettingsCard hasSelect>
           <SwitchRow
             title="Sleep mode"
             description="Dims the video and slowly lowers its volume. After the last episode it asks, then closes the app."
@@ -457,89 +364,55 @@ export default function SettingsScreen({
           />
           {sleep.enabled && (
             <>
-              <div className="settings-row">
-                <div className="settings-row-copy">
-                  <h3>Stop after</h3>
-                  <p>You can always allow one more.</p>
-                </div>
-                <div className="settings-provider-select">
-                  <BrowseSelect
-                    label="Stop after"
-                    value={String(sleep.episodeLimit)}
-                    options={SLEEP_EPISODE_LIMITS.map((count) => ({ value: String(count), label: count === 1 ? "1 episode" : `${count} episodes` }))}
-                    onChange={(value) => setSleepSettings({ episodeLimit: Number(value) })}
-                  />
-                </div>
-              </div>
-              <div className="settings-row">
-                <div className="settings-row-copy">
-                  <h3>Starting volume</h3>
-                  <p>Goes down to 10% from here, and never above your own volume.</p>
-                </div>
-                <div className="settings-provider-select">
-                  <BrowseSelect
-                    label="Starting volume"
-                    value={String(sleep.startVolume)}
-                    options={SLEEP_START_VOLUMES.map((level) => ({ value: String(level), label: `${level}%` }))}
-                    onChange={(value) => setSleepSettings({ startVolume: Number(value) })}
-                  />
-                </div>
-              </div>
+              <SelectRow
+                title="Stop after"
+                description="You can always allow one more."
+                value={String(sleep.episodeLimit)}
+                options={SLEEP_EPISODE_LIMITS.map((count) => ({ value: String(count), label: countOf(count, "episode") }))}
+                onChange={(value) => setSleepSettings({ episodeLimit: Number(value) })}
+              />
+              <SelectRow
+                title="Starting volume"
+                description="Goes down to 10% from here, and never above your own volume."
+                value={String(sleep.startVolume)}
+                options={SLEEP_START_VOLUMES.map((level) => ({ value: String(level), label: `${level}%` }))}
+                onChange={(value) => setSleepSettings({ startVolume: Number(value) })}
+              />
             </>
           )}
-        </div>
-      </section>
+        </SettingsCard>
+      </SettingsSection>
 
-      <section className="settings-section" aria-labelledby="settings-content-title">
-        <div className="settings-section-heading">
-          <h2 id="settings-content-title">Content</h2>
-        </div>
-        <div className="settings-card has-select">
-          <div className="settings-row">
-            <div className="settings-row-copy">
-              <h3>Content provider</h3>
-              <p>Used for Home and Browse, and opened first when a title is on several providers.</p>
-            </div>
-            <div className="settings-provider-select">
-              <BrowseSelect
-                label="Content provider"
-                value={selectedProvider}
-                options={[
-                  ...(providers.some((provider) => provider.id === selectedProvider)
-                    ? []
-                    : [{ value: selectedProvider, label: selectedProvider }]),
-                  ...providers.map((provider) => ({ value: provider.id, label: provider.name })),
-                ]}
-                onChange={setSelectedProvider}
-              />
-            </div>
-          </div>
-          <SwitchRow title="Hide adult content" description="Hides titles rated adult by their source." on={hideAdultContent} onToggle={toggleHideAdultContent} />
-        </div>
-      </section>
+      <SettingsSection id="settings-content-title" title="Content">
+        <SettingsCard hasSelect>
+          <SelectRow
+            title="Content provider"
+            description="Used for Home and Browse, and opened first when a title is on several providers."
+            value={selectedProvider}
+            options={[
+              ...(providers.some((provider) => provider.id === selectedProvider)
+                ? []
+                : [{ value: selectedProvider, label: selectedProvider }]),
+              ...providers.map((provider) => ({ value: provider.id, label: provider.name })),
+            ]}
+            onChange={setSelectedProvider}
+          />
+          <SwitchRow title="Hide adult content" description="Hides titles rated adult by their source." {...hideAdultContent} />
+        </SettingsCard>
+      </SettingsSection>
 
-      <section className="settings-section" aria-labelledby="settings-providers-title">
-        <div className="settings-section-heading">
-          <div>
-            <h2 id="settings-providers-title">Providers</h2>
-            <p>Turn a provider off to leave it out of search.</p>
-          </div>
-          <div className="settings-actions">
-            <button className="settings-action" type="button" disabled={providersLoading} onClick={refreshProviderHealth}>
-              Refresh
-            </button>
-          </div>
-        </div>
-        <div className="settings-card">
+      <SettingsSection
+        id="settings-providers-title"
+        title="Providers"
+        note="Turn a provider off to leave it out of search."
+        action={<Button disabled={providersLoading} onClick={refreshProviderHealth}>Refresh</Button>}
+      >
+        <SettingsCard>
           <div className="settings-provider-health" aria-live="polite" aria-busy={providersLoading}>
-            {providersLoading && (
-              <p className="settings-note" role="status">Checking provider health…</p>
-            )}
-            {providersError && (
-              <p className="settings-note state-error" role="alert">{providersError}</p>
-            )}
+            {providersLoading && <SettingsNote role="status">Checking provider health…</SettingsNote>}
+            {providersError && <SettingsNote tone="error">{providersError}</SettingsNote>}
             {!providersLoading && !providersError && providers.length === 0 && (
-              <p className="settings-note">No providers are registered.</p>
+              <SettingsNote>No providers are registered.</SettingsNote>
             )}
             {providers.map((provider) => {
               const searched = searchedProviders(providers, excludedFromSearch);
@@ -547,117 +420,69 @@ export default function SettingsScreen({
               // The last provider in search stays on: search needs somewhere to look.
               const onlyOne = inSearch && searched.length === 1;
               return (
-              <div className="settings-row" key={provider.id}>
-                <div className="settings-row-copy">
-                  <h3>{provider.name}</h3>
-                  <p>
-                    <span className={`provider-health-state is-${provider.status}`}>
-                      {healthLabel(provider.status)}
-                    </span>
-                    {provider.consecutiveFailures > 0
-                      ? ` · ${provider.consecutiveFailures} consecutive ${provider.consecutiveFailures === 1 ? "failure" : "failures"}`
-                      : ""}
-                  </p>
-                  {(provider.lastSuccessAt !== null || provider.lastFailureAt !== null || provider.circuitOpenUntil !== null) && (
-                    // Folded so five providers still fit on one screen; an
-                    // error stays visible below.
-                    <details className="provider-health-details" open={provider.status === "unavailable"}>
-                      <summary>Details<Icon name="chevron-down" size={12} /></summary>
-                      {provider.lastSuccessAt !== null && (
-                        <p>Last successful request: {new Date(provider.lastSuccessAt).toLocaleString()}</p>
-                      )}
-                      {provider.lastFailureAt !== null && (
-                        <p>Last failed request: {new Date(provider.lastFailureAt).toLocaleString()}</p>
-                      )}
-                      {provider.circuitOpenUntil !== null && (
-                        <p>Circuit open until: {new Date(provider.circuitOpenUntil).toLocaleTimeString()}</p>
-                      )}
-                    </details>
+                <SettingsRow
+                  key={provider.id}
+                  title={provider.name}
+                  description={(
+                    <>
+                      <span className={`provider-health-state is-${provider.status}`}>
+                        {healthLabel(provider.status)}
+                      </span>
+                      {provider.consecutiveFailures > 0 ? ` · ${countOf(provider.consecutiveFailures, "consecutive failure")}` : ""}
+                    </>
                   )}
-                  {provider.lastError && <p className="provider-health-error">{provider.lastError}</p>}
-                </div>
-                <button
-                  className="settings-switch"
-                  type="button"
-                  role="switch"
-                  aria-label={`Search ${provider.name}`}
-                  title={onlyOne ? "Search needs at least one provider" : `Include ${provider.name} in search`}
-                  aria-checked={inSearch}
-                  disabled={onlyOne}
-                  onClick={() => setExcludedSearchProviders(
-                    withProviderSearched(providers, excludedFromSearch, provider.id, !inSearch),
-                  )}
+                  details={<ProviderDetails provider={provider} />}
                 >
-                  <ToggleSwitch on={inSearch} />
-                </button>
-              </div>
+                  <Switch
+                    label={`Search ${provider.name}`}
+                    title={onlyOne ? "Search needs at least one provider" : `Include ${provider.name} in search`}
+                    on={inSearch}
+                    disabled={onlyOne}
+                    onToggle={() => setExcludedSearchProviders(
+                      withProviderSearched(providers, excludedFromSearch, provider.id, !inSearch),
+                    )}
+                  />
+                </SettingsRow>
               );
             })}
           </div>
-        </div>
-      </section>
+        </SettingsCard>
+      </SettingsSection>
 
       {IS_DESKTOP && (
-        <section className="settings-section" aria-labelledby="settings-data-title">
-          <div className="settings-section-heading">
-            <div>
-              <h2 id="settings-data-title">Data</h2>
-              <p>Library, progress and preferences of this profile.</p>
-            </div>
-          </div>
-
-          <div className="settings-card settings-card-data">
+        <SettingsSection id="settings-data-title" title="Data" note="Library, progress and preferences of this profile.">
+          <SettingsCard className="settings-card-data">
             <div className="settings-card-content" aria-busy={busy}>
-              <div className="settings-row">
-                <div className="settings-row-copy">
-                  <h3>Backup file</h3>
-                  <p>A JSON file without passwords or pictures.</p>
-                </div>
+              <SettingsRow title="Backup file" description="A JSON file without passwords or pictures.">
                 <div className="settings-actions">
-                  <button className="settings-action" type="button" disabled={busy} onClick={exportBackup}>
-                    Export
-                  </button>
-                  <button className="settings-action" type="button" disabled={busy} onClick={chooseBackup}>
-                    Import
-                  </button>
+                  <Button disabled={busy} onClick={exportBackup}>Export</Button>
+                  <Button disabled={busy} onClick={chooseBackup}>Import</Button>
                 </div>
-              </div>
+              </SettingsRow>
 
               {pendingBackup && pendingSummary && (
                 <div role="group" aria-label="Review backup import">
-                  <div className="settings-row">
-                    <div className="settings-row-copy">
-                      <h3>Backup contents</h3>
-                      <p>
-                        This backup has {pendingSummary.favorites} favorites, {pendingSummary.watchlist} watchlist
-                        titles and {pendingSummary.progress} watch entries.
-                      </p>
-                    </div>
-                  </div>
+                  <SettingsRow
+                    title="Backup contents"
+                    description={`This backup has ${pendingSummary.favorites} favorites, ${pendingSummary.watchlist} watchlist titles and ${pendingSummary.progress} watch entries.`}
+                  />
                   {(pendingBackup.importReport.skippedLibrary > 0 ||
                     pendingBackup.importReport.skippedProgress > 0) && (
-                    <p className="settings-note state-warning" role="status">
-                      <span className="settings-note-mark" aria-hidden="true"><Icon name="warning" size={14} /></span>
-                      <span>
-                        Invalid records will be skipped: {pendingBackup.importReport.skippedLibrary} saved-title
-                        and {pendingBackup.importReport.skippedProgress} watch-progress entries.
-                      </span>
-                    </p>
+                    <SettingsNote tone="warning" mark>
+                      Invalid records will be skipped: {pendingBackup.importReport.skippedLibrary} saved-title
+                      and {pendingBackup.importReport.skippedProgress} watch-progress entries.
+                    </SettingsNote>
                   )}
-                  <div className="settings-row">
-                    <div className="settings-row-copy">
-                      <h3>Import mode</h3>
-                      <p>{policy === "merge" ? "Keeps both, with the furthest progress." : "Uses only the backup."}</p>
-                    </div>
+                  <SettingsRow title="Import mode" description={policy === "merge" ? "Keeps both, with the furthest progress." : "Uses only the backup."}>
                     <div className="settings-actions" role="group" aria-label="Import mode">
-                      <button className="settings-action" type="button" aria-pressed={policy === "merge"} onClick={() => setPolicy("merge")}>Merge</button>
-                      <button className="settings-action" type="button" aria-pressed={policy === "replace"} onClick={() => setPolicy("replace")}>Replace</button>
+                      <Button aria-pressed={policy === "merge"} onClick={() => setPolicy("merge")}>Merge</Button>
+                      <Button aria-pressed={policy === "replace"} onClick={() => setPolicy("replace")}>Replace</Button>
                     </div>
-                  </div>
+                  </SettingsRow>
                   <div className="settings-row account-row-end">
                     <div className="settings-actions">
-                      <button className="settings-action" type="button" disabled={busy} onClick={() => setPendingBackup(null)}>Cancel</button>
-                      <button className="primary settings-primary" type="button" disabled={busy} onClick={confirmImport}>Import backup</button>
+                      <Button disabled={busy} onClick={() => setPendingBackup(null)}>Cancel</Button>
+                      <Button variant="primary" className="settings-primary" disabled={busy} onClick={confirmImport}>Import backup</Button>
                     </div>
                   </div>
                 </div>
@@ -670,49 +495,30 @@ export default function SettingsScreen({
                 Working…
               </p>
             )}
-            {notice && (
-              <p className="settings-note state-success" role="status">
-                <span className="settings-note-mark" aria-hidden="true"><Icon name="check" size={14} /></span>
-                <span>{notice}</span>
-              </p>
-            )}
-            {problem && (
-              <p className="settings-note state-error" role="alert">
-                <span className="settings-note-mark" aria-hidden="true"><Icon name="warning" size={14} /></span>
-                <span>{problem}</span>
-              </p>
-            )}
-          </div>
-        </section>
+            {notice && <SettingsNote tone="success" mark>{notice}</SettingsNote>}
+            {problem && <SettingsNote tone="error" mark>{problem}</SettingsNote>}
+          </SettingsCard>
+        </SettingsSection>
       )}
 
-      <section className="settings-section" aria-labelledby="settings-updates-title">
-        <div className="settings-section-heading">
-          <h2 id="settings-updates-title">Updates</h2>
-        </div>
-
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-copy">
-              <h3>Version {appVersion}</h3>
-              <p>
-                {newVersion
-                  ? `Version ${newVersion.version} is available.`
-                  : IS_DESKTOP
-                  ? "Updates install in place."
-                  : IS_IOS
-                    ? "Updates download as an IPA for your sideloading app."
-                    : "Updates download as an APK."}
-              </p>
-            </div>
+      <SettingsSection id="settings-updates-title" title="Updates">
+        <SettingsCard>
+          <SettingsRow
+            title={`Version ${appVersion}`}
+            description={newVersion
+              ? `Version ${newVersion.version} is available.`
+              : IS_DESKTOP
+                ? "Updates install in place."
+                : IS_IOS
+                  ? "Updates download as an IPA for your sideloading app."
+                  : "Updates download as an APK."}
+          >
             <div className="settings-actions">
-              <button className="settings-action" type="button" onClick={() => setUpdatesOpen(true)}>
-                {newVersion ? "Show update" : "Check for updates"}
-              </button>
+              <Button onClick={() => setUpdatesOpen(true)}>{newVersion ? "Show update" : "Check for updates"}</Button>
             </div>
-          </div>
-        </div>
-      </section>
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
 
       {updatesOpen && <UpdateWindow onClose={() => setUpdatesOpen(false)} />}
     </section>

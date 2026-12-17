@@ -1,11 +1,9 @@
+import { errorText } from "./text.ts";
+
 export type RequestState<T> =
   | { status: "loading" }
   | { status: "success"; data: T }
   | { status: "error"; message: string };
-
-function errorMessage(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason);
-}
 
 /**
  * Runs one request at a time from the UI's point of view.
@@ -32,7 +30,7 @@ export function createLatestRequest<T>() {
           },
           (reason: unknown) => {
             if (requestId === latestRequestId) {
-              publish({ status: "error", message: errorMessage(reason) });
+              publish({ status: "error", message: errorText(reason) });
             }
           }
         );

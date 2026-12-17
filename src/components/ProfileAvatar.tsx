@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import type { ProfileAvatar } from "../lib/accounts";
+import { accountInitials, type LocalAccount, type ProfileAvatar } from "../lib/accounts";
 import { ASSET_CHANGED_EVENT, getAsset } from "../lib/avatar-assets";
 import { bundledAvatarFor } from "../lib/avatars";
+import { prefersReducedMotion } from "../lib/motion";
 
 /** Object URL for an IndexedDB asset, revoked when the key changes. */
 export function useAssetUrl(key: string | undefined): string | null {
@@ -44,8 +45,7 @@ export function useAssetUrl(key: string | undefined): string | null {
 }
 
 function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() =>
-    typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
+  const [reduced, setReduced] = useState(prefersReducedMotion);
   useEffect(() => {
     const query = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     if (!query) return;
@@ -100,6 +100,23 @@ export function ProfileAvatarImage({ avatar, large = false, className = "", stil
   return (
     <span className={classes} style={{ backgroundColor: avatar.color }}>
       {avatar.initials}
+    </span>
+  );
+}
+
+export function profileLabel(account: LocalAccount): string {
+  return account.displayName || account.email || "Guest";
+}
+
+/** An account's picture with its name and email beside it. */
+export function AccountIdentity({ account, large = false }: { account: LocalAccount; large?: boolean }) {
+  return (
+    <span className="account-identity">
+      <ProfileAvatarImage avatar={account.avatar} large={large} initials={accountInitials(account.displayName, account.email)} />
+      <span className="account-identity-copy">
+        <strong>{profileLabel(account)}</strong>
+        <small>{account.kind === "guest" ? "Guest profile" : account.email}</small>
+      </span>
     </span>
   );
 }

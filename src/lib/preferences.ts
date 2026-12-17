@@ -1,6 +1,7 @@
 import { reportStorageWriteFailure } from "./storage-warning.ts";
 import { readBackupConsistentValue } from "./backup-transaction.ts";
 import { getAccountStorage } from "./accounts.ts";
+import { isRecord } from "./values.ts";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
@@ -49,40 +50,40 @@ interface StoredPreferencesV2 {
   preferences: AppPreferences;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 function isLocale(value: unknown): value is Locale { return value === "en"; }
 function isTheme(value: unknown): value is ThemePreference {
   return value === "light" || value === "dark" || value === "system";
+}
+/** Keeps the valid answers of stored or imported preferences, and the default for the rest. */
+export function cleanPreferences(value: Record<string, unknown>): AppPreferences {
+  const on = (key: PreferenceKey) =>
+    (typeof value[key] === "boolean" ? value[key] : DEFAULT_PREFERENCES[key]) as boolean;
+  const within = (key: PreferenceKey, least: number, most: number, whole: boolean) => {
+    const number = value[key];
+    return (typeof number === "number" && number >= least && number <= most && (!whole || Number.isSafeInteger(number))
+      ? number : DEFAULT_PREFERENCES[key]) as number;
+  };
+  return {
+    cinematicLight: on("cinematicLight"),
+    desktopHalo: on("desktopHalo"),
+    autoNext: on("autoNext"),
+    theme: isTheme(value.theme) ? value.theme : DEFAULT_PREFERENCES.theme,
+    autoSkipOpening: on("autoSkipOpening"),
+    autoSkipEnding: on("autoSkipEnding"),
+    hideAdultContent: on("hideAdultContent"),
+    // English is the only interface language; older backups may carry "ar".
+    locale: isLocale(value.locale) ? value.locale : DEFAULT_PREFERENCES.locale,
+    sleepMode: on("sleepMode"),
+    sleepStartVolume: within("sleepStartVolume", 0, 1, false),
+    sleepEpisodeLimit: within("sleepEpisodeLimit", 1, 100, true),
+  };
 }
 function decodePreferences(serialized: string): AppPreferences | null {
   try {
     const parsed: unknown = JSON.parse(serialized);
     if (!isRecord(parsed) || (parsed.schemaVersion !== 1 && parsed.schemaVersion !== 2) ||
       !isRecord(parsed.preferences)) return null;
-    const value = parsed.preferences;
-    const cinematicLight = typeof value.cinematicLight === "boolean"
-      ? value.cinematicLight : DEFAULT_PREFERENCES.cinematicLight;
-    const sleepStartVolume = typeof value.sleepStartVolume === "number" &&
-      Number.isFinite(value.sleepStartVolume) && value.sleepStartVolume >= 0 && value.sleepStartVolume <= 1
-      ? value.sleepStartVolume : DEFAULT_PREFERENCES.sleepStartVolume;
-    const sleepEpisodeLimit = typeof value.sleepEpisodeLimit === "number" &&
-      Number.isSafeInteger(value.sleepEpisodeLimit) && value.sleepEpisodeLimit >= 1 && value.sleepEpisodeLimit <= 100
-      ? value.sleepEpisodeLimit : DEFAULT_PREFERENCES.sleepEpisodeLimit;
-    return {
-      cinematicLight,
-      desktopHalo: typeof value.desktopHalo === "boolean" ? value.desktopHalo : DEFAULT_PREFERENCES.desktopHalo,
-      autoNext: typeof value.autoNext === "boolean" ? value.autoNext : DEFAULT_PREFERENCES.autoNext,
-      theme: isTheme(value.theme) ? value.theme : DEFAULT_PREFERENCES.theme,
-      autoSkipOpening: typeof value.autoSkipOpening === "boolean" ? value.autoSkipOpening : DEFAULT_PREFERENCES.autoSkipOpening,
-      autoSkipEnding: typeof value.autoSkipEnding === "boolean" ? value.autoSkipEnding : DEFAULT_PREFERENCES.autoSkipEnding,
-      hideAdultContent: typeof value.hideAdultContent === "boolean" ? value.hideAdultContent : DEFAULT_PREFERENCES.hideAdultContent,
-      locale: isLocale(value.locale) ? value.locale : DEFAULT_PREFERENCES.locale,
-      sleepMode: typeof value.sleepMode === "boolean" ? value.sleepMode : DEFAULT_PREFERENCES.sleepMode,
-      sleepStartVolume,
-      sleepEpisodeLimit,
-    };
+    return cleanPreferences(parsed.preferences);
   } catch {
     return null;
   }

@@ -35,6 +35,7 @@
 //! it. A missing container is treated as a layout change and returned as an
 //! error instead of an empty result.
 
+use crate::scrape::parsing::urls::plain_https;
 use crate::providers::{
     AdapterFuture, Capabilities, MediaKind, MediaWork, PlaybackItem, PlaybackOffer,
     ProviderAdapter, ProviderEntry,
@@ -132,15 +133,6 @@ fn decode(value: &str) -> String {
 
 fn clean_text(value: &str) -> String {
     value.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// HTTPS on the default port with no credentials or fragment.
-fn plain_https(url: &reqwest::Url) -> bool {
-    url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port_or_known_default() == Some(443)
-        && url.fragment().is_none()
 }
 
 fn host_of(url: &reqwest::Url) -> String {

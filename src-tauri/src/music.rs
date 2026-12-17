@@ -28,7 +28,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
 const MAX_JSON_BYTES: usize = 8 * 1024 * 1024;
 use crate::disk_cache::IMAGES;
-use crate::scrape::{frame_image_bytes, IMAGE_MAX_AGE, IMAGE_MAX_BYTES};
+use crate::scrape::{frame_image_bytes, is_cloudflare_challenge, IMAGE_MAX_AGE, IMAGE_MAX_BYTES};
 const MAX_REDIRECTS: usize = 5;
 
 const SOURCE_AUDIUS: &str = "audius";
@@ -574,14 +574,6 @@ fn image_client() -> Result<&'static reqwest::Client, String> {
         .map_err(|error| format!("Music image client could not be initialized: {error}"))
 }
 
-fn is_challenge(response: &reqwest::Response) -> bool {
-    response
-        .headers()
-        .get("cf-mitigated")
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.eq_ignore_ascii_case("challenge"))
-}
-
 fn content_type(response: &reqwest::Response) -> String {
     response
         .headers()
@@ -619,7 +611,7 @@ async fn get_json_or_404(url: Url) -> Result<Option<Value>, String> {
 }
 
 async fn read_json(host: &str, response: reqwest::Response) -> Result<Option<Value>, String> {
-    if is_challenge(&response) {
+    if is_cloudflare_challenge(&response) {
         return Err(format!("{host} answered with a browser challenge"));
     }
     let status = response.status();
@@ -678,7 +670,7 @@ fn validate_image_url(raw: &str) -> Result<Url, String> {
 
 async fn fetch_image(url: Url) -> Result<(String, Vec<u8>), String> {
     let response = image_client()?.get(url).header(reqwest::header::ACCEPT, "image/*").send().await.map_err(|error| error.to_string())?;
-    if is_challenge(&response) {
+    if is_cloudflare_challenge(&response) {
         return Err("The image host answered with a browser challenge".to_owned());
     }
     if !response.status().is_success() {

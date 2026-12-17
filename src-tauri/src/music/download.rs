@@ -50,7 +50,7 @@ fn audio_type(kind: &str, expected: Option<&str>) -> Result<String, String> {
 
 async fn fetch(stream: &MusicStream, progress: impl Fn(DownloadProgress)) -> Result<(String, Vec<u8>), String> {
     let mut response = client()?.get(&stream.url).send().await.map_err(|error| format!("The download failed: {}", error.without_url()))?;
-    if is_challenge(&response) {
+    if is_cloudflare_challenge(&response) {
         return Err("The source answered with a browser challenge".to_owned());
     }
     if !response.status().is_success() {

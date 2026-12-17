@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { episodeTitle } from "../components/EpisodeCard";
-import { Icon } from "../components/Icon";
+import { episodeTitle } from "../components/anime/EpisodeCard";
+import { Icon } from "../ui/Icon";
 import { Img } from "../components/Img";
-import MusicArt from "../components/MusicArt";
+import MusicArt from "../components/music/MusicArt";
 import {
   cancelEpisode,
   downloadEpisode,
@@ -18,10 +18,13 @@ import { itemId, SOURCE_LABELS, type MusicSource, type MusicTrack, type Playable
 import { dismissDownload, downloadSong, removeDownload, useDownloads, type DownloadJob } from "../lib/music-downloads";
 import { listLocalTracks, removeLocalTrack, subscribeLocalTracks } from "../lib/music-library";
 import { formatBytes } from "../lib/update";
-import { PlayAll, Section, TrackRows } from "./MusicScreen";
+import { PlayAll, Section, trackItems, TrackRows } from "../components/music/MusicLists";
+import { countOf, errorText } from "../lib/text";
+import { Button } from "../ui/Button";
+import { BrowseButton, EmptyState } from "../ui/EmptyState";
+import { PageHeader } from "../ui/Heading";
+import { ProgressBar } from "../ui/Poster";
 
-const toItems = (tracks: MusicTrack[]): PlayableItem[] => tracks.map((track) => ({ kind: "track", track }));
-const countOf = (count: number, noun: string) => `${count} ${count === 1 ? noun : `${noun}s`}`;
 const songCount = (count: number) => countOf(count, "song");
 
 /** Where a song was downloaded from, in the order the page lists them. */
@@ -83,11 +86,7 @@ function Jobs({ jobs }: { jobs: Job[] }) {
                 <span className={`library-row-detail${job.status === "failed" ? " is-error" : ""}`} role={job.status === "failed" ? "alert" : undefined} title={jobDetail(job)}>
                   {jobDetail(job)}
                 </span>
-                {job.status === "downloading" && (
-                  <span className="history-progress" role="progressbar" aria-label={`Downloading ${job.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-                    <i style={{ width: `${percent}%` }} />
-                  </span>
-                )}
+                {job.status === "downloading" && <ProgressBar label={`Downloading ${job.title}`} percent={percent} />}
               </div>
               <div className="downloads-job-actions">
                 {job.status === "failed" && (
@@ -182,22 +181,13 @@ export default function DownloadsScreen({ onOpenMusic, onBrowse, onOpenEpisode }
   const problem = error ?? episodes.error ?? removeError;
   const report = (removal: Promise<unknown>) => {
     setRemoveError(null);
-    removal.catch((reason) => setRemoveError(reason instanceof Error ? reason.message : String(reason)));
+    removal.catch((reason) => setRemoveError(errorText(reason)));
   };
   const remove = (item: PlayableItem, from: (id: string) => Promise<unknown>) => report(from(itemId(item)));
 
   return (
     <section className="results downloads-page" aria-labelledby="downloads-heading">
-      <header className="library-section-head">
-        <div className="library-heading-copy">
-          <h1 id="downloads-heading">Downloads</h1>
-        </div>
-        {count > 0 && (
-          <span className="count library-count" aria-live="polite" aria-atomic="true">
-            {counts}
-          </span>
-        )}
-      </header>
+      <PageHeader id="downloads-heading" title="Downloads" count={count > 0 && counts} />
       {problem && (
         <p className="music-local-note is-error" role="alert"><Icon name="warning" size={14} /> {problem}</p>
       )}
@@ -206,7 +196,7 @@ export default function DownloadsScreen({ onOpenMusic, onBrowse, onOpenEpisode }
       {SOURCES.map((source) => {
         const songs = saved.filter((song) => song.track.source === source);
         if (!songs.length) return null;
-        const items = toItems(songs.map((song) => song.track));
+        const items = trackItems(songs.map((song) => song.track));
         const title = SOURCE_LABELS[source];
         return (
           <Section
@@ -220,20 +210,23 @@ export default function DownloadsScreen({ onOpenMusic, onBrowse, onOpenEpisode }
         );
       })}
       {local && local.length > 0 && (
-        <Section title="Added by you" note={songCount(local.length)} action={<PlayAll items={toItems(local)} title="songs added by you" />}>
-          <TrackRows items={toItems(local)} folded onRemove={(item) => remove(item, removeLocalTrack)} />
+        <Section title="Added by you" note={songCount(local.length)} action={<PlayAll items={trackItems(local)} title="songs added by you" />}>
+          <TrackRows items={trackItems(local)} folded onRemove={(item) => remove(item, removeLocalTrack)} />
         </Section>
       )}
       {ready && episodes.ready && local && count === 0 && jobs.length === 0 && episodes.jobs.length === 0 && (
-        <div className="empty-state" role="status">
-          <span className="empty-state-mark" aria-hidden="true"><Icon name="download" size={22} /></span>
-          <h2>No downloads yet</h2>
-          <p>Episodes and songs you download play here without a connection.</p>
-          <div className="empty-state-actions">
-            <button className="primary" type="button" onClick={onBrowse}>Browse anime</button>
-            <button className="primary" type="button" onClick={onOpenMusic}>Open Music</button>
-          </div>
-        </div>
+        <EmptyState
+          icon="download"
+          title="No downloads yet"
+          actions={(
+            <div className="empty-state-actions">
+              <BrowseButton onClick={onBrowse} />
+              <Button variant="primary" onClick={onOpenMusic}>Open Music</Button>
+            </div>
+          )}
+        >
+          Episodes and songs you download play here without a connection.
+        </EmptyState>
       )}
     </section>
   );

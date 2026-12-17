@@ -13,13 +13,21 @@ const BASE: &str = "https://anime3rb.com";
 /// to tell a check apart from an outage.
 pub(super) const CHALLENGE_ERROR: &str = "Cloudflare browser check";
 
-fn is_cloudflare_challenge(response: &reqwest::Response) -> bool {
-    response
-        .headers()
-        .get("cf-mitigated")
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.eq_ignore_ascii_case("challenge"))
+/// A response header as text.
+fn header<'a>(response: &'a reqwest::Response, name: &str) -> Option<&'a str> {
+    response.headers().get(name)?.to_str().ok()
 }
+
+/// Whether the answer is Cloudflare's browser check instead of the page.
+pub(crate) fn is_cloudflare_challenge(response: &reqwest::Response) -> bool {
+    header(response, "cf-mitigated").is_some_and(|value| value.eq_ignore_ascii_case("challenge"))
+}
+
+/// The wait a rate-limited answer asks for, in seconds.
+fn retry_after(response: &reqwest::Response) -> Option<u64> {
+    header(response, "retry-after")?.parse().ok()
+}
+
 pub(super) const KITSU_API: &str = "https://kitsu.io/api/edge";
 const ANIZIP_API: &str = "https://api.ani.zip";
 pub(super) const NOGITSU_API: &str = "https://api.nogitsu.com/v1";
@@ -166,40 +174,40 @@ pub(super) async fn get_with_referer(url: &str, referer: &str) -> Result<String,
 /// used to trip the Anime3rb breaker and block search and episodes for 30 s.
 const ANIME3RB_IMAGES_ID: &str = "anime3rb-images";
 
+/// GETs from Anime3rb with the retries its pages use.
+async fn scraper_get(
+    provider_id: &str,
+    url: &str,
+    timeout: u64,
+    headers: &[(&str, &str)],
+) -> Result<reqwest::Response, String> {
+    let client = scraper_client().map_err(|error| error.to_string())?;
+    send_with_policy(provider_id, 3, || {
+        let request = client.get(url).timeout(Duration::from_secs(timeout));
+        headers.iter().fold(request, |request, (name, value)| request.header(*name, *value))
+    })
+    .await
+}
+
 pub(super) async fn image_response(url: &str) -> Result<reqwest::Response, String> {
-    let client = scraper_client().map_err(|error| error.to_string())?;
-    send_with_policy(ANIME3RB_IMAGES_ID, 3, || {
-        client
-            .get(url)
-            .timeout(Duration::from_secs(15))
-            .header("referer", BASE)
-    })
-    .await
+    scraper_get(ANIME3RB_IMAGES_ID, url, 15, &[("referer", BASE)]).await
 }
+
 pub(super) async fn livewire_page() -> Result<reqwest::Response, String> {
-    let client = scraper_client().map_err(|error| error.to_string())?;
-    send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
-        client
-            .get(format!("{BASE}/titles/list"))
-            .timeout(Duration::from_secs(30))
-            .header("accept-language", "ar,en;q=0.8")
-    })
-    .await
+    let url = format!("{BASE}/titles/list");
+    scraper_get(ANIME3RB_PROVIDER_ID, &url, 30, &[("accept-language", "ar,en;q=0.8")]).await
 }
+
 pub(super) async fn livewire_catalog_page(page: u32, path: &str) -> Result<reqwest::Response, String> {
-    let client = scraper_client().map_err(|error| error.to_string())?;
-    let url = format!("{BASE}{path}?page={page}");
     let referer = format!("{BASE}{path}");
-    send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
-        client
-            .get(url.clone())
-            .timeout(Duration::from_secs(30))
-            .header("accept-language", "ar,en;q=0.8")
-            .header("referer", referer.clone())
-    })
-    .await
+    let url = format!("{referer}?page={page}");
+    let headers = [("accept-language", "ar,en;q=0.8"), ("referer", referer.as_str())];
+    scraper_get(ANIME3RB_PROVIDER_ID, &url, 30, &headers).await
 }
+
+/// Posts a change to the page at `page_path`, the way that page does it itself.
 pub(super) async fn livewire_update(
+    page_path: &str,
     endpoint: &str,
     csrf: &str,
     xsrf: &str,
@@ -208,114 +216,93 @@ pub(super) async fn livewire_update(
 ) -> Result<reqwest::Response, String> {
     let client = scraper_client().map_err(|error| error.to_string())?;
     let url = format!("{BASE}/{endpoint}");
+    let referer = format!("{BASE}{page_path}");
     let cookie = cookies.join("; ");
     send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
         client
-            .post(url.clone())
+            .post(&url)
             .header("accept-language", "ar,en;q=0.8")
             .header("x-livewire", "1")
             .header("x-csrf-token", csrf)
             .header("x-xsrf-token", xsrf)
-            .header("cookie", cookie.clone())
-            .header("referer", format!("{BASE}/titles/list"))
+            .header("cookie", &cookie)
+            .header("referer", &referer)
             .header("origin", BASE)
             .json(payload)
     })
     .await
 }
-pub(super) async fn livewire_catalog_update(
-    path: &str,
-    page: u32,
-    endpoint: &str,
-    csrf: &str,
-    xsrf: &str,
-    cookies: &[String],
-    payload: &Value,
-) -> Result<reqwest::Response, String> {
-    let client = scraper_client().map_err(|error| error.to_string())?;
-    let url = format!("{BASE}/{endpoint}");
-    let cookie = cookies.join("; ");
-    let referer = format!("{BASE}{path}?page={page}");
-    send_with_policy(ANIME3RB_PROVIDER_ID, 3, || {
-        client
-            .post(url.clone())
-            .header("accept-language", "ar,en;q=0.8")
-            .header("x-livewire", "1")
-            .header("x-csrf-token", csrf)
-            .header("x-xsrf-token", xsrf)
-            .header("cookie", cookie.clone())
-            .header("referer", referer.clone())
-            .header("origin", BASE)
-            .json(payload)
-    })
-    .await
-}
-fn kitsu_client() -> Result<&'static reqwest::Client, ProviderError> {
-    cached_client(&KITSU_CLIENT, "Kitsu", || {
+
+/// A client for the services that add artwork and details to a title.
+fn metadata_client(
+    slot: &'static OnceLock<Result<reqwest::Client, String>>,
+    name: &'static str,
+    user_agent: &'static str,
+) -> Result<&'static reqwest::Client, String> {
+    cached_client(slot, name, || {
         reqwest::Client::builder()
-            .user_agent("Kurogane/0.1.5")
+            .user_agent(user_agent)
             // No default timeout in reqwest: a stalled connection hung artwork and
             // metadata loads forever.
             .connect_timeout(Duration::from_secs(8))
             .timeout(Duration::from_secs(20))
             .build()
     })
+    .map_err(|error| error.to_string())
+}
+
+const METADATA_ATTEMPTS: u32 = 3;
+
+/// Asks one of those services for JSON, again after a dropped connection, a
+/// server error (waiting `pause(attempt)`) or a rate limit (waiting as long as
+/// `limit_wait` reads from the answer).
+async fn metadata_json<R>(
+    name: &str,
+    request: impl Fn() -> R,
+    pause: impl Fn(u32) -> Duration,
+    limit_wait: impl Fn(&reqwest::Response) -> u64,
+) -> Result<Value, String>
+where
+    R: Future<Output = reqwest::RequestBuilder>,
+{
+    let mut attempt = 0;
+    loop {
+        let last = attempt + 1 == METADATA_ATTEMPTS;
+        let (wait, error) = match request().await.send().await {
+            Err(error) => (pause(attempt), error.to_string()),
+            Ok(response) if response.status().as_u16() == 429 => {
+                (Duration::from_secs(limit_wait(&response)), format!("{name} rate limit reached (HTTP 429)"))
+            }
+            Ok(response) if response.status().is_server_error() && !last => {
+                (pause(attempt), format!("{name} API returned HTTP {}", response.status()))
+            }
+            Ok(response) => {
+                return response
+                    .error_for_status()
+                    .map_err(|error| error.to_string())?
+                    .json::<Value>()
+                    .await
+                    .map_err(|error| format!("Invalid {name} response: {error}"));
+            }
+        };
+        if last {
+            return Err(error);
+        }
+        tokio::time::sleep(wait).await;
+        attempt += 1;
+    }
 }
 
 pub(super) async fn kitsu_json(url: &str) -> Result<Value, String> {
-    let mut last_error = String::from("Kitsu API request failed");
-    for attempt in 0..3 {
-        let response = match kitsu_client()
-            .map_err(|error| error.to_string())?
-            .get(url)
-            .header(reqwest::header::ACCEPT, "application/vnd.api+json")
-            .send()
-            .await
-        {
-            Ok(response) => response,
-            Err(error) => {
-                last_error = error.to_string();
-                if attempt < 2 {
-                    tokio::time::sleep(Duration::from_millis(300 * (1 << attempt))).await;
-                    continue;
-                }
-                break;
-            }
-        };
-
-        let status = response.status();
-        if status.as_u16() == 429 {
-            last_error = "Kitsu rate limit reached (HTTP 429)".to_string();
-            if attempt < 2 {
-                let retry_after = response
-                    .headers()
-                    .get(reqwest::header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .unwrap_or(1)
-                    .clamp(1, 30);
-                tokio::time::sleep(Duration::from_secs(retry_after)).await;
-                continue;
-            }
-            break;
-        }
-
-        if status.is_server_error() && attempt < 2 {
-            last_error = format!("Kitsu API returned HTTP {status}");
-            tokio::time::sleep(Duration::from_millis(300 * (1 << attempt))).await;
-            continue;
-        }
-
-        let response = response.error_for_status().map_err(|error| error.to_string())?;
-        return response
-            .json::<Value>()
-            .await
-            .map_err(|error| format!("Invalid Kitsu API response: {error}"));
-    }
-
-    Err(last_error)
+    let client = metadata_client(&KITSU_CLIENT, "Kitsu", "Kurogane/0.1.5")?;
+    metadata_json(
+        "Kitsu",
+        || async move { client.get(url).header(reqwest::header::ACCEPT, "application/vnd.api+json") },
+        |attempt| Duration::from_millis(300 * (1 << attempt)),
+        |response| retry_after(response).unwrap_or(1).clamp(1, 30),
+    )
+    .await
 }
-
 
 fn filler_client() -> Result<&'static reqwest::Client, ProviderError> {
     cached_client(&FILLER_CLIENT, "filler metadata", || {
@@ -344,16 +331,7 @@ pub(super) async fn filler_json(url: &str) -> Result<Value, String> {
 
 pub(super) async fn anizip_json(anilist_id: &str) -> Result<Option<Value>, String> {
     let endpoint = format!("{ANIZIP_API}/mappings?anilist_id={anilist_id}");
-    let response = cached_client(&ANIZIP_CLIENT, "AniZip", || {
-        reqwest::Client::builder()
-            .user_agent("Kurogane/0.1.5")
-            // No default timeout in reqwest: a stalled connection hung artwork and
-            // metadata loads forever.
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(20))
-            .build()
-    })
-        .map_err(|error| error.to_string())?
+    let response = metadata_client(&ANIZIP_CLIENT, "AniZip", "Kurogane/0.1.5")?
         .get(&endpoint)
         .send()
         .await
@@ -363,13 +341,7 @@ pub(super) async fn anizip_json(anilist_id: &str) -> Result<Option<Value>, Strin
         return Ok(None);
     }
     if response.status().as_u16() == 429 {
-        let delay = response
-            .headers()
-            .get(reqwest::header::RETRY_AFTER)
-            .and_then(|value| value.to_str().ok())
-            .and_then(|value| value.parse::<u64>().ok())
-            .unwrap_or(2)
-            .clamp(1, 30);
+        let delay = retry_after(&response).unwrap_or(2).clamp(1, 30);
         tokio::time::sleep(Duration::from_secs(delay)).await;
         return Err("AniZip rate limit reached (HTTP 429)".to_string());
     }
@@ -395,68 +367,22 @@ async fn wait_for_nogitsu_slot() {
 }
 
 pub(super) async fn nogitsu_json(url: &str) -> Result<Value, String> {
-    let client = cached_client(&NOGITSU_CLIENT, "Nogitsu", || {
-        reqwest::Client::builder()
-            .user_agent("Kurogane/0.1.5 (episode artwork)")
-            // No default timeout in reqwest: a stalled connection hung artwork and
-            // metadata loads forever.
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(20))
-            .build()
-    }).map_err(|error| error.to_string())?;
-
-    let mut last_error = String::from("Nogitsu API request failed");
-    for attempt in 0..3 {
-        wait_for_nogitsu_slot().await;
-        let response = match client.get(url).send().await {
-            Ok(response) => response,
-            Err(error) => {
-                last_error = error.to_string();
-                if attempt < 2 {
-                    tokio::time::sleep(Duration::from_millis(400 * (attempt + 1))).await;
-                    continue;
-                }
-                break;
-            }
-        };
-
-        let status = response.status();
-        if status.as_u16() == 429 {
-            last_error = "Nogitsu rate limit reached (HTTP 429)".to_string();
-            if attempt < 2 {
-                let delay = response
-                    .headers()
-                    .get(reqwest::header::RETRY_AFTER)
-                    .and_then(|value| value.to_str().ok())
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .or_else(|| {
-                        response
-                            .headers()
-                            .get("RateLimit-Reset")
-                            .and_then(|value| value.to_str().ok())
-                            .and_then(|value| value.parse::<u64>().ok())
-                    })
-                    .unwrap_or(2)
-                    .clamp(1, 60);
-                tokio::time::sleep(Duration::from_secs(delay)).await;
-                continue;
-            }
-            break;
-        }
-
-        if status.is_server_error() && attempt < 2 {
-            last_error = format!("Nogitsu API returned HTTP {status}");
-            tokio::time::sleep(Duration::from_millis(400 * (attempt + 1))).await;
-            continue;
-        }
-
-        let response = response.error_for_status().map_err(|error| error.to_string())?;
-        return response
-            .json::<Value>()
-            .await
-            .map_err(|error| format!("Invalid Nogitsu response: {error}"));
-    }
-    Err(last_error)
+    let client = metadata_client(&NOGITSU_CLIENT, "Nogitsu", "Kurogane/0.1.5 (episode artwork)")?;
+    metadata_json(
+        "Nogitsu",
+        || async move {
+            wait_for_nogitsu_slot().await;
+            client.get(url)
+        },
+        |attempt| Duration::from_millis(400 * u64::from(attempt + 1)),
+        |response| {
+            retry_after(response)
+                .or_else(|| header(response, "ratelimit-reset")?.parse().ok())
+                .unwrap_or(2)
+                .clamp(1, 60)
+        },
+    )
+    .await
 }
 
 

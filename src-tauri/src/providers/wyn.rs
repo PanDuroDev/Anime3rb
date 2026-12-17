@@ -19,6 +19,7 @@
 //! A missing listing or server container is treated as a layout change and
 //! returned as an error instead of an empty result.
 
+use crate::scrape::parsing::urls::plain_https;
 use crate::providers::site::Site;
 use crate::providers::{
     AdapterFuture, Capabilities, MediaKind, MediaWork, PlaybackItem, PlaybackOffer, ProviderAdapter,
@@ -102,12 +103,8 @@ fn site_url(value: &str) -> Option<reqwest::Url> {
     let parsed = reqwest::Url::parse(value)
         .or_else(|_| reqwest::Url::parse(&relative))
         .ok()?;
-    if parsed.scheme() != "https"
+    if !plain_https(&parsed)
         || !matches!(parsed.host_str(), Some("wyn.ahwaktv.net"))
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
-        || parsed.port_or_known_default() != Some(443)
-        || parsed.fragment().is_some()
     {
         return None;
     }

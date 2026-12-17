@@ -1,3 +1,5 @@
+import { sourceHost } from "./source-host.ts";
+
 export type SourceFailureKind = "network" | "other";
 
 /** Signed provider URLs carry short-lived token/expires query parameters. */
@@ -78,17 +80,6 @@ function sameQuality(left: SourceDescriptor, right: SourceDescriptor): boolean {
   return Boolean(leftLabel) && leftLabel === rightLabel;
 }
 
-function sourceHost(source: SourceDescriptor): string | null {
-  if (typeof source.src !== "string") return null;
-  try {
-    const url = new URL(source.src);
-    if (url.protocol !== "https:" || !url.hostname) return null;
-    return url.host.toLowerCase();
-  } catch {
-    return null;
-  }
-}
-
 function sameSource(left: SourceDescriptor, right: SourceDescriptor): boolean {
   if (!sameQuality(left, right)) return false;
   const leftServer = typeof left.serverId === "string" ? left.serverId.trim().toLowerCase() : "";
@@ -98,8 +89,8 @@ function sameSource(left: SourceDescriptor, right: SourceDescriptor): boolean {
     const rightProvider = typeof right.providerId === "string" ? right.providerId.trim().toLowerCase() : "";
     return leftServer === rightServer && leftProvider === rightProvider;
   }
-  const leftHost = sourceHost(left);
-  const rightHost = sourceHost(right);
+  const leftHost = sourceHost(left.src);
+  const rightHost = sourceHost(right.src);
   return !leftHost || !rightHost || leftHost === rightHost;
 }
 

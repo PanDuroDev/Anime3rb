@@ -1,5 +1,5 @@
 import mark from "../assets/refresh-mark.svg?raw";
-import { pageScroller } from "./motion";
+import { pageScroller } from "./motion.ts";
 
 /** Finger or mouse travel, in pixels, that completes the mark. */
 export const PULL_DISTANCE = 170;

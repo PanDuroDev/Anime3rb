@@ -34,6 +34,7 @@ async fn anime3rb_anime_schedule(
 mod capture;
 pub(crate) mod downloads;
 mod network;
+pub(crate) use network::is_cloudflare_challenge;
 
 use parsing::artwork::{
     kitsu_match_score, nogitsu_match_score, unique_best_kitsu_id, normalize_artwork_title, normalize_kitsu_title,
@@ -2002,8 +2003,8 @@ async fn browse_loaded_page(
                 }]
             }]
         });
-        let response = network::livewire_catalog_update(
-            path, page, &endpoint, &csrf, xsrf, cookies, &payload,
+        let response = network::livewire_update(
+            &format!("{path}?page={page}"), &endpoint, &csrf, xsrf, cookies, &payload,
         ).await?;
         if !response.status().is_success() {
             return Err(format!("HTTP {}", response.status()));
@@ -2127,7 +2128,7 @@ async fn search_in_session(session: &SearchSession, query: &str) -> Result<Vec<C
             "calls": [{ "path": "", "method": "$refresh", "params": [] }]
         }]
     });
-    let result = network::livewire_update(&session.endpoint, &session.csrf, &session.xsrf, &session.cookies, &payload).await?;
+    let result = network::livewire_update("/titles/list", &session.endpoint, &session.csrf, &session.xsrf, &session.cookies, &payload).await?;
     if !result.status().is_success() {
         return Err(format!("HTTP {}", result.status()));
     }

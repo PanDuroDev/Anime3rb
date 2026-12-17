@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import mark from "../assets/splash-mark.svg?raw";
+import { prefersReducedMotion } from "./motion.ts";
 import { applyStoredTheme } from "./use-theme-preference";
 
 const SHOWN_KEY = "kurogane.splash-shown";
@@ -17,11 +18,6 @@ function firstShowing(): boolean {
     // Without sessionStorage a reload cannot be told from a launch.
     return false;
   }
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === "function"
-    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** The same test App uses: only the Windows app draws its own window shape. */

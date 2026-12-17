@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   addPersonalLibraryRecord,
   findPersonalLibraryRecord,
@@ -109,4 +109,13 @@ export function usePersonalLibrary() {
   ) => includesList(entries, collection, target), [entries]);
 
   return { entries, add, remove, has };
+}
+
+/** The Watchlist, the last title added first. */
+export function useWatchlist(): PersonalLibraryRecord[] {
+  const { entries } = usePersonalLibrary();
+  return useMemo(
+    () => entries.filter((entry) => entry.lists.includes("watchlist")).sort((left, right) => right.addedAt - left.addedAt),
+    [entries],
+  );
 }

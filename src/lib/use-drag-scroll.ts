@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from "react";
-import { canMove, spring } from "./motion";
+import { canMove, spring } from "./motion.ts";
 
 /** Pointer travel, in pixels, before a press becomes a drag instead of a click. */
 export const DRAG_THRESHOLD = 6;

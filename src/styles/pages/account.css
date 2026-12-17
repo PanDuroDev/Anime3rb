@@ -1,0 +1,243 @@
+/* ---------- Account pages ----------
+   Account settings is a Settings page: the same headings, grouped cards and
+   rows. Who's watching?, Sign in and Create an account share one centred
+   layout: picture, title, card, then the quiet links. */
+
+/* ---------- Form rows: label on one side, field on the other ---------- */
+.account-row-label {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.account-row-field {
+  display: flex;
+  flex: 0 1 340px;
+  gap: 8px;
+  min-width: 0;
+}
+.account-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--soft);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  transition: box-shadow var(--transition-fast);
+}
+.account-input::placeholder { color: var(--placeholder); }
+.account-input:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 0 0 1px var(--accent);
+}
+.settings-row.account-row-end { justify-content: flex-end; }
+html body .account-submit {
+  min-height: 32px;
+  padding: 5px 16px;
+  border: 0;
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+.account-message {
+  margin: 10px 0 0;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+/* ---------- Account settings ---------- */
+.account-identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.account-identity-copy { display: grid; gap: 2px; min-width: 0; }
+.account-identity-copy strong,
+.account-identity-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-identity-copy strong { color: var(--text); font-size: var(--font-size-callout); font-weight: 600; letter-spacing: -.01em; }
+.account-identity-copy small { color: var(--muted); font-size: var(--font-size-sm); }
+.settings-row.account-pictures { display: grid; justify-content: stretch; gap: 10px; }
+html body .account-pictures .avatar-choice {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+html body .account-pictures .avatar-poster-choice { width: 48px; height: 48px; }
+.account-pictures .avatar-choice-grid { gap: 12px; padding: 3px; }
+.account-pictures .avatar-choice:hover:not(:disabled) { transform: scale(1.06); }
+.account-confirm { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--text); font-size: var(--font-size-sm); cursor: pointer; }
+html body .account-delete-button:not(:disabled) { background: #d70015; color: #fff; }
+html body .account-delete-button:hover:not(:disabled) { background: #e0001a; }
+
+/* ---------- Sign in and Create an account ---------- */
+.account-gate {
+  width: min(100%, 440px);
+  margin: 0 auto;
+  padding: clamp(24px, 9vh, 96px) 0 48px;
+  text-align: center;
+}
+.account-gate-mark { display: grid; justify-items: center; margin-bottom: 16px; }
+.account-gate-mark .account-avatar { width: 96px; height: 96px; flex-basis: 96px; border: 0; font-size: 30px; font-weight: 600; }
+.account-gate-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+}
+.account-gate h1,
+.profile-picker h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-page);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.03em;
+  overflow-wrap: anywhere;
+}
+.account-gate-intro,
+.profile-picker-subtitle {
+  margin: 6px 0 24px;
+  color: var(--muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.account-gate .settings-card { text-align: start; }
+.account-gate .account-row-label { flex-basis: 124px; }
+.account-gate .account-row-field { flex: 1 1 auto; }
+.account-gate .account-message { margin-top: 12px; text-align: start; }
+.account-gate-note { margin: 10px 4px 0; color: var(--muted); font-size: var(--font-size-xs); line-height: 1.5; }
+html body .account-gate .account-submit { width: 100%; min-height: 40px; margin-top: 16px; font-size: var(--font-size-md); }
+.account-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 24px; }
+.account-saved { margin-bottom: 20px; text-align: start; }
+.account-saved h2 { margin: 0 0 8px; padding-inline: 4px; color: var(--text); font-size: var(--font-size-callout); font-weight: 600; letter-spacing: -.01em; }
+button.account-saved-row {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+button.account-saved-row + button.account-saved-row { border-top: 1px solid var(--line); }
+button.account-saved-row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+button.account-saved-row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-surface); }
+.account-saved-row .account-avatar { border: 0; }
+.account-saved-row .account-identity-copy strong { font-size: var(--font-size-sm); }
+.account-saved-row .account-identity-copy small { font-size: var(--font-size-xs); }
+.account-saved-row > svg { flex: 0 0 auto; color: var(--muted); }
+[dir="rtl"] .account-saved-row > svg { transform: scaleX(-1); }
+
+/* ---------- Who's watching? ----------
+   On the app's own background by default. A picture chosen in Settings sits
+   under a dark scrim, so only then is the text a fixed light colour. */
+.profile-picker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  overflow: hidden;
+  padding-inline: clamp(16px, 5vw, 48px);
+  background-position: center;
+  background-size: cover;
+}
+.profile-picker-inner { position: relative; width: min(100%, 760px); margin: 0 auto; text-align: center; }
+.profile-picker-subtitle { margin-bottom: 32px; }
+.profile-picker-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 24px; margin: 0 0 12px; }
+.profile-tile {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 12px;
+  width: 136px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.profile-tile-picture {
+  position: relative;
+  display: grid;
+  border-radius: 50%;
+  transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) ease;
+}
+.profile-tile .account-avatar { width: 112px; height: 112px; flex-basis: 112px; border: 0; font-size: 34px; font-weight: 600; }
+.profile-tile-add .account-avatar { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.profile-tile:hover:not(:disabled) .profile-tile-picture { transform: scale(1.05); }
+.profile-tile:focus-visible { outline: 0; }
+.profile-tile:focus-visible .profile-tile-picture { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
+.profile-tile:active:not(:disabled) .profile-tile-picture { transform: scale(.98); }
+.profile-tile:disabled { opacity: .5; cursor: default; }
+.profile-tile-name { overflow: hidden; max-width: 100%; font-size: var(--font-size-callout); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.profile-tile-lock {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--text);
+}
+.profile-picker.has-background { background-color: #000; }
+.profile-picker.has-background::before {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, .35), rgba(0, 0, 0, .75));
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+  content: "";
+}
+.profile-picker.has-background :is(h1, .profile-tile, .account-avatar) { color: #fff; }
+.profile-picker.has-background .profile-picker-subtitle { color: rgba(255, 255, 255, .76); }
+.profile-picker.has-background .profile-tile-add .account-avatar { background: rgba(255, 255, 255, .16); }
+.profile-picker.has-background .profile-tile-lock { border-color: transparent; background: rgba(28, 28, 30, .9); color: #fff; }
+.profile-picker.has-background .settings-action { background: rgba(255, 255, 255, .16); color: #fff; }
+.profile-picker.has-background .settings-action:hover:enabled { background: rgba(255, 255, 255, .26); }
+
+/* ---------- Phones and touch ---------- */
+@media (max-width: 600px) {
+  .account-manage .account-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .account-manage .account-row-field { flex: 0 0 auto; }
+  .account-manage .account-identity-row { flex-wrap: wrap; }
+  .account-manage .account-identity-row > .settings-actions { flex: 1 0 100%; }
+  .account-manage .account-identity-row .settings-action { flex: 1 1 auto; }
+  .account-manage .account-inline-row { flex-direction: row; align-items: center; }
+  .account-gate { padding-top: 24px; }
+  .account-gate .account-row-label { flex-basis: 104px; }
+  .account-gate .settings-row { flex-direction: row; align-items: center; gap: 12px; }
+  .profile-picker-grid { gap: 12px; }
+  .profile-tile { width: 112px; padding: 6px 4px; }
+  .profile-tile .account-avatar { width: 88px; height: 88px; flex-basis: 88px; font-size: 26px; }
+}
+@media (any-pointer: coarse) {
+  .account-input,
+  html body .account-submit { min-height: 44px; }
+  /* iOS zooms the page into any field under 16px. */
+  .account-input { font-size: var(--font-size-base); }
+  html body .account-gate .account-submit { min-height: 48px; }
+  .account-confirm { min-height: var(--hit-touch); }
+  :is(.settings-page, .account-gate, .profile-picker) :is(.settings-action, .settings-primary, .file-pick-button) { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-tile-picture,
+  html body .account-pictures .avatar-choice { transition: none; }
+}
+.account-repair-actions { margin-top: 16px; }

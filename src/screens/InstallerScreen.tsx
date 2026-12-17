@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { Icon } from "../components/Icon";
+import { Icon } from "../ui/Icon";
 import { WindowControls } from "../components/WindowControls";
 import {
   closeInstaller,
@@ -11,6 +11,7 @@ import {
   type InstallProgress,
   type InstallerMode,
 } from "../lib/installer";
+import { errorText } from "../lib/text";
 
 type InstallerScreenProps = {
   mode: Exclude<InstallerMode, "app">;
@@ -74,7 +75,7 @@ export default function InstallerScreen({ mode }: InstallerScreenProps) {
       const picked = await pickInstallDir(dir);
       if (picked) setDir(picked);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorText(cause));
     }
   };
 
@@ -91,7 +92,7 @@ export default function InstallerScreen({ mode }: InstallerScreenProps) {
       }
       setDone(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorText(cause));
     } finally {
       setBusy(false);
     }

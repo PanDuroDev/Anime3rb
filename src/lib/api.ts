@@ -14,6 +14,7 @@ import {
   resolveProvider,
   setSelectedProvider,
 } from "./provider-selection";
+import { wait } from "./values.ts";
 
 export type Card = {
   name: string;
@@ -463,7 +464,6 @@ export function parseCueVtt(text: string, sourceUrl: string): Cue[] {
 
 const cueCache = new Map<string, Cue[]>();
 const cueRequests = new Map<string, Promise<Cue[]>>();
-const wait = (milliseconds: number) => new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 
 export async function loadCues(url: string): Promise<Cue[]> {
   if (!url) return [];

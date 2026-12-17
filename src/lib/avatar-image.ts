@@ -175,93 +175,31 @@ function checkDimensions(width: number, height: number): void {
 
 /**
  * Validate by decoding (not by extension), strip metadata by re-encoding static
- * images, and keep an animated GIF/WebP plus a static poster for the header.
+ * images, and keep an animated GIF/WebP plus a still poster of it.
  */
-export async function processAvatarFile(file: File): Promise<ProcessedAvatar> {
-  validateAvatarFile(file);
+async function processImage(file: File, width: number, height: number, quality: number): Promise<ProcessedAvatar> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const animated = file.type === "image/gif" || (file.type === "image/webp" && isAnimatedWebp(bytes));
   const decoded = await decodeImage(file);
   try {
     checkDimensions(decoded.width, decoded.height);
-    if (!animated) {
-      const rendered = await renderBlob(
-        decoded.source,
-        decoded.width,
-        decoded.height,
-        AVATAR_OUTPUT_SIZE,
-        AVATAR_OUTPUT_SIZE,
-        "image/webp",
-        0.9,
-      );
-      return {
-        image: { ...rendered, width: AVATAR_OUTPUT_SIZE, height: AVATAR_OUTPUT_SIZE, animated: false },
-        poster: null,
-      };
-    }
-
-    const poster = await renderBlob(
-      decoded.source,
-      decoded.width,
-      decoded.height,
-      AVATAR_OUTPUT_SIZE,
-      AVATAR_OUTPUT_SIZE,
-      "image/webp",
-      0.9,
-    );
-    return {
-      image: {
-        blob: file,
-        mime: file.type,
-        width: decoded.width,
-        height: decoded.height,
-        animated: true,
-      },
-      poster: { ...poster, width: AVATAR_OUTPUT_SIZE, height: AVATAR_OUTPUT_SIZE, animated: false },
-    };
+    const rendered = await renderBlob(decoded.source, decoded.width, decoded.height, width, height, "image/webp", quality);
+    const still = { ...rendered, width, height, animated: false };
+    return animated
+      ? { image: { blob: file, mime: file.type, width: decoded.width, height: decoded.height, animated: true }, poster: still }
+      : { image: still, poster: null };
   } finally {
     decoded.release();
   }
 }
 
+export async function processAvatarFile(file: File): Promise<ProcessedAvatar> {
+  validateAvatarFile(file);
+  return processImage(file, AVATAR_OUTPUT_SIZE, AVATAR_OUTPUT_SIZE, 0.9);
+}
+
 /** Device-wide picker wallpaper; animated GIF/WebP keeps its poster for reduced motion. */
 export async function processPickerBackgroundFile(file: File): Promise<ProcessedPickerBackground> {
   validateBackgroundFile(file);
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const animated = file.type === "image/gif"
-    || (file.type === "image/webp" && isAnimatedWebp(bytes));
-  const decoded = await decodeImage(file);
-  try {
-    checkDimensions(decoded.width, decoded.height);
-    const rendered = await renderBlob(
-      decoded.source,
-      decoded.width,
-      decoded.height,
-      BACKGROUND_OUTPUT_WIDTH,
-      BACKGROUND_OUTPUT_HEIGHT,
-      "image/webp",
-      0.85,
-    );
-    const poster = {
-      ...rendered,
-      width: BACKGROUND_OUTPUT_WIDTH,
-      height: BACKGROUND_OUTPUT_HEIGHT,
-      animated: false,
-    };
-    if (animated) {
-      return {
-        image: {
-          blob: file,
-          mime: file.type,
-          width: decoded.width,
-          height: decoded.height,
-          animated: true,
-        },
-        poster,
-      };
-    }
-    return { image: poster, poster: null };
-  } finally {
-    decoded.release();
-  }
+  return processImage(file, BACKGROUND_OUTPUT_WIDTH, BACKGROUND_OUTPUT_HEIGHT, 0.85);
 }

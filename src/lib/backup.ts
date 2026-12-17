@@ -6,6 +6,7 @@ import {
   DEFAULT_PREFERENCES,
   PREFERENCES_SCHEMA_VERSION,
   PREFERENCES_STORAGE_KEY,
+  cleanPreferences,
   type AppPreferences,
 } from "./preferences";
 import type { StoredTrackPreferences } from "./media-tracks";
@@ -16,6 +17,8 @@ import {
   mergePersonalLibraryRecords,
   type PersonalLibraryRecord,
 } from "./personal-library";
+import { errorText } from "./text.ts";
+import { isRecord } from "./values.ts";
 
 /** The app's first name, kept so backups made under it can still be imported. */
 export const BACKUP_FORMAT = "anime3rb-backup";
@@ -63,47 +66,16 @@ export interface BackupStorage {
 
 export type ImportPolicy = "merge" | "replace";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 
 function sanitizePreferences(value: unknown): AppPreferences {
   if (!isRecord(value)) {
     throw new Error("The backup does not contain valid preferences.");
   }
-  const theme = value.theme;
-  const cinematicLight = typeof value.cinematicLight === "boolean"
-    ? value.cinematicLight
-    : DEFAULT_PREFERENCES.cinematicLight;
-  return {
-    cinematicLight,
-    desktopHalo: typeof value.desktopHalo === "boolean"
-      ? value.desktopHalo
-      : cinematicLight,
-    autoNext: typeof value.autoNext === "boolean"
-      ? value.autoNext
-      : DEFAULT_PREFERENCES.autoNext,
-    theme: theme === "light" || theme === "dark" || theme === "system"
-      ? theme
-      : DEFAULT_PREFERENCES.theme,
-    autoSkipOpening: typeof value.autoSkipOpening === "boolean"
-      ? value.autoSkipOpening
-      : DEFAULT_PREFERENCES.autoSkipOpening,
-    autoSkipEnding: typeof value.autoSkipEnding === "boolean"
-      ? value.autoSkipEnding
-      : DEFAULT_PREFERENCES.autoSkipEnding,
-    hideAdultContent: typeof value.hideAdultContent === "boolean"
-      ? value.hideAdultContent
-      : DEFAULT_PREFERENCES.hideAdultContent,
-    // English is the only interface language; older backups may carry "ar".
-    locale: DEFAULT_PREFERENCES.locale,
-    sleepMode: typeof value.sleepMode === "boolean" ? value.sleepMode : DEFAULT_PREFERENCES.sleepMode,
-    sleepStartVolume: typeof value.sleepStartVolume === "number" && Number.isFinite(value.sleepStartVolume) && value.sleepStartVolume >= 0 && value.sleepStartVolume <= 1
-      ? value.sleepStartVolume : DEFAULT_PREFERENCES.sleepStartVolume,
-    sleepEpisodeLimit: typeof value.sleepEpisodeLimit === "number" && Number.isSafeInteger(value.sleepEpisodeLimit) && value.sleepEpisodeLimit >= 1 && value.sleepEpisodeLimit <= 100
-      ? value.sleepEpisodeLimit : DEFAULT_PREFERENCES.sleepEpisodeLimit,
-  };
+  const preferences = cleanPreferences(value);
+  // Backups from before the desktop halo had its own switch.
+  if (typeof value.desktopHalo !== "boolean") preferences.desktopHalo = preferences.cinematicLight;
+  return preferences;
 }
 
 function sanitizeTrackPreferences(value: unknown): StoredTrackPreferences {
@@ -183,7 +155,7 @@ function sanitizeRecords<T>(
       issues.push({
         collection,
         index,
-        reason: error instanceof Error ? error.message : "Invalid backup record.",
+        reason: errorText(error, "Invalid backup record."),
       });
     }
   });

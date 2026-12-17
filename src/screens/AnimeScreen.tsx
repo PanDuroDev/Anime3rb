@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import EpisodeCard from "../components/EpisodeCard";
-import { Icon } from "../components/Icon";
+import EpisodeCard from "../components/anime/EpisodeCard";
+import { Icon } from "../ui/Icon";
 import { Img } from "../components/Img";
 import { readProgress, setEpisodeManualWatched } from "../lib/api";
 import { cleanSearchText } from "../lib/search-text";
 import { usePersonalLibrary } from "../lib/use-personal-library";
-import { CardGrid, ErrorState } from "../components/Catalog";
+import { CardGrid } from "../components/anime/Catalog";
+import { countOf } from "../lib/text";
+import { BackButton } from "../ui/Button";
+import { EmptyState, ErrorState } from "../ui/EmptyState";
+import { SectionHead } from "../ui/Heading";
+import { EpisodePager, pageOf } from "../ui/Pager";
 import { AnimeSkeleton } from "./ScreenStates";
 import { useAnimeRequest } from "./useAnimeRequest";
 import { englishDescription, englishGenres } from "../lib/english-text";
-import FavoriteButton from "../components/FavoriteButton";
-import BrowseSelect from "../components/BrowseSelect";
+import FavoriteButton from "../components/anime/FavoriteButton";
+import { Select } from "../ui/Select";
 import { canonicalWorkIdFromMetadata } from "../lib/media-identity";
-import AnimeThemes from "../components/AnimeThemes";
+import AnimeThemes from "../components/music/AnimeThemes";
 
 const EPISODES_PER_PAGE = 25;
 
@@ -108,15 +113,10 @@ export default function AnimeScreen({
         )
       : episodes;
   }, [data, mediaKind, selectedSeason, normalizedQuery]);
-  const pageCount = Math.max(1, Math.ceil(filteredEpisodes.length / EPISODES_PER_PAGE));
-  const activePage = Math.min(episodePage, pageCount);
-  const startIndex = (activePage - 1) * EPISODES_PER_PAGE;
-  const visibleEpisodes = useMemo(
-    () => filteredEpisodes.slice(startIndex, startIndex + EPISODES_PER_PAGE),
-    [filteredEpisodes, startIndex]
+  const { page: activePage, shown: visibleEpisodes } = useMemo(
+    () => pageOf(filteredEpisodes, episodePage, EPISODES_PER_PAGE),
+    [filteredEpisodes, episodePage],
   );
-  const firstVisible = filteredEpisodes.length ? startIndex + 1 : 0;
-  const lastVisible = Math.min(startIndex + EPISODES_PER_PAGE, filteredEpisodes.length);
 
   if (!data || data.url !== url) {
     return state.status === "error"
@@ -146,9 +146,7 @@ export default function AnimeScreen({
   return (
     <div className="anime-page">
       {onBack && (
-        <button className="ghost back anime-back" type="button" onClick={onBack} aria-label="Back" title="Back">
-          <Icon name="chevron-right" size={18} />
-        </button>
+        <BackButton className="anime-back" onClick={onBack} />
       )}
       <section className={`anime-head is-spotlight${banner ? " has-banner" : ""}`} aria-labelledby="anime-heading">
         <div className="anime-head-art" aria-hidden="true">
@@ -165,7 +163,7 @@ export default function AnimeScreen({
                 ? "Movie"
                 : mediaKind === "series" && seasons.length > 0
                   ? `${seasons.length} seasons`
-                  : `${data.episodes.length} ${data.episodes.length === 1 ? "episode" : "episodes"}`}
+                  : countOf(data.episodes.length, "episode")}
             </span>
             {englishGenres(data.genres).map((genre) => (
               <span className="genre" key={genre} dir="auto">
@@ -236,16 +234,10 @@ export default function AnimeScreen({
       {mediaKind !== "movie" && (
       <section className="episodes" aria-labelledby="episodes-heading">
         <div className="episodes-toolbar">
-          <div className="section-head">
-            <h2 id="episodes-heading">Episodes</h2>
-            <span className="count">
-              {mediaKind === "series" && selectedSeason
-                ? selectedSeason.episodes.length
-                : data.episodes.length}
-            </span>
+          <SectionHead id="episodes-heading" title="Episodes" count={mediaKind === "series" && selectedSeason ? selectedSeason.episodes.length : data.episodes.length}>
             {mediaKind === "series" && seasons.length > 0 && (
               <div className="season-select">
-                <BrowseSelect
+                <Select
                   label="Select season"
                   value={selectedSeason?.id ?? ""}
                   options={seasons.map((season) => ({ value: season.id, label: season.title }))}
@@ -256,7 +248,7 @@ export default function AnimeScreen({
                 />
               </div>
             )}
-          </div>
+          </SectionHead>
           <label className="episode-search">
             <input
               type="search"
@@ -297,45 +289,10 @@ export default function AnimeScreen({
             ))}
           </div>
         ) : (
-          <div className="empty-state compact" role="status">
-            <h2>No episodes found</h2>
-            <p>Try another episode number or title.</p>
-          </div>
+          <EmptyState compact title="No episodes found">Try another episode number or title.</EmptyState>
         )}
 
-        {filteredEpisodes.length > EPISODES_PER_PAGE && (
-          <nav className="episode-pagination" aria-label="Episode pages">
-            <button
-              className="ghost episode-page-arrow is-previous"
-              type="button"
-              aria-label="Previous episodes"
-              disabled={activePage <= 1}
-              onClick={() => changeEpisodePage(Math.max(1, activePage - 1))}
-            >
-              <Icon name="chevron-right" size={18} />
-            </button>
-            <span className="episode-pagination-info" aria-live="polite">
-              <span
-                className="episode-range"
-                aria-label={`Episodes ${firstVisible} to ${lastVisible} of ${filteredEpisodes.length}`}
-              >
-                {firstVisible}–{lastVisible} / {filteredEpisodes.length}
-              </span>
-              <span className="episode-page-number" aria-label={`Page ${activePage} of ${pageCount}`}>
-                {activePage} / {pageCount}
-              </span>
-            </span>
-            <button
-              className="ghost episode-page-arrow"
-              type="button"
-              aria-label="Next episodes"
-              disabled={activePage >= pageCount}
-              onClick={() => changeEpisodePage(Math.min(pageCount, activePage + 1))}
-            >
-              <Icon name="chevron-right" size={18} />
-            </button>
-          </nav>
-        )}
+        <EpisodePager page={activePage} perPage={EPISODES_PER_PAGE} total={filteredEpisodes.length} onPage={changeEpisodePage} />
       </section>
       )}
 
@@ -343,19 +300,13 @@ export default function AnimeScreen({
       {(mediaKind === "anime" || (mediaKind === "series" && (data.provider ?? "anime3rb") === "anime3rb")) && <AnimeThemes title={data.name} />}
 
       <section className="related-anime" aria-labelledby="related-anime-heading">
-        <div className="section-head">
-          <h2 id="related-anime-heading">Related anime</h2>
-          {data.related?.length ? <span className="count">{data.related.length}</span> : null}
-        </div>
+        <SectionHead id="related-anime-heading" title="Related anime" count={data.related?.length || null} />
         {data.related?.length ? (
-          <>
-            <CardGrid items={data.related} open={(relatedUrl) => onSelectRelatedAnime?.(relatedUrl)} />
-          </>
+          <CardGrid items={data.related} open={(relatedUrl) => onSelectRelatedAnime?.(relatedUrl)} />
         ) : (
-          <div className="empty-state compact" role="status">
-            <h3>No related anime available</h3>
-            <p>Anime3rb did not provide verified suggestions for this title.</p>
-          </div>
+          <EmptyState compact level={3} title="No related anime available">
+            Anime3rb did not provide verified suggestions for this title.
+          </EmptyState>
         )}
       </section>
     </div>

@@ -17,7 +17,7 @@ const components = readdirSync(new URL("src", root), { recursive: true })
 assert.deepEqual(
   components.filter(({ source }) => source.includes("<svg")).map(({ file }) => file).sort(),
   // ProfileAvatar draws profile pictures, which are illustrations.
-  ["src/components/Icon.tsx", "src/components/ProfileAvatar.tsx"],
+  ["src/components/ProfileAvatar.tsx", "src/ui/Icon.tsx"],
   "icons are drawn only by <Icon>",
 );
 

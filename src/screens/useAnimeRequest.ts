@@ -39,61 +39,23 @@ export function useAnimeRequest(url: string) {
 
       const loaded = state.data;
       if (loaded.kind === "movie") return;
-      // Classifications are supplemental: they must never delay the anime/episode data UI.
-      // Both enrichments are optional and run independently of the base anime request.
-      // A failure in either provider must not replace the usable title/episode data.
-      void fetchFillerClassifications(url, loaded.name)
-        .then((classifications) => {
-          if (version !== requestVersion.current) return;
-          setResult((current) => {
-            if (
-              current.url !== url ||
-              current.state.status !== "success" ||
-              current.state.data.url !== url
-            ) {
-              return current;
-            }
-            return {
-              ...current,
-              state: {
-                status: "success",
-                data: {
-                  ...current.state.data,
-                  episodes: current.state.data.episodes.map((item) => ({
-                    ...item,
-                    filler: classifications[item.number],
-                  })),
-                },
-              },
-            };
-          });
-        })
-        .catch(() => {});
-
-      void fetchAnimeMetadata(url, loaded.name)
-        .then((metadata) => {
-          if (version !== requestVersion.current || !metadata) return;
-          setResult((current) => {
-            if (
-              current.url !== url ||
-              current.state.status !== "success" ||
-              current.state.data.url !== url
-            ) {
-              return current;
-            }
-            return {
-              ...current,
-              state: {
-                status: "success",
-                data: {
-                  ...current.state.data,
-                  metadata,
-                },
-              },
-            };
-          });
-        })
-        .catch(() => {});
+      // Classifications and details are supplemental: they must never delay the episodes,
+      // and either one failing must not replace them.
+      const enrich = (add: (data: Anime) => Anime) => {
+        if (version !== requestVersion.current) return;
+        setResult((current) => (
+          current.url === url && current.state.status === "success" && current.state.data.url === url
+            ? { ...current, state: { status: "success", data: add(current.state.data) } }
+            : current
+        ));
+      };
+      fetchFillerClassifications(url, loaded.name).then((fillers) => enrich((data) => ({
+        ...data,
+        episodes: data.episodes.map((item) => ({ ...item, filler: fillers[item.number] })),
+      })), () => {});
+      fetchAnimeMetadata(url, loaded.name).then((metadata) => {
+        if (metadata) enrich((data) => ({ ...data, metadata }));
+      }, () => {});
     };
 
     void requests.current.run(load, publish);

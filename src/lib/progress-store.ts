@@ -109,6 +109,37 @@ export function preserveCorruptCopy(storage: ProgressStorage, key: string, seria
   }
 }
 
+/**
+ * Reads a store's JSON. Without a `value` there is nothing to use, and
+ * `readOnly` says whether saving now could destroy the user's only copy.
+ */
+export function readStoredJson(storage: ProgressStorage, key: string): { value: unknown } | { readOnly: boolean } {
+  let serialized: string | null;
+  try {
+    serialized = storage.getItem(key);
+  } catch {
+    // Unreadable is not empty: saving now would overwrite the user's data.
+    return { readOnly: true };
+  }
+  if (serialized === null) return { readOnly: false };
+  try {
+    return { value: JSON.parse(serialized) as unknown };
+  } catch {
+    // Keep the damaged text beside the store before starting over.
+    return { readOnly: !preserveCorruptCopy(storage, key, serialized) };
+  }
+}
+
+/** Saves a store. When it can't, the session goes on with what is in memory,
+ *  and a full device raises the notice instead of failing silently. */
+export function writeStoredJson(storage: ProgressStorage, key: string, value: unknown): void {
+  try {
+    storage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    reportStorageWriteFailure(error);
+  }
+}
+
 function cloneProgress(entry: StoredProgress): StoredProgress {
   return { ...entry };
 }
@@ -146,42 +177,19 @@ export function createProgressStore(
       ? [...next].sort((left, right) => right.at - left.at).slice(0, MAX_PROGRESS_RECORDS)
       : next;
     records = kept.map(cloneProgress);
-    try {
-      storage.setItem(key, JSON.stringify({ version: PROGRESS_STORAGE_VERSION, records }));
-    } catch (error) {
-      // Keep this session's updates in memory, and tell the user when the
-      // device is full instead of failing silently.
-      reportStorageWriteFailure(error);
-    }
+    writeStoredJson(storage, key, { version: PROGRESS_STORAGE_VERSION, records });
   };
 
   const read = (): StoredProgress[] => {
     if (loaded) return records;
     loaded = true;
-    let serialized: string | null;
-    try {
-      serialized = storage.getItem(key);
-    } catch {
-      // Unreadable is not empty: saving now would overwrite the user's data.
-      readOnly = true;
+    const stored = readStoredJson(storage, key);
+    if (!("value" in stored)) {
+      readOnly = stored.readOnly;
       records = [];
       return records;
     }
-    if (serialized === null) {
-      records = [];
-      return records;
-    }
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(serialized);
-    } catch {
-      // Keep the damaged text beside the store before starting over, so a
-      // fresh save never destroys the only copy of the user's history.
-      readOnly = !preserveCorruptCopy(storage, key, serialized);
-      records = [];
-      return records;
-    }
+    const parsed = stored.value;
 
     let rows: unknown[] = [];
     let needsMigration = false;
