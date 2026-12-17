@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Simpler opening animation:** one pen draws the mark in a single line, and the play button follows. It is shorter than before.
+- **Simpler opening animation:** one pen draws the mark in a single line, and the play button follows. It is shorter than before. Pull to refresh draws the mark the same way, as far as you pull.
 
 ## 1.2.0 — 2026-12-17
 
