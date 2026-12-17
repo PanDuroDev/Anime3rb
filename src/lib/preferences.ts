@@ -13,6 +13,7 @@ export interface AppPreferences {
   cinematicLight: boolean;
   desktopHalo: boolean;
   autoNext: boolean;
+  youtubeAppControls: boolean;
   theme: ThemePreference;
   autoSkipOpening: boolean;
   autoSkipEnding: boolean;
@@ -36,6 +37,7 @@ export const DEFAULT_PREFERENCES: Readonly<AppPreferences> = Object.freeze({
   // it is something to turn on, not a default.
   desktopHalo: false,
   autoNext: false,
+  youtubeAppControls: false,
   theme: "dark",
   autoSkipOpening: false,
   autoSkipEnding: false,
@@ -67,6 +69,7 @@ export function cleanPreferences(value: Record<string, unknown>): AppPreferences
     cinematicLight: on("cinematicLight"),
     desktopHalo: on("desktopHalo"),
     autoNext: on("autoNext"),
+    youtubeAppControls: on("youtubeAppControls"),
     theme: isTheme(value.theme) ? value.theme : DEFAULT_PREFERENCES.theme,
     autoSkipOpening: on("autoSkipOpening"),
     autoSkipEnding: on("autoSkipEnding"),

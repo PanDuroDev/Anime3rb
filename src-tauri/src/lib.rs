@@ -5,6 +5,7 @@ mod episodes;
 // The profile's copy in its person's own Google Drive.
 mod google;
 mod navigation_guard;
+mod youtube_frame;
 pub mod installer;
 // Music tab: YouTube, Audius, AnimeThemes, Radio Browser and LRCLIB.
 mod music;
@@ -72,6 +73,7 @@ pub fn run() {
                 responder.respond(providers::embeds::stream_protocol_response(request).await);
             });
         })
+        .plugin(youtube_frame::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())

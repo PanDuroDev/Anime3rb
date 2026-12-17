@@ -20,6 +20,7 @@ const data: BackupData = {
     cinematicLight: true,
     desktopHalo: true,
     autoNext: true,
+    youtubeAppControls: true,
     theme: "dark",
     autoSkipOpening: false,
     autoSkipEnding: true,

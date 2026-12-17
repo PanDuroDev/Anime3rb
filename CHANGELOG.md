@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **App controls for YouTube episodes**, a switch in Settings, off at first: hides YouTube's controls and shows this app's player instead, with its seek bar, keys, gestures, speed, quality and subtitles.
+  - An episode then waits for Play, as with the other providers.
+  - YouTube's ads stay, with their own buttons. If YouTube's controls can't be hidden, or an episode has a problem, YouTube's own player comes back.
+  - Picture in picture, Cinematic light and the window halo don't work with it.
+
+## 1.3.0 — 2026-12-17
+
 - **YouTube, a new provider:** over 60 Turkish, Syrian, Lebanese and Egyptian series that their own channels publish whole, such as "زهرة الثالوث" (Hercai, 256 episodes), "قيامة أرطغرل" and "الهيبة". It has its own Home and Browse, and appears in search, favourites and history.
   - Episodes play in YouTube's own player, in the qualities the channel offers, often 1080p. They continue where you left off and move on to the next one. YouTube may show ads, and there are no downloads.
 - **Profiles:**
