@@ -81,3 +81,14 @@ it("asks for the quality by its name, Auto by Dailymotion's", () => {
   media.quality = "auto";
   expect(sent.slice(-2)).toEqual([{ quality: "1080" }, { quality: "default" }]);
 });
+
+it("opens the episode again when it is played after its end", () => {
+  const replay = vi.fn();
+  media.addEventListener("replay", replay);
+  page({ time: 2000, ended: true });
+  void media.play();
+  expect(replay).toHaveBeenCalledTimes(1);
+  expect([media.ended, media.paused, media.currentTime]).toEqual([false, false, 0]);
+  page({ time: 0, playing: false });
+  expect(sent[sent.length - 1]).toEqual({ play: true });
+});

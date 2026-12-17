@@ -29,6 +29,8 @@ type Props = {
   appControls: boolean;
   fullscreen: boolean;
   onFullscreen: () => void;
+  /** Dailymotion's own "next" was pressed: the app's next episode plays. */
+  onNext?: () => void;
   onToggle: () => void;
 };
 
@@ -40,7 +42,7 @@ const NOTICE_HOLD_MS = 4_000;
 const samePlace = (left: EpisodePagePlace | null, right: EpisodePagePlace) =>
   left !== null && (Object.keys(right) as (keyof EpisodePagePlace)[]).every((key) => left[key] === right[key]);
 
-export function DailymotionVideo({ ref, url, title, startAt, appControls, fullscreen, onFullscreen, onToggle }: Props) {
+export function DailymotionVideo({ ref, url, title, startAt, appControls, fullscreen, onFullscreen, onNext, onToggle }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const hole = useRef<HTMLElement>(null);
   const page = useRef<ReturnType<typeof openEpisodePage> | null>(null);
@@ -48,6 +50,8 @@ export function DailymotionVideo({ ref, url, title, startAt, appControls, fullsc
   useImperativeHandle(ref, () => media as unknown as HTMLVideoElement, [media]);
 
   const [attempt, setAttempt] = useState(0);
+  /** Played again from its end: from the start. */
+  const fromStart = useRef(false);
   const [shown, setShown] = useState(false);
   const [state, setState] = useState<EpisodePageState | null>(null);
   const [problem, setProblem] = useState("");
@@ -59,6 +63,8 @@ export function DailymotionVideo({ ref, url, title, startAt, appControls, fullsc
   full.current = fullscreen;
   const fullscreenAsked = useRef(onFullscreen);
   fullscreenAsked.current = onFullscreen;
+  const nextAsked = useRef(onNext);
+  nextAsked.current = onNext;
   const app = useMemo(() => (typeof document === "undefined" ? null : document.querySelector<HTMLElement>(".app")), []);
 
   // Before Dailymotion's page shows its video, it stays under the black of the player.
@@ -71,6 +77,7 @@ export function DailymotionVideo({ ref, url, title, startAt, appControls, fullsc
 
   useEffect(() => {
     let pageFull = false;
+    let moved = false;
     setShown(false);
     setState(null);
     setProblem("");
@@ -81,6 +88,11 @@ export function DailymotionVideo({ ref, url, title, startAt, appControls, fullsc
         return;
       }
       media.receive(now);
+      // Dailymotion went on to a video of its own before the end.
+      if (now.next && !now.ended && !moved && nextAsked.current) {
+        moved = true;
+        nextAsked.current();
+      }
       setState(now);
       if (now.ready || now.ad || now.notice || now.error) setShown(true);
       if (now.error === "video") setProblem("Dailymotion can't play this episode.");
@@ -90,7 +102,9 @@ export function DailymotionVideo({ ref, url, title, startAt, appControls, fullsc
         if (pageFull !== full.current) fullscreenAsked.current();
       }
     };
-    const opened = openEpisodePage(url, startAt, wish, onState, (error) => setProblem(errorText(error)), placeNow());
+    const start = fromStart.current ? 0 : startAt;
+    fromStart.current = false;
+    const opened = openEpisodePage(url, start, wish, onState, (error) => setProblem(errorText(error)), placeNow());
     page.current = opened;
     const reveal = window.setTimeout(() => setShown(true), REVEAL_LIMIT_MS);
     return () => {
@@ -107,6 +121,15 @@ export function DailymotionVideo({ ref, url, title, startAt, appControls, fullsc
     page.current?.update({ title, controls: appControls, bar: false, inside: true, next: false, fade: null });
   }, [title, appControls]);
 
+  useEffect(() => {
+    const replay = () => {
+      fromStart.current = true;
+      setAttempt((count) => count + 1);
+    };
+    media.addEventListener("replay", replay);
+    return () => media.removeEventListener("replay", replay);
+  }, [media]);
+
   // The app left full screen: so does the page, if it was in it.
   useEffect(() => {
     if (!fullscreen) page.current?.run({ fullscreen: false });
@@ -118,9 +141,17 @@ export function DailymotionVideo({ ref, url, title, startAt, appControls, fullsc
       setNoticeUp(false);
       return;
     }
-    if (state.hover) return;
-    const back = window.setTimeout(() => setNoticeUp(false), NOTICE_HOLD_MS);
-    return () => window.clearTimeout(back);
+    // The pointer is back in the app's own window, beside the page: it goes under.
+    const raised = performance.now();
+    const away = () => {
+      if (performance.now() - raised > 400) setNoticeUp(false);
+    };
+    window.addEventListener("pointermove", away, true);
+    const back = state.hover ? 0 : window.setTimeout(() => setNoticeUp(false), NOTICE_HOLD_MS);
+    return () => {
+      window.removeEventListener("pointermove", away, true);
+      window.clearTimeout(back);
+    };
   }, [noticeUp, state?.notice, state?.hover]);
 
   /** Where the player is, in the window's pixels. */

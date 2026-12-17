@@ -1895,6 +1895,7 @@ export default function Player({
           appControls={appControls}
           fullscreen={fullscreen}
           onFullscreen={() => void toggleFullscreen()}
+          onNext={next ? playNext : undefined}
           onToggle={() => {
             if (!latestLocked.current && pointerType.current !== "touch") toggle();
           }}

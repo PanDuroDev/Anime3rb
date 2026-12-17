@@ -116,6 +116,17 @@ export class DailymotionMedia extends EventTarget {
 
   play(): Promise<void> {
     if (!this.paused) return Promise.resolve();
+    // Dailymotion has gone on to a video of its own: the episode's page opens again.
+    if (this.ended) {
+      this.ended = false;
+      this.ready = false;
+      this.wantsPlay = true;
+      this.position = 0;
+      this.paused = false;
+      this.emit("play");
+      this.emit("replay");
+      return Promise.resolve();
+    }
     this.paused = false;
     this.ended = false;
     this.playedAt = Date.now();
