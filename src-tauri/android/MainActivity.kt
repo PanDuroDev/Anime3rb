@@ -34,6 +34,7 @@ class MainActivity : TauriActivity() {
   @Volatile private var musicLoaded = false
   private var musicPlaying = false
   private val google = GoogleAccess(this)
+  private val episodePage = EpisodePage(this)
   private val voice by lazy { VoiceTyping(this) }
   /** The language to listen in once the microphone is allowed. */
   private var voiceLanguage = ""
@@ -112,6 +113,7 @@ class MainActivity : TauriActivity() {
 
   override fun onPause() {
     super.onPause()
+    episodePage.pause()
     // The base class has just paused the page; music needs it to go on.
     if (musicPlaying) page?.onResume()
   }
@@ -149,6 +151,7 @@ class MainActivity : TauriActivity() {
       MusicService.host = null
       MusicService.set(applicationContext, null)
     }
+    episodePage.destroy()
     page = null
     super.onDestroy()
   }
@@ -276,8 +279,18 @@ class MainActivity : TauriActivity() {
     return true
   }
 
+  /** Asks the app's own page, which pages inside embedded players cannot answer for. */
+  internal fun askPage(question: String, answer: (String) -> Unit) {
+    page?.evaluateJavascript(question) { answer(it ?: "null") }
+  }
+
+  internal fun openEpisodePage() {
+    runOnUiThread { episodePage.open() }
+  }
+
   override fun onResume() {
     super.onResume()
+    episodePage.resume()
     applyPlayerSystemUi()
     applyPlaybackScreenFlag()
   }
@@ -363,6 +376,9 @@ class PlayerUiBridge(private val activity: MainActivity) {
 
   @JavascriptInterface
   fun cancelEpisodeDownload(id: String) = episodes.cancel(id)
+
+  @JavascriptInterface
+  fun openEpisodePage() = activity.openEpisodePage()
 
   @JavascriptInterface
   fun setPlayerUiState(fullscreen: Boolean) {

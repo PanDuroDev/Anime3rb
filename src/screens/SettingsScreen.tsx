@@ -13,7 +13,7 @@ import {
 import { setSleepSettings, SLEEP_EPISODE_LIMITS, SLEEP_START_VOLUMES, useSleep } from "../lib/sleep-mode";
 import { setStudioSound, useStudioSound } from "../lib/music-player";
 import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
-import { readYouTubeControlsPreference, writeYouTubeControlsPreference } from "../lib/youtube-controls";
+import { readProviderControlsPreference, writeProviderControlsPreference } from "../lib/provider-controls";
 import { IS_IOS, IS_WINDOWS } from "../lib/platform";
 import { floatingIslandAvailable, setFloatingIsland, useFloatingIsland } from "../lib/floating-island";
 import { providerHealth } from "../lib/api";
@@ -123,7 +123,7 @@ export default function SettingsScreen({
   const studioSound = useStudioSound();
   const desktopHalo = useStoredSwitch(readDesktopHaloPreference, writeDesktopHaloPreference);
   const autoNext = useStoredSwitch(readAutoNextPreference, writeAutoNextPreference);
-  const youtubeControls = useStoredSwitch(readYouTubeControlsPreference, writeYouTubeControlsPreference);
+  const providerControls = useStoredSwitch(readProviderControlsPreference, writeProviderControlsPreference);
   const autoSkipOpening = useStoredSwitch(readAutoSkipOpeningPreference, writeAutoSkipOpeningPreference);
   const autoSkipEnding = useStoredSwitch(readAutoSkipEndingPreference, writeAutoSkipEndingPreference);
   const hideAdultContent = useStoredSwitch(
@@ -317,9 +317,9 @@ export default function SettingsScreen({
           <SwitchRow title="Auto-skip openings" description="Skips known openings." {...autoSkipOpening} />
           <SwitchRow title="Auto-skip endings" description="Skips known endings." {...autoSkipEnding} />
           <SwitchRow
-            title="App controls for YouTube episodes"
-            description="Hides YouTube's controls and shows this app's. If YouTube's can't be hidden, they stay."
-            {...youtubeControls}
+            title="App controls for YouTube and Dailymotion"
+            description="Hides their controls and shows this app's. If a site's can't be hidden, they stay."
+            {...providerControls}
           />
           <SwitchRow title="Cinematic light" description="A soft glow that matches the video." {...cinematicLight} />
           <SwitchRow

@@ -246,7 +246,7 @@ static NUMBER: LazyLock<[Regex; 4]> = LazyLock::new(|| {
     .map(|pattern| Regex::new(pattern).expect("the number patterns are valid"))
 });
 
-fn episode_number(title: &str) -> Option<u32> {
+pub(super) fn episode_number(title: &str) -> Option<u32> {
     let title: String = title
         .chars()
         .map(|character| match character {
@@ -264,7 +264,7 @@ fn episode_number(title: &str) -> Option<u32> {
 /// to the first, and a few titles have a wrong number or none: the episodes
 /// beside them say which it is. What still has no place (a copy, a special)
 /// is left out.
-fn number_episodes(videos: &[PlaylistVideo]) -> Vec<(u32, String)> {
+pub(super) fn number_episodes(videos: &[PlaylistVideo]) -> Vec<(u32, String)> {
     let mut episodes: Vec<(Option<u32>, &PlaylistVideo)> = videos
         .iter()
         .filter(|video| {

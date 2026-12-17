@@ -10,6 +10,7 @@ const SAMPLE_TITLE_URLS: Record<string, string> = {
   arabseed: "https://myseed.tv/selary/%D9%85%D8%B3%D9%84%D8%B3%D9%84-fringe/",
   wyn: "https://wyn.ahwaktv.net/view-serie.php?name=khamsin-khamsin-series",
   youtube: "https://www.youtube.com/playlist?list=PLg-BQoKldIxZpNKUPWnuVUcfpcNuZRK49",
+  dailymotion: "https://www.dailymotion.com/playlist/x7u60w",
 };
 
 describe("provider definitions", () => {
@@ -64,6 +65,19 @@ describe("provider definitions", () => {
     expect(providerIdentityFromUrl(new URL("https://www.youtube.com/watch?v=cZeO_M8GL9A"))).toBeNull();
     expect(providerIdentityFromUrl(new URL(`https://www.youtube.com/watch?v=cZeO_M8GL9A&list=${list}&t=5`))).toBeNull();
     expect(providerDefinition("youtube")!.urlFromMediaId("youtube:../../etc")).toBeNull();
+  });
+
+  it("match the Rust ids for Dailymotion", () => {
+    const at = (path: string) => providerIdentityFromUrl(new URL(`https://www.dailymotion.com/${path}`));
+    expect(at("video/x8k77uc?playlist=x7u60w")).toEqual({
+      providerId: "dailymotion",
+      mediaId: "dailymotion:x7u60w",
+      playbackItemId: "dailymotion:x7u60w:x8k77uc",
+    });
+    for (const path of ["video/x8k77uc", "video/x8k77uc?playlist=x7u60w&start=5", "playlist/x7u60w/x", "playlist/x7u60w?a=1", "signin"]) {
+      expect(at(path), path).toBeNull();
+    }
+    expect(providerDefinition("dailymotion")!.urlFromMediaId("dailymotion:../x")).toBeNull();
   });
 
   it("match the Rust ids for Ahwak TV", () => {

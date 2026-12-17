@@ -2,8 +2,11 @@
 
 ## Unreleased
 
-- **App controls for YouTube episodes**, a switch in Settings, off at first: hides YouTube's controls and shows this app's player instead, with its seek bar, keys, gestures, speed, quality and subtitles.
-  - An episode then waits for Play, as with the other providers.
+- **Dailymotion, a new provider:** 46 Turkish and Egyptian series that their own channels publish whole, such as "أسميتها فريحة", "السد", "امرأة" and "البحر الأسود", many in 1080p.
+  - Dailymotion doesn't let apps show its player inside them, so an episode opens in its own window, with only the video in it. It continues where you left off and moves on to the next one. Dailymotion may show ads, and there are no downloads.
+- **App controls for YouTube and Dailymotion**, one switch for both in Settings, off at first: hides their controls.
+  - Over Dailymotion's video: this app's seek bar, speed, quality, volume, full screen and keys. The "Dailymotion" button brings its own controls back, and they always show during ads.
+  - For YouTube, this app's whole player, with gestures and subtitles too. An episode then waits for Play, as with the other providers.
   - YouTube's ads stay, with their own buttons. If YouTube's controls can't be hidden, or an episode has a problem, YouTube's own player comes back.
   - Picture in picture, Cinematic light and the window halo don't work with it.
 

@@ -1,5 +1,7 @@
 mod backup;
 mod disk_cache;
+// Dailymotion's page of an episode, in a window of its own.
+mod episode_page;
 // Downloaded episodes: the files, their window and their playback.
 mod episodes;
 // The profile's copy in its person's own Google Drive.
@@ -130,6 +132,9 @@ pub fn run() {
             episodes::episode_file_remove,
             episodes::episode_files_sweep,
             episodes::episode_stream,
+            episode_page::episode_page_open,
+            episode_page::episode_page_wish,
+            episode_page::episode_page_close,
             provider_downloads::episode_save,
             provider_downloads::episode_save_cancel,
             scrape::thumbnail_info,

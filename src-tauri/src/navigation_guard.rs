@@ -22,8 +22,10 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         .on_navigation(|webview, url| {
             // A download window has to pass the site's browser check, which
             // reloads the page. It holds no app page and has no app commands.
-            let allowed = app_page(url)
-                || (url.scheme() == "https" && webview.label().starts_with(crate::episodes::WINDOW_PREFIX));
+            // Neither does an episode's page, which has its own rule too.
+            let outside = webview.label().starts_with(crate::episodes::WINDOW_PREFIX)
+                || webview.label() == crate::episode_page::WINDOW_LABEL;
+            let allowed = app_page(url) || (url.scheme() == "https" && outside);
             if !allowed {
                 eprintln!("Blocked a window navigation away from the app: {}", url.origin().ascii_serialization());
             }

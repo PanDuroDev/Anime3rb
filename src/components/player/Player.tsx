@@ -52,7 +52,7 @@ import {
   writeDesktopHaloPreference,
 } from "../../lib/ambient";
 import { readAutoNextPreference } from "../../lib/auto-next";
-import { readYouTubeControlsPreference } from "../../lib/youtube-controls";
+import { readProviderControlsPreference } from "../../lib/provider-controls";
 import { armEpisodeAutoplay } from "../../lib/episode-autoplay";
 import {
   autoSkipRangeKey,
@@ -80,6 +80,8 @@ declare global {
     Anime3rbAndroid?: {
       setPlayerUiState: (fullscreen: boolean) => void;
       setPlayerPlaybackActive: (active: boolean) => void;
+      /** Opens the page window.__kuroganeEpisodePage names (lib/episode-page.ts). */
+      openEpisodePage?: () => void;
       /** Brightness of the app's own window, 0 to 1; the phone's setting stays as it is. */
       setPlayerScreenBrightness?: (value: number) => void;
       clearPlayerScreenBrightness?: () => void;
@@ -260,7 +262,7 @@ export default function Player({
   const handledEndedEpisodeRef = useRef<string | null>(null);
   const glow = useRef<HTMLCanvasElement | null>(null);
 
-  const [youtubeControls] = useState(readYouTubeControlsPreference);
+  const [appControls] = useState(readProviderControlsPreference);
   /** The episode that went back to YouTube's own controls. */
   const [youtubeTrouble, setYouTubeTrouble] = useState("");
 
@@ -273,7 +275,7 @@ export default function Player({
     progressName,
     progressIdentity,
     providerId: progressIdentity?.providerId ?? "anime3rb",
-    youtubeInApp: youtubeControls && youtubeTrouble !== url && !youTubeControlsStay(),
+    youtubeInApp: appControls && youtubeTrouble !== url && !youTubeControlsStay(),
     onProgressSaved,
   });
   const {
@@ -572,6 +574,12 @@ export default function Player({
   const embedStart = () => {
     const saved = progressEntryFor(url, progressIdentity);
     return saved && shouldResumeEpisode(saved.time, saved.duration, saved.manualWatched) ? saved.time : 0;
+  };
+
+  const playNext = () => {
+    if (!next) return;
+    armEpisodeAutoplay(next.url);
+    onNext(next);
   };
 
   const advanceEmbeddedEpisode = () => {
@@ -1862,6 +1870,8 @@ export default function Player({
           title={isMediaOnly ? animeName : `${animeName}, episode ${episode.number}`}
           episodeUrl={url}
           startAt={embedStart()}
+          appControls={appControls}
+          onNext={next ? playNext : undefined}
           onProgress={(position, total, forceSave, episodeUrl) => media.reportExternalProgress(position, total, forceSave, episodeUrl)}
           onPlaybackStateChange={(state) => {
             media.reportExternalPlaybackState(state === "playing");

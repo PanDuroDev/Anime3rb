@@ -264,8 +264,33 @@ const youtube: ProviderDefinition = {
   },
 };
 
+const DAILYMOTION_ID = /^x[a-z0-9]{4,11}$/;
+
+const dailymotion: ProviderDefinition = {
+  id: "dailymotion",
+  name: "Dailymotion",
+  anime: false,
+  catalogTypes: ["series"],
+  hosts: ["www.dailymotion.com"],
+  // Mirrors `parse_url` in src-tauri/src/providers/dailymotion.rs, which also
+  // checks that the playlist is one of its series.
+  identityFromUrl(url) {
+    const params = [...url.searchParams.keys()];
+    const [, kind, id = "", ...rest] = url.pathname.split("/");
+    if (rest.length || !DAILYMOTION_ID.test(id)) return null;
+    if (kind === "playlist") return params.length ? null : { mediaId: `dailymotion:${id}` };
+    const list = url.searchParams.get("playlist") ?? "";
+    if (kind !== "video" || params.length !== 1 || !DAILYMOTION_ID.test(list)) return null;
+    return { mediaId: `dailymotion:${list}`, playbackItemId: `dailymotion:${list}:${id}` };
+  },
+  urlFromMediaId(mediaId) {
+    const list = mediaId.startsWith("dailymotion:") ? mediaId.slice("dailymotion:".length) : "";
+    return DAILYMOTION_ID.test(list) ? `https://www.dailymotion.com/playlist/${list}` : null;
+  },
+};
+
 export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [
-  anime3rb, cno, topcinema, akwam, arabseed, wyn, youtube,
+  anime3rb, cno, topcinema, akwam, arabseed, wyn, youtube, dailymotion,
 ];
 
 export function providerDefinition(id: string | null | undefined): ProviderDefinition | undefined {

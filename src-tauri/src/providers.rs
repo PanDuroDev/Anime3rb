@@ -11,6 +11,7 @@ use tauri::AppHandle;
 pub mod cno;
 pub(crate) mod akwam;
 pub(crate) mod arabseed;
+pub(crate) mod dailymotion;
 pub(crate) mod embeds;
 pub(crate) mod site;
 pub(crate) mod topcinema;
@@ -121,6 +122,19 @@ impl Capabilities {
             anime: false,
             subtitles: false,
             servers: true,
+            embeds: true,
+        }
+    }
+
+    /// Dailymotion here is a list of series from their own channels. Episodes
+    /// open as Dailymotion's page, in a window of their own.
+    pub const fn dailymotion() -> Self {
+        Self {
+            movies: false,
+            series: true,
+            anime: false,
+            subtitles: false,
+            servers: false,
             embeds: true,
         }
     }
@@ -465,6 +479,7 @@ const OPTIONAL_PROVIDERS: &[OptionalProvider] = &[
     OptionalProvider { flag: arabseed::ENABLE_FLAG, adapter: || Box::new(arabseed::ArabSeedAdapter) },
     OptionalProvider { flag: wyn::ENABLE_FLAG, adapter: || Box::new(wyn::WynAdapter) },
     OptionalProvider { flag: youtube::ENABLE_FLAG, adapter: || Box::new(youtube::YouTubeAdapter) },
+    OptionalProvider { flag: dailymotion::ENABLE_FLAG, adapter: || Box::new(dailymotion::DailymotionAdapter) },
 ];
 
 fn build_registry(enabled: impl Fn(&str) -> bool) -> ProviderRegistry {
@@ -802,6 +817,11 @@ mod contract_tests {
         assert_provider_contract(&youtube::YouTubeAdapter).await;
     }
 
+    #[tokio::test]
+    async fn dailymotion_adapter_passes_the_shared_contract_suite() {
+        assert_provider_contract(&dailymotion::DailymotionAdapter).await;
+    }
+
     #[test]
     fn every_optional_provider_registers_once_and_flags_hide_them() {
         let all = build_registry(|_| true);
@@ -818,7 +838,7 @@ mod contract_tests {
     #[test]
     fn the_registry_keeps_registration_order() {
         let ids: Vec<String> = build_registry(|_| true).entries().into_iter().map(|entry| entry.id).collect();
-        assert_eq!(ids, ["anime3rb", "cno", "topcinema", "akwam", "arabseed", "wyn", "youtube"]);
+        assert_eq!(ids, ["anime3rb", "cno", "topcinema", "akwam", "arabseed", "wyn", "youtube", "dailymotion"]);
 
         let mut registry = ProviderRegistry::new();
         for id in ["zeta", "alpha", "mid"] {
@@ -928,6 +948,7 @@ mod contract_tests {
             Some(wyn::WYN_PROVIDER_ID)
         );
         assert_eq!(all.image_provider("i.ytimg.com"), Some(youtube::YOUTUBE_PROVIDER_ID));
+        assert_eq!(all.image_provider("s2.dmcdn.net"), Some(dailymotion::DAILYMOTION_PROVIDER_ID));
         assert_eq!(all.image_provider("example.com"), None);
         assert_eq!(build_registry(|_| false).image_provider("image.tmdb.org"), None);
     }

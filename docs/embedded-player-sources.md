@@ -40,6 +40,16 @@ the webview.
 The YouTube provider plays `www.youtube-nocookie.com` (provider `youtube`), YouTube's
 own player, which music uses too.
 
+The Dailymotion provider plays `www.dailymotion.com/video/<id>` (provider
+`dailymotion`). Dailymotion embeds its player for paying customers only and
+refuses to have this page framed, so it is in no frame-src policy: the page
+opens in a window of its own (`src-tauri/src/episode_page.rs`,
+`src-tauri/android/EpisodePage.kt`) that has no app commands. The script
+`src-tauri/src/episode-page.js` hides everything but the video and drives it
+through the page's own player API. The app asks that script where the episode
+is; the page cannot call the app. Ads and Dailymotion's cookie notice stay, and
+links open in the person's browser.
+
 Matching is exact. A subdomain, lookalike suffix, non-HTTPS URL, credentialed
 URL, non-default port or URL fragment is rejected. The Rust parser marks an
 explicitly tagged embed from any other host as unsupported, so it cannot fall

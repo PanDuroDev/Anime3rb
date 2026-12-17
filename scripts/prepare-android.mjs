@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const sources = ["MainActivity.kt", "EpisodeDownloads.kt", "MusicService.kt", "FloatingIsland.kt", "YtDlp.kt", "VoiceTyping.kt", "GoogleAccess.kt"];
+const sources = ["MainActivity.kt", "EpisodeDownloads.kt", "EpisodePage.kt", "MusicService.kt", "FloatingIsland.kt", "YtDlp.kt", "VoiceTyping.kt", "GoogleAccess.kt"];
 const configPath = resolve(root, "src-tauri/tauri.conf.json");
 const androidMain = resolve(root, "src-tauri/gen/android/app/src/main");
 
