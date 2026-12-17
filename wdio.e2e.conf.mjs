@@ -26,7 +26,8 @@ export const config = {
   reporters: ["spec"],
   mochaOpts: {
     ui: "bdd",
-    timeout: 90_000,
+    // Room for the first render (up to 90 s) and the rest of the journey.
+    timeout: 180_000,
   },
   waitforTimeout: 20_000,
   afterTest: async function (test, _context, { error }) {

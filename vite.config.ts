@@ -34,6 +34,8 @@ export default defineConfig(() => ({
           port: 1421,
         }
       : undefined,
+    // Transform the app while the server starts, not on the first visit.
+    warmup: { clientFiles: ["./src/main.tsx"] },
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],
