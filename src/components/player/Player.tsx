@@ -103,6 +103,8 @@ declare global {
       /** Listens in a language such as "ar-SA"; the words come to window.__kuroganeVoice (lib/voice-typing.ts). */
       startListening?: (language: string) => void;
       stopListening?: () => void;
+      /** Asks Play services for a Google token; the answer comes to window.__kuroganeGoogle (lib/google-link.ts). */
+      askGoogle?: (id: number, email: string, ask: boolean) => void;
     };
   }
 }

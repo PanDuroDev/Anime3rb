@@ -5,5 +5,7 @@ fn main() {
     println!("cargo:rerun-if-changed=icons/icon.ico");
     // The YouTube Data API key is compiled in (music/youtube.rs).
     println!("cargo:rerun-if-env-changed=YOUTUBE_API_KEY");
+    // So is the desktop app's Google client secret (google.rs).
+    println!("cargo:rerun-if-env-changed=GOOGLE_CLIENT_SECRET");
     tauri_build::build()
 }

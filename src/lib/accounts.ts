@@ -1,5 +1,6 @@
 import { deleteAvatarAssets, sweepOrphanAvatarAssets } from "./avatar-assets.ts";
 import { isBundledAvatarId } from "./avatars.ts";
+import { forgetGoogle } from "./google-link.ts";
 import { deleteProfileDownloads, sweepOrphanDownloads } from "./profile-downloads.ts";
 import { isStorageFullError } from "./storage-warning.ts";
 import { journaled } from "./write-journal.ts";
@@ -34,6 +35,8 @@ const LEGACY_KEYS = [...PROFILE_KEYS];
 export const PINNED_CLIPS_KEY = "kurogane-keyboard-pins";
 const LIKED_MUSIC_KEY = "music-liked";
 const RECENT_MUSIC_KEY = "music-recent";
+/** What was last synced with Google, and with whose account (lib/google-sync.ts). */
+export const GOOGLE_SYNC_KEY = "google-sync";
 const PLAYBACK_SERVER_PREFIX = "a3:playback-server:";
 
 const PASSWORD_ITERATIONS = 210_000;
@@ -110,7 +113,7 @@ const isCorruptCopyKey = (key: string) => LEGACY_KEYS.some((known) => key.starts
 
 /** Whether a key belongs to one profile. Anything else is the device's own. */
 function isProfileKey(key: string): boolean {
-  return PROFILE_KEYS.has(key) || key === LIKED_MUSIC_KEY || key === RECENT_MUSIC_KEY || key === PINNED_CLIPS_KEY ||
+  return PROFILE_KEYS.has(key) || key === LIKED_MUSIC_KEY || key === RECENT_MUSIC_KEY || key === PINNED_CLIPS_KEY || key === GOOGLE_SYNC_KEY ||
     key.startsWith(PLAYBACK_SERVER_PREFIX) ||
     // Copies of damaged data are that profile's data too.
     isCorruptCopyKey(key);
@@ -661,6 +664,8 @@ function refuseNewProfile(store: AccountsStore, emailNormalized: string): void {
 
 /** Makes a profile and opens it. The email and the password may be left out; then it needs a name. */
 export async function createAccount(input: {
+  /** Chosen beforehand by what had to know it, such as a Google sign-in. */
+  id?: string;
   displayName?: string;
   email?: string;
   password?: string;
@@ -683,7 +688,7 @@ export async function createAccount(input: {
 
   refuseNewProfile(readStore(), emailNormalized);
   const account: LocalAccount = {
-    id: globalThis.crypto.randomUUID(),
+    id: input.id ?? globalThis.crypto.randomUUID(),
     kind: "account",
     email,
     emailNormalized,
@@ -888,6 +893,7 @@ async function removeAccount(store: AccountsStore, accountId: string): Promise<v
     throw new Error("Some profile data could not be removed. Delete the account again to finish cleanup.");
   }
   deleteRepairBackupsOf(storage, accountId);
+  await forgetGoogle(accountId);
   await deleteAvatarAssets(accountId);
   await deleteProfileDownloads(accountId);
   announceAccountChange();

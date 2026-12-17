@@ -101,9 +101,11 @@ html body .account-delete-button:hover:not(:disabled) { background: #e0001a; }
 .account-gate {
   width: min(100%, 440px);
   margin: 0 auto;
-  padding: clamp(24px, 9vh, 96px) 0 48px;
+  padding: clamp(16px, 7vh, 80px) 0 0;
   text-align: center;
 }
+/* These pages are short: less room below them, so they scroll only when they must. */
+html body .app.app[data-shell] #main-content:has(> .account-gate) { padding-bottom: 24px; }
 .account-gate-mark { display: grid; justify-items: center; margin-bottom: 16px; }
 .account-gate-mark .account-avatar { width: 96px; height: 96px; flex-basis: 96px; border: 0; font-size: 30px; font-weight: 600; }
 .account-gate-icon {
@@ -139,7 +141,12 @@ html body .account-delete-button:hover:not(:disabled) { background: #e0001a; }
 .account-gate .account-message { margin-top: 12px; text-align: start; }
 .account-gate-note { margin: 10px 4px 0; color: var(--muted); font-size: var(--font-size-xs); line-height: 1.5; }
 html body .account-gate .account-submit { width: 100%; min-height: 40px; margin-top: 16px; font-size: var(--font-size-md); }
-.account-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 24px; }
+.account-google { margin-top: 16px; }
+html body .account-google .settings-action { width: 100%; min-height: 40px; }
+.account-google .account-gate-note { text-align: center; }
+.account-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin-top: 20px; }
+html body .account-links .settings-action { padding-inline: 10px; background: none; color: var(--accent-text); }
+html body .account-links .settings-action:hover:enabled { background: var(--accent-tint); }
 .account-saved { margin-bottom: 20px; text-align: start; }
 .account-saved h2 { margin: 0 0 8px; padding-inline: 4px; color: var(--text); font-size: var(--font-size-callout); font-weight: 600; letter-spacing: -.01em; }
 button.account-saved-row {
@@ -162,8 +169,6 @@ button.account-saved-row:focus-visible { outline: 2px solid var(--focus-ring); o
 .account-saved-row > svg { flex: 0 0 auto; color: var(--muted); }
 [dir="rtl"] .account-saved-row > svg { transform: scaleX(-1); }
 
-.account-move { display: grid; }
-.account-move small { padding-inline-start: 28px; color: var(--muted); font-size: var(--font-size-xs); line-height: 1.5; }
 .account-recovery-code {
   margin: 0;
   padding: 16px 12px;
@@ -254,17 +259,32 @@ button.account-saved-row:focus-visible { outline: 2px solid var(--focus-ring); o
 
 /* ---------- Phones and touch ---------- */
 @media (max-width: 600px) {
-  .account-manage .account-row { flex-direction: column; align-items: stretch; gap: 8px; }
-  .account-manage .account-row-field { flex: 0 0 auto; }
+  /* iOS form rows: the label and what is typed share one line, without a box. */
+  .account-row:not(.is-wide) { flex-wrap: nowrap; gap: 12px; min-height: 48px; padding-block: 2px; }
+  .account-row:not(.is-wide) .account-row-label { flex: 0 0 116px; }
+  .account-row:not(.is-wide) .account-row-field { flex: 1 1 auto; align-items: center; }
+  .account-row:not(.is-wide) .account-input { padding-inline: 0; border-radius: 0; background: none; box-shadow: none; }
+  .account-row:not(.is-wide) .account-input.has-reveal { padding-inline-end: 36px; }
+  .account-row:not(.is-wide):has(.account-input:focus-visible) { background: color-mix(in srgb, var(--text) 5%, transparent); }
+  .account-row button.account-reveal { width: 44px; margin-inline-end: -12px; }
+  .account-row.is-wide { flex-direction: column; align-items: stretch; gap: 8px; }
+  .account-row.is-wide :is(.account-row-label, .account-row-field) { flex: 0 0 auto; }
+  html body .account-row .account-submit { min-height: 34px; padding-inline: 14px; }
+  .account-manage .account-row-end .settings-actions { flex: 1 0 100%; }
+  .account-row-end .settings-action { flex: 1 1 auto; white-space: nowrap; }
+  .account-gate { padding-top: 28px; }
+  html body .app.app[data-shell] #main-content:has(> .account-gate) { padding-bottom: 0; }
+  .account-links { gap: 0; margin-top: 12px; }
+  html body .account-links .settings-action { padding-inline: 8px; }
+  .settings-row:has(> .account-confirm) { padding-block: 4px; }
+  .settings-row.account-delete-row { padding-block: 4px 12px; }
+  .account-delete-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .account-pictures .avatar-choice-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; padding: 0; }
+  html body .account-pictures .avatar-poster-choice { width: 100%; height: auto; aspect-ratio: 1; }
   .account-manage .account-identity-row { flex-wrap: wrap; }
   .account-manage .account-identity-row > .settings-actions { flex: 1 0 100%; }
   .account-manage .account-identity-row .settings-action { flex: 1 1 auto; }
   .account-manage .account-inline-row { flex-direction: row; align-items: center; }
-  .account-gate { padding-top: 24px; }
-  .account-gate .account-row-label { flex-basis: 104px; }
-  .account-gate .settings-row { flex-direction: row; align-items: center; gap: 12px; }
-  .account-gate .account-row { flex-direction: column; align-items: stretch; gap: 8px; }
-  .account-gate .account-row-label { flex-basis: auto; }
   .profile-picker-grid { gap: 12px; }
   .profile-tile { width: 112px; padding: 6px 4px; }
   .profile-tile .account-avatar { width: 88px; height: 88px; flex-basis: 88px; font-size: 26px; }
@@ -276,7 +296,17 @@ button.account-saved-row:focus-visible { outline: 2px solid var(--focus-ring); o
   .account-input { font-size: var(--font-size-base); }
   html body .account-gate .account-submit { min-height: 48px; }
   .account-confirm { min-height: var(--hit-touch); }
+  /* iOS marks a choice with a ring that fills. */
+  html body .account-confirm input[type="checkbox"]:not([role="switch"]):not(.switch-input) { width: 22px; height: 22px; border-radius: 50%; }
+  html body .account-confirm input[type="checkbox"]:not([role="switch"]):not(.switch-input):not(:checked) { background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 48%, transparent); }
+  html body .account-confirm input[type="checkbox"]:not([role="switch"]):not(.switch-input)::before { width: 13px; height: 13px; }
   :is(.settings-page, .account-gate, .profile-picker) :is(.settings-action, .settings-primary, .file-pick-button) { min-height: 44px; }
+  /* Buttons inside a row are 36px, as on iOS; the finger still has 44. */
+  html body .account-manage .settings-row > .settings-actions :is(.settings-action, .account-submit),
+  html body .account-manage .settings-row .file-pick-button,
+  html body .account-manage .settings-row > .settings-action { position: relative; min-height: 36px; }
+  .account-manage .settings-row > .settings-actions :is(.settings-action, .account-submit)::after,
+  .account-manage .settings-row > .settings-action::after { position: absolute; inset: -4px; content: ""; }
 }
 @media (prefers-reduced-motion: reduce) {
   .profile-tile-picture,

@@ -26,7 +26,7 @@ it("deletes a profile's episodes, songs and music files with the profile", async
   await fill(GUEST_ACCOUNT_ID);
   await deleteCurrentAccount("password1", true);
   expect(await owners()).toEqual([[GUEST_ACCOUNT_ID], [GUEST_ACCOUNT_ID], [GUEST_ACCOUNT_ID]]);
-  expect(vi.mocked(invoke).mock.calls).toEqual([["episode_file_remove", { id: `${account.id}-file` }]]);
+  expect(vi.mocked(invoke).mock.calls).toEqual([["google_forget", { profile: account.id }], ["episode_file_remove", { id: `${account.id}-file` }]]);
 });
 
 it("sweeps what profiles deleted by earlier versions left, and nothing while the accounts are damaged", async () => {

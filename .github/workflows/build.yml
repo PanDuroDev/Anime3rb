@@ -55,6 +55,9 @@ permissions:
 # unavailable and the other sources still work.
 env:
   YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+  # Sync with Google on computers (src-tauri/src/google.rs). Without it the
+  # app doesn't offer the sync. Android needs none.
+  GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
 
 concurrency:
   # A release dispatch pushes its own version commit to main, which starts a

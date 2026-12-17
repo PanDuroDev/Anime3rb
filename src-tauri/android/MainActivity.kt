@@ -33,6 +33,7 @@ class MainActivity : TauriActivity() {
   /** A song that may go on with the app off the screen is loaded, and playing. */
   @Volatile private var musicLoaded = false
   private var musicPlaying = false
+  private val google = GoogleAccess(this)
   private val voice by lazy { VoiceTyping(this) }
   /** The language to listen in once the microphone is allowed. */
   private var voiceLanguage = ""
@@ -230,6 +231,23 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  /**
+   * Asks the phone for a Google token. As with the clipboard, the app's page is
+   * asked first, and only that page is given the answer: a page inside an
+   * embedded player gets nothing.
+   */
+  internal fun askGoogle(id: Int, email: String, ask: Boolean) {
+    runOnUiThread {
+      page?.evaluateJavascript("Boolean(window.__kuroganeGoogle && window.__kuroganeGoogle.wanted($id))") { wanted ->
+        if (wanted == "true") google.start(id, email, ask)
+      }
+    }
+  }
+
+  internal fun answerGoogle(id: Int, answer: JSONObject) {
+    page?.evaluateJavascript("window.__kuroganeGoogle && window.__kuroganeGoogle.answer($id, $answer)", null)
+  }
+
   /** The phone's own keyboard, for languages the app's has no keys for. */
   internal fun showPhoneKeyboard() {
     runOnUiThread {
@@ -387,6 +405,9 @@ class PlayerUiBridge(private val activity: MainActivity) {
 
   @JavascriptInterface
   fun stopListening() = activity.stopListening()
+
+  @JavascriptInterface
+  fun askGoogle(id: Int, email: String, ask: Boolean) = activity.askGoogle(id, email, ask)
 
   @JavascriptInterface
   fun leaveWithMusic(): Boolean = activity.leaveWithMusic()

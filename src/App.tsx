@@ -71,6 +71,7 @@ import {
   sweepOrphanAssets,
   sweepOrphanProfileKeys,
 } from "./lib/accounts";
+import { startGoogleSync } from "./lib/google-sync";
 
 type View =
   | { kind: "home" }
@@ -623,6 +624,7 @@ export default function App() {
   useEffect(() => startMusicIsland(), []);
   useEffect(() => startAndroidMusic(), []);
 
+  useEffect(startGoogleSync, []);
   useEffect(() => subscribeAccounts(() => setAccountRevision((value) => value + 1)), []);
 
   useEffect(() => {

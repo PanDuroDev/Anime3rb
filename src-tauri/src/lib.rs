@@ -2,6 +2,8 @@ mod backup;
 mod disk_cache;
 // Downloaded episodes: the files, their window and their playback.
 mod episodes;
+// The profile's copy in its person's own Google Drive.
+mod google;
 mod navigation_guard;
 pub mod installer;
 // Music tab: YouTube, Audius, AnimeThemes, Radio Browser and LRCLIB.
@@ -157,6 +159,14 @@ pub fn run() {
             music::music_image,
             backup::backup_read,
             backup::backup_write,
+            google::google_available,
+            google::google_connect,
+            google::google_connect_cancel,
+            google::google_person,
+            google::google_forget,
+            google::google_sync_read,
+            google::google_sync_write,
+            google::google_sync_delete,
             installer::installer_info,
             installer::installer_close,
             installer::installer_install,

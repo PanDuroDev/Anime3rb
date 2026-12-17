@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Icon } from "../ui/Icon";
 import { AccountCheck, AccountField } from "../components/account/AccountField";
+import { GoogleSignUp, GoogleSyncSection } from "../components/account/GoogleSync";
 import { describeGuestData, useGuestData } from "../components/account/guest-data";
 import { RecoveryCode } from "../components/account/RecoveryCode";
 import { setRecoveryStep, useRecoveryStep } from "../components/account/recovery-step";
@@ -493,26 +494,22 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
           <div className="settings-card">
             <AccountField label="Display name" autoComplete="nickname" maxLength={60} required={!email.trim()} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
             <AccountField label="Email" type="email" placeholder="Optional" autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} />
-            <AccountField label="Password" type="password" placeholder="Optional, 8 or more characters" autoComplete="new-password" minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} />
+            <AccountField label="Password" type="password" placeholder="Optional" autoComplete="new-password" minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} />
             {password !== "" && (
               <>
                 <AccountField label="Confirm password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
-                <div className="settings-row"><AccountCheck label="Stay signed in on this device" checked={staySignedIn} onChange={setStaySignedInChoice} /></div>
+                <SwitchRow title="Stay signed in" description="Opens without the password on this device." on={staySignedIn} onToggle={() => setStaySignedInChoice(!staySignedIn)} />
               </>
             )}
             {guestData && (
-              <div className="settings-row">
-                <div className="account-move">
-                  <AccountCheck label="Move Guest's data into this profile" checked={takeGuestData} onChange={setTakeGuest} />
-                  <small>{describeGuestData(guestData)}. Guest will be empty afterwards.</small>
-                </div>
-              </div>
+              <SwitchRow title="Move Guest's data here" description={`${describeGuestData(guestData)}. Guest will be empty afterwards.`} on={takeGuestData} onToggle={() => setTakeGuest(!takeGuestData)} />
             )}
           </div>
-          <p className="account-gate-note">{password ? "You get a recovery code next, in case you forget the password." : "Without a password, anyone using this device can open the profile."}</p>
+          <p className="account-gate-note">{password ? "You get a recovery code next, in case you forget the password." : "Without a password, anyone using this device can open the profile. A password needs at least 8 characters."}</p>
           {messages}
           <Button variant="primary" type="submit" className="account-submit" disabled={busy}>{busy ? "Creating…" : "Create account"}</Button>
         </form>
+        <GoogleSignUp onDone={() => onNavigate("account")} />
         <div className="account-links">
           <Button onClick={() => onNavigate("signin")}>Already have an account? Sign in</Button>
           <Button onClick={() => onNavigate("home")}>Back to app</Button>
@@ -534,8 +531,8 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
         {selectedProfile.recovery && (
           <form onSubmit={(event) => void submitReset(event)}>
             <div className="settings-card">
-              <AccountField label="Recovery code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} maxLength={40} required autoFocus value={typedCode} onChange={(event) => setTypedCode(event.target.value)} />
-              <AccountField label="New password" type="password" placeholder="At least 8 characters" autoComplete="new-password" minLength={8} maxLength={128} required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
+              <AccountField wide label="Recovery code" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} maxLength={40} required autoFocus value={typedCode} onChange={(event) => setTypedCode(event.target.value)} />
+              <AccountField label="New password" type="password" placeholder="8+ characters" autoComplete="new-password" minLength={8} maxLength={128} required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
               <AccountField label="Confirm password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} />
             </div>
             {messageArea === "recovery" && messages}
@@ -591,7 +588,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
               <AccountField label="Email" type="email" autoComplete="username" maxLength={254} required value={email} onChange={(event) => setEmail(event.target.value)} />
             )}
             <AccountField key={selectedProfile?.id ?? "email"} label="Password" type="password" autoComplete="current-password" maxLength={128} required autoFocus={Boolean(selectedProfile)} value={password} onChange={(event) => setPassword(event.target.value)} />
-            <div className="settings-row"><AccountCheck label="Stay signed in on this device" checked={staySignedIn} onChange={setStaySignedInChoice} /></div>
+            <SwitchRow title="Stay signed in" description="Opens without the password on this device." on={staySignedIn} onToggle={() => setStaySignedInChoice(!staySignedIn)} />
           </div>}
           {messages}
           <Button variant="primary" type="submit" className="account-submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
@@ -630,7 +627,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
             <label className="account-row-label" htmlFor="account-display-name">Display name</label>
             <span className="account-row-field">
               <input className="account-input" id="account-display-name" autoComplete="nickname" maxLength={60} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
-              <Button variant="primary" type="submit" className="account-submit">Save</Button>
+              {displayName !== current.displayName && <Button variant="primary" type="submit" className="account-submit">Save</Button>}
             </span>
           </form>
           {current.kind === "account" && (
@@ -638,7 +635,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
               <label className="account-row-label" htmlFor="account-email">Email</label>
               <span className="account-row-field">
                 <input className="account-input" id="account-email" type="email" placeholder="Optional" autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} />
-                <Button variant="primary" type="submit" className="account-submit" aria-label="Save email">Save</Button>
+                {email !== current.email && <Button variant="primary" type="submit" className="account-submit" aria-label="Save email">Save</Button>}
               </span>
             </form>
           )}
@@ -665,6 +662,8 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
           {messagesFor("guest")}
         </SettingsSection>
       )}
+
+      {current.kind === "account" && <GoogleSyncSection key={current.id} />}
 
       <SettingsSection id="account-picture-title" title="Profile picture">
         <div className="settings-card">
@@ -709,8 +708,8 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
                 <AccountField label="Current password" type="password" autoComplete="current-password" maxLength={128} required value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
               </>
             )}
-            <AccountField label="New password" type="password" placeholder="At least 8 characters" autoComplete="new-password" minLength={8} maxLength={128} required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
-            <AccountField label="Confirm new password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} />
+            <AccountField label="New password" type="password" placeholder="8+ characters" autoComplete="new-password" minLength={8} maxLength={128} required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
+            <AccountField label="Confirm password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} />
             <div className="settings-row account-row-end">
               <div className="settings-actions">
                 {current.password && <Button disabled={busy || !currentPassword} onClick={() => void dropPassword()}>Remove password</Button>}
@@ -740,7 +739,7 @@ export default function AccountScreen({ page: requestedPage, accountId, onNaviga
         <SettingsSection id="account-delete-title" title="Delete account" note="Permanently removes this account and all its data from this device. Backup files are kept.">
           <form className="settings-card" onSubmit={(event) => void submitDelete(event)}>
             {current.password && <AccountField label="Current password" type="password" autoComplete="current-password" maxLength={128} required value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} />}
-            <div className="settings-row account-row">
+            <div className="settings-row account-delete-row">
               <AccountCheck label="I understand this deletion cannot be undone." checked={deleteConfirmed} onChange={setDeleteConfirmed} />
               <Button type="submit" className="account-delete-button" disabled={busy || (current.password !== null && !deletePassword) || !deleteConfirmed}>Delete account and its data</Button>
             </div>
