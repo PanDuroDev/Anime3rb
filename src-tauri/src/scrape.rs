@@ -14,7 +14,7 @@ use crate::providers::{self, AdapterFuture, Anime3rbAdapter, Capability, ImageDa
 pub(crate) mod parsing;
 mod metadata;
 mod english;
-mod search_query;
+pub(crate) mod search_query;
 pub use metadata::{AnimeMetadata, AnimeSchedule, MaturityRating};
 
 async fn anime3rb_anime_metadata(

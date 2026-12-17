@@ -37,6 +37,9 @@ ArabSeed and Ahwak TV (`see.php`) add their own server hosts, such as
 lists are `embedded_player_provider` in Rust and `EMBEDDED_PLAYER_HOSTS` in
 the webview.
 
+The YouTube provider plays `www.youtube-nocookie.com` (provider `youtube`), YouTube's
+own player, which music uses too.
+
 Matching is exact. A subdomain, lookalike suffix, non-HTTPS URL, credentialed
 URL, non-default port or URL fragment is rejected. The Rust parser marks an
 explicitly tagged embed from any other host as unsupported, so it cannot fall
@@ -57,6 +60,14 @@ application token, session data or privileged bridge. The provider's own
 controls are responsible for play, pause, seeking, volume and fullscreen.
 Anime3rb's native media controls are hidden except for the source/settings menu,
 so a user can switch away from a rejected or broken embed.
+
+YouTube is the exception: it refuses a page that doesn't say who it is, so its
+frame sends the app's origin as the referrer (`strict-origin-when-cross-origin`)
+and has no sandbox. `components/player/YouTubeEmbed.tsx` follows it through the
+postMessage channel of YouTube's IFrame API, accepting messages only from that
+origin and that exact frame. It starts where the episode was left, saves
+progress and moves on to the next episode. A video whose channel only allows it
+on YouTube's site gets a button that opens it there.
 
 ## Progress reporting and limitations
 

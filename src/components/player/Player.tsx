@@ -11,6 +11,7 @@ import {
   formatTime,
   loadCues,
   loadSubtitleTrack,
+  progressEntryFor,
   thumbnailInfo,
   skips as fetchSkips,
 } from "../../lib/api";
@@ -61,7 +62,7 @@ import { disposeHalo, hideHalo, prepareHalo, showHalo, syncHalo } from "../../li
 import { setPlayerFullscreenScrollLock } from "../../lib/player-fullscreen-scroll-lock";
 import type { ProgressIdentityFields } from "../../lib/media-identity";
 import { setScreenPlayer } from "../../lib/screen-player";
-import { isEpisodeCompleted } from "../../lib/episode-progress.js";
+import { isEpisodeCompleted, shouldResumeEpisode } from "../../lib/episode-progress.js";
 import {
   endSleepSession,
   finishSleepEpisode,
@@ -557,6 +558,11 @@ export default function Player({
     const wait = finishSleepEpisode(key, true, play ? { play, auto } : null);
     if (!wait && auto) play?.();
   }, []);
+
+  const embedStart = () => {
+    const saved = progressEntryFor(url, progressIdentity);
+    return saved && shouldResumeEpisode(saved.time, saved.duration, saved.manualWatched) ? saved.time : 0;
+  };
 
   const advanceEmbeddedEpisode = () => {
     if (handledEndedEpisodeRef.current === url) return;
@@ -1844,6 +1850,7 @@ export default function Player({
           target={current.target}
           title={isMediaOnly ? animeName : `${animeName}, episode ${episode.number}`}
           episodeUrl={url}
+          startAt={embedStart()}
           onProgress={(position, total, forceSave, episodeUrl) => media.reportExternalProgress(position, total, forceSave, episodeUrl)}
           onPlaybackStateChange={(state) => {
             media.reportExternalPlaybackState(state === "playing");

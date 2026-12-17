@@ -15,6 +15,7 @@ pub(crate) mod embeds;
 pub(crate) mod site;
 pub(crate) mod topcinema;
 pub(crate) mod wyn;
+pub(crate) mod youtube;
 
 pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
 
@@ -120,6 +121,18 @@ impl Capabilities {
             anime: false,
             subtitles: false,
             servers: true,
+            embeds: true,
+        }
+    }
+
+    /// YouTube here is a list of official series, in YouTube's own player.
+    pub const fn youtube() -> Self {
+        Self {
+            movies: false,
+            series: true,
+            anime: false,
+            subtitles: false,
+            servers: false,
             embeds: true,
         }
     }
@@ -451,6 +464,7 @@ const OPTIONAL_PROVIDERS: &[OptionalProvider] = &[
     OptionalProvider { flag: akwam::ENABLE_FLAG, adapter: || Box::new(akwam::AkwamAdapter) },
     OptionalProvider { flag: arabseed::ENABLE_FLAG, adapter: || Box::new(arabseed::ArabSeedAdapter) },
     OptionalProvider { flag: wyn::ENABLE_FLAG, adapter: || Box::new(wyn::WynAdapter) },
+    OptionalProvider { flag: youtube::ENABLE_FLAG, adapter: || Box::new(youtube::YouTubeAdapter) },
 ];
 
 fn build_registry(enabled: impl Fn(&str) -> bool) -> ProviderRegistry {
@@ -783,6 +797,11 @@ mod contract_tests {
         assert_provider_contract(&wyn::WynAdapter).await;
     }
 
+    #[tokio::test]
+    async fn youtube_adapter_passes_the_shared_contract_suite() {
+        assert_provider_contract(&youtube::YouTubeAdapter).await;
+    }
+
     #[test]
     fn every_optional_provider_registers_once_and_flags_hide_them() {
         let all = build_registry(|_| true);
@@ -799,7 +818,7 @@ mod contract_tests {
     #[test]
     fn the_registry_keeps_registration_order() {
         let ids: Vec<String> = build_registry(|_| true).entries().into_iter().map(|entry| entry.id).collect();
-        assert_eq!(ids, ["anime3rb", "cno", "topcinema", "akwam", "arabseed", "wyn"]);
+        assert_eq!(ids, ["anime3rb", "cno", "topcinema", "akwam", "arabseed", "wyn", "youtube"]);
 
         let mut registry = ProviderRegistry::new();
         for id in ["zeta", "alpha", "mid"] {
@@ -908,6 +927,7 @@ mod contract_tests {
             all.image_provider("wyn.ahwaktv.net"),
             Some(wyn::WYN_PROVIDER_ID)
         );
+        assert_eq!(all.image_provider("i.ytimg.com"), Some(youtube::YOUTUBE_PROVIDER_ID));
         assert_eq!(all.image_provider("example.com"), None);
         assert_eq!(build_registry(|_| false).image_provider("image.tmdb.org"), None);
     }

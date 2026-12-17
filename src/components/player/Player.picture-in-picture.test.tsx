@@ -95,6 +95,7 @@ vi.mock("../../lib/use-player-media-lifecycle", async () => {
 vi.mock("../../lib/api", () => ({
   formatTime: (seconds: number) => String(seconds),
   loadCues: vi.fn(async () => []),
+  progressEntryFor: () => undefined,
   thumbnailInfo: vi.fn(async () => ({ poster: "", thumbs: "" })),
   skips: vi.fn(async () => ({ ranges: [], autoRanges: [] })),
 }));

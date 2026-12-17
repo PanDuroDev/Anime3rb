@@ -871,8 +871,38 @@ async fn fetch_search(query: &str) -> Result<Vec<Card>, String> {
     if query.chars().count() > 200 {
         return Err("Akwam search query is too long".to_owned());
     }
-    let html = get_path(&format!("/search?q={}", urlencoding::encode(query))).await?;
-    parse_cards(&html, "search")
+    let pages = search_paths(query)
+        .into_iter()
+        .map(|path| async move { parse_cards(&get_path(&path).await?, "search") })
+        .collect();
+    join_search_pages(crate::providers::arabseed::parallel(pages).await)
+}
+
+/// Akwam finds any one word of a search and lists the newest first, so a
+/// title of several words can be two pages down, under titles that share a
+/// single word with it ("زهرة الثالوث" starts on page 2). The command ranks
+/// what the pages bring.
+const SEARCH_PAGES: u32 = 3;
+
+fn search_paths(query: &str) -> Vec<String> {
+    let first = format!("/search?q={}", urlencoding::encode(query));
+    let pages = if query.split_whitespace().nth(1).is_some() { SEARCH_PAGES } else { 1 };
+    std::iter::once(first.clone())
+        .chain((2..=pages).map(|page| format!("{first}&page={page}")))
+        .collect()
+}
+
+/// One list of the pages that answered. The first page has to: an error there
+/// is the site's, while a later page may only not exist.
+fn join_search_pages(pages: Vec<Option<Result<Vec<Card>, String>>>) -> Result<Vec<Card>, String> {
+    let mut pages = pages.into_iter();
+    let mut cards = pages.next().flatten().unwrap_or_else(|| Err("Akwam search stopped early".to_owned()))?;
+    for card in pages.flatten().flatten().flatten() {
+        if !cards.iter().any(|known| known.url == card.url) {
+            cards.push(card);
+        }
+    }
+    Ok(cards)
 }
 
 async fn fetch_home() -> Result<Home, String> {
@@ -1175,6 +1205,32 @@ mod tests {
         assert!(results.iter().all(|card| !card.url.contains("/shows/")));
         assert!(results.iter().all(|card| card.name.to_lowercase().contains("batman")));
         assert!(parse_cards(SEARCH_EMPTY, "search").expect("empty search parses").is_empty());
+    }
+
+    #[test]
+    fn a_search_of_several_words_reads_the_next_pages_too() {
+        assert_eq!(search_paths("batman"), ["/search?q=batman"]);
+        assert_eq!(
+            search_paths("one piece"),
+            ["/search?q=one%20piece", "/search?q=one%20piece&page=2", "/search?q=one%20piece&page=3"]
+        );
+
+        let card = |id: u32| Card {
+            name: format!("Title {id}"),
+            url: format!("https://akwam.ss/series/{id}/title"),
+            image: String::new(),
+            episode: None,
+        };
+        let joined = join_search_pages(vec![
+            Some(Ok(vec![card(1), card(2)])),
+            Some(Ok(vec![card(2), card(3)])),
+            Some(Err("HTTP 500".to_owned())),
+        ])
+        .expect("the first page answered");
+        assert_eq!(joined.iter().map(|card| card.name.as_str()).collect::<Vec<_>>(), ["Title 1", "Title 2", "Title 3"]);
+
+        assert!(join_search_pages(vec![Some(Err("HTTP 500".to_owned())), Some(Ok(vec![card(1)]))]).is_err());
+        assert!(join_search_pages(vec![None]).is_err());
     }
 
     #[test]
@@ -1501,6 +1557,8 @@ mod tests {
         let results = fetch_search("batman").await.expect("live search parses");
         eprintln!("search: {} results", results.len());
         assert!(!results.is_empty());
+        let buried = fetch_search("زهرة الثالوث").await.expect("search of two words");
+        assert!(buried.iter().any(|card| card.name.contains("الثالوث")), "the title is found below the first page");
         assert!(fetch_search("zzqqxxnotfound").await.expect("empty search").is_empty());
         assert!(!fetch_browse(2, Some("22".to_owned()), Some("movies".to_owned()))
             .await

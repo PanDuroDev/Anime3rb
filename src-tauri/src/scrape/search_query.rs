@@ -178,6 +178,20 @@ pub(super) fn matches_title(title: &str, name: &str) -> bool {
         .any(|word| name_words.contains(&word))
 }
 
+/// Whether a title has every telling word of a query, the last one perhaps
+/// still being typed. For a provider that searches a list of its own.
+pub(crate) fn title_has_words(query: &str, name: &str) -> bool {
+    let (query, name) = (match_text(query), match_text(name));
+    let name_words = words(&name);
+    let telling = telling_words(&query);
+    let Some((last, whole)) = telling.split_last() else {
+        return false;
+    };
+    let typing = last.chars().count() >= 3;
+    whole.iter().all(|word| name_words.contains(word))
+        && name_words.iter().any(|word| word == last || (typing && word.starts_with(last)))
+}
+
 /// A Latin title as a site's search box expects it: "Naruto Shippūden" →
 /// "Naruto Shippuden".
 pub(super) fn plain_latin(title: &str) -> String {
@@ -198,6 +212,12 @@ pub(super) fn plain_latin(title: &str) -> String {
             'Ñ' => 'N',
             'ç' => 'c',
             'Ç' => 'C',
+            'ş' => 's',
+            'Ş' => 'S',
+            'ğ' => 'g',
+            'Ğ' => 'G',
+            'ı' => 'i',
+            'İ' => 'I',
             other => other,
         })
         .collect()
@@ -252,6 +272,20 @@ mod tests {
 
     fn names(cards: &[crate::scrape::Card]) -> Vec<&str> {
         cards.iter().map(|card| card.name.as_str()).collect()
+    }
+
+    #[test]
+    fn a_listed_title_is_found_by_its_words_in_either_script() {
+        let name = "زهرة الثالوث (Hercai)";
+        for query in ["زهرة الثالوث", "زهره الثالوث", "مسلسل زهرة الثالوث", "الثالوث", "hercai", "HERC"] {
+            assert!(title_has_words(query, name), "{query}");
+        }
+        for query in ["زهرة القصر", "he", "", "ال"] {
+            assert!(!title_has_words(query, name), "{query}");
+        }
+        assert!(title_has_words("cukur", "الحفرة (Çukur)"));
+        assert!(title_has_words("erkenci kus", "الطائر المبكر (Erkenci Kuş)"));
+        assert!(title_has_words("sila", "سيلا (Sıla)"));
     }
 
     #[test]

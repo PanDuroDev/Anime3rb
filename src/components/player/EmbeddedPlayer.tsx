@@ -4,6 +4,7 @@ import {
   type EmbeddedPlaybackTarget,
 } from "../../lib/embedded-player";
 import { sleepVolume, type SleepState } from "../../lib/sleep-mode";
+import { YouTubeEmbed } from "./YouTubeEmbed";
 
 type PlayerJsMessage = {
   context?: unknown;
@@ -16,6 +17,8 @@ type Props = {
   target: EmbeddedPlaybackTarget;
   title: string;
   episodeUrl: string;
+  /** Where the episode was left, for a player that can start there (YouTube's). */
+  startAt?: number;
   onProgress?: (
     position: number,
     duration: number,
@@ -49,7 +52,14 @@ function asPlayerJsMessage(value: unknown): PlayerJsMessage | null {
     : null;
 }
 
-export function EmbeddedPlayer({ target, title, episodeUrl, onProgress, onPlaybackStateChange, sleep, onVolumeSet }: Props) {
+/** An episode in another site's player. */
+export function EmbeddedPlayer(props: Props) {
+  return props.target.provider === "youtube" && isAllowedEmbeddedPlayerTarget(props.target)
+    ? <YouTubeEmbed {...props} url={props.target.url} />
+    : <PlayerJsEmbed {...props} />;
+}
+
+function PlayerJsEmbed({ target, title, episodeUrl, onProgress, onPlaybackStateChange, sleep, onVolumeSet }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const onProgressRef = useRef(onProgress);
   const onPlaybackStateChangeRef = useRef(onPlaybackStateChange);

@@ -238,7 +238,35 @@ const wyn: ProviderDefinition = {
   },
 };
 
-export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [anime3rb, cno, topcinema, akwam, arabseed, wyn];
+const YOUTUBE_PLAYLIST = /^[A-Za-z0-9_-]{10,64}$/;
+
+const youtube: ProviderDefinition = {
+  id: "youtube",
+  name: "YouTube",
+  anime: false,
+  catalogTypes: ["series"],
+  hosts: ["www.youtube.com"],
+  // Mirrors `parse_url` in src-tauri/src/providers/youtube.rs, which also
+  // checks that the playlist is one of its series.
+  identityFromUrl(url) {
+    const params = [...url.searchParams.keys()];
+    const list = url.searchParams.get("list") ?? "";
+    if (!YOUTUBE_PLAYLIST.test(list)) return null;
+    const mediaId = `youtube:${list}`;
+    if (url.pathname === "/playlist" && params.length === 1) return { mediaId };
+    const video = url.searchParams.get("v") ?? "";
+    if (url.pathname !== "/watch" || params.length !== 2 || !/^[A-Za-z0-9_-]{11}$/.test(video)) return null;
+    return { mediaId, playbackItemId: `${mediaId}:${video}` };
+  },
+  urlFromMediaId(mediaId) {
+    const list = mediaId.startsWith("youtube:") ? mediaId.slice("youtube:".length) : "";
+    return YOUTUBE_PLAYLIST.test(list) ? `https://www.youtube.com/playlist?list=${list}` : null;
+  },
+};
+
+export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [
+  anime3rb, cno, topcinema, akwam, arabseed, wyn, youtube,
+];
 
 export function providerDefinition(id: string | null | undefined): ProviderDefinition | undefined {
   return id ? PROVIDER_DEFINITIONS.find((definition) => definition.id === id) : undefined;

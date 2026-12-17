@@ -56,6 +56,8 @@ export const EMBEDDED_PLAYER_HOSTS = {
   ],
   cinesrc: ["cinesrc.st"],
   vidfast: ["vidfast.vc"],
+  // Official series, in YouTube's own player (components/player/YouTubeEmbed.tsx).
+  youtube: ["www.youtube-nocookie.com"],
 } as const;
 
 export type EmbeddedPlaybackTarget = Extract<PlaybackTarget, { type: "embed" }>;
