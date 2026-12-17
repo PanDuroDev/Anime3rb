@@ -127,7 +127,7 @@ function ready(): Promise<void> {
 }
 
 /** CNo is missing: it only has other sites' players, which give no file. */
-const DOWNLOAD_PROVIDERS = new Set(["anime3rb", "topcinema", "akwam", "arabseed", "wyn"]);
+const DOWNLOAD_PROVIDERS = new Set(["anime3rb", "topcinema", "akwam", "arabseed", "wyn", "qesset"]);
 
 export const canDownloadEpisode = (url: string) => !IS_IOS && DOWNLOAD_PROVIDERS.has(providerIdFromUrl(url) ?? "");
 

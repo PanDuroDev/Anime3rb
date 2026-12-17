@@ -33,7 +33,10 @@ The current allowlist contains only these HTTPS hosts:
 The last group is the set of third-party hosts TopCinema uses for its
 `li[data-watch]` servers. They are mapped to the `topcinema` provider.
 ArabSeed and Ahwak TV (`see.php`) add their own server hosts, such as
-`vidmoly.org`, `playmogo.com`, `1vid.xyz` and `send.now`; the authoritative
+`vidmoly.org`, `playmogo.com`, `1vid.xyz` and `send.now`, and Qissat Eshq adds
+`arabhd.onl`, `arabveturk.com`, `extreamnow.org` and `iplayerhls.com`. Its
+Dailymotion copies may play only on Dailymotion's own site, so the app
+leaves them out. The authoritative
 lists are `embedded_player_provider` in Rust and `EMBEDDED_PLAYER_HOSTS` in
 the webview.
 
