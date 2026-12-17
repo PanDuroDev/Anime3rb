@@ -388,11 +388,8 @@ pub(super) async fn anime_metadata(anime_url: String, anime_name: String) -> Opt
     let records = payload.get("data").and_then(Value::as_array)?;
 
     let Some(record) = select_unique_best_match(records, &wanted_name, &wanted_slug) else {
-        if !records.is_empty() {
-            // Do not cache ambiguous results: a later provider response may be
-            // corrected, and ambiguity is not equivalent to a verified no-match.
-            return None;
-        }
+        // Also when several titles fit equally well: asking again at every start
+        // gives the same answer. It is asked again after a day, in case it changed.
         artwork_cache_put(cache_key, "!".to_owned());
         return None;
     };

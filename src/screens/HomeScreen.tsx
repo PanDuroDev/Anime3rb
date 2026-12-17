@@ -113,6 +113,7 @@ export default function HomeScreen({
         setFilters(lastFilters as BrowseFilterOptions);
         plans.forEach((plan, index) => { if (answers[index]) add(plan, answers[index] as BrowseResult); });
         show(plans);
+        if (plans[0]?.key !== "top-rated") setSpotlightReady(true);
       }
       const [filterResult, firstPage] = await Promise.allSettled([browseFilters(), browse(1, NO_FILTERS)]);
       // Without an answer, last time's genres still name the shelves.

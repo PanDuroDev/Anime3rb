@@ -141,6 +141,8 @@ pub struct BrowseResult {
 struct CatalogSortControls {
     sort_property: String,
     direction_property: Option<String>,
+    /// The direction is sent as "asc" or "desc" instead of true or false.
+    direction_as_text: bool,
     options: Vec<BrowseSortOption>,
     selected_sort: Option<String>,
     ascending: Option<bool>,
@@ -1631,6 +1633,37 @@ mod livewire_endpoint_tests {
     }
 }
 
+impl CatalogSortControls {
+    fn direction_value(&self, ascending: bool) -> Value {
+        if self.direction_as_text {
+            Value::from(if ascending { "asc" } else { "desc" })
+        } else {
+            Value::Bool(ascending)
+        }
+    }
+}
+
+#[cfg(test)]
+mod sort_direction_tests {
+    use super::*;
+
+    #[test]
+    fn reads_a_direction_kept_as_text() {
+        let controls = parse_catalog_sort_controls(
+            r#"<div wire:snapshot='{"data":{"sort_by":"addition_date","sort_dir":"desc"},"memo":{"name":"title.index-titles"}}'>
+                <select wire:model.live="sort_by"><option value="addition_date">Added</option><option value="rate">Rating</option></select>
+                <button type="button" @click="$wire.set('sort_dir', 'asc')">Ascending</button>
+            </div>"#,
+        )
+        .expect("sort controls");
+        assert_eq!(controls.sort_property, "sort_by");
+        assert_eq!(controls.direction_property.as_deref(), Some("sort_dir"));
+        assert_eq!(controls.ascending, Some(false));
+        assert_eq!(controls.direction_value(false), Value::from("desc"));
+        assert_eq!(controls.direction_value(true), Value::from("asc"));
+    }
+}
+
 fn supports_catalog_sort_value(controls: &CatalogSortControls, value: &str) -> bool {
     controls.options.iter().any(|option| option.value == value)
 }
@@ -1696,9 +1729,25 @@ fn parse_catalog_sort_controls(html: &str) -> Option<CatalogSortControls> {
             }
         }
 
+        // Anime3rb now has a button that sets "asc" or "desc" instead of a checkbox.
+        let mut direction_as_text = false;
+        if direction_property.is_none() {
+            if let Some((name, value)) = data.and_then(Value::as_object).and_then(|data| {
+                data.iter().find_map(|(name, value)| {
+                    let value = value.as_str().filter(|value| matches!(*value, "asc" | "desc"))?;
+                    name.to_ascii_lowercase().contains("dir").then_some((name, value))
+                })
+            }) {
+                direction_property = Some(name.clone());
+                ascending = Some(value == "asc");
+                direction_as_text = true;
+            }
+        }
+
         return Some(CatalogSortControls {
             sort_property,
             direction_property,
+            direction_as_text,
             options,
             selected_sort,
             ascending,
@@ -1913,7 +1962,7 @@ async fn browse_loaded_page(
         if ascending.is_some() && controls.direction_property.is_none() {
             return Err(ProviderError::layout_changed(
                 "browse sorting",
-                "a boolean Livewire sort-direction binding",
+                "a Livewire sort-direction binding",
             ).to_string());
         }
 
@@ -1939,7 +1988,7 @@ async fn browse_loaded_page(
             updates.insert(controls.sort_property.clone(), Value::String(value.clone()));
         }
         if let (Some(value), Some(property)) = (ascending, controls.direction_property.as_ref()) {
-            updates.insert(property.clone(), Value::Bool(value));
+            updates.insert(property.clone(), controls.direction_value(value));
         }
         let payload = serde_json::json!({
             "_token": csrf,
