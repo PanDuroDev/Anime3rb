@@ -3,7 +3,8 @@
   width: min(100%, 960px);
   min-width: 0;
   margin: 0 auto;
-  padding: 28px 0 64px;
+  /* The column around the page already leaves room below it. */
+  padding: 28px 0 0;
 }
 .settings-intro > p:last-child {
   max-width: 62ch;
@@ -163,7 +164,7 @@
   font-weight: 700;
 }
 @media (max-width: 680px) {
-  .settings-page { padding: 22px 0 54px; }
+  .settings-page { padding: 22px 0 0; }
   .settings-row-copy p { max-width: 42ch; }
   .settings-actions { flex: 0 0 auto; }
   .settings-working,

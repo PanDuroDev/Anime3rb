@@ -10,6 +10,7 @@
   - Only a name is needed: email and password are optional, and you can add, change or remove them later.
   - "Stay signed in" opens a profile without its password when the app starts on this device. It is off until you choose it.
   - Guest is on the Who's watching? screen, and a button shows the password you are typing.
+- **Account pages** scroll only when there is more to see, and fit phones better: a label and its field share one line, buttons in rows are smaller, and options are switches. Checkboxes look like macOS's, and like iOS's on phones. Save appears once something has changed.
 - **Sync with Google**, optional, in Account settings: a profile's history, lists, liked songs and settings stay the same on your computers and Android phones, through a hidden file in your own Google Drive. The app can't see your other files. Downloads stay on each device.
   - "Continue with Google" on the page for a new account makes a profile that has what is in your Drive.
   - You can disconnect or delete the copy in Drive at any time; your devices keep their data.

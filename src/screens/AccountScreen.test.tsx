@@ -75,6 +75,8 @@ it("shows a message inside the settings group it belongs to", async () => {
   });
   render(<AccountScreen page="account" onNavigate={vi.fn()} />);
 
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  await userEvent.type(screen.getByLabelText("Display name"), " 2");
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(within(screen.getByRole("region", { name: "Profile" })).getByRole("status").textContent).toBe("Profile updated.");
   await userEvent.click(screen.getByRole("button", { name: "Use initials" }));
@@ -88,7 +90,7 @@ it("creates a profile with only a name, and takes the guest's data along", async
   }]));
   const onNavigate = vi.fn();
   render(<AccountScreen page="signup" onNavigate={onNavigate} />);
-  expect((await screen.findByRole<HTMLInputElement>("checkbox", { name: /Move Guest's data/ })).checked).toBe(true);
+  expect((await screen.findByRole("switch", { name: /Move Guest's data/ })).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByText(/1 liked song\./)).toBeTruthy();
   await userEvent.type(screen.getByLabelText("Display name"), "Just me");
   await userEvent.click(screen.getByRole("button", { name: "Create account" }));

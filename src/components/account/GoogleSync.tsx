@@ -78,8 +78,8 @@ export function GoogleSyncSection() {
         <SettingsRow title={link ? link.email || link.name || "Google account" : "Your Google Drive"} description={connecting ? WAITING : status}>
           <div className="settings-actions">
             {connecting ? <Button onClick={cancelGoogle}>Cancel</Button>
-              : !link ? <Button variant="primary" disabled={busy} onClick={connect}>Connect</Button>
-              : link.stopped === "reconnect" ? <Button variant="primary" disabled={busy} onClick={connect}>Connect again</Button>
+              : !link ? <Button variant="primary" className="account-submit" disabled={busy} onClick={connect}>Connect</Button>
+              : link.stopped === "reconnect" ? <Button variant="primary" className="account-submit" disabled={busy} onClick={connect}>Connect again</Button>
               : link.stopped === "deleted" ? <Button disabled={busy} onClick={() => void run("copy", makeNewCopy)}>Make a new copy</Button>
               : <Button disabled={busy} onClick={() => void run("sync", syncNow)}>Sync now</Button>}
             {link && !connecting && <Button disabled={task !== null} onClick={() => void run("disconnect", disconnectSync)}>Disconnect</Button>}
