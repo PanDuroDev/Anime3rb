@@ -71,9 +71,9 @@ export function writeTrackPreference(
 }
 
 /** Read all provider-specific track selections for the active profile. */
-export function readAllTrackPreferences(): StoredTrackPreferences {
+export function readAllTrackPreferences(accountId?: string): StoredTrackPreferences {
   try {
-    const serialized = getAccountStorage().getItem(STORAGE_KEY);
+    const serialized = getAccountStorage(accountId).getItem(STORAGE_KEY);
     if (!serialized) return {};
     const parsed: unknown = JSON.parse(serialized);
     if (!isRecord(parsed)) return {};

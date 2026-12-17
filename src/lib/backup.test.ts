@@ -275,7 +275,25 @@ describe("mergeBackups", () => {
       { ...data, library: [], progress: [] },
       data,
     );
-    expect(summarizeBackup(merged)).toEqual({ favorites: 1, watchlist: 1, progress: 1 });
+    expect(summarizeBackup(merged)).toEqual({ favorites: 1, watchlist: 1, progress: 1, songs: 0 });
+  });
+
+  it("carries liked songs and pinned texts, joins them, and leaves them alone when an older backup has none", () => {
+    const liked = (id: string, savedAt: number) => ({
+      savedAt, item: { kind: "station", station: { id, name: id, url: "https://example.com/" + id } },
+    }) as NonNullable<BackupData["likedMusic"]>[number];
+    const full = { ...data, likedMusic: [liked("a", 1)], pinnedTexts: ["one"] };
+    const parsed = parseBackup(JSON.stringify(createBackup(full)));
+    expect(parsed).toMatchObject({ likedMusic: full.likedMusic, pinnedTexts: ["one"] });
+    const merged = mergeBackups({ ...data, likedMusic: [liked("b", 2), liked("a", 1)], pinnedTexts: ["two", "one"] }, parsed);
+    expect(merged.likedMusic?.map(({ savedAt }) => savedAt)).toEqual([2, 1]);
+    expect(merged.pinnedTexts).toEqual(["two", "one"]);
+
+    const { likedMusic: _liked, pinnedTexts: _pinned, ...older } = createBackup(data);
+    const storage = getAccountStorage();
+    storage.setItem("music-liked", "[1]");
+    applyBackup(prepareBackupImport(full, parseBackup(JSON.stringify(older)), "replace"), storage);
+    expect(storage.getItem("music-liked")).toBe("[1]");
   });
 });
 

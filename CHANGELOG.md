@@ -4,6 +4,13 @@
 
 - **YouTube, a new provider:** over 60 Turkish, Syrian, Lebanese and Egyptian series that their own channels publish whole, such as "زهرة الثالوث" (Hercai, 256 episodes), "قيامة أرطغرل" and "الهيبة". It has its own Home and Browse, and appears in search, favourites and history.
   - Episodes play in YouTube's own player, in the qualities the channel offers, often 1080p. They continue where you left off and move on to the next one. YouTube may show ads, and there are no downloads.
+- **Profiles:**
+  - What Guest has (history, lists, liked songs, downloads and settings) can move into a profile, when you create it or later in Account settings.
+  - A recovery code, shown once when you set a password, sets a new one if you forget it. Profiles you already have can create theirs in Account settings. A profile whose password is lost can be deleted from the sign-in page.
+  - Only a name is needed: email and password are optional, and you can add, change or remove them later.
+  - "Stay signed in" opens a profile without its password when the app starts on this device. It is off until you choose it.
+  - Guest is on the Who's watching? screen, and a button shows the password you are typing.
+- **Backups** hold your liked songs and the texts pinned in the phone keyboard too. Older backups still import.
 - **Akwam's search** finds titles of several words that its site lists on later pages, such as "زهرة الثالوث".
 - **Keyboard (Android), closer to the iPhone's:** keys of one colour with iOS 26's sizes, a space bar with only the language's code, and new balloons and icons.
   - Letters and icons are as large as the iPhone's, rows are shorter on narrow phones, and Android's font size setting no longer enlarges the keys.

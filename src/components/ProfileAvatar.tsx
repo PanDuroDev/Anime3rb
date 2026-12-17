@@ -108,6 +108,10 @@ export function profileLabel(account: LocalAccount): string {
   return account.displayName || account.email || "Guest";
 }
 
+/** The small line under a profile's name. */
+export const profileDetail = (account: LocalAccount) =>
+  account.kind === "guest" ? "Guest profile" : account.email || "On this device";
+
 /** An account's picture with its name and email beside it. */
 export function AccountIdentity({ account, large = false }: { account: LocalAccount; large?: boolean }) {
   return (
@@ -115,7 +119,7 @@ export function AccountIdentity({ account, large = false }: { account: LocalAcco
       <ProfileAvatarImage avatar={account.avatar} large={large} initials={accountInitials(account.displayName, account.email)} />
       <span className="account-identity-copy">
         <strong>{profileLabel(account)}</strong>
-        <small>{account.kind === "guest" ? "Guest profile" : account.email}</small>
+        <small>{profileDetail(account)}</small>
       </span>
     </span>
   );

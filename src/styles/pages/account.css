@@ -36,6 +36,27 @@
   outline: 0;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 0 0 1px var(--accent);
 }
+/* The button that shows a password sits inside its field. */
+.account-row-field:has(> .account-reveal) { position: relative; }
+.account-input.has-reveal { padding-inline-end: 40px; }
+.account-input::-ms-reveal { display: none; }
+button.account-reveal {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+button.account-reveal:hover { color: var(--text); }
+button.account-reveal:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .settings-row.account-row-end { justify-content: flex-end; }
 html body .account-submit {
   min-height: 32px;
@@ -141,6 +162,25 @@ button.account-saved-row:focus-visible { outline: 2px solid var(--focus-ring); o
 .account-saved-row > svg { flex: 0 0 auto; color: var(--muted); }
 [dir="rtl"] .account-saved-row > svg { transform: scaleX(-1); }
 
+.account-move { display: grid; }
+.account-move small { padding-inline-start: 28px; color: var(--muted); font-size: var(--font-size-xs); line-height: 1.5; }
+.account-recovery-code {
+  margin: 0;
+  padding: 16px 12px;
+  border-radius: var(--radius-surface);
+  background: var(--soft);
+  color: var(--text);
+  font-size: var(--font-size-callout);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: .04em;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.account-forgotten-delete { margin-top: 40px; text-align: start; }
+.account-forgotten-delete h2 { margin: 0; padding-inline: 4px; color: var(--text); font-size: var(--font-size-callout); font-weight: 600; letter-spacing: -.01em; }
+.account-forgotten-delete .account-gate-note { margin: 4px 4px 10px; }
+
 /* ---------- Who's watching? ----------
    On the app's own background by default. A picture chosen in Settings sits
    under a dark scrim, so only then is the text a fixed light colour. */
@@ -223,6 +263,8 @@ button.account-saved-row:focus-visible { outline: 2px solid var(--focus-ring); o
   .account-gate { padding-top: 24px; }
   .account-gate .account-row-label { flex-basis: 104px; }
   .account-gate .settings-row { flex-direction: row; align-items: center; gap: 12px; }
+  .account-gate .account-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .account-gate .account-row-label { flex-basis: auto; }
   .profile-picker-grid { gap: 12px; }
   .profile-tile { width: 112px; padding: 6px 4px; }
   .profile-tile .account-avatar { width: 88px; height: 88px; flex-basis: 88px; font-size: 26px; }

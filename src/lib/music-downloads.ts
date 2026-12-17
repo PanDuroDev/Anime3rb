@@ -2,7 +2,7 @@ import { oneAtATime } from "./work-queue.ts";
 import { useEffect, useSyncExternalStore } from "react";
 import { ACCOUNT_CHANGE_EVENT, getCurrentAccountId, keptProfileIds } from "./accounts";
 import { musicDownload, musicImageBlob, musicLyrics, type MusicLyrics, type MusicTrack } from "./music-api";
-import { songRecords as transaction } from "./profile-downloads";
+import { DOWNLOADS_MOVED_EVENT, songRecords as transaction } from "./profile-downloads";
 import { errorText } from "./text.ts";
 
 /* Songs kept on this device to play offline, with their cover and lyrics.
@@ -160,6 +160,13 @@ function subscribe(listener: () => void) {
 if (typeof window !== "undefined") {
   window.addEventListener(ACCOUNT_CHANGE_EVENT, () => {
     if (loading && account !== getCurrentAccountId()) void ready();
+  });
+  window.addEventListener(DOWNLOADS_MOVED_EVENT, () => {
+    if (!loading) return;
+    const { jobs } = state;
+    loading = null;
+    void ready();
+    emit({ jobs });
   });
 }
 

@@ -35,10 +35,14 @@ export function allowPhoneKeyboard(field: TextField): void {
   field.removeAttribute("virtualkeyboardpolicy");
 }
 
+/** A password or a code, also while its person is looking at what they typed. */
+export const isPasswordField = (field: TextField) =>
+  field.type === "password" || /password|one-time-code/.test(field.autocomplete);
+
 export function fieldKind(field: TextField): FieldKind {
   const mode = wantedModes.get(field) ?? field.getAttribute("inputmode") ?? "";
   if (["numeric", "decimal", "tel"].includes(mode) || field.type === "tel" || field.type === "number") return "number";
-  if (field.type === "password") return "password";
+  if (isPasswordField(field)) return "password";
   if (field.type === "email" || mode === "email") return "email";
   if (field.type === "url" || mode === "url") return "url";
   return "text";

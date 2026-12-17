@@ -3,16 +3,16 @@ import { ACCOUNT_CHANGE_EVENT, getAccountStorage, getCurrentAccountId } from "./
 import { readAudioTags } from "./audio-tags";
 import { downloadedCover } from "./music-downloads";
 import { itemId, MUSIC_SOURCES, musicImage, type MusicTrack, type PlayableItem } from "./music-api";
-import { musicFileRecords as transaction } from "./profile-downloads";
+import { DOWNLOADS_MOVED_EVENT, musicFileRecords as transaction } from "./profile-downloads";
 
 /* Liked songs and stations, and recently played, per profile. */
 
-const LIKED_KEY = "music-liked";
-const RECENT_KEY = "music-recent";
-const RECENT_LIMIT = 30;
+export const LIKED_KEY = "music-liked";
+export const RECENT_KEY = "music-recent";
+export const RECENT_LIMIT = 30;
 const CHANGE_EVENT = "anime3rb:music-library-change";
 
-type Saved = { item: PlayableItem; savedAt: number };
+export type SavedMusic = { item: PlayableItem; savedAt: number };
 
 function isPlayable(value: unknown): value is PlayableItem {
   if (!value || typeof value !== "object") return false;
@@ -31,15 +31,25 @@ function isPlayable(value: unknown): value is PlayableItem {
   return false;
 }
 
-function read(key: string): Saved[] {
+/** The songs and stations in `value` that this version can play. */
+export const cleanSavedMusic = (value: unknown): Saved[] =>
+  Array.isArray(value) ? value.filter((entry) => isPlayable(entry?.item) && typeof entry.savedAt === "number") : [];
+
+/** Both lists in one, each item once, the newest first. */
+export function mergeSavedMusic(ours: readonly Saved[], theirs: readonly Saved[]): Saved[] {
+  const known = new Set(ours.map(({ item }) => itemId(item)));
+  return [...ours, ...theirs.filter(({ item }) => !known.has(itemId(item)))].sort((a, b) => b.savedAt - a.savedAt);
+}
+
+export function readSavedMusic(key: typeof LIKED_KEY | typeof RECENT_KEY, accountId?: string): Saved[] {
   try {
-    const parsed = JSON.parse(getAccountStorage().getItem(key) ?? "[]");
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((entry) => isPlayable(entry?.item) && typeof entry.savedAt === "number");
+    return cleanSavedMusic(JSON.parse(getAccountStorage(accountId).getItem(key) ?? "[]"));
   } catch {
     return [];
   }
 }
+
+type Saved = SavedMusic;
 
 function write(key: string, entries: Saved[]) {
   try {
@@ -52,11 +62,11 @@ function write(key: string, entries: Saved[]) {
 }
 
 const snapshots = new Map<string, Saved[]>();
-function snapshot(key: string): Saved[] {
+function snapshot(key: typeof LIKED_KEY | typeof RECENT_KEY): Saved[] {
   const cacheKey = getCurrentAccountId() + ":" + key;
   let value = snapshots.get(cacheKey);
   if (!value) {
-    value = read(key);
+    value = readSavedMusic(key);
     snapshots.set(cacheKey, value);
   }
   return value;
@@ -88,7 +98,7 @@ export function toggleLiked(item: PlayableItem): boolean {
   // A local file only exists on this device; liking keeps it in "On this device" instead.
   if (item.kind === "track" && item.track.source === "local") return false;
   const id = itemId(item);
-  const liked = read(LIKED_KEY);
+  const liked = readSavedMusic(LIKED_KEY);
   const next = liked.some((entry) => itemId(entry.item) === id)
     ? liked.filter((entry) => itemId(entry.item) !== id)
     : [{ item, savedAt: Date.now() }, ...liked];
@@ -99,7 +109,7 @@ export function toggleLiked(item: PlayableItem): boolean {
 export function rememberPlayed(item: PlayableItem) {
   if (item.kind === "track" && item.track.source === "local") return;
   const id = itemId(item);
-  const recent = read(RECENT_KEY).filter((entry) => itemId(entry.item) !== id);
+  const recent = readSavedMusic(RECENT_KEY).filter((entry) => itemId(entry.item) !== id);
   write(RECENT_KEY, [{ item, savedAt: Date.now() }, ...recent].slice(0, RECENT_LIMIT));
 }
 
@@ -244,9 +254,11 @@ export async function localTrackFile(id: string): Promise<Blob> {
 
 export function subscribeLocalTracks(listener: () => void) {
   window.addEventListener(LOCAL_EVENT, listener);
+  window.addEventListener(DOWNLOADS_MOVED_EVENT, listener);
   window.addEventListener(ACCOUNT_CHANGE_EVENT, listener);
   return () => {
     window.removeEventListener(LOCAL_EVENT, listener);
+    window.removeEventListener(DOWNLOADS_MOVED_EVENT, listener);
     window.removeEventListener(ACCOUNT_CHANGE_EVENT, listener);
   };
 }

@@ -15,7 +15,7 @@ import { setStudioSound, useStudioSound } from "../lib/music-player";
 import { readAutoNextPreference, writeAutoNextPreference } from "../lib/auto-next";
 import { IS_IOS, IS_WINDOWS } from "../lib/platform";
 import { floatingIslandAvailable, setFloatingIsland, useFloatingIsland } from "../lib/floating-island";
-import { providerHealth, readProgress } from "../lib/api";
+import { providerHealth } from "../lib/api";
 import type { ProviderHealth } from "../lib/providers";
 import {
   getExcludedSearchProviders,
@@ -36,14 +36,13 @@ import {
   type ImportPolicy,
 } from "../lib/backup";
 import { pickBackupFile, readBackupFile, writeBackupFile } from "../lib/backup-file";
-import { readPersonalLibrary } from "../lib/personal-library";
+import { readProfileData } from "../lib/profile-data";
 import { getAccountStorage, getAccountsStatus, subscribeAccounts } from "../lib/accounts";
 import {
   resetPickerBackground,
   setPickerBackground,
 } from "../lib/avatar-assets";
 import { processPickerBackgroundFile } from "../lib/avatar-image";
-import { readAllTrackPreferences } from "../lib/media-tracks";
 import { readPreferences, setPreference, type ResolvedTheme, type ThemePreference } from "../lib/preferences";
 import { Button } from "../ui/Button";
 import { ImagePickButton } from "../ui/FilePickButton";
@@ -64,13 +63,6 @@ type SettingsScreenProps = {
   onThemePreferenceChange: (preference: ThemePreference) => void;
   onOpenAccount?: () => void;
 };
-
-function readProfileVolume(): number {
-  const stored = getAccountStorage().getItem("a3:volume");
-  if (stored === null) return 1;
-  const value = Number(stored);
-  return Number.isFinite(value) && value >= 0 && value <= 1 ? value : 1;
-}
 
 function healthLabel(status: ProviderHealth["status"]): string {
   switch (status) {
@@ -117,15 +109,6 @@ function useStoredSwitch(read: () => boolean, write: (on: boolean) => void) {
     },
   };
 }
-
-/** Everything a backup holds, as it is on this device now. */
-const currentData = () => ({
-  preferences: readPreferences(),
-  library: readPersonalLibrary(),
-  progress: readProgress(),
-  trackPreferences: readAllTrackPreferences(),
-  volume: readProfileVolume(),
-});
 
 export default function SettingsScreen({
   themePreference,
@@ -226,7 +209,7 @@ export default function SettingsScreen({
     resetBackupMessages();
     setBusy(true);
     try {
-      const backup = createBackup(currentData());
+      const backup = createBackup(readProfileData());
       if (await writeBackupFile(JSON.stringify(backup, null, 2))) {
         setNotice("Backup saved.");
       }
@@ -255,7 +238,7 @@ export default function SettingsScreen({
     resetBackupMessages();
     setBusy(true);
     try {
-      applyBackup(prepareBackupImport(currentData(), pendingBackup, policy), getAccountStorage());
+      applyBackup(prepareBackupImport(readProfileData(), pendingBackup, policy), getAccountStorage());
       const skipped = pendingBackup.importReport.skippedLibrary + pendingBackup.importReport.skippedProgress;
       setNotice(skipped > 0
         ? `Backup imported. Skipped ${countOf(skipped, "invalid record")}. Reloading…`
@@ -453,7 +436,7 @@ export default function SettingsScreen({
         <SettingsSection id="settings-data-title" title="Data" note="Library, progress and preferences of this profile.">
           <SettingsCard className="settings-card-data">
             <div className="settings-card-content" aria-busy={busy}>
-              <SettingsRow title="Backup file" description="A JSON file without passwords or pictures.">
+              <SettingsRow title="Backup file" description="A JSON file with history, lists, liked songs, pinned keyboard texts and settings. Passwords, pictures and downloads are not in it.">
                 <div className="settings-actions">
                   <Button disabled={busy} onClick={exportBackup}>Export</Button>
                   <Button disabled={busy} onClick={chooseBackup}>Import</Button>
@@ -464,7 +447,7 @@ export default function SettingsScreen({
                 <div role="group" aria-label="Review backup import">
                   <SettingsRow
                     title="Backup contents"
-                    description={`This backup has ${pendingSummary.favorites} favorites, ${pendingSummary.watchlist} watchlist titles and ${pendingSummary.progress} watch entries.`}
+                    description={`This backup has ${pendingSummary.favorites} favorites, ${pendingSummary.watchlist} watchlist titles, ${pendingSummary.progress} watch entries and ${pendingSummary.songs} liked songs.`}
                   />
                   {(pendingBackup.importReport.skippedLibrary > 0 ||
                     pendingBackup.importReport.skippedProgress > 0) && (

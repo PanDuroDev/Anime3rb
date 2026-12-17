@@ -161,14 +161,18 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
 
 ### Profiles, library and data
 - Up to 8 **local profiles** on the *Who's watching?* screen, each with its own avatar, history,
-  Watchlist, Favorites and settings. A profile can have an optional password, stored as a salted
-  PBKDF2 hash and asked for each time the app starts. Everything stays on the device: there is no server account.
+  Watchlist, Favorites and settings. Only a name is needed. An email and a password are optional; the
+  password is stored as a salted PBKDF2 hash and asked for each time the app starts, unless you choose to
+  stay signed in on that device. Everything stays on the device: there is no server account.
   Deleting a profile deletes its downloads and music files too.
+- **Recovery code**: shown once when a password is set. It sets a new password if you forget yours. Without
+  it, the profile can only be deleted.
+- **Guest**: what you watched, saved and downloaded before making a profile can move into it.
 - Progress, lists and settings are on disk at once, so a power cut doesn't lose them. On Android they are
   kept out of the Google account's backup.
 - **Watch history**, **Watchlist** and **Favorites** screens.
-- **Backup**: export the active profile's history, Watchlist, Favorites and settings to a JSON
-  file, and import it again by merging or replacing.
+- **Backup**: export the active profile's history, Watchlist, Favorites, liked songs, pinned
+  keyboard texts and settings to a JSON file, and import it again by merging or replacing.
 - **Settings**: Light, Dark or System appearance, playback options, a filter that hides adult
   content, a desktop window halo (off by default), and update checks.
 

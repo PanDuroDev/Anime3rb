@@ -56,7 +56,7 @@ import { reconcileProviderSelection } from "./lib/api";
 import AccountScreen from "./screens/AccountScreen";
 import StorageFullNotice from "./components/StorageFullNotice";
 import SleepOverlay from "./components/player/SleepOverlay";
-import { ProfileAvatarImage } from "./components/ProfileAvatar";
+import { profileDetail, ProfileAvatarImage } from "./components/ProfileAvatar";
 import { Button } from "./ui/Button";
 import { EmptyState } from "./ui/EmptyState";
 import { keepTabInside, useMenu } from "./ui/focus";
@@ -1202,7 +1202,7 @@ export default function App() {
                       </span>
                       <span className="account-menu-identity">
                         <strong>{accountStatus.corrupt ? "Account data error" : currentAccount?.displayName ?? "Guest"}</strong>
-                        <small>{accountStatus.corrupt ? "Export or repair account data" : currentAccount?.email || "Guest profile"}</small>
+                        <small>{accountStatus.corrupt ? "Export or repair account data" : currentAccount ? profileDetail(currentAccount) : "Guest profile"}</small>
                       </span>
                     </div>
                     <hr className="account-menu-separator" />
