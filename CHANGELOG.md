@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The app's own keyboard (Android):** text fields open a keyboard drawn after the iPhone's instead of the phone's. It has Arabic and English, numbers, symbols, emoji and a clipboard.
+  - Hold a key for its other letters, hold the space bar to move the cursor, and slide from 123 to a symbol.
+  - What you copy is listed until the app closes, and is never saved. Fields inside embedded players still use the phone's keyboard.
+
 ## 1.1.0 — 2026-12-16
 
 - **New app icon** on every platform. On Android it also follows themed icons.

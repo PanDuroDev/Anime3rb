@@ -92,6 +92,8 @@ declare global {
       canShowIsland?: () => boolean;
       /** Opens Android's own switch for that. */
       askForIsland?: () => void;
+      /** Reads the phone's clipboard; the answer comes to window.__kuroganeClipboard (lib/keyboard-clipboard.ts). */
+      readClipboard?: () => void;
     };
   }
 }

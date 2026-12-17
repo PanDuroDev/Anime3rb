@@ -32,6 +32,7 @@ import {
   enterPage, exits, pageScroller, restorePageScroll, scrollPageToTop, slideHighlight, type PageMove,
 } from "./lib/motion";
 import { startPressFeedback } from "./lib/press-feedback";
+import { closePhoneKeyboard } from "./lib/phone-keyboard";
 import type { MediaKind } from "./lib/providers";
 import HomeScreen from "./screens/HomeScreen";
 // Home and Who's watching? open first and stay in the main bundle. Every other
@@ -1063,6 +1064,7 @@ export default function App() {
     const register = async () => {
       try {
         const registered = await onBackButtonPress(() => {
+          if (closePhoneKeyboard()) return;
           if (back()) return;
           if (exitRequested.current) return;
           // Music plays on, as in other music apps; closing the app ends it.

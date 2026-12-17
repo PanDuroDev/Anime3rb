@@ -1,6 +1,7 @@
 package app.kurogane.player
 
 import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
@@ -165,6 +166,25 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  /**
+   * Gives the app's own page the clipboard's text, for its keyboard. Pages
+   * inside embedded players can call the bridge too, so the app's page is asked
+   * first, and the text goes to that page only (lib/keyboard-clipboard.ts).
+   */
+  internal fun readClipboard() {
+    runOnUiThread {
+      page?.evaluateJavascript("Boolean(window.__kuroganeClipboard && window.__kuroganeClipboard.wanted())") { wanted ->
+        if (wanted != "true") return@evaluateJavascript
+        val clip = (getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager)?.primaryClip
+        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.take(CLIPBOARD_LIMIT)
+        // ClipDescription.EXTRA_IS_SENSITIVE, which has a name since Android 13.
+        val secret = clip?.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
+        val value = if (text == null) "null" else JSONObject.quote(text)
+        page?.evaluateJavascript("window.__kuroganeClipboard && window.__kuroganeClipboard.take($value, $secret)", null)
+      }
+    }
+  }
+
   /** A button outside the app was pressed. The actions are MusicService's own. */
   internal fun musicCommand(action: String, position: Long) {
     runOnUiThread {
@@ -245,6 +265,7 @@ class MainActivity : TauriActivity() {
   }
 
   companion object {
+    private const val CLIPBOARD_LIMIT = 5000
     private const val STATE_ORIENTATION_BEFORE_PLAYER_FULLSCREEN =
       "orientation_before_player_fullscreen"
   }
@@ -293,6 +314,9 @@ class PlayerUiBridge(private val activity: MainActivity) {
 
   @JavascriptInterface
   fun askForIsland() = activity.askForIsland()
+
+  @JavascriptInterface
+  fun readClipboard() = activity.readClipboard()
 
   @JavascriptInterface
   fun leaveWithMusic(): Boolean = activity.leaveWithMusic()

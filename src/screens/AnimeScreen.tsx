@@ -3,6 +3,7 @@ import EpisodeCard from "../components/EpisodeCard";
 import { Icon } from "../components/Icon";
 import { Img } from "../components/Img";
 import { readProgress, setEpisodeManualWatched } from "../lib/api";
+import { cleanSearchText } from "../lib/search-text";
 import { usePersonalLibrary } from "../lib/use-personal-library";
 import { CardGrid, ErrorState } from "../components/Catalog";
 import { AnimeSkeleton } from "./ScreenStates";
@@ -94,7 +95,7 @@ export default function AnimeScreen({
   const mediaKind = data?.kind ?? "anime";
   const seasons = data?.seasons ?? [];
   const selectedSeason = seasons.find((season) => season.id === selectedSeasonId) ?? seasons[0];
-  const normalizedQuery = episodeQuery.trim().toLocaleLowerCase();
+  const normalizedQuery = cleanSearchText(episodeQuery).toLocaleLowerCase();
   const filteredEpisodes = useMemo(() => {
     const episodes = mediaKind === "series" && selectedSeason
       ? selectedSeason.episodes

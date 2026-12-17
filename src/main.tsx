@@ -1,7 +1,9 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import PhoneKeyboard from "./components/PhoneKeyboard";
 import { installerInfo } from "./lib/installer";
+import { IS_MOBILE } from "./lib/platform";
 import InstallerScreen from "./screens/InstallerScreen";
 import { installNativeContextMenuGuard } from "./lib/native-context-menu";
 import { lockProfileForNewSession, splitSharedProfileData } from "./lib/accounts";
@@ -48,6 +50,7 @@ async function start(): Promise<void> {
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
       {installerMode ? <InstallerScreen mode={installerMode} /> : <App />}
+      {IS_MOBILE && <PhoneKeyboard />}
     </React.StrictMode>,
   );
   playSplash?.();
