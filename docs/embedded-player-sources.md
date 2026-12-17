@@ -35,8 +35,8 @@ The last group is the set of third-party hosts TopCinema uses for its
 ArabSeed and Ahwak TV (`see.php`) add their own server hosts, such as
 `vidmoly.org`, `playmogo.com`, `1vid.xyz` and `send.now`, and Qissat Eshq adds
 `arabhd.onl`, `arabveturk.com`, `extreamnow.org` and `iplayerhls.com`. Its
-Dailymotion copies may play only on Dailymotion's own site, so the app links to
-them and never embeds them. The authoritative
+Dailymotion copies may play only on Dailymotion's own site, so the app
+leaves them out. The authoritative
 lists are `embedded_player_provider` in Rust and `EMBEDDED_PLAYER_HOSTS` in
 the webview.
 

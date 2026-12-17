@@ -31,7 +31,6 @@ const ICONS = {
   "delete": "delete-2-fill",
   "download": "download-2-fill",
   "emoji": "emoji-line",
-  "external": "external-link-line",
   "eye": "eye-2-line",
   "eye-off": "eye-2-off-line",
   "flag": "flag-1-fill",

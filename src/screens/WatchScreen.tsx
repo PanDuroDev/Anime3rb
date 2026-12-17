@@ -1,11 +1,10 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Player from "../components/player/Player";
 import EpisodeCard, { episodeTitle } from "../components/anime/EpisodeCard";
 import EpisodeDownloadButton from "../components/anime/EpisodeDownloadButton";
 import { Icon } from "../ui/Icon";
 import { canMove } from "../lib/motion";
-import { readProgress, setEpisodeManualWatched, type Anime, type Episode, type ExternalPage } from "../lib/api";
+import { readProgress, setEpisodeManualWatched, type Anime, type Episode } from "../lib/api";
 import { armEpisodeAutoplay } from "../lib/episode-autoplay";
 import { canonicalWorkIdFromMetadata, type ProgressIdentityFields } from "../lib/media-identity";
 import { BackButton } from "../ui/Button";
@@ -34,23 +33,6 @@ function progressIdentityFor(
   };
 }
 
-/** Opens the video's copy on a site that does not let it play anywhere else. */
-function ExternalPageButton({ page }: { page: ExternalPage | null }) {
-  if (!page) return null;
-  const label = `Watch on ${page.name}`;
-  return (
-    <button
-      type="button"
-      className="music-control is-small watch-external"
-      aria-label={label}
-      title={label}
-      onClick={() => void openUrl(page.url)}
-    >
-      <Icon name="external" size={20} />
-    </button>
-  );
-}
-
 const normalizeEpisodeNumberQuery = (query: string) => westernDigits(query).trim();
 
 export type WatchScreenProps = {
@@ -74,7 +56,6 @@ export default function WatchScreen({
   const data = state.status === "success" ? state.data : null;
   const [side, setSide] = useState<HTMLDivElement | null>(null);
   const [episodeQuery, setEpisodeQuery] = useState("");
-  const [externalPage, setExternalPage] = useState<ExternalPage | null>(null);
   const [progressRevision, setProgressRevision] = useState(0);
   // The player saves every few seconds; re-reading all progress and
   // re-rendering the whole page each time was wasted work. Sidebar progress
@@ -176,7 +157,6 @@ export default function WatchScreen({
             <span>Movie</span>
           </div>
           <EpisodeDownloadButton anime={data} episode={playbackEpisode} />
-          <ExternalPageButton page={externalPage} />
         </div>
         <div className="watch-layout">
           <div className="watch-main">
@@ -190,7 +170,6 @@ export default function WatchScreen({
               progressName={data.name}
               progressIdentity={progressIdentityFor(data, playbackEpisode)}
               onProgressSaved={onProgressSaved}
-              onExternalPage={setExternalPage}
             />
           </div>
         </div>
@@ -226,7 +205,6 @@ export default function WatchScreen({
           <span>{episodeTitle(current.name, current.number)}</span>
         </div>
         <EpisodeDownloadButton anime={data} episode={current} />
-        <ExternalPageButton page={externalPage} />
         <nav className="watch-nav" aria-label="Episode navigation">
           <button className="ghost" type="button" disabled={!previous || !onSelectEpisode} onClick={() => {
             if (!previous) return;
@@ -258,7 +236,6 @@ export default function WatchScreen({
             onNext={(item) => selectEpisode(item.number, item.seasonNumber)}
             progressIdentity={progressIdentityFor(data, current)}
             onProgressSaved={onProgressSaved}
-            onExternalPage={setExternalPage}
           />
           <section className="watch-details" aria-labelledby="watch-details-heading">
             <h2 id="watch-details-heading">About this anime</h2>

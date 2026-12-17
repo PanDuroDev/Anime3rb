@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  type ExternalPage,
   Cue,
   Episode,
   type AutoSkipRange,
@@ -123,8 +122,6 @@ type Props = {
   isMediaOnly?: boolean;
   progressName?: string;
   progressIdentity?: ProgressIdentityFields;
-  /** Told of the open episode's copy on another site, or null when it has none. */
-  onExternalPage?: (page: ExternalPage | null) => void;
 };
 
 type CinemaFullscreenSnapshot = {
@@ -178,7 +175,6 @@ export default function Player({
   next,
   onNext,
   onProgressSaved,
-  onExternalPage,
   isMediaOnly = false,
   progressName,
   progressIdentity,
@@ -953,9 +949,6 @@ export default function Player({
       if (cueLoadingFor.current === episodeUrl) cueLoadingFor.current = null;
     }
   }, [data, cues.length, url, isLoadedEpisode, isCurrentEpisode, updateArtworkForEpisode]);
-
-  const externalPage = data?.external ?? null;
-  useEffect(() => onExternalPage?.(externalPage), [externalPage, onExternalPage]);
 
   useEffect(() => {
     if (data && isLoadedEpisode(url)) void ensureCues();

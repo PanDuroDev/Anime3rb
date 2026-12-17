@@ -15,7 +15,7 @@
 //!   ids, so the player page itself is never opened.
 //!
 //! Some episodes also have a copy on Dailymotion whose owner allows it only on
-//! Dailymotion's own site. The app does not play it; it links to its page.
+//! Dailymotion's own site, so it is left out.
 //!
 //! The provider is on by default; `ANIME3RB_ENABLE_QESSET_PROVIDER=0` hides it.
 
@@ -26,7 +26,7 @@ use crate::providers::{
 };
 use crate::scrape::parsing::sources::{PlaybackTarget, Source};
 use crate::scrape::parsing::urls::plain_https;
-use crate::scrape::{Anime, Card, Episode, EpisodeData, ExternalPage, Home, Rail, Season};
+use crate::scrape::{Anime, Card, Episode, EpisodeData, Home, Rail, Season};
 use base64::Engine;
 use dom_query::{Document, Selection};
 use std::collections::{BTreeMap, HashSet};
@@ -368,17 +368,6 @@ fn sources_of(servers: &[Server]) -> Vec<Source> {
     sources
 }
 
-/// The title's copy on Dailymotion, for the browser.
-fn dailymotion(servers: &[Server]) -> Option<ExternalPage> {
-    servers
-        .iter()
-        .find(|server| server.name == "dailymotion" && video_id(&server.id))
-        .map(|server| ExternalPage {
-            name: "Dailymotion".to_owned(),
-            url: format!("https://www.dailymotion.com/video/{}", server.id),
-        })
-}
-
 async fn fetch(page: &Page) -> Result<String, String> {
     let url = reqwest::Url::parse(&page.url()).map_err(|_| "Unsupported Qissat Eshq URL".to_owned())?;
     SITE.get(&url).await
@@ -515,7 +504,6 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
         thumbs: String::new(),
         thumbnail_page: String::new(),
         transcript: None,
-        external: dailymotion(&servers),
     })
 }
 
@@ -727,9 +715,6 @@ mod tests {
         assert_eq!(hosts, ["arabhd.onl", "arabveturk.com"]);
         assert_eq!(sources[0].src, "https://arabhd.onl/embed-udz30nshnq6g.html");
         assert_eq!(sources[0].referer.as_deref(), Some("https://qesen.net/"));
-        // Dailymotion is a link for the browser, never a source.
-        let external = dailymotion(&servers).expect("a Dailymotion page");
-        assert_eq!(external.url, "https://www.dailymotion.com/video/k7kpWulzRmf6jBvkUhF");
     }
 
     #[test]
@@ -754,7 +739,6 @@ mod tests {
         ]);
         let urls: Vec<&str> = found.iter().map(|source| source.src.as_str()).collect();
         assert_eq!(urls, ["https://arabhd.onl/embed-xh0d0e7gc208.html", "https://ok.ru/videoembed/18187719019009"]);
-        assert!(dailymotion(&[server("dailymotion", "x/../y")]).is_none());
         assert!(servers("<a href='https://qesen.net/watch?post=%%%'>x</a>").is_err());
         assert!(servers("<p>soon</p>").is_err());
     }

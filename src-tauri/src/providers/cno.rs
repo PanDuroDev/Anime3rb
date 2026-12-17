@@ -841,7 +841,6 @@ async fn fetch_episode(url: &str) -> Result<EpisodeData, String> {
         poster,
         thumbs: String::new(),
         thumbnail_page: String::new(),
-        external: None,
         transcript: None,
     })
 }

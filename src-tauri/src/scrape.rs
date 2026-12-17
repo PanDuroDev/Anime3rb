@@ -223,15 +223,6 @@ pub struct EpisodeData {
     pub thumbnail_page: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transcript: Option<Transcript>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub external: Option<ExternalPage>,
-}
-
-/// A copy of the video that plays only on its own site, opened in the browser.
-#[derive(Debug, PartialEq, Eq, Serialize)]
-pub struct ExternalPage {
-    pub name: String,
-    pub url: String,
 }
 
 #[derive(Serialize)]
@@ -2658,7 +2649,6 @@ async fn anime3rb_episode(app: AppHandle, url: String) -> Result<EpisodeData, St
         poster: thumbnails.poster,
         thumbs: thumbnails.thumbs,
         thumbnail_page: player_url,
-        external: None,
         transcript,
     })
 }

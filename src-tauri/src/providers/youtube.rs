@@ -534,7 +534,6 @@ fn episode_data(url: &str) -> Result<EpisodeData, String> {
         poster: format!("https://i.ytimg.com/vi/{video}/hqdefault.jpg"),
         thumbs: String::new(),
         thumbnail_page: String::new(),
-        external: None,
         transcript: None,
     })
 }

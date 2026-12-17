@@ -146,10 +146,7 @@ export type EpisodeData = {
   thumbs: string;
   thumbnail_page: string;
   transcript?: Transcript | null;
-  /** A copy of the video that plays only on its own site. */
-  external?: ExternalPage | null;
 };
-export type ExternalPage = { name: string; url: string };
 export type ThumbnailData = { poster: string; thumbs: string };
 export type AutoSkipRange = { start: number; end: number; kind: "opening" | "ending" };
 export type Skips = {
