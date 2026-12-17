@@ -1,8 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.2.1 — 2026-12-17
 
+- **The app opens faster:** Home shows what it showed last time, then swaps in the new answer. If the provider doesn't answer, it stays, with a Try again button. The first start after the update still waits for the provider.
+  - Latest episodes and the catalogue load side by side, and a shelf shows the titles already known to be suitable while the rest are checked.
+- **Less to download:** posters and music covers are kept on the device for up to 30 days (96 MB on computers, 48 MB on phones), and title details and episode pictures for a day. The list of titles is downloaded once per start instead of five times.
+- **Lighter on memory:** posters in memory are limited by size, and HLS videos keep the last 90 seconds watched, or 30 on phones. Rewinding further downloads that part again.
 - **Simpler opening animation:** one pen draws the mark in a single line, and the play button follows. It is shorter than before. Pull to refresh draws the mark the same way, as far as you pull.
+- **TopCinema** works again at its new address. History, favourites, the watchlist and downloads saved under its old addresses still open and keep their place.
+- **Sorting on Anime3rb:** Home has Top rated and New releases again, and choosing a sort direction in Browse works.
+- A poster that fails to load is tried twice, instead of without end.
+- Covers of episodes downloaded from providers other than Anime3rb are saved with them.
+- [GitHub release](https://github.com/PanDuroDev/Kurogane/releases/tag/v1.2.1)
 
 ## 1.2.0 — 2026-12-17
 
