@@ -41,6 +41,7 @@ import {
 } from "../../lib/playback-speed";
 import { usePlayerMediaLifecycle } from "../../lib/use-player-media-lifecycle";
 import { EmbeddedPlayer } from "./EmbeddedPlayer";
+import { YouTubeVideo, youTubeControlsStay } from "./YouTubeVideo";
 
 import {
   IS_DESKTOP,
@@ -51,6 +52,7 @@ import {
   writeDesktopHaloPreference,
 } from "../../lib/ambient";
 import { readAutoNextPreference } from "../../lib/auto-next";
+import { readYouTubeControlsPreference } from "../../lib/youtube-controls";
 import { armEpisodeAutoplay } from "../../lib/episode-autoplay";
 import {
   autoSkipRangeKey,
@@ -258,6 +260,10 @@ export default function Player({
   const handledEndedEpisodeRef = useRef<string | null>(null);
   const glow = useRef<HTMLCanvasElement | null>(null);
 
+  const [youtubeControls] = useState(readYouTubeControlsPreference);
+  /** The episode that went back to YouTube's own controls. */
+  const [youtubeTrouble, setYouTubeTrouble] = useState("");
+
   const media = usePlayerMediaLifecycle({
     video,
     url,
@@ -267,11 +273,13 @@ export default function Player({
     progressName,
     progressIdentity,
     providerId: progressIdentity?.providerId ?? "anime3rb",
+    youtubeInApp: youtubeControls && youtubeTrouble !== url && !youTubeControlsStay(),
     onProgressSaved,
   });
   const {
     data,
     current,
+    inAppYouTube = false,
     error,
     reloadEpisode = () => {},
     playbackMessage,
@@ -307,7 +315,7 @@ export default function Player({
     seekDrag.current = false;
     setSeekPreview(null);
   }, [url, source]);
-  const isEmbeddedSource = current?.target?.type === "embed";
+  const isEmbeddedSource = current?.target?.type === "embed" && !inAppYouTube;
   const pipPlatformSupported = IS_DESKTOP && !window.Anime3rbAndroid;
   const playerTrackProviderId = progressIdentity?.providerId ?? "anime3rb";
   const serverOptions = useMemo(
@@ -336,7 +344,7 @@ export default function Player({
     if (!tracks) return [];
     return Array.from(tracks).filter((track) => track.id !== "anime3rb-external-subtitle-track"
       && (track.kind === "subtitles" || track.kind === "captions"));
-  }, [trackListVersion, url, source, sourceRetryKey, hlsSubtitleTracks]);
+  }, [trackListVersion, url, source, sourceRetryKey, inAppYouTube, hlsSubtitleTracks]);
 
   const nativeAudioTrackList = (video.current as (HTMLVideoElement & {
     audioTracks?: NativeAudioTrackList;
@@ -424,7 +432,7 @@ export default function Player({
       audioTracks?.removeEventListener?.("change", refresh);
       node.removeEventListener("loadedmetadata", refresh);
     };
-  }, [url, source, sourceRetryKey, isEmbeddedSource]);
+  }, [url, source, sourceRetryKey, isEmbeddedSource, inAppYouTube]);
 
   useEffect(() => {
     const preferences = readTrackPreferences(playerTrackProviderId);
@@ -618,7 +626,7 @@ export default function Player({
       node.removeEventListener("play", onPlay);
       node.removeEventListener("ended", onEnded);
     };
-  }, [url, source, sourceRetryKey, sleepKey, advanceAfterEnd, isCurrentEpisode, isLoadedEpisode]);
+  }, [url, source, sourceRetryKey, inAppYouTube, sleepKey, advanceAfterEnd, isCurrentEpisode, isLoadedEpisode]);
 
   // Playback speed is scoped to this Player session and resets only for a new episode.
   useEffect(() => {
@@ -639,7 +647,7 @@ export default function Player({
     }
 
     setPlaybackSpeedError("");
-  }, [playbackRate, source, sourceRetryKey]);
+  }, [playbackRate, source, sourceRetryKey, inAppYouTube]);
 
   const ended = Boolean(video.current?.ended);
   latestLocked.current = locked;
@@ -647,7 +655,7 @@ export default function Player({
   latestPlaying.current = playing;
   // A maximized window leaves the halo off-screen, so it would decode a
   // second video for nothing.
-  const glowOn = IS_DESKTOP && !windowMaximized && shouldGlow(desktopHalo, Boolean(current), fullscreen, theater);
+  const glowOn = IS_DESKTOP && !windowMaximized && shouldGlow(desktopHalo, Boolean(current) && !inAppYouTube, fullscreen, theater);
 
   const restoreCinemaFullscreen = useCallback(async () => {
     const snapshot = cinemaFullscreenSnapshot.current;
@@ -776,7 +784,8 @@ export default function Player({
   useEffect(() => {
     const canvas = glow.current;
     const node = video.current;
-    if (!ambient || !canvas || !node) return;
+    // YouTube's picture belongs to its own frame and cannot be copied.
+    if (!ambient || !canvas || !node || inAppYouTube) return;
     const context = canvas.getContext("2d");
     if (!context) return;
     // Phones blur the tiny 32x18 frame here, in the canvas, and the browser
@@ -808,7 +817,7 @@ export default function Player({
     paint();
     const timer = window.setInterval(paint, GLOW_PAINT_MS);
     return () => window.clearInterval(timer);
-  }, [ambient, url, source, sourceRetryKey]);
+  }, [ambient, url, source, sourceRetryKey, inAppYouTube]);
 
   // Show or hide the desktop halo. It is created from the frontend because
   // building a window inside a Rust command deadlocks the UI thread.
@@ -1021,7 +1030,7 @@ export default function Player({
 
     node.addEventListener("timeupdate", onTimeUpdate);
     return () => node.removeEventListener("timeupdate", onTimeUpdate);
-  }, [url, source, sourceRetryKey, autoRanges, isLoadedEpisode, isCurrentEpisode, setTime]);
+  }, [url, source, sourceRetryKey, inAppYouTube, autoRanges, isLoadedEpisode, isCurrentEpisode, setTime]);
 
   useEffect(() => {
     const node = video.current;
@@ -1109,7 +1118,7 @@ export default function Player({
       node.removeEventListener("leavepictureinpicture", onLeave);
       node.removeEventListener("loadedmetadata", restorePictureInPicture);
     };
-  }, [url, source, sourceRetryKey, current?.src, isEmbeddedSource, pipPlatformSupported]);
+  }, [url, source, sourceRetryKey, current?.src, isEmbeddedSource, inAppYouTube, pipPlatformSupported]);
 
   // Next is based on the actual media duration, never on external AniSkip ED metadata.
   const nextAt = Math.max(0, duration - 20);
@@ -1859,6 +1868,18 @@ export default function Player({
             if (state === "ended") advanceEmbeddedEpisode();
           }}
         />
+      ) : inAppYouTube && current?.target?.type === "embed" ? (
+        <YouTubeVideo
+          key={`${url}:${source}:${sourceRetryKey}`}
+          ref={video}
+          url={current.target.url}
+          title={isMediaOnly ? animeName : `${animeName}, episode ${episode.number}`}
+          poster={data?.poster}
+          onToggle={() => {
+            if (!latestLocked.current && pointerType.current !== "touch") toggle();
+          }}
+          onTrouble={() => setYouTubeTrouble(url)}
+        />
       ) : (
         <video
           // PiP belongs to the media element. Keep it stable across source
@@ -2232,7 +2253,7 @@ export default function Player({
             >
               {settingsPage === "main" ? (
                 <>
-                  <button
+                  {!inAppYouTube && <button
                     className="option cinematic-option"
                     type="button"
                     role="switch"
@@ -2246,8 +2267,8 @@ export default function Player({
                   >
                     <span>Cinematic light</span>
                     <ToggleSwitch on={ambientOn} />
-                  </button>
-                  {IS_DESKTOP && (
+                  </button>}
+                  {IS_DESKTOP && !inAppYouTube && (
                     <button
                       className="option cinematic-option"
                       type="button"

@@ -48,6 +48,8 @@ import {
   recordSourceFailure,
   shouldRefreshSources,
 } from "./source-refresh-policy";
+import { isAllowedEmbeddedPlayerTarget } from "./embedded-player";
+import { YouTubeMedia } from "./youtube-media";
 
 /** Shown while falling back; cleared once the next source is ready. */
 const SOURCE_FALLBACK_MESSAGE = "This source failed. Trying another server or quality…";
@@ -76,6 +78,8 @@ type PlayerMediaLifecycleOptions = {
   progressName?: string;
   progressIdentity?: ProgressIdentityFields;
   providerId?: string;
+  /** The app's own controls work YouTube's episodes (YouTubeVideo), not YouTube's. */
+  youtubeInApp?: boolean;
   onProgressSaved: () => void;
 };
 
@@ -109,6 +113,8 @@ export type PlayerHlsLevel = {
 export type PlayerMediaLifecycle = {
   data: EpisodeData | null;
   current: EpisodeData["sources"][number] | undefined;
+  /** `video` is a YouTube player that answers like a <video> (lib/youtube-media.ts). */
+  inAppYouTube: boolean;
   error: string;
   reloadEpisode: () => void;
   playbackMessage: string;
@@ -155,6 +161,7 @@ export function usePlayerMediaLifecycle({
   progressName,
   progressIdentity,
   providerId,
+  youtubeInApp = false,
   onProgressSaved,
 }: PlayerMediaLifecycleOptions): PlayerMediaLifecycle {
   const accountIdRef = useRef(getCurrentAccountId());
@@ -247,6 +254,8 @@ export function usePlayerMediaLifecycle({
   const playingRef = useRef(playing);
   playingRef.current = playing;
   const current = data?.sources[source];
+  const inAppYouTube = youtubeInApp && current?.target?.type === "embed" &&
+    current.target.provider === "youtube" && isAllowedEmbeddedPlayerTarget(current.target);
 
   const sleep = useSleep();
   // What is heard: the user's own volume, or less while Sleep mode lowers it.
@@ -537,11 +546,16 @@ export function usePlayerMediaLifecycle({
   }, []);
 
   const selectHlsLevel = useCallback((index: number) => {
+    if (video.current instanceof YouTubeMedia) {
+      video.current.quality = video.current.qualities[index]?.name ?? "auto";
+      setHlsLevel(index);
+      return;
+    }
     const activeHls = hlsRef.current;
     if (!activeHls) return;
     activeHls.currentLevel = index;
     setHlsLevel(activeHls.currentLevel);
-  }, []);
+  }, [video]);
 
   // A file played through the app's stream protocol drops when one of its
   // byte-range requests fails upstream (a CDN backend resetting, a slow
@@ -811,7 +825,7 @@ export function usePlayerMediaLifecycle({
     setHlsSubtitleTracks([]);
 
     const playbackTarget = resolvePlaybackTarget(current);
-    if (current.target?.type === "embed") {
+    if (current.target?.type === "embed" && !inAppYouTube) {
       embedHandoffRef.current = { url, position: null, playing: false };
       activeSourceRef.current = source;
       activeSourceUrlRef.current = current.src;
@@ -832,7 +846,7 @@ export function usePlayerMediaLifecycle({
       setPlaybackMessage("");
       return;
     }
-    if (!playbackTarget || playbackTarget.type !== "direct") {
+    if (!inAppYouTube && playbackTarget?.type !== "direct") {
       setBuffering(false);
       setPlaybackMessage("This video source is invalid. Select another source.");
       return;
@@ -880,7 +894,7 @@ export function usePlayerMediaLifecycle({
 
     setHlsLevels([]);
     setHlsLevel(-1);
-    const kind = classifyPlaybackSource(sourceData);
+    const kind = inAppYouTube ? "youtube" : classifyPlaybackSource(sourceData);
     const hasRequestOverrides = hasPlaybackRequestOverrides(sourceData);
     if (kind === "dash") {
       setBuffering(false);
@@ -1057,7 +1071,7 @@ export function usePlayerMediaLifecycle({
         hlsRef.current = null;
       }
     };
-  }, [current, source, url, sourceRetryKey, requestPlay, clearStalledTimer, video, failSource]);
+  }, [current, source, url, sourceRetryKey, inAppYouTube, requestPlay, clearStalledTimer, video, failSource]);
 
   useEffect(() => {
     const node = video.current;
@@ -1260,6 +1274,12 @@ export function usePlayerMediaLifecycle({
       if (!isCurrentSource()) return;
       syncVolume();
     };
+    const onQualities = () => {
+      if (!(node instanceof YouTubeMedia)) return;
+      setHlsLevels(node.qualities.map(({ height }, index) => ({ index, height, label: `${height}p` })));
+      setHlsLevel(node.qualities.findIndex(({ name }) => name === node.quality));
+    };
+    node.addEventListener("qualitychange", onQualities);
     node.addEventListener("loadedmetadata", onMeta);
     node.addEventListener("durationchange", onDuration);
     node.addEventListener("seeking", onSeeking);
@@ -1280,6 +1300,7 @@ export function usePlayerMediaLifecycle({
     window.addEventListener("pagehide", saveCurrentPosition);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      node.removeEventListener("qualitychange", onQualities);
       node.removeEventListener("loadedmetadata", onMeta);
       node.removeEventListener("durationchange", onDuration);
       node.removeEventListener("seeking", onSeeking);
@@ -1301,7 +1322,7 @@ export function usePlayerMediaLifecycle({
       document.removeEventListener("visibilitychange", onVisibility);
       clearStalledTimer();
     };
-  }, [url, source, sourceRetryKey, save, failSource, clearStalledTimer, video]);
+  }, [url, source, sourceRetryKey, inAppYouTube, save, failSource, clearStalledTimer, video]);
 
   const toggle = useCallback(() => {
     const node = video.current;
@@ -1429,7 +1450,7 @@ export function usePlayerMediaLifecycle({
     };
     move();
     if (step < steps) fadeTimer.current = window.setInterval(move, SLEEP_FADE_STEP_MS);
-  }, [url, source, sourceRetryKey, volume, output, muted, video, stopFade, writeVolume]);
+  }, [url, source, sourceRetryKey, inAppYouTube, volume, output, muted, video, stopFade, writeVolume]);
 
   useEffect(() => () => {
     stopFade();
@@ -1458,6 +1479,7 @@ export function usePlayerMediaLifecycle({
   return {
     data,
     current,
+    inAppYouTube,
     error,
     reloadEpisode,
     playbackMessage,

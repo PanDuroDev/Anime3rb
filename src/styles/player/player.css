@@ -198,7 +198,9 @@ html[data-anime3rb-cinema="true"] .watch-details {
 .player.theater video { clip-path: inset(0); }
 
 .player:not(.is-playing) video,
-.player.is-buffering video {
+.player.is-buffering video,
+.player:not(.is-playing) .player-youtube > *,
+.player.is-buffering .player-youtube:not(.is-ad) > * {
   filter: blur(6px);
 }
 
@@ -350,6 +352,40 @@ html[data-anime3rb-cinema="true"] .watch-details {
   border: 0;
   border-radius: inherit;
   background: var(--black);
+}
+
+/* YouTube's player under the app's controls: presses are the app's, except on an
+   advertisement, which has buttons of its own. */
+.player .player-youtube {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--black);
+  touch-action: none;
+}
+
+.player .player-youtube iframe,
+.player .player-youtube img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.player .player-youtube.is-ad iframe { pointer-events: auto; }
+.player:has(.player-youtube.is-ad) .controls { pointer-events: none; }
+.player:has(.player-youtube.is-ad) .controls .row { pointer-events: auto; }
+
+.player:has(.player-youtube.is-ad) .center,
+.player:has(.player-youtube.is-ad) .controls .pills,
+.player:has(.player-youtube.is-ad) .controls .seek-wrap {
+  display: none;
 }
 
 .player.is-embedded .center,
@@ -1144,7 +1180,11 @@ html[data-anime3rb-cinema="true"] .watch-details {
 .player:fullscreen .player-embed,
 .player:-webkit-full-screen .player-embed,
 .player.is-native-fullscreen .player-embed,
-.player.theater .player-embed {
+.player.theater .player-embed,
+.player:fullscreen .player-youtube,
+.player:-webkit-full-screen .player-youtube,
+.player.is-native-fullscreen .player-youtube,
+.player.theater .player-youtube {
   border-radius: 0;
 }
 

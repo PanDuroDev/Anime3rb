@@ -207,7 +207,7 @@ downloaded only in the free qualities a provider offers, and servers that encryp
 | Akwam | Movies and series | App player |
 | ArabSeed | Movies and series | App player |
 | Ahwak TV | Series, movies and anime | App player where the server allows it, otherwise its embedded player |
-| YouTube | Turkish, Syrian, Lebanese and Egyptian series from their official channels | YouTube's own player |
+| YouTube | Turkish, Syrian, Lebanese and Egyptian series from their official channels | YouTube's own player, or the app's controls over it (a switch in Settings) |
 
 Setting `ANIME3RB_ENABLE_<CNO|TOPCINEMA|AKWAM|ARABSEED|WYN|YOUTUBE>_PROVIDER=0` hides one (`WYN` is Ahwak TV).
 
