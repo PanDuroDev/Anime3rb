@@ -1,0 +1,372 @@
+/* ---------- Episodes ----------
+   Everything about the episode lists is here: the tiles on a title's page,
+   which look and move like Home's cards, and the rows beside the player,
+   which look like the Music page's song rows. */
+
+/* ── On a title's page ──────────────────────────────────────────────────── */
+.episodes {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.episodes-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 16px;
+}
+.episodes-toolbar .section-head { align-items: center; gap: 10px; margin: 0; }
+.episodes-toolbar .section-head h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+:is(.episodes-toolbar, .anime-themes, .watch-side) .count {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+html body .anime-page .season-select { display: flex; min-width: 150px; }
+html body .anime-page .season-select .browse-select-menu { inset-inline: auto 0; min-width: 100%; }
+
+.episode-search { display: flex; flex: 0 1 300px; min-width: min(100%, 220px); }
+html body :is(.episode-search, .side-episode-search) input {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  outline: none;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text);
+  font-size: 13px;
+}
+html body :is(.episode-search, .side-episode-search) input::placeholder { color: var(--muted); }
+html body :is(.episode-search, .side-episode-search) input:focus {
+  box-shadow:
+    inset 0 0 0 .5px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.ep-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 208px), 1fr));
+  gap: 14px;
+}
+
+/* ── Shared by tiles and rows ───────────────────────────────────────────── */
+.ep-card { position: relative; min-width: 0; }
+.ep-card-play {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+}
+.ep-thumb {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: var(--soft);
+}
+.ep-artwork { position: absolute; inset: 0; display: block; }
+.ep-artwork > *,
+.ep-artwork-fallback img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.image-fallback.ep-artwork-fallback { background: linear-gradient(145deg, #262626, #111 72%); }
+.ep-artwork-image { opacity: 0; transition: opacity var(--motion-medium) ease; }
+.ep-artwork-image.is-loaded { opacity: 1; }
+/* A hairline above the artwork, as on every card. */
+.ep-thumb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .16);
+  pointer-events: none;
+}
+:root[data-theme="light"] .ep-thumb::after { box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .12); }
+.ep-card.is-watched .ep-artwork { filter: brightness(.62) saturate(.8); }
+
+/* How far it was watched. */
+.ep-bar {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  height: 3px;
+  background: rgba(255, 255, 255, .28);
+}
+.ep-bar i { display: block; height: 100%; background: var(--accent); }
+
+.ep-play-glyph {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: auto;
+  border-radius: 50%;
+  background: rgba(30, 30, 34, .68);
+  color: #fff;
+  opacity: 0;
+  transform: scale(.85);
+  transition: opacity .2s, transform .25s var(--spring);
+  pointer-events: none;
+}
+.ep-play-glyph svg { margin-inline-start: 2px; }
+.ep-card-play:focus-visible .ep-play-glyph { opacity: 1; transform: none; }
+
+.ep-text { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
+.ep-num { color: inherit; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+.ep-name { flex: 0 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ep-note { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* What the episode adapts: a coloured word, not a box. */
+.filler-tag { font-weight: 600; white-space: nowrap; }
+.filler-tag.is-canon { color: #86efac; }
+.filler-tag.is-anime-canon { color: #5eead4; }
+.filler-tag.is-mixed { color: #fde047; }
+.filler-tag.is-filler { color: #fbbf24; }
+.filler-tag.is-disputed { color: #fca5a5; }
+:root[data-theme="light"] .ep-card.is-sidebar .filler-tag { filter: brightness(.5) saturate(1.6); }
+
+/* The watched button: an empty ring, or a filled disc with a tick. */
+html body .ep-card .ep-status-toggle {
+  --size: 26px;
+  position: absolute;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  min-width: var(--size);
+  height: var(--size);
+  min-height: var(--size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(30, 30, 34, .5);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .75);
+  color: #fff;
+  transition: opacity .15s, background-color .15s, box-shadow .15s;
+}
+/* A finger needs more room than the drawn circle. */
+.ep-status-toggle::before { content: ""; position: absolute; inset: -10px; }
+.ep-status-toggle svg { width: 14px; height: 14px; opacity: 0; transition: opacity .15s; }
+.ep-status-toggle:is(:hover, :focus-visible, .is-watched) svg { opacity: 1; }
+.ep-status-toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+html body .ep-card .ep-status-toggle.is-watched { background: var(--accent); box-shadow: none; }
+.ep-status-toggle.is-watched svg { animation: nav-pop 440ms var(--spring); }
+
+/* ── Tiles ──────────────────────────────────────────────────────────────── */
+.ep-card.is-grid {
+  border-radius: 12px;
+  transition: transform var(--motion-medium) var(--ease-out);
+}
+.ep-card.is-grid .ep-card-play { border-radius: 12px; }
+.ep-card.is-grid .ep-thumb {
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .18), 0 6px 16px rgba(0, 0, 0, .18);
+  transition: box-shadow var(--motion-medium) ease;
+}
+.ep-card.is-grid .ep-thumb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(to top, rgba(0, 0, 0, .82) 0%, rgba(0, 0, 0, .5) 30%, rgba(0, 0, 0, .12) 56%, transparent 74%);
+}
+.ep-card.is-grid .ep-text {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  gap: 2px 8px;
+  padding: 12px;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+  pointer-events: none;
+}
+.ep-card.is-grid .ep-num { font-size: 14px; }
+.ep-card.is-grid .ep-name { order: 1; color: rgba(255, 255, 255, .78); font-size: 12px; }
+.ep-card.is-grid .ep-note { margin-inline-start: auto; color: rgba(255, 255, 255, .78); font-size: 12px; }
+.ep-card.is-grid .filler-tag {
+  order: -1;
+  flex: 0 0 auto;
+  margin-block-end: 2px;
+  margin-inline-end: 100%;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(40, 40, 44, .62);
+  font-size: 11px;
+  line-height: 1.2;
+  text-shadow: none;
+}
+html body .ep-card.is-grid .ep-status-toggle { inset-block-start: 9px; inset-inline-end: 9px; }
+.ep-card.is-grid .ep-card-play:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  outline-offset: 3px;
+}
+.ep-card.is-grid:has(.ep-card-play:active) { transform: scale(.98); }
+@media (hover: hover) and (pointer: fine) {
+  .ep-card.is-grid:hover { z-index: 1; transform: translateY(-3px) scale(1.02); }
+  .ep-card.is-grid:hover .ep-thumb { box-shadow: 0 2px 4px rgba(0, 0, 0, .2), 0 14px 30px rgba(0, 0, 0, .32); }
+  .ep-card.is-grid:hover:has(.ep-card-play:active) { transform: scale(.98); }
+  .ep-card:hover .ep-play-glyph { opacity: 1; transform: none; }
+  html body .ep-card:not(:hover, :focus-within) .ep-status-toggle:not(.is-watched) { opacity: 0; }
+}
+
+/* ── Beside the player ──────────────────────────────────────────────────── */
+html body .watch-side {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  box-shadow: inset 0 0 0 .5px var(--line);
+}
+.watch-side > .section-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 12px 8px 14px;
+}
+.watch-side > .section-head h2 { flex: 0 0 auto; font-size: 15px; font-weight: 700; }
+.side-episode-search { display: flex; flex: 0 1 132px; min-width: 0; margin-inline-start: auto; }
+.side-episode-empty { padding: 28px 14px; color: var(--muted); font-size: 13px; text-align: center; }
+.side-list {
+  display: grid;
+  /* Rows keep their own height; a lone episode must not stretch to fill the list. */
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 6px 6px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.side-list::-webkit-scrollbar { display: none; }
+
+/* Off-screen rows are not laid out. */
+.ep-card.is-sidebar {
+  border-radius: 10px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+  transition: background-color .15s;
+}
+.ep-card.is-sidebar .ep-card-play {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 46px 6px 6px;
+  border-radius: 10px;
+}
+.ep-card.is-sidebar .ep-card-play:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 80%, transparent);
+  outline-offset: -2px;
+}
+.ep-card.is-sidebar .ep-thumb { flex: 0 0 106px; border-radius: 8px; }
+.ep-card.is-sidebar .ep-text { flex: 1 1 0; gap: 1px 8px; }
+.ep-card.is-sidebar .ep-num { flex: 0 0 100%; font-size: 13.5px; }
+.ep-card.is-sidebar :is(.ep-name, .ep-note, .filler-tag) { font-size: 12.5px; line-height: 1.35; }
+.ep-card.is-sidebar :is(.ep-name, .ep-note) { color: var(--muted); }
+.ep-card.is-sidebar .ep-play-glyph { width: 30px; height: 30px; }
+.ep-card.is-sidebar .ep-play-glyph svg { width: 14px; height: 14px; }
+.ep-card.is-sidebar:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.ep-card.is-sidebar.is-current { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.ep-card.is-sidebar.is-current .ep-num { color: var(--accent-text, var(--accent)); }
+.ep-card.is-sidebar.is-current .ep-play-glyph { background: var(--accent); opacity: 1; transform: none; }
+html body .ep-card.is-sidebar .ep-status-toggle {
+  --size: 24px;
+  inset-block: 0;
+  inset-inline-end: 12px;
+  margin-block: auto;
+}
+html body .ep-card.is-sidebar .ep-status-toggle:not(.is-watched) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 35%, transparent);
+  color: var(--text);
+}
+
+/* Beside the video the list is as tall as the video's column, and scrolls. */
+@container watch-content (min-width: 880px) {
+  html body .watch-side { position: sticky; top: 76px; min-height: 420px; contain: size; }
+}
+@media (max-height: 480px) {
+  html body .watch-side { position: relative; top: auto; contain: none; }
+}
+
+/* ── Pages of episodes ──────────────────────────────────────────────────── */
+.episode-pagination { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 20px 0 8px; }
+.watch-side .episode-pagination { margin: 0; padding: 8px; box-shadow: inset 0 .5px 0 var(--line); }
+.episode-pagination-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.episode-page-arrow svg { fill: currentColor; }
+.episode-page-arrow.is-previous svg { transform: rotate(180deg); }
+.episode-page-number {
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+  font-size: 12px;
+}
+
+/* ── While they load ────────────────────────────────────────────────────── */
+.episode-grid-skeleton { aspect-ratio: 16 / 9; border-radius: 12px; }
+.episode-skeleton { display: flex; align-items: center; gap: 12px; padding: 6px; border: 0; background: none; }
+.episode-skeleton i { flex: 0 0 106px; aspect-ratio: 16 / 9; border-radius: 8px; }
+.episode-skeleton span { width: min(120px, 55%); height: 12px; border-radius: var(--radius-pill); }
+
+/* ── Phones and touch ───────────────────────────────────────────────────── */
+@media (hover: none), (pointer: coarse) {
+  html body :is(.episode-search, .side-episode-search) input { height: 40px; min-height: 40px; font-size: 16px; }
+  .ep-card:not(.is-current) .ep-play-glyph { display: none; }
+  html body .ep-card.is-sidebar .ep-status-toggle { --size: 28px; }
+  .ep-card.is-sidebar .ep-card-play { padding-inline-end: 54px; }
+}
+@media (max-width: 760px) {
+  .episodes-toolbar { align-items: stretch; flex-direction: column; gap: 12px; }
+  .episode-search { flex-basis: auto; width: 100%; }
+  .ep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ep-card.is-grid .ep-text { gap: 1px 6px; padding: 10px; }
+  .ep-card.is-grid .ep-num { font-size: 13px; }
+  .ep-card.is-grid :is(.ep-name, .ep-note) { font-size: 11px; }
+}
+@media (max-width: 560px) {
+  .watch-side .side-list { overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ep-card.is-grid,
+  .ep-play-glyph,
+  .ep-artwork-image { transition: none; }
+  .ep-card.is-grid.is-grid { transform: none; }
+  .ep-status-toggle.is-watched svg { animation: none; }
+}

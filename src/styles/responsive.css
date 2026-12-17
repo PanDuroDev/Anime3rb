@@ -21,8 +21,6 @@
   .rail-item { flex-basis: 128px; width: 128px; }
   .anime-head { grid-template-columns: 110px 1fr; gap: 14px; padding: 14px; }
   .anime-info h1 { font-size: 20px; }
-  .episodes-toolbar { align-items: stretch; flex-direction: column; }
-  .episode-search { flex-basis: auto; width: 100%; }
   .desc { -webkit-line-clamp: 3; }
   .watch-bar { gap: 8px; }
   .watch-title { order: 1; flex: 1 1 auto; }
@@ -32,10 +30,6 @@
   .watch-main { min-width: 0; margin-inline: -14px; }
   .watch-main .player { width: 100%; }
   .watch-layout { grid-template-columns: 1fr; }
-  .watch-side { position: static; max-height: none; }
-  .ep-card.is-sidebar::after { -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .ep-card.is-sidebar .ep-thumb img { transform: none; }
-  .ep-card.is-sidebar { contain: content; }
   .controls { padding: 22px 8px 7px; }
   .row { flex-wrap: wrap; row-gap: 4px; }
   .btn { flex: 0 0 48px; width: 48px; height: 48px; }
@@ -47,11 +41,6 @@
 
 @media (hover: none), (pointer: coarse) {
   .rail-remove { opacity: 1; pointer-events: auto; }
-
-  .ep-card.is-grid .ep-text,
-  .ep-card.is-sidebar .ep-text { opacity: 1; transform: none; }
-  .ep-card.is-grid::after,
-  .ep-card.is-sidebar::after { opacity: 1; }
 
   /* Hardware volume keys and the player's vertical swipe replace this on touch. */
   .player .btn {
@@ -179,14 +168,7 @@
 
 /* Respect reduced-motion preferences. */
 @media (prefers-reduced-motion: reduce) {
-  .image-placeholder, .skeleton-poster, .skeleton-line, .skeleton-heading, .skeleton-detail-poster, .skeleton-meta, .skeleton-copy, .skeleton-action, .episode-skeleton i, .episode-skeleton span, .episode-grid-skeleton, .watch-player-skeleton { animation: none; }
-  .ep-card.is-grid::after,
-  .ep-card.is-grid .ep-text,
-  .ep-card.is-grid .ep-thumb img,
-  .ep-card.is-sidebar::after,
-  .ep-card.is-sidebar .ep-text,
-  .ep-card.is-sidebar .ep-thumb img,
-  .ep-artwork-image,
+  .image-placeholder, .skeleton-poster, .skeleton-line, .skeleton-heading, .skeleton-detail-poster, .skeleton-meta, .skeleton-copy, .skeleton-action, .watch-player-skeleton { animation: none; }
   .player .controls,
   .player .seek-wrap,
   .player .seek,
