@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{title} - Kurogane</title>
+<style>
+:root { --bg: #f5f5f7; --text: #1d1d1f; --muted: #5f5f64; --good: #1f9d47; --bad: #c9342b; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1c1c1e; --text: #f5f5f7; --muted: #bdbdc1; --good: #30d158; --bad: #ff6961; } }
+* { box-sizing: border-box; margin: 0; }
+body { display: grid; place-items: center; min-height: 100vh; padding: 24px 24px 12vh; background: var(--bg); color: var(--text); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; text-align: center; }
+main { max-width: 400px; }
+.mark { position: relative; width: 112px; margin: 0 auto 24px; }
+.mark > svg { display: block; width: 100%; }
+.mark path { stroke-dasharray: 1; animation: draw .9s cubic-bezier(.4, 0, .2, 1) backwards; }
+.mark path + path { animation-delay: .25s; }
+.badge { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 36px; height: 36px; border: 4px solid var(--bg); border-radius: 50%; background: var(--bad); animation: pop .35s cubic-bezier(.3, 1.28, .48, 1) .95s backwards; }
+.good .badge { background: var(--good); }
+.badge svg { width: 16px; fill: none; stroke: var(--bg); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.good .cross, .bad .tick { display: none; }
+h1 { font-size: 26px; line-height: 1.25; letter-spacing: -.01em; text-wrap: balance; }
+p { margin-top: 8px; color: var(--muted); text-wrap: pretty; }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes pop { from { opacity: 0; transform: scale(.4); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<main class="{kind}">
+<div class="mark" aria-hidden="true">
+<svg viewBox="92 122.5 840 840" fill="none" stroke-width="108" stroke-linecap="round" stroke-linejoin="round">
+<linearGradient id="blue" gradientUnits="userSpaceOnUse" x1="0" y1="250" x2="0" y2="840"><stop stop-color="#64d2ff"/><stop offset="1" stop-color="#0a6cff"/></linearGradient>
+<path pathLength="1" stroke="currentColor" d="M224 809V276"/>
+<path pathLength="1" stroke="url(#blue)" d="M440 276V324.22A90 90 0 0 1 413.64 387.86L280.3 521.2A40 40 0 0 0 280.3 577.8L451.75 749.25A204 204 0 0 0 800 605V276"/>
+</svg>
+<span class="badge"><svg viewBox="0 0 24 24"><path class="tick" d="M5 12.5l4.5 4.5L19 7.5"/><path class="cross" d="M7 7l10 10M17 7L7 17"/></svg></span>
+</div>
+<h1>{title}</h1>
+<p>{text}</p>
+</main>
+</html>

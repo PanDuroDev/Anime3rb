@@ -14,6 +14,8 @@
 - **Sync with Google**, optional, in Account settings: a profile's history, lists, liked songs and settings stay the same on your computers and Android phones, through a hidden file in your own Google Drive. The app can't see your other files. Downloads stay on each device.
   - "Continue with Google" on the page for a new account makes a profile that has what is in your Drive.
   - You can disconnect or delete the copy in Drive at any time; your devices keep their data.
+  - On computers, the page Google sends you back to says whether the connection really worked.
+  - The website has a [privacy policy](https://pandurodev.github.io/kurogane-web/privacy.html).
 - **Backups** hold your liked songs and the texts pinned in the phone keyboard too. Older backups still import.
 - **Akwam's search** finds titles of several words that its site lists on later pages, such as "زهرة الثالوث".
 - **Keyboard (Android), closer to the iPhone's:** keys of one colour with iOS 26's sizes, a space bar with only the language's code, and new balloons and icons.

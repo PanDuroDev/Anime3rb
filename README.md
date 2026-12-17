@@ -177,6 +177,7 @@ Sideloadly, which signs it with your own Apple ID. A free Apple ID needs the app
   - Downloads, the profile's password and picture, the volume, the appearance and pinned keyboard texts stay on the device.
   - Disconnect, or delete the copy in Drive, in Account settings. Your devices keep their data.
   - Android needs Google Play services.
+  - What is kept and how to delete it: [privacy policy](https://pandurodev.github.io/kurogane-web/privacy.html).
 - Progress, lists and settings are on disk at once, so a power cut doesn't lose them. On Android they are
   kept out of the Google account's backup.
 - **Watch history**, **Watchlist** and **Favorites** screens.

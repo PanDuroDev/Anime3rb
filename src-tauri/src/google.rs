@@ -556,22 +556,48 @@ mod desktop {
             .map_err(|error| format!("Could not open your browser: {error}"))?;
 
         let expected = state.to_owned();
-        let code = tauri::async_runtime::spawn_blocking(move || wait(&listener, &expected, turn))
-            .await
-            .map_err(|error| error.to_string())??;
+        let (code, mut browser) =
+            tauri::async_runtime::spawn_blocking(move || wait(&listener, &expected, turn))
+                .await
+                .map_err(|error| error.to_string())??;
+        // The browser waits for how it really ended: Google can still refuse.
+        let ended = finish(
+            app,
+            profile,
+            turn,
+            &[
+                ("client_id", CLIENT_ID),
+                ("client_secret", &secret),
+                ("code", &code),
+                ("code_verifier", verifier),
+                ("redirect_uri", &redirect),
+                ("grant_type", "authorization_code"),
+            ],
+        )
+        .await;
+        reply(
+            &mut browser,
+            if ended.is_ok() {
+                &CONNECTED
+            } else {
+                &NOT_CONNECTED
+            },
+        );
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.unminimize();
             let _ = window.set_focus();
         }
-        let answer = tokens(&[
-            ("client_id", CLIENT_ID),
-            ("client_secret", &secret),
-            ("code", &code),
-            ("code_verifier", verifier),
-            ("redirect_uri", &redirect),
-            ("grant_type", "authorization_code"),
-        ])
-        .await?;
+        ended
+    }
+
+    /// Trades the browser's code for the sign-in and keeps it.
+    async fn finish<R: Runtime>(
+        app: &AppHandle<R>,
+        profile: &str,
+        turn: u64,
+        form: &[(&str, &str)],
+    ) -> Result<String, String> {
+        let answer = tokens(form).await?;
         if TURN.load(Ordering::SeqCst) != turn {
             return Err(CANCELLED.to_owned());
         }
@@ -584,6 +610,39 @@ mod desktop {
         }
         keep(app, profile, answer.refresh_token)?;
         Ok(answer.access_token)
+    }
+
+    /// What the browser shows when Google sends the person back.
+    pub struct Page {
+        status: &'static str,
+        kind: &'static str,
+        title: &'static str,
+        text: &'static str,
+    }
+    const CONNECTED: Page = Page {
+        status: "200 OK",
+        kind: "good",
+        title: "Google is connected",
+        text: "You can close this page and go back to Kurogane.",
+    };
+    pub const NOT_CONNECTED: Page = Page {
+        status: "200 OK",
+        kind: "bad",
+        title: "Google is not connected",
+        text: "Nothing was changed. Close this page and try again in Kurogane.",
+    };
+    const NOTHING: Page = Page {
+        status: "404 Not Found",
+        kind: "bad",
+        title: "Nothing here",
+        text: "You can close this page.",
+    };
+
+    pub fn page_text(page: &Page) -> String {
+        include_str!("google-page.html")
+            .replace("{kind}", page.kind)
+            .replace("{title}", page.title)
+            .replace("{text}", page.text)
     }
 
     #[derive(Debug, PartialEq)]
@@ -632,20 +691,19 @@ mod desktop {
         String::from_utf8(bytes).ok()
     }
 
-    fn reply(stream: &mut TcpStream, status: &str, text: &str) {
-        let page = format!(
-            "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>Kurogane</title>\
-             <body style=\"font:16px system-ui;display:grid;place-items:center;min-height:90vh\"><p>{text}</p>"
-        );
+    fn reply(stream: &mut TcpStream, page: &Page) {
+        let text = page_text(page);
         let _ = write!(
             stream,
-            "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{page}",
-            page.len()
+            "HTTP/1.1 {}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{text}",
+            page.status,
+            text.len()
         );
         let _ = stream.flush();
     }
 
-    fn wait(listener: &TcpListener, state: &str, turn: u64) -> Result<String, String> {
+    /// Google's code, and the browser that brought it and still waits for a page.
+    fn wait(listener: &TcpListener, state: &str, turn: u64) -> Result<(String, TcpStream), String> {
         listener
             .set_nonblocking(true)
             .map_err(|error| error.to_string())?;
@@ -662,23 +720,12 @@ mod desktop {
                 continue;
             };
             match visit(&request, state) {
-                Visit::Code(code) => {
-                    reply(
-                        &mut stream,
-                        "200 OK",
-                        "Done. You can close this page and go back to Kurogane.",
-                    );
-                    return Ok(code);
-                }
+                Visit::Code(code) => return Ok((code, stream)),
                 Visit::Refused => {
-                    reply(
-                        &mut stream,
-                        "200 OK",
-                        "Kurogane was not connected. You can close this page.",
-                    );
+                    reply(&mut stream, &NOT_CONNECTED);
                     return Err(CANCELLED.to_owned());
                 }
-                Visit::Other => reply(&mut stream, "404 Not Found", "Nothing here."),
+                Visit::Other => reply(&mut stream, &NOTHING),
             }
         }
         Err("The sign-in took too long. Try again.".to_owned())
@@ -740,6 +787,20 @@ mod tests {
             Visit::Other
         );
         assert_eq!(visit("", "abc"), Visit::Other);
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn the_browser_gets_a_whole_page() {
+        use super::desktop::{NOT_CONNECTED, page_text};
+        let page = page_text(&NOT_CONNECTED);
+        assert!(page.contains("<h1>Google is not connected</h1>"));
+        assert!(page.contains("<main class=\"bad\">"));
+        assert!(
+            !["{kind}", "{title}", "{text}"]
+                .iter()
+                .any(|gap| page.contains(gap))
+        );
     }
 
     #[cfg(desktop)]
