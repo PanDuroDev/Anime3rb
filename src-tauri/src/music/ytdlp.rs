@@ -10,7 +10,7 @@
 use super::*;
 
 #[cfg(desktop)]
-pub use program::{address, keep_in, playlist, search};
+pub use program::{address, keep_in, playlist, search, videos};
 
 #[cfg(mobile)]
 mod program {
@@ -23,12 +23,15 @@ mod program {
     pub async fn playlist(_id: &str, _limit: usize) -> Result<Vec<MusicTrack>, String> {
         Err(NOT_HERE.to_owned())
     }
+    pub async fn videos(_id: &str, _limit: usize) -> Result<Vec<Value>, String> {
+        Err(NOT_HERE.to_owned())
+    }
     pub async fn address(_id: &str) -> Result<String, String> {
         Err(NOT_HERE.to_owned())
     }
 }
 #[cfg(mobile)]
-pub use program::{address, playlist, search};
+pub use program::{address, playlist, search, videos};
 
 /// YouTube gives its audio files out in parts only.
 const PART: usize = 1024 * 1024;
@@ -261,10 +264,21 @@ mod program {
         answer
     }
 
-    async fn list(address: &str, limit: usize) -> Result<Vec<MusicTrack>, String> {
+    async fn entries(address: &str, limit: usize) -> Result<Vec<Value>, String> {
         let answer = run(&["--flat-playlist", "--playlist-end", &limit.to_string(), "--dump-single-json", "--", address]).await?;
         let value: Value = serde_json::from_str(&answer).map_err(|_| "yt-dlp returned malformed JSON".to_owned())?;
-        Ok(super::tracks(array(&value, "entries").iter()))
+        Ok(array(&value, "entries").to_vec())
+    }
+
+    async fn list(address: &str, limit: usize) -> Result<Vec<MusicTrack>, String> {
+        Ok(super::tracks(entries(address, limit).await?.iter()))
+    }
+
+    fn playlist_address(id: &str) -> Result<String, String> {
+        if !crate::music::playlist::valid_playlist_id(id) {
+            return Err("Invalid playlist".to_owned());
+        }
+        Ok(format!("https://www.youtube.com/playlist?list={id}"))
     }
 
     pub async fn search(query: &str, limit: usize) -> Result<Vec<MusicTrack>, String> {
@@ -272,10 +286,12 @@ mod program {
     }
 
     pub async fn playlist(id: &str, limit: usize) -> Result<Vec<MusicTrack>, String> {
-        if !(10..=64).contains(&id.len()) || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_') {
-            return Err("Invalid playlist".to_owned());
-        }
-        list(&format!("https://www.youtube.com/playlist?list={id}"), limit).await
+        list(&playlist_address(id)?, limit).await
+    }
+
+    /// A playlist's videos as yt-dlp gives them, for the YouTube series.
+    pub async fn videos(id: &str, limit: usize) -> Result<Vec<Value>, String> {
+        entries(&playlist_address(id)?, limit).await
     }
 
     /// Where the song's file is, for a few hours and this connection only.

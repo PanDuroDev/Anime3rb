@@ -226,6 +226,8 @@ pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
         | "bysesukior.com"
         | "send.now"
         | "uqload.vc" => Some(FILEHOST_EMBEDS),
+        // YouTube's own player, for the official series of the YouTube provider.
+        "www.youtube-nocookie.com" => Some("youtube"),
         _ => None,
     }
 }
@@ -290,8 +292,14 @@ mod embedded_player_tests {
     }
 
     #[test]
+    fn youtube_plays_in_its_own_player() {
+        assert_eq!(embedded_player_provider("https://www.youtube-nocookie.com/embed/cZeO_M8GL9A"), Some("youtube"));
+    }
+
+    #[test]
     fn rejects_lookalikes_and_unsafe_url_authorities() {
         for url in [
+            "https://youtube-nocookie.com.attacker.example/embed/cZeO_M8GL9A",
             "http://topcinema.media/embed/1",
             "https://topcinema.media.attacker.example/embed/1",
             "https://attacker.topcinema.media/embed/1",

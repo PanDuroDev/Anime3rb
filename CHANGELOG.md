@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **YouTube, a new provider:** over 60 Turkish, Syrian, Lebanese and Egyptian series that their own channels publish whole, such as "زهرة الثالوث" (Hercai, 256 episodes), "قيامة أرطغرل" and "الهيبة". It has its own Home and Browse, and appears in search, favourites and history.
+  - Episodes play in YouTube's own player, in the qualities the channel offers, often 1080p. They continue where you left off and move on to the next one. YouTube may show ads, and there are no downloads.
+- **Akwam's search** finds titles of several words that its site lists on later pages, such as "زهرة الثالوث".
 - **Keyboard (Android), closer to the iPhone's:** keys of one colour with iOS 26's sizes, a space bar with only the language's code, and new balloons and icons.
   - Letters and icons are as large as the iPhone's, rows are shorter on narrow phones, and Android's font size setting no longer enlarges the keys.
   - The background is lighter, more see-through glass with a stronger blur, made from the colour of the app's menus in dark mode.

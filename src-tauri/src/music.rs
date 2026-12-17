@@ -18,6 +18,7 @@ mod audius;
 pub mod download;
 pub mod island;
 mod lyrics;
+pub(crate) mod playlist;
 mod radio;
 mod youtube;
 pub mod ytdlp;

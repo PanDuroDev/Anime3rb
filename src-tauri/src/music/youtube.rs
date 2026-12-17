@@ -58,7 +58,7 @@ fn error_reason(body: &Value) -> Option<String> {
     })
 }
 
-async fn get(path: &str, params: &[(&str, &str)]) -> Result<Value, String> {
+pub(super) async fn get(path: &str, params: &[(&str, &str)]) -> Result<Value, String> {
     let key = api_key().ok_or_else(|| "YouTube is not set up in this build (no API key)".to_owned())?;
     let url = build_url(API, path, params)?;
     let cache_key = url.to_string();

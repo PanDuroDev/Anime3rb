@@ -237,6 +237,13 @@ html[data-anime3rb-cinema="true"] .watch-details {
   max-width: 38ch;
 }
 
+.player-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
 .player .player-error .player-error-retry {
   width: auto;
   height: auto;

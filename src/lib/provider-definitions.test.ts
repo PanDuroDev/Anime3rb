@@ -9,6 +9,7 @@ const SAMPLE_TITLE_URLS: Record<string, string> = {
   akwam: "https://akwam.ss/movie/11331/batman-knightfall-part-1-knightfall",
   arabseed: "https://myseed.tv/selary/%D9%85%D8%B3%D9%84%D8%B3%D9%84-fringe/",
   wyn: "https://wyn.ahwaktv.net/view-serie.php?name=khamsin-khamsin-series",
+  youtube: "https://www.youtube.com/playlist?list=PLg-BQoKldIxZpNKUPWnuVUcfpcNuZRK49",
 };
 
 describe("provider definitions", () => {
@@ -51,6 +52,18 @@ describe("provider definitions", () => {
     expect(providerIdentityFromUrl(new URL("https://myseed.sbs/%D9%81%D9%8A%D9%84%D9%85-x/"))?.mediaId).toBe("arabseed:%d9%81%d9%8a%d9%84%d9%85-x");
     expect(providerIdentityFromUrl(new URL("https://myseed.tv/category/foreign-movies/"))).toBeNull();
     expect(providerIdentityFromUrl(new URL("https://myseed.tv/movies/"))).toBeNull();
+  });
+
+  it("match the Rust ids for YouTube", () => {
+    const list = "PLg-BQoKldIxZpNKUPWnuVUcfpcNuZRK49";
+    expect(providerIdentityFromUrl(new URL(`https://www.youtube.com/watch?v=cZeO_M8GL9A&list=${list}`))).toEqual({
+      providerId: "youtube",
+      mediaId: `youtube:${list}`,
+      playbackItemId: `youtube:${list}:cZeO_M8GL9A`,
+    });
+    expect(providerIdentityFromUrl(new URL("https://www.youtube.com/watch?v=cZeO_M8GL9A"))).toBeNull();
+    expect(providerIdentityFromUrl(new URL(`https://www.youtube.com/watch?v=cZeO_M8GL9A&list=${list}&t=5`))).toBeNull();
+    expect(providerDefinition("youtube")!.urlFromMediaId("youtube:../../etc")).toBeNull();
   });
 
   it("match the Rust ids for Ahwak TV", () => {
