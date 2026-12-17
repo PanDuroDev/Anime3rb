@@ -6,7 +6,8 @@
 //!
 //! - listings: `/recently-added/` (latest episodes), `/find/` (every series),
 //!   `/category/yeni-filmler/` (films) and `/category/alarshif/` (finished
-//!   series), each with `page/<n>/`. Search is `/?s=QUERY`. All of them render
+//!   series), each with `page/<n>/`. Search is `/search/QUERY/`, where the
+//!   site's own `/?s=QUERY` form redirects. All of them render
 //!   `article .block-post > a` cards.
 //! - works: `/yeni-show/<slug>/` is a series with all its episodes,
 //!   `/clarus/<slug>/` an episode, `/movies/<slug>/` a film.
@@ -421,6 +422,14 @@ fn filters() -> crate::scrape::BrowseFilterOptions {
     }
 }
 
+/// The address the search form ends at. Redirects are not followed, and a
+/// space has to be a "+", or the site redirects once more.
+fn search_url(query: &str) -> Result<reqwest::Url, String> {
+    let words: Vec<_> = query.split_whitespace().map(urlencoding::encode).collect();
+    reqwest::Url::parse(&format!("{BASE}/search/{}/", words.join("+")))
+        .map_err(|error| format!("Unsupported Qissat Eshq request URL: {error}"))
+}
+
 async fn fetch_search(query: &str) -> Result<Vec<Card>, String> {
     let query = query.trim();
     if query.is_empty() {
@@ -429,9 +438,7 @@ async fn fetch_search(query: &str) -> Result<Vec<Card>, String> {
     if query.chars().count() > 200 {
         return Err("Qissat Eshq search query is too long".to_owned());
     }
-    let url = reqwest::Url::parse_with_params(BASE, [("s", query)])
-        .map_err(|error| format!("Unsupported Qissat Eshq request URL: {error}"))?;
-    listing(&SITE.get(&url).await?, "search")
+    listing(&SITE.get(&search_url(query)?).await?, "search")
 }
 
 /// The title a URL leads to: an episode's page leads to its series.
@@ -680,6 +687,13 @@ mod tests {
         assert_eq!(cards[1].name, "مسلسل صيف جاف");
         assert_eq!(cards[1].episode, None);
         assert_eq!(cards[2].url, "https://qesset.net/movies/mustang/");
+    }
+
+    #[test]
+    fn searches_go_where_the_form_redirects() {
+        let address = |query: &str| search_url(query).unwrap().to_string();
+        assert_eq!(address("زهرة  الدم"), "https://qesset.net/search/%D8%B2%D9%87%D8%B1%D8%A9+%D8%A7%D9%84%D8%AF%D9%85/");
+        assert_eq!(address("a/b?c"), "https://qesset.net/search/a%2Fb%3Fc/");
     }
 
     #[test]
