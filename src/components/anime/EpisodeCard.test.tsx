@@ -138,12 +138,16 @@ it("shows watched progress and calls the episode navigation callback", async () 
   expect(onPlay).toHaveBeenCalledWith(12);
 });
 
-it("never shows a non-English episode subtitle", () => {
+it("hides an Arabic episode subtitle from Anime3rb only", () => {
   // Built from code points so the test source stays English-only.
   const arabicSubtitle = String.fromCodePoint(0x0628, 0x062f, 0x0627, 0x064a, 0x0629);
   expect(episodeTitle(`Episode 3 - ${arabicSubtitle}`, 3)).toBe("");
+  expect(episodeTitle(`Episode 3 - ${arabicSubtitle}`, 3, "anime3rb")).toBe("");
   expect(episodeTitle("Episode 3 - Romance Dawn", 3)).toBe("Romance Dawn");
   expect(episodeTitle("Episode 3", 3)).toBe("");
+  for (const provider of ["topcinema", "akwam", "arabseed", "wyn", "qesset"]) {
+    expect(episodeTitle(`Episode 3 - ${arabicSubtitle}`, 3, provider)).toBe(arabicSubtitle);
+  }
 });
 
 it("says how much is left, and offers its actions on a right click", async () => {

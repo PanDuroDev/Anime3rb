@@ -226,7 +226,7 @@ export function Section({ title, note, children, action, className = "", extra }
     <section className={`music-section ${className}`.trim()} {...extra}>
       <header className="music-section-head">
         <div>
-          <h2 title={title}>{title}</h2>
+          <h2 title={title} dir="auto">{title}</h2>
           {note && <p title={note}>{note}</p>}
         </div>
         {(action || active) && (

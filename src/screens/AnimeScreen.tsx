@@ -129,7 +129,7 @@ export default function AnimeScreen({
     : data.episodes)[0];
   const first = firstEpisode?.number ?? 1;
   const metadata = data.metadata;
-  const description = englishDescription(data.description, metadata?.synopsis);
+  const description = englishDescription(data.description, metadata?.synopsis, data.provider);
   const seasonLabel = metadata?.season ? formatMetadataLabel(metadata.season) : null;
   const statusLabel = metadata?.status
     ? metadataStatusLabels[metadata.status.toLowerCase()] ?? formatMetadataLabel(metadata.status)
@@ -165,13 +165,13 @@ export default function AnimeScreen({
                   ? `${seasons.length} seasons`
                   : countOf(data.episodes.length, "episode")}
             </span>
-            {englishGenres(data.genres).map((genre) => (
+            {englishGenres(data.genres, data.provider).map((genre) => (
               <span className="genre" key={genre} dir="auto">
                 {genre}
               </span>
             ))}
           </div>
-          {description && <p className="desc">{description}</p>}
+          {description && <p className="desc" dir="auto">{description}</p>}
           <div className="anime-actions">
             {mediaKind === "movie" ? (
               <button
@@ -270,6 +270,7 @@ export default function AnimeScreen({
                 key={item.id ?? `${item.seasonNumber ?? "unknown"}:${item.number}:${item.url}`}
                 animeUrl={url}
                 animeName={data.name}
+                providerId={data.provider}
                 fallbackImage={data.image}
                 item={item}
                 current={false}

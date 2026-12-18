@@ -6,15 +6,16 @@ import { Icon } from "../../ui/Icon";
 import { ContextMenu, contextMenuPoint, type ContextMenuPoint } from "../../ui/ContextMenu";
 import EpisodeDownloadMenu, { useDownloadItems } from "./EpisodeDownloadMenu";
 import { isEpisodeCompleted } from "../../lib/episode-progress.js";
-import { hasArabic } from "../../lib/english-text";
+import { englishOnlyProvider, hasArabic } from "../../lib/english-text";
 
 /**
  * "Episode 1071 - Luffy's Peak" reads better as just "Luffy's Peak" next to the
- * episode label. A plain "Episode N" or any non-English name becomes empty so
- * the card shows only its English episode label.
+ * episode label. A plain "Episode N" becomes empty so the card shows only its
+ * episode label, and so does an Arabic name from Anime3rb (see
+ * `englishOnlyProvider`); other providers' Arabic names are kept.
  */
-export const episodeTitle = (name: string, number: number) => {
-  if (hasArabic(name)) return "";
+export const episodeTitle = (name: string, number: number, providerId?: string | null) => {
+  if (englishOnlyProvider(providerId) && hasArabic(name)) return "";
   return name.replace(new RegExp(`^Episode\\s*${number}\\s*[-–—:]?\\s*`, "i"), "").trim();
 };
 
@@ -180,6 +181,7 @@ function EpisodeMenu({ item, animeUrl, animeName, watched, at, onPlay, onToggleW
 export default function EpisodeCard({
   animeUrl,
   animeName,
+  providerId,
   fallbackImage,
   item,
   current,
@@ -191,6 +193,8 @@ export default function EpisodeCard({
 }: {
   animeUrl: string;
   animeName: string;
+  /** The title's provider; Arabic episode names are hidden only for Anime3rb. */
+  providerId?: string | null;
   fallbackImage: string;
   item: Episode;
   current: boolean;
@@ -200,7 +204,7 @@ export default function EpisodeCard({
   layout?: "grid" | "sidebar";
   thumbnailRoot?: Element | null;
 }) {
-  const title = episodeTitle(item.name, item.number);
+  const title = episodeTitle(item.name, item.number, providerId);
   const percent = progress?.duration ? Math.min(100, (progress.time / progress.duration) * 100) : 0;
   const watched = isEpisodeCompleted(
     progress?.time ?? 0,
@@ -245,7 +249,7 @@ export default function EpisodeCard({
         </span>
         <span className="ep-text">
           <span className="ep-num">Episode {item.number}</span>
-          {title && <span className="ep-name" title={title}>{title}</span>}
+          {title && <span className="ep-name" title={title} dir="auto">{title}</span>}
           {note && <span className="ep-note">{note}</span>}
           {item.filler && (
             <span

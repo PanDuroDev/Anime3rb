@@ -95,3 +95,33 @@ it("lists episodes under the day or month they were watched", () => {
   expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent))
     .toEqual(["Today", "Yesterday", "Previous 7 days", month]);
 });
+
+it("shows Arabic titles from providers other than Anime3rb, read right to left", () => {
+  // Built from code points so the test source stays English-only.
+  const arabicTitle = String.fromCodePoint(0x0632, 0x0647, 0x0631, 0x0629);
+  const arabicEpisode = String.fromCodePoint(0x062d, 0x0644, 0x0642, 0x0629, 0x0020, 0x0035);
+  mockReadProgress.mockReturnValue([
+    progress({
+      url: "https://qesset.net/clarus/example-5/",
+      providerId: "qesset",
+      anime: arabicTitle,
+      name: arabicEpisode,
+      at: 300,
+    }),
+    progress({
+      url: "https://anime3rb.com/episode/example/2",
+      providerId: "anime3rb",
+      anime: arabicTitle,
+      name: arabicEpisode,
+      at: 100,
+    }),
+  ]);
+
+  render(<HistoryScreen onOpenEpisode={vi.fn()} />);
+
+  const title = screen.getByText(arabicTitle);
+  expect(title.getAttribute("dir")).toBe("auto");
+  expect(screen.getByText(arabicEpisode).getAttribute("dir")).toBe("auto");
+  // Anime3rb's catalog is English, so its Arabic text still gives way to fallbacks.
+  expect(screen.getByText("Unknown anime")).toBeTruthy();
+});

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { episodeTitle } from "../components/anime/EpisodeCard";
+import { providerIdFromUrl } from "../lib/media-identity";
 import { Icon } from "../ui/Icon";
 import { Img } from "../components/Img";
 import MusicArt from "../components/music/MusicArt";
@@ -125,7 +126,7 @@ function Episodes({ saved, onOpen, onRemove }: {
         <ul className="library-list downloads-episodes">
           {[...entries].sort((a, b) => inWatchingOrder(a.episode, b.episode)).map((entry) => {
             const name = isMovie ? "Movie" : `Episode ${entry.episode.number}`;
-            const title = isMovie ? "" : episodeTitle(entry.episode.name, entry.episode.number);
+            const title = isMovie ? "" : episodeTitle(entry.episode.name, entry.episode.number, anime.provider ?? providerIdFromUrl(anime.url));
             return (
               <li key={entry.file} className="library-row downloads-episode">
                 <button type="button" className="library-row-button" aria-label={`Play ${episodeLabel(entry)}`} onClick={() => onOpen(entry)}>
