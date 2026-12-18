@@ -211,7 +211,6 @@ export default function Player({
   const cinemaFullscreenSnapshot = useRef<CinemaFullscreenSnapshot | null>(null);
   const pipActiveRef = useRef(false);
   const pipRestorePendingRef = useRef(false);
-  const pipEpisodeUrlRef = useRef(url);
 
   const [menu, setMenu] = useState(false);
   const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(DEFAULT_PLAYBACK_RATE);
@@ -679,7 +678,7 @@ export default function Player({
           const appWindow = getCurrentWindow();
           await appWindow.setFullscreen(false);
           if (await appWindow.isFullscreen()) {
-            throw new Error("The app window stayed in fullscreen after cinema mode.");
+            throw new Error("The app window stayed in fullscreen after theater mode.");
           }
         } else if (snapshot.mode === "document" && document.fullscreenElement) {
           await document.exitFullscreen();
@@ -691,8 +690,8 @@ export default function Player({
         setFullscreen(true);
       }
     } catch (error) {
-      console.error("Unable to restore the app window after cinema mode.", error);
-      setFullscreenError("The app could not leave fullscreen after cinema mode.");
+      console.error("Unable to restore the app window after theater mode.", error);
+      setFullscreenError("The app could not leave fullscreen after theater mode.");
     }
   }, []);
 
@@ -749,7 +748,7 @@ export default function Player({
         }
         // A browser preview has no Tauri window; continue with the document
         // Fullscreen API so its whole app can still fill the display.
-        console.debug("Native app fullscreen is unavailable for cinema mode.", error);
+        console.debug("Native app fullscreen is unavailable for theater mode.", error);
       }
     }
 
@@ -769,8 +768,8 @@ export default function Player({
       setFullscreen(true);
       setTheater(true);
     } catch (error) {
-      console.error("Unable to enter fullscreen for cinema mode.", error);
-      setFullscreenError("Cinema mode could not make the app fill the screen.");
+      console.error("Unable to enter fullscreen for theater mode.", error);
+      setFullscreenError("Theater mode could not make the app fill the screen.");
     }
   }, [fullscreen, theater]);
 
@@ -779,7 +778,7 @@ export default function Player({
     return () => { void restoreCinemaFullscreen(); };
   }, [restoreCinemaFullscreen, theater]);
 
-  // Cinema mode belongs to the whole watch page, not only the player box.
+  // Theater mode belongs to the whole watch page, not only the player box.
   // Mark the document so its surrounding navigation and episode list can be
   // hidden while the player keeps its own controls available for exit.
   useEffect(() => {
@@ -1045,15 +1044,7 @@ export default function Player({
 
   useEffect(() => {
     const node = video.current;
-    const episodeChanged = pipEpisodeUrlRef.current !== url;
-    if (episodeChanged) {
-      pipEpisodeUrlRef.current = url;
-      pipRestorePendingRef.current = false;
-      pipActiveRef.current = false;
-      setPipActive(false);
-    }
-
-    if (!node || !current || isEmbeddedSource || !pipPlatformSupported) {
+    if (!node || isEmbeddedSource || !pipPlatformSupported) {
       pipRestorePendingRef.current = false;
       pipActiveRef.current = false;
       setPipSupported(false);
@@ -1065,7 +1056,12 @@ export default function Player({
       document.pictureInPictureEnabled &&
       typeof node.requestPictureInPicture === "function"
     );
-    setPipSupported(supported);
+    setPipSupported(supported && (
+      Boolean(current) ||
+      pipActiveRef.current ||
+      pipRestorePendingRef.current ||
+      document.pictureInPictureElement === node
+    ));
     if (!supported) {
       pipRestorePendingRef.current = false;
       pipActiveRef.current = false;
@@ -1075,8 +1071,8 @@ export default function Player({
 
     // Some engines keep PiP attached to the same video element during a
     // source reload; others leave PiP and need a best-effort restore once the
-    // replacement source has metadata. Keep the intent scoped to this episode.
-    const wasActive = !episodeChanged && (
+    // replacement source or episode has metadata. Preserve the user's intent.
+    const wasActive = (
       pipActiveRef.current ||
       document.pictureInPictureElement === node ||
       pipRestorePendingRef.current
@@ -1391,12 +1387,15 @@ export default function Player({
       if (key === " " || key === "k") {
         if (event.repeat) return;
         event.preventDefault();
+        wake();
         toggle();
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
+        wake();
         seekBy(-5);
       } else if (event.key === "ArrowRight") {
         event.preventDefault();
+        wake();
         seekBy(5);
       } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
         const node = video.current;
@@ -1406,6 +1405,7 @@ export default function Player({
         const middle = rect.top + rect.height / 2;
         if (middle < 0 || middle > window.innerHeight) return;
         event.preventDefault();
+        wake();
         const up = event.key === "ArrowUp";
         // Down on a muted video has nothing to lower and keeps its level.
         if (up || !node.muted) {
@@ -1418,22 +1418,25 @@ export default function Player({
       } else if (key === "n" && event.shiftKey) {
         if (event.repeat || !next) return;
         event.preventDefault();
+        wake();
         goToNext();
       } else if (key === "f") {
         if (event.repeat) return;
         event.preventDefault();
+        wake();
         void toggleFullscreen();
       } else if (key === "m") {
         if (event.repeat) return;
         event.preventDefault();
         if (!video.current) return;
+        wake();
         video.current.muted = !video.current.muted;
         showVolumeLevel(true);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [goToNext, next, seekBy, showVolumeLevel, syncVolume, toggle, toggleFullscreen]);
+  }, [goToNext, next, seekBy, showVolumeLevel, syncVolume, toggle, toggleFullscreen, wake]);
 
   useEffect(() => {
     const onFull = () => {
@@ -1803,7 +1806,7 @@ export default function Player({
               },
             },
             ...(pipSupported ? [{
-              label: pipActive ? "Exit Picture in Picture" : "Picture in Picture",
+              label: pipActive ? "Exit picture in picture" : "Picture in picture",
               icon: "pip" as const,
               onSelect: () => {
                 const node = video.current;
@@ -1817,9 +1820,9 @@ export default function Player({
                 });
               },
             }] : []),
-            ...(cinemaAvailable || theater ? [{ label: theater ? "Exit Theater Mode" : "Theater Mode", icon: "cinema" as const, onSelect: () => { void toggleTheaterMode(); } }] : []),
+            ...(cinemaAvailable || theater ? [{ label: theater ? "Exit theater mode" : "Theater mode", icon: "cinema" as const, onSelect: () => { void toggleTheaterMode(); } }] : []),
             {
-              label: fullscreen ? "Exit Full Screen" : "Full Screen",
+              label: fullscreen ? "Exit fullscreen" : "Fullscreen",
               icon: fullscreen ? "fullscreen-exit" : "fullscreen",
               onSelect: () => { void toggleFullscreen(); },
             },
@@ -1899,9 +1902,8 @@ export default function Player({
         />
       ) : (
         <video
-          // PiP belongs to the media element. Keep it stable across source
-          // changes and remount only when the episode itself changes.
-          key={url}
+          // Keep the media element stable between episodes so an active PiP
+          // window can follow the next episode without being torn down.
           ref={video}
           playsInline
           poster={data?.poster}

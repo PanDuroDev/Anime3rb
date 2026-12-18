@@ -110,6 +110,40 @@ export type PlayerHlsLevel = {
   height: number | null;
 };
 
+/** Give renditions with the same resolution a visible distinction in the quality menu. */
+export function buildPlayerHlsLevels(
+  levels: readonly { height?: number | null; bitrate?: number | null }[],
+): PlayerHlsLevel[] {
+  const heightCounts = new Map<number, number>();
+  for (const level of levels) {
+    if (level.height != null && level.height > 0) {
+      heightCounts.set(level.height, (heightCounts.get(level.height) ?? 0) + 1);
+    }
+  }
+
+  const labels = new Set<string>();
+  return levels
+    .map((level, index) => {
+      const height = level.height != null && level.height > 0 ? level.height : null;
+      const bitrate = level.bitrate ?? 0;
+      const bitrateLabel = bitrate >= 1_000_000
+        ? `${(bitrate / 1_000_000).toFixed(1)} Mbps`
+        : `${Math.round(bitrate / 1_000)} kbps`;
+      let label = height !== null
+        ? heightCounts.get(height)! > 1
+          ? `${height}p · ${bitrate > 0 ? bitrateLabel : `Variant ${index + 1}`}`
+          : `${height}p`
+        : bitrate > 0
+          ? bitrateLabel
+          : `Quality ${index + 1}`;
+
+      if (labels.has(label)) label = `${label} · Variant ${index + 1}`;
+      labels.add(label);
+      return { index, height, label };
+    })
+    .filter((level) => level.height !== null || levels.length === 1);
+}
+
 export type PlayerMediaLifecycle = {
   data: EpisodeData | null;
   current: EpisodeData["sources"][number] | undefined;
@@ -525,7 +559,7 @@ export function usePlayerMediaLifecycle({
         setData(result);
         setSource(best);
       })
-      .catch((reason) => live && setError(String(reason)));
+      .catch(() => live && setError("Could not load this episode. Check your connection and try again."));
     return () => {
       live = false;
     };
@@ -556,7 +590,7 @@ export function usePlayerMediaLifecycle({
     const activeHls = hlsRef.current;
     if (!activeHls) return;
     activeHls.currentLevel = index;
-    setHlsLevel(activeHls.currentLevel);
+    setHlsLevel(index);
   }, [video]);
 
   // A file played through the app's stream protocol drops when one of its
@@ -990,17 +1024,7 @@ export function usePlayerMediaLifecycle({
         });
         activeHls.on(Hls.Events.MANIFEST_PARSED, () => {
           if (hlsRef.current !== activeHls || dataEpisodeUrl.current !== url) return;
-          setHlsLevels(activeHls.levels
-            .map((level, index) => ({
-              index,
-              height: level.height > 0 ? level.height : null,
-              label: level.height > 0
-                ? `${level.height}p`
-                : level.bitrate > 0
-                  ? `${Math.round(level.bitrate / 1000)} kbps`
-                  : `Quality ${index + 1}`,
-            }))
-            .filter((level) => level.height !== null || activeHls.levels.length === 1));
+          setHlsLevels(buildPlayerHlsLevels(activeHls.levels));
           setHlsLevel(activeHls.autoLevelEnabled ? -1 : activeHls.currentLevel);
         });
         activeHls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
