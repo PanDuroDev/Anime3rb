@@ -946,7 +946,12 @@ async fn fetch_browse(
     };
     let mut items: Vec<Card> = Vec::new();
     for kind in types {
-        let html = get_path(&listing_path(kind, page.max(1), genre.as_deref())?).await?;
+        let html = match get_path(&listing_path(kind, page.max(1), genre.as_deref())?).await {
+            // The page after the last one of this list; the other list may
+            // still go on.
+            Err(error) if page > 1 && error.contains("HTTP 404") => continue,
+            found => found?,
+        };
         for card in parse_cards(&html, "category")? {
             if !items.iter().any(|existing| existing.url == card.url) {
                 items.push(card);
