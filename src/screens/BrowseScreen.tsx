@@ -114,9 +114,11 @@ export default function BrowseScreen({
   const selectedSort = selectedSortValue ?? (
     state.status === "success" ? state.data.selectedSort ?? "" : ""
   );
-  const selectedAscending = selectedAscendingValue !== undefined
-    ? selectedAscendingValue
-    : selectedSortValue ? false : state.status === "success" ? state.data.ascending : null;
+  const selectedAscending = onSortChange
+    ? selectedAscendingValue !== undefined
+      ? selectedAscendingValue
+      : selectedSortValue ? false : state.status === "success" ? state.data.ascending : null
+    : localAscending ?? (state.status === "success" ? state.data.ascending : null);
 
   const changeFilters = (filters: { genre: string | null; catalogType: string | null }) => {
     if (!onSortChange) {
