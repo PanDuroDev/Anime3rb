@@ -169,11 +169,15 @@ it("detaches the ended listener from an old episode and when playback is unmount
       onProgressSaved={vi.fn()}
     />,
   );
+  // The same video node now carries the next episode for PiP continuity.
+  // A queued end event must not advance again while that episode is loading.
+  media.isLoadedEpisode.mockReturnValue(false);
   endVideo(oldVideo as HTMLVideoElement);
   expect(onNext).not.toHaveBeenCalled();
 
   const activeVideo = container.querySelector("video");
-  expect(activeVideo).toBeTruthy();
+  expect(activeVideo).toBe(oldVideo);
+  media.isLoadedEpisode.mockReturnValue(true);
   unmount();
   endVideo(activeVideo as HTMLVideoElement);
   expect(onNext).not.toHaveBeenCalled();
