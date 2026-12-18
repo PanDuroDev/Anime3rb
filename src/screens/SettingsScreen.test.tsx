@@ -270,6 +270,8 @@ it("keeps content-provider names available when the health check fails", async (
 
   expect(await screen.findByText("Provider health unavailable")).toBeTruthy();
   const picker = screen.getByRole("combobox", { name: "Content provider" });
-  expect(picker.querySelector('option[value="wyn"]')?.textContent).toBe("Ahwak TV");
+  await userEvent.click(picker);
+  const ahwak = await screen.findByRole("option", { name: "Ahwak TV" });
+  expect(ahwak.getAttribute("aria-selected")).toBe("true");
   expect(screen.getByRole("option", { name: "Anime3rb" })).toBeTruthy();
 });
