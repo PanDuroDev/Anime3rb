@@ -215,6 +215,7 @@ const NAVIGATION_MENU_LEAVE_MS = 200;
 const isWatchKind = (kind: string) => kind === "watch" || kind === "watch-media";
 
 const ROUTE_HISTORY_STATE_KEY = "__anime3rbNavigationId";
+const ROUTE_HISTORY_ACCOUNT_KEY = "__kuroganeNavigationAccountId";
 
 function viewFromRoute(route: AppRoute): View {
   switch (route.kind) {
@@ -440,12 +441,22 @@ function readNavigationId(state: unknown): number | null {
   return typeof id === "number" && Number.isSafeInteger(id) && id >= 0 ? id : null;
 }
 
+function readNavigationAccountId(state: unknown): string | null {
+  if (typeof state !== "object" || state === null || Array.isArray(state)) return null;
+  const accountId = (state as Record<string, unknown>)[ROUTE_HISTORY_ACCOUNT_KEY];
+  return typeof accountId === "string" && accountId.length > 0 ? accountId : null;
+}
+
 function stateWithNavigationId(state: unknown, id: number): Record<string, unknown> {
   const existing =
     typeof state === "object" && state !== null && !Array.isArray(state)
       ? (state as Record<string, unknown>)
       : {};
-  return { ...existing, [ROUTE_HISTORY_STATE_KEY]: id };
+  return {
+    ...existing,
+    [ROUTE_HISTORY_STATE_KEY]: id,
+    [ROUTE_HISTORY_ACCOUNT_KEY]: getCurrentAccountId(),
+  };
 }
 
 /** Pages with content to load again. Not the player, Settings or sign-in, which would lose what the person is doing. */
@@ -477,6 +488,7 @@ export default function App() {
   const [windowMaximized, setWindowMaximized] = useState(false);
   const [accountRevision, setAccountRevision] = useState(0);
   const accountIdRef = useRef(getCurrentAccountId());
+  const didSwitchAccountRef = useRef(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuToggleRef = useRef<HTMLButtonElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
@@ -640,6 +652,7 @@ export default function App() {
     const nextAccountId = getCurrentAccountId();
     if (nextAccountId !== accountIdRef.current) {
       accountIdRef.current = nextAccountId;
+      didSwitchAccountRef.current = true;
       stopMusic();
       setQuery("");
       const nextEntryId = nextEntryIdRef.current++;
@@ -936,21 +949,14 @@ export default function App() {
     const restoreFromBrowserHistory = (event: PopStateEvent) => {
       const current = navigationRef.current;
       const stateId = readNavigationId(event.state);
+      const entryAccountId = readNavigationAccountId(event.state);
+      const belongsToAnotherAccount = entryAccountId !== null && entryAccountId !== accountIdRef.current;
+      const isUnscopedLegacyEntryAfterSwitch = didSwitchAccountRef.current && entryAccountId === null;
       const targetIndex = stateId === null
         ? -1
         : entryIdsRef.current.lastIndexOf(stateId);
 
-      if (targetIndex >= 0 && targetIndex < current.entries.length) {
-        commitNavigation(
-          { entries: current.entries, index: targetIndex },
-          targetIndex < current.index ? "back" : "forward",
-        );
-        return;
-      }
-
-      // A numeric id not in this profile history belongs to a previous profile.
-      // Replace that stale browser entry instead of restoring a previous profile's page.
-      if (stateId !== null) {
+      if (belongsToAnotherAccount || isUnscopedLegacyEntryAfterSwitch) {
         const active = currentNavigation(current);
         const entryId = entryIdsRef.current[current.index] ?? nextEntryIdRef.current++;
         window.history.replaceState(
@@ -961,7 +967,18 @@ export default function App() {
         return;
       }
 
-      // A browser entry created outside this app has no app-owned history ID.
+      if (targetIndex >= 0 && targetIndex < current.entries.length) {
+        commitNavigation(
+          { entries: current.entries, index: targetIndex },
+          targetIndex < current.index ? "back" : "forward",
+        );
+        return;
+      }
+
+      // A browser entry outside the in-memory history but tagged for this profile
+      // may have survived an app reload. Adopt its validated URL as before.
+      // Entries from older app versions have no profile tag; after switching in
+      // this session, the legacy guard above keeps them from crossing profiles.
       // Adopt its validated URL without issuing a content request for bad input.
       const next = viewFromRoute(parseRoute(window.location.href));
       const updated = replaceNavigation(current, next);

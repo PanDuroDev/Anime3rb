@@ -467,6 +467,24 @@ it("does not issue duplicate exits for repeated root Back presses", async () => 
 });
 
 
+it("adopts an unknown browser history entry tagged for the same profile after reload", async () => {
+  configureRequests();
+  render(<App />);
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+
+  const currentState = window.history.state as Record<string, unknown>;
+  const navigationKey = Object.keys(currentState).find((key) => key.includes("NavigationId"));
+  expect(navigationKey).toBeTruthy();
+  const restoredState = { ...currentState, [navigationKey as string]: 90_001 };
+  window.history.pushState(restoredState, "", "/settings");
+  await act(async () => {
+    window.dispatchEvent(new PopStateEvent("popstate", { state: restoredState }));
+  });
+
+  expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/settings");
+});
+
 it("shows an in-app error for an unregistered provider deep link", async () => {
   window.history.replaceState(null, "", "/provider/missing-source/movie/missing-source%3Afilm");
   render(<App />);
