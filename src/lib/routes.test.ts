@@ -261,6 +261,42 @@ describe("serializeRoute", () => {
   });
 });
 
+describe("persisted Browse and Anime selections", () => {
+  it("round-trips sort direction, including the provider default", () => {
+    expect(parseRoute("/browse?page=3&sort=rate&ascending=true")).toEqual({
+      kind: "browse", page: 3, sort: "rate", ascending: true,
+    });
+    expect(parseRoute("/browse?sort=rate&ascending=false")).toEqual({
+      kind: "browse", page: 1, sort: "rate", ascending: false,
+    });
+    expect(parseRoute("/browse?ascending=default")).toEqual({
+      kind: "browse", page: 1, ascending: null,
+    });
+    expect(serializeRoute({ kind: "browse", page: 3, sort: "rate", ascending: true }))
+      .toBe("/browse?page=3&sort=rate&ascending=true");
+    expect(serializeRoute({ kind: "browse", page: 1, sort: "rate", ascending: null }))
+      .toBe("/browse?sort=rate&ascending=default");
+    expect(parseRoute("/browse?ascending=up").kind).toBe("not-found");
+    expect(parseRoute("/browse?ascending=true&ascending=false").kind).toBe("not-found");
+  });
+
+  it("round-trips the selected season on legacy and provider-aware anime routes", () => {
+    const legacy = { kind: "anime", url: "https://anime3rb.com/titles/example", seasonNumber: 2 } as const;
+    expect(parseRoute("/anime/example?season=2")).toEqual(legacy);
+    expect(serializeRoute(legacy)).toBe("/anime/example?season=2");
+
+    const provider = {
+      kind: "provider-work", providerId: "anime3rb", mediaKind: "series",
+      mediaId: "anime3rb:example-series", seasonNumber: 3,
+    } as const;
+    const path = "/provider/anime3rb/series/anime3rb%3Aexample-series?season=3";
+    expect(parseRoute(path)).toEqual(provider);
+    expect(serializeRoute(provider)).toBe(path);
+    expect(parseRoute("/provider/anime3rb/movie/anime3rb%3Aexample?season=2").kind).toBe("not-found");
+    expect(serializeRoute({ ...legacy, seasonNumber: 0 })).toBeNull();
+  });
+});
+
 describe("animeSlugFromUrl", () => {
   it("accepts only canonical Anime3rb title URLs", () => {
     expect(animeSlugFromUrl("https://www.anime3rb.com/titles/One-Piece")).toBe("one-piece");

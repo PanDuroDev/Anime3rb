@@ -159,6 +159,29 @@ it("switches a series season and preserves duplicate episode numbers when select
   expect(onSelectEpisode).toHaveBeenCalledWith(1, 2);
 });
 
+it("restores the season selected by the anime route", async () => {
+  const seriesUrl = "https://anime3rb.com/titles/season-route-example";
+  const firstEpisode = { number: 1, seasonNumber: 1, name: "Episode 1", url: seriesUrl + "/episode/1" };
+  const secondEpisode = { number: 1, seasonNumber: 2, name: "Episode 1", url: seriesUrl + "/episode/2" };
+  mockAnime.mockResolvedValue({
+    ...createAnime(0, seriesUrl, "Season Route Example"),
+    kind: "series",
+    episodes: [firstEpisode, secondEpisode],
+    seasons: [
+      { id: "season-1", number: 1, title: "Season 1", episodes: [firstEpisode] },
+      { id: "season-2", number: 2, title: "Season 2", episodes: [secondEpisode] },
+    ],
+  });
+  const onSelectEpisode = vi.fn();
+
+  render(<AnimeScreen url={seriesUrl} seasonNumber={2} onSelectEpisode={onSelectEpisode} />);
+
+  expect(await screen.findByText("2 seasons")).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Select season" })).toHaveProperty("value", "season-2");
+  await userEvent.click(screen.getByRole("button", { name: "Episode 1" }));
+  expect(onSelectEpisode).toHaveBeenCalledWith(1, 2);
+});
+
 it("renders verified metadata while keeping the existing anime details and episodes", async () => {
   mockAnimeMetadata.mockResolvedValue({
     year: 2024,

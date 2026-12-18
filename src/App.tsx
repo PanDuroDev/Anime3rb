@@ -23,7 +23,7 @@ import {
 } from "./lib/navigation-history";
 import { parseRoute, providerUrlFromMediaId, serializeRoute, type AppRoute, type MusicRouteSource } from "./lib/routes";
 import { MiniPlayer, NowPlaying } from "./components/music/MusicPlayer";
-import { pauseMusic, setExpanded as setMusicExpanded, useMusicPlayer } from "./lib/music-player";
+import { pauseMusic, stopMusic, setExpanded as setMusicExpanded, useMusicPlayer } from "./lib/music-player";
 import { setYouTubeHidden } from "./lib/youtube-player";
 import { startMusicIsland } from "./lib/music-island";
 import { startAndroidMusic } from "./lib/android-music";
@@ -64,6 +64,7 @@ import appLogo from "../src-tauri/icons/128x128.png";
 import {
   accountInitials,
   getAccountsStatus,
+  getCurrentAccountId,
   isProfilePickerRequired,
   listLocalAccounts,
   signOut as signOutAccount,
@@ -76,8 +77,8 @@ import { startGoogleSync } from "./lib/google-sync";
 type View =
   | { kind: "home" }
   | { kind: "search"; query: string; draft: string; provider?: string }
-  | { kind: "browse"; page: number; genre: string | null; catalogType: string | null; sort?: string | null }
-  | { kind: "anime"; url: string; episodeQuery: string; episodePage: number; providerId?: string; mediaId?: string; mediaKind?: MediaKind }
+  | { kind: "browse"; page: number; genre: string | null; catalogType: string | null; sort?: string | null; ascending?: boolean | null }
+  | { kind: "anime"; url: string; episodeQuery: string; episodePage: number; providerId?: string; mediaId?: string; mediaKind?: MediaKind; seasonNumber?: number }
   | { kind: "watch"; url: string; number: number; seasonNumber?: number; providerId?: string; mediaId?: string }
   | { kind: "watch-media"; url: string; mediaId: string; providerId?: string }
   | { kind: "provider-not-found"; providerId: string; path: string }
@@ -233,6 +234,7 @@ function viewFromRoute(route: AppRoute): View {
         genre: route.genre ?? null,
         catalogType: route.catalogType ?? null,
         sort: route.sort ?? null,
+        ...(route.ascending !== undefined ? { ascending: route.ascending } : {}),
       };
     case "history":
       return { kind: "history" };
@@ -266,6 +268,7 @@ function viewFromRoute(route: AppRoute): View {
         providerId: identity.providerId,
         mediaId: identity.mediaId,
         mediaKind: "anime",
+        ...(route.seasonNumber !== undefined ? { seasonNumber: route.seasonNumber } : {}),
       };
     }
     case "watch": {
@@ -308,6 +311,7 @@ function viewFromRoute(route: AppRoute): View {
         providerId: route.providerId,
         mediaId: route.mediaId,
         mediaKind: route.mediaKind,
+        ...(route.seasonNumber !== undefined ? { seasonNumber: route.seasonNumber } : {}),
       };
     }
     case "provider-episode": {
@@ -357,6 +361,7 @@ function routeFromView(view: View): AppRoute {
         ...(view.genre ? { genre: view.genre } : {}),
         ...(view.catalogType ? { catalogType: view.catalogType } : {}),
         ...(view.sort ? { sort: view.sort } : {}),
+        ...(view.ascending !== undefined ? { ascending: view.ascending } : {}),
       };
     case "history":
       return { kind: "history" };
@@ -387,8 +392,13 @@ function routeFromView(view: View): AppRoute {
             providerId: view.providerId,
             mediaKind: view.mediaKind ?? "anime",
             mediaId: view.mediaId,
+            ...(view.seasonNumber !== undefined ? { seasonNumber: view.seasonNumber } : {}),
           }
-        : { kind: "anime", url: view.url };
+        : {
+            kind: "anime",
+            url: view.url,
+            ...(view.seasonNumber !== undefined ? { seasonNumber: view.seasonNumber } : {}),
+          };
     case "watch":
       return view.providerId && view.mediaId
         ? {
@@ -466,6 +476,7 @@ export default function App() {
   }));
   const [windowMaximized, setWindowMaximized] = useState(false);
   const [accountRevision, setAccountRevision] = useState(0);
+  const accountIdRef = useRef(getCurrentAccountId());
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuToggleRef = useRef<HTMLButtonElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
@@ -625,7 +636,28 @@ export default function App() {
   useEffect(() => startAndroidMusic(), []);
 
   useEffect(startGoogleSync, []);
-  useEffect(() => subscribeAccounts(() => setAccountRevision((value) => value + 1)), []);
+  useEffect(() => subscribeAccounts(() => {
+    const nextAccountId = getCurrentAccountId();
+    if (nextAccountId !== accountIdRef.current) {
+      accountIdRef.current = nextAccountId;
+      stopMusic();
+      setQuery("");
+      const nextEntryId = nextEntryIdRef.current++;
+      const reset = createNavigationHistory<View>({ kind: "home" });
+      navigationRef.current = reset;
+      entryIdsRef.current = [nextEntryId];
+      leftScrollRef.current.clear();
+      scrollTargetRef.current = 0;
+      pageMoveRef.current = "tab";
+      window.history.replaceState(
+        stateWithNavigationId(window.history.state, nextEntryId),
+        "",
+        "/",
+      );
+      setNavigation(reset);
+    }
+    setAccountRevision((value) => value + 1);
+  }), []);
 
   useEffect(() => {
     sweepOrphanProfileKeys();
@@ -912,6 +944,19 @@ export default function App() {
         commitNavigation(
           { entries: current.entries, index: targetIndex },
           targetIndex < current.index ? "back" : "forward",
+        );
+        return;
+      }
+
+      // A numeric id not in this profile history belongs to a previous profile.
+      // Replace that stale browser entry instead of restoring a previous profile's page.
+      if (stateId !== null) {
+        const active = currentNavigation(current);
+        const entryId = entryIdsRef.current[current.index] ?? nextEntryIdRef.current++;
+        window.history.replaceState(
+          stateWithNavigationId(event.state, entryId),
+          "",
+          routePath(active) ?? "/",
         );
         return;
       }
@@ -1417,11 +1462,13 @@ export default function App() {
             genre={view.genre}
             catalogType={view.catalogType}
             sort={view.sort ?? null}
+            ascending={view.ascending}
             open={openCard}
             onPage={(page) => go({ ...view, page }, "replace")}
             onFilters={(filters) => {
-              go({ ...view, page: 1, sort: null, ...filters }, "replace");
+              go({ ...view, page: 1, sort: null, ascending: undefined, ...filters }, "replace");
             }}
+            onSortChange={(sort, ascending) => go({ ...view, page: 1, sort, ascending }, "replace")}
           />
         )}
         {view.kind === "anime" && (
@@ -1431,6 +1478,8 @@ export default function App() {
             onBack={phonePlace ? undefined : leavePage}
             episodeQuery={view.episodeQuery}
             episodePage={view.episodePage}
+            seasonNumber={view.seasonNumber}
+            onSeasonChange={(seasonNumber) => go({ ...view, seasonNumber }, "replace")}
             onEpisodeQueryChange={(episodeQuery) => go(
               { ...view, episodeQuery, episodePage: 1 },
               "replace",

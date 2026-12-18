@@ -38,6 +38,8 @@ export type AnimeScreenProps = {
   onSelectMovie?: (mediaId: string) => void;
   episodeQuery?: string;
   episodePage?: number;
+  seasonNumber?: number;
+  onSeasonChange?: (seasonNumber: number) => void;
   onEpisodeQueryChange?: (query: string) => void;
   onEpisodePageChange?: (page: number) => void;
   onSelectRelatedAnime?: (url: string) => void;
@@ -51,6 +53,8 @@ export default function AnimeScreen({
   onSelectMovie,
   episodeQuery: controlledEpisodeQuery,
   episodePage: controlledEpisodePage,
+  seasonNumber: controlledSeasonNumber,
+  onSeasonChange,
   onEpisodeQueryChange,
   onEpisodePageChange,
   onSelectRelatedAnime,
@@ -70,7 +74,8 @@ export default function AnimeScreen({
   const [localEpisodeQuery, setLocalEpisodeQuery] = useState("");
   const [localEpisodePage, setLocalEpisodePage] = useState(1);
   const [progressRevision, setProgressRevision] = useState(0);
-  const [selectedSeasonId, setSelectedSeasonId] = useState("");
+  const [localSelectedSeasonNumber, setLocalSelectedSeasonNumber] = useState<number | undefined>();
+  const selectedSeasonNumber = controlledSeasonNumber ?? localSelectedSeasonNumber;
   const episodeQuery = controlledEpisodeQuery ?? localEpisodeQuery;
   const episodePage = controlledEpisodePage ?? localEpisodePage;
 
@@ -90,7 +95,7 @@ export default function AnimeScreen({
   useEffect(() => {
     setLocalEpisodeQuery("");
     setLocalEpisodePage(1);
-    setSelectedSeasonId("");
+    setLocalSelectedSeasonNumber(undefined);
   }, [url]);
 
   const seen = useMemo(
@@ -99,7 +104,7 @@ export default function AnimeScreen({
   );
   const mediaKind = data?.kind ?? "anime";
   const seasons = data?.seasons ?? [];
-  const selectedSeason = seasons.find((season) => season.id === selectedSeasonId) ?? seasons[0];
+  const selectedSeason = seasons.find((season) => season.number === selectedSeasonNumber) ?? seasons[0];
   const normalizedQuery = cleanSearchText(episodeQuery).toLocaleLowerCase();
   const filteredEpisodes = useMemo(() => {
     const episodes = mediaKind === "series" && selectedSeason
@@ -242,7 +247,10 @@ export default function AnimeScreen({
                   value={selectedSeason?.id ?? ""}
                   options={seasons.map((season) => ({ value: season.id, label: season.title }))}
                   onChange={(seasonId) => {
-                    setSelectedSeasonId(seasonId);
+                    const nextSeason = seasons.find((season) => season.id === seasonId);
+                    if (!nextSeason) return;
+                    if (onSeasonChange) onSeasonChange(nextSeason.number);
+                    else setLocalSelectedSeasonNumber(nextSeason.number);
                     changeEpisodePage(1);
                   }}
                 />

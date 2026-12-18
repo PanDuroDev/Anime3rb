@@ -4,6 +4,7 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { removeProgress, saveProgress } from "./lib/api";
+import { createAccount, signInToAccount } from "./lib/accounts";
 import { readAutoNextPreference } from "./lib/auto-next";
 import type { Anime, Card, Home } from "./lib/api";
 import App from "./App";
@@ -62,7 +63,7 @@ function configureRequests() {
     if (command === "home") return homeFixture as never;
     if (command === "search") return [card] as never;
     if (command === "browse_filters") return { genres: [], types: [] } as never;
-    if (command === "browse") return { items: [card], sortOptions: [], selectedSort: null, ascending: null } as never;
+    if (command === "browse") return { items: [card], sortOptions: [{ value: "rate", label: "Rating" }], selectedSort: null, ascending: false } as never;
     if (command === "anime") return animeFixture() as never;
     if (command === "filler_classifications") return {} as never;
     throw new Error(`Unexpected Tauri command in navigation test: ${command} ${JSON.stringify(args)}`);
@@ -299,6 +300,74 @@ it("restores the Browse page after opening an anime", async () => {
   }
 });
 
+
+it("restores Browse sort direction and page after opening an anime", { timeout: 15_000 }, async () => {
+  configureRequests();
+  const android = configureAndroidBack();
+  const user = userEvent.setup();
+
+  try {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await selectMenuDestination(user, "Browse");
+    expect(await screen.findByText("Page 1")).toBeTruthy();
+
+    const sort = screen.getByRole("combobox", { name: "Sort by" });
+    await user.click(sort);
+    await user.click(screen.getByRole("option", { name: "Rating" }));
+    await waitFor(() => expect(window.location.search).toContain("sort=rate"));
+
+    const direction = screen.getByRole("checkbox", { name: "Sort ascending" });
+    expect(direction).toHaveProperty("checked", false);
+    await user.click(direction);
+    await waitFor(() => expect(window.location.search).toContain("ascending=true"));
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Page 2")).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
+    expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
+
+    expect(await screen.findByText("Page 2")).toBeTruthy();
+    expect(window.location.search).toContain("sort=rate");
+    expect(window.location.search).toContain("ascending=true");
+    expect(screen.getByRole("checkbox", { name: "Sort ascending" })).toHaveProperty("checked", true);
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveProperty("value", "rate");
+  } finally {
+    android.restoreUserAgent();
+  }
+});
+
+it("clears the previous profile's route and search when switching profiles", async () => {
+  configureRequests();
+  await createAccount({ id: "profile-a", displayName: "Profile A" });
+  await createAccount({ id: "profile-b", displayName: "Profile B" });
+  const user = userEvent.setup();
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  const search = screen.getByRole("combobox", { name: "Search" });
+  await user.type(search, "Navigation Fixture");
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("heading", { name: "Results for “Navigation Fixture”" })).toBeTruthy();
+  await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
+  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+
+  const previousProfileHistory = window.history.state;
+  await act(async () => { await signInToAccount("profile-a"); });
+  expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/");
+  expect(screen.getByRole("combobox", { name: "Search" })).toHaveProperty("value", "");
+
+  window.history.pushState(previousProfileHistory, "", "/anime/navigation-fixture");
+  await act(async () => {
+    window.dispatchEvent(new PopStateEvent("popstate", { state: previousProfileHistory }));
+  });
+  expect(window.location.pathname).toBe("/");
+  expect(screen.getByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+});
 
 it("unregisters the Android Back listener when the app unmounts", async () => {
   configureRequests();

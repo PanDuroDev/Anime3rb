@@ -24,11 +24,11 @@ const REGISTERED_PROVIDER_IDS = new Set(PROVIDER_DEFINITIONS.map((definition) =>
 export type AppRoute =
   | { kind: "home" }
   | { kind: "search"; query: string; provider?: string }
-  | { kind: "browse"; page: number; genre?: string; catalogType?: string; sort?: string }
-  | { kind: "anime"; url: string }
+  | { kind: "browse"; page: number; genre?: string; catalogType?: string; sort?: string; ascending?: boolean | null }
+  | { kind: "anime"; url: string; seasonNumber?: number }
   | { kind: "watch"; url: string; number: number; seasonNumber?: number }
   | { kind: "watch-media"; url: string; mediaId: string }
-  | { kind: "provider-work"; providerId: string; mediaKind: MediaKind; mediaId: string }
+  | { kind: "provider-work"; providerId: string; mediaKind: MediaKind; mediaId: string; seasonNumber?: number }
   | { kind: "provider-episode"; providerId: string; mediaId: string; number: number; seasonNumber?: number }
   | { kind: "provider-not-found"; providerId: string; path: string }
   | { kind: "history" }
@@ -219,12 +219,13 @@ function parseAppUrl(url: URL): AppRoute {
   }
 
   if (segments.length === 1 && segments[0] === "browse") {
-    if (!hasOnlyQueryKeys(url, ["page", "genre", "type", "sort"])) return notFound(url.pathname);
+    if (!hasOnlyQueryKeys(url, ["page", "genre", "type", "sort", "ascending"])) return notFound(url.pathname);
     const pageValues = url.searchParams.getAll("page");
     const genreValues = url.searchParams.getAll("genre");
     const typeValues = url.searchParams.getAll("type");
     const sortValues = url.searchParams.getAll("sort");
-    if (pageValues.length > 1 || genreValues.length > 1 || typeValues.length > 1 || sortValues.length > 1) {
+    const ascendingValues = url.searchParams.getAll("ascending");
+    if (pageValues.length > 1 || genreValues.length > 1 || typeValues.length > 1 || sortValues.length > 1 || ascendingValues.length > 1) {
       return notFound(url.pathname);
     }
 
@@ -232,8 +233,16 @@ function parseAppUrl(url: URL): AppRoute {
     const genre = genreValues[0]?.toLowerCase();
     const catalogType = typeValues[0];
     const sort = sortValues[0];
+    const ascendingValue = ascendingValues[0];
+    const ascending = ascendingValue === undefined
+      ? undefined
+      : ascendingValue === "true" ? true
+      : ascendingValue === "false" ? false
+      : ascendingValue === "default" ? null
+      : "invalid";
     if (
       page === null ||
+      ascending === "invalid" ||
       (sort !== undefined && !isValidSortValue(sort)) ||
       (genre !== undefined && !isValidGenre(genre)) ||
       (catalogType !== undefined && !SUPPORTED_CATALOG_TYPES.has(catalogType)) ||
@@ -247,6 +256,7 @@ function parseAppUrl(url: URL): AppRoute {
       ...(genre ? { genre } : {}),
       ...(catalogType ? { catalogType } : {}),
       ...(sort ? { sort } : {}),
+      ...(ascendingValues.length ? { ascending: ascending as boolean | null } : {}),
     };
   }
 
@@ -282,18 +292,26 @@ function parseAppUrl(url: URL): AppRoute {
     if (
       segments.length === 4 &&
       ["anime", "movie", "series"].includes(segments[2]) &&
-      !url.search &&
+      hasOnlyQueryKeys(url, ["season"]) &&
       isValidMediaId(segments[3])
     ) {
       if (!REGISTERED_PROVIDER_IDS.has(providerId)) {
         return { kind: "provider-not-found", providerId, path: url.pathname };
       }
       if (!providerUrlFromMediaId(providerId, segments[3])) return notFound(url.pathname);
+      const seasonValues = url.searchParams.getAll("season");
+      const seasonNumber = seasonValues.length === 1
+        ? parsePositiveInteger(seasonValues[0], MAX_EPISODE_NUMBER)
+        : undefined;
+      if (seasonValues.length > 1 || (seasonValues.length === 1 && (seasonNumber === null || segments[2] === "movie"))) {
+        return notFound(url.pathname);
+      }
       return {
         kind: "provider-work",
         providerId,
         mediaKind: segments[2] as MediaKind,
         mediaId: segments[3],
+        ...(seasonNumber !== undefined ? { seasonNumber } : {}),
       };
     }
 
@@ -334,11 +352,20 @@ function parseAppUrl(url: URL): AppRoute {
     return notFound(url.pathname);
   }
 
-  if (url.search) return notFound(url.pathname);
-
-  if (segments.length === 2 && segments[0] === "anime" && isValidSlug(segments[1])) {
-    return { kind: "anime", url: animeUrlFromSlug(segments[1]) };
+  if (segments.length === 2 && segments[0] === "anime" && isValidSlug(segments[1]) && hasOnlyQueryKeys(url, ["season"])) {
+    const seasonValues = url.searchParams.getAll("season");
+    const seasonNumber = seasonValues.length === 1
+      ? parsePositiveInteger(seasonValues[0], MAX_EPISODE_NUMBER)
+      : undefined;
+    if (seasonValues.length > 1 || (seasonValues.length === 1 && seasonNumber === null)) return notFound(url.pathname);
+    return {
+      kind: "anime",
+      url: animeUrlFromSlug(segments[1]),
+      ...(seasonNumber !== undefined ? { seasonNumber } : {}),
+    };
   }
+
+  if (url.search) return notFound(url.pathname);
 
   if (
     segments.length === 3 &&
@@ -502,12 +529,16 @@ export function serializeRoute(route: AppRoute): string | null {
       if (route.genre) params.set("genre", route.genre);
       if (route.catalogType) params.set("type", route.catalogType);
       if (route.sort) params.set("sort", route.sort);
+      if (route.ascending !== undefined) params.set("ascending", route.ascending === null ? "default" : String(route.ascending));
       const query = params.toString();
       return query ? "/browse?" + query : "/browse";
     }
     case "anime": {
       const slug = animeSlugFromUrl(route.url);
-      return slug ? "/anime/" + slug : null;
+      if (!slug) return null;
+      if (route.seasonNumber !== undefined &&
+          (!Number.isSafeInteger(route.seasonNumber) || route.seasonNumber < 1 || route.seasonNumber > MAX_EPISODE_NUMBER)) return null;
+      return "/anime/" + slug + (route.seasonNumber === undefined ? "" : "?season=" + route.seasonNumber);
     }
     case "watch-media": {
       const slug = mediaSlugFromId(route.mediaId);
@@ -546,8 +577,11 @@ export function serializeRoute(route: AppRoute): string | null {
       ) {
         return null;
       }
-      return "/provider/" + route.providerId.toLowerCase() + "/" +
+      if (route.seasonNumber !== undefined &&
+          (route.mediaKind === "movie" || !Number.isSafeInteger(route.seasonNumber) || route.seasonNumber < 1 || route.seasonNumber > MAX_EPISODE_NUMBER)) return null;
+      const path = "/provider/" + route.providerId.toLowerCase() + "/" +
         route.mediaKind + "/" + encodeURIComponent(route.mediaId);
+      return route.seasonNumber === undefined ? path : path + "?season=" + route.seasonNumber;
     }
     case "provider-episode": {
       if (
