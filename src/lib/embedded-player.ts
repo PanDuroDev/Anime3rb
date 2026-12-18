@@ -63,6 +63,8 @@ export const EMBEDDED_PLAYER_HOSTS = {
   vidfast: ["vidfast.vc"],
   // Official series, in YouTube's own player (components/player/YouTubeEmbed.tsx).
   youtube: ["www.youtube-nocookie.com"],
+  // Opened as a page in a window, never framed (components/player/DailymotionPage.tsx).
+  dailymotion: ["www.dailymotion.com"],
 } as const;
 
 export type EmbeddedPlaybackTarget = Extract<PlaybackTarget, { type: "embed" }>;

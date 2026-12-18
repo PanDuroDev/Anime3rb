@@ -49,6 +49,7 @@ import {
   shouldRefreshSources,
 } from "./source-refresh-policy";
 import { isAllowedEmbeddedPlayerTarget } from "./embedded-player";
+import { DailymotionMedia } from "./dailymotion-media";
 import { YouTubeMedia } from "./youtube-media";
 
 /** Shown while falling back; cleared once the next source is ready. */
@@ -80,6 +81,8 @@ type PlayerMediaLifecycleOptions = {
   providerId?: string;
   /** The app's own controls work YouTube's episodes (YouTubeVideo), not YouTube's. */
   youtubeInApp?: boolean;
+  /** The same for Dailymotion's (DailymotionVideo), which has its controls only when asked. */
+  dailymotionInApp?: boolean;
   onProgressSaved: () => void;
 };
 
@@ -115,6 +118,8 @@ export type PlayerMediaLifecycle = {
   current: EpisodeData["sources"][number] | undefined;
   /** `video` is a YouTube player that answers like a <video> (lib/youtube-media.ts). */
   inAppYouTube: boolean;
+  /** `video` is Dailymotion's player on its page under the app's (lib/dailymotion-media.ts). */
+  inAppDailymotion: boolean;
   error: string;
   reloadEpisode: () => void;
   playbackMessage: string;
@@ -162,6 +167,7 @@ export function usePlayerMediaLifecycle({
   progressIdentity,
   providerId,
   youtubeInApp = false,
+  dailymotionInApp = false,
   onProgressSaved,
 }: PlayerMediaLifecycleOptions): PlayerMediaLifecycle {
   const accountIdRef = useRef(getCurrentAccountId());
@@ -256,6 +262,10 @@ export function usePlayerMediaLifecycle({
   const current = data?.sources[source];
   const inAppYouTube = youtubeInApp && current?.target?.type === "embed" &&
     current.target.provider === "youtube" && isAllowedEmbeddedPlayerTarget(current.target);
+  const inAppDailymotion = dailymotionInApp && current?.target?.type === "embed" &&
+    current.target.provider === "dailymotion" && isAllowedEmbeddedPlayerTarget(current.target);
+  /** Another site's player that answers like a <video>. */
+  const inAppSite = inAppYouTube || inAppDailymotion;
 
   const sleep = useSleep();
   // What is heard: the user's own volume, or less while Sleep mode lowers it.
@@ -546,7 +556,7 @@ export function usePlayerMediaLifecycle({
   }, []);
 
   const selectHlsLevel = useCallback((index: number) => {
-    if (video.current instanceof YouTubeMedia) {
+    if (video.current instanceof YouTubeMedia || video.current instanceof DailymotionMedia) {
       video.current.quality = video.current.qualities[index]?.name ?? "auto";
       setHlsLevel(index);
       return;
@@ -825,7 +835,7 @@ export function usePlayerMediaLifecycle({
     setHlsSubtitleTracks([]);
 
     const playbackTarget = resolvePlaybackTarget(current);
-    if (current.target?.type === "embed" && !inAppYouTube) {
+    if (current.target?.type === "embed" && !inAppSite) {
       embedHandoffRef.current = { url, position: null, playing: false };
       activeSourceRef.current = source;
       activeSourceUrlRef.current = current.src;
@@ -846,7 +856,7 @@ export function usePlayerMediaLifecycle({
       setPlaybackMessage("");
       return;
     }
-    if (!inAppYouTube && playbackTarget?.type !== "direct") {
+    if (!inAppSite && playbackTarget?.type !== "direct") {
       setBuffering(false);
       setPlaybackMessage("This video source is invalid. Select another source.");
       return;
@@ -894,7 +904,7 @@ export function usePlayerMediaLifecycle({
 
     setHlsLevels([]);
     setHlsLevel(-1);
-    const kind = inAppYouTube ? "youtube" : classifyPlaybackSource(sourceData);
+    const kind = inAppSite ? "site" : classifyPlaybackSource(sourceData);
     const hasRequestOverrides = hasPlaybackRequestOverrides(sourceData);
     if (kind === "dash") {
       setBuffering(false);
@@ -1071,7 +1081,7 @@ export function usePlayerMediaLifecycle({
         hlsRef.current = null;
       }
     };
-  }, [current, source, url, sourceRetryKey, inAppYouTube, requestPlay, clearStalledTimer, video, failSource]);
+  }, [current, source, url, sourceRetryKey, inAppSite, requestPlay, clearStalledTimer, video, failSource]);
 
   useEffect(() => {
     const node = video.current;
@@ -1275,7 +1285,7 @@ export function usePlayerMediaLifecycle({
       syncVolume();
     };
     const onQualities = () => {
-      if (!(node instanceof YouTubeMedia)) return;
+      if (!(node instanceof YouTubeMedia || node instanceof DailymotionMedia)) return;
       setHlsLevels(node.qualities.map(({ height }, index) => ({ index, height, label: `${height}p` })));
       setHlsLevel(node.qualities.findIndex(({ name }) => name === node.quality));
     };
@@ -1322,7 +1332,7 @@ export function usePlayerMediaLifecycle({
       document.removeEventListener("visibilitychange", onVisibility);
       clearStalledTimer();
     };
-  }, [url, source, sourceRetryKey, inAppYouTube, save, failSource, clearStalledTimer, video]);
+  }, [url, source, sourceRetryKey, inAppSite, save, failSource, clearStalledTimer, video]);
 
   const toggle = useCallback(() => {
     const node = video.current;
@@ -1450,7 +1460,7 @@ export function usePlayerMediaLifecycle({
     };
     move();
     if (step < steps) fadeTimer.current = window.setInterval(move, SLEEP_FADE_STEP_MS);
-  }, [url, source, sourceRetryKey, inAppYouTube, volume, output, muted, video, stopFade, writeVolume]);
+  }, [url, source, sourceRetryKey, inAppSite, volume, output, muted, video, stopFade, writeVolume]);
 
   useEffect(() => () => {
     stopFade();
@@ -1480,6 +1490,7 @@ export function usePlayerMediaLifecycle({
     data,
     current,
     inAppYouTube,
+    inAppDailymotion,
     error,
     reloadEpisode,
     playbackMessage,

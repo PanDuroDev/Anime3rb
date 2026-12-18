@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
-import { writeYouTubeControlsPreference } from "../../lib/youtube-controls";
+import { writeProviderControlsPreference } from "../../lib/provider-controls";
 import Player from "./Player";
 
 const ORIGIN = "https://www.youtube-nocookie.com";
@@ -46,11 +46,11 @@ async function open() {
 
 beforeEach(() => {
   localStorage.clear();
-  writeYouTubeControlsPreference(true);
+  writeProviderControlsPreference(true);
 });
 
 it("keeps YouTube's controls unless the setting is on", async () => {
-  writeYouTubeControlsPreference(false);
+  writeProviderControlsPreference(false);
   const { frame } = await open();
   expect(new URL(frame.src).searchParams.get("controls")).toBeNull();
   expect(document.querySelector(".player")!.classList.contains("is-embedded")).toBe(true);

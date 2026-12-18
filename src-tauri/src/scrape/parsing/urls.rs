@@ -198,6 +198,8 @@ pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
         | "iplayerhls.com" => Some(FILEHOST_EMBEDS),
         // YouTube's own player, for the official series of the YouTube provider.
         "www.youtube-nocookie.com" => Some("youtube"),
+        // Dailymotion's page of an episode, opened in a window (episode_page.rs).
+        "www.dailymotion.com" => Some("dailymotion"),
         _ => None,
     }
 }

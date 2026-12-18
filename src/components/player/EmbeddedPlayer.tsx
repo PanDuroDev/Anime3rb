@@ -4,6 +4,7 @@ import {
   type EmbeddedPlaybackTarget,
 } from "../../lib/embedded-player";
 import { sleepVolume, type SleepState } from "../../lib/sleep-mode";
+import { DailymotionPage } from "./DailymotionPage";
 import { YouTubeEmbed } from "./YouTubeEmbed";
 
 type PlayerJsMessage = {
@@ -17,8 +18,12 @@ type Props = {
   target: EmbeddedPlaybackTarget;
   title: string;
   episodeUrl: string;
-  /** Where the episode was left, for a player that can start there (YouTube's). */
+  /** Where the episode was left, for a player that can start there (YouTube's, Dailymotion's). */
   startAt?: number;
+  /** The app's buttons over Dailymotion's video instead of its own. */
+  appControls?: boolean;
+  /** Plays the next episode, if there is one. */
+  onNext?: () => void;
   onProgress?: (
     position: number,
     duration: number,
@@ -54,9 +59,14 @@ function asPlayerJsMessage(value: unknown): PlayerJsMessage | null {
 
 /** An episode in another site's player. */
 export function EmbeddedPlayer(props: Props) {
-  return props.target.provider === "youtube" && isAllowedEmbeddedPlayerTarget(props.target)
-    ? <YouTubeEmbed {...props} url={props.target.url} />
-    : <PlayerJsEmbed {...props} />;
+  const { target, appControls, onNext, ...shared } = props;
+  if (isAllowedEmbeddedPlayerTarget(target)) {
+    if (target.provider === "youtube") return <YouTubeEmbed {...shared} url={target.url} />;
+    if (target.provider === "dailymotion") {
+      return <DailymotionPage {...shared} url={target.url} appControls={appControls} onNext={onNext} />;
+    }
+  }
+  return <PlayerJsEmbed {...shared} target={target} />;
 }
 
 function PlayerJsEmbed({ target, title, episodeUrl, onProgress, onPlaybackStateChange, sleep, onVolumeSet }: Props) {
