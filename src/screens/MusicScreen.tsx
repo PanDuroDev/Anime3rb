@@ -7,6 +7,7 @@ import {
   musicHome,
   musicSearch,
   refreshMusicHome,
+  refreshMusicSearch,
   type MusicHome,
   type MusicSearchResult,
   type MusicSearchSource,
@@ -20,7 +21,6 @@ import {
   removeLocalTrack,
   subscribeLocalTracks,
   useLikedItems,
-  useRecentItems,
 } from "../lib/music-library";
 import { playQueue, playShuffled } from "../lib/music-player";
 import { listenSections } from "../lib/music-sections";
@@ -120,19 +120,29 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
   const [state, setState] = useState<{ key: string; status: "loading" } | { key: string; status: "error"; message: string } | { key: string; status: "done"; result: MusicSearchResult } | null>(null);
   const text = cleanSearchText(query);
   const key = `${source}:${text}`;
-  const load = useCallback(() => {
+  const wanted = source === "all" ? undefined : source;
+  /** `again`: "Try again", which also wakes YouTube's resting tools. */
+  const load = useCallback((again = false) => {
     if (!text) return;
     let current = true;
     setState({ key, status: "loading" });
-    musicSearch(text, source === "all" ? undefined : source).then(
+    (again ? refreshMusicSearch : musicSearch)(text, wanted).then(
       (result) => { if (current) setState({ key, status: "done", result }); },
       (error) => { if (current) setState({ key, status: "error", message: errorText(error) }); },
     );
     return () => {
       current = false;
     };
-  }, [key, source, text]);
-  useEffect(load, [load]);
+  }, [key, wanted, text]);
+  useEffect(() => load(), [load]);
+  // For a missing source: the results that are there stay while it is asked again.
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = () => {
+    setRefreshing(true);
+    refreshMusicSearch(text, wanted)
+      .then((result) => setState((shown) => (shown?.key === key ? { key, status: "done", result } : shown)), () => undefined)
+      .finally(() => setRefreshing(false));
+  };
 
   if (!text) {
     return (
@@ -142,7 +152,7 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
   if (!state || state.key !== key || state.status === "loading") {
     return <Section title="Songs"><SkeletonShelf /></Section>;
   }
-  if (state.status === "error") return <ErrorNote message={state.message} onRetry={() => load()} />;
+  if (state.status === "error") return <ErrorNote message={state.message} onRetry={() => load(true)} />;
   const { tracks, stations, unavailable } = state.result;
   const groups: { title: string; tracks: MusicTrack[] }[] = [
     { title: "Songs", tracks: tracks.filter((track) => track.source === "youtube") },
@@ -152,7 +162,7 @@ function SearchResults({ query, source }: { query: string; source: MusicSearchSo
 
   return (
     <>
-      <Unavailable sources={unavailable} />
+      <Unavailable sources={unavailable} onRetry={refresh} retrying={refreshing} />
       {groups.map((group) => (
         <Section key={group.title} title={group.title}>
           <TrackRows items={trackItems(group.tracks)} folded={groups.length + (stations.length ? 1 : 0) > 1} />
@@ -314,7 +324,9 @@ function LocalFiles() {
 
 function Library() {
   const liked = useLikedItems();
-  const recent = useRecentItems();
+  // As it was when the tab opened, as on Listen Now: a song that starts moves
+  // to the front, and the next tap in the same place would play another.
+  const [recent] = useState(() => readRecentItems());
   const likedItems = liked.map((entry) => entry.item);
   return (
     <>

@@ -35,9 +35,14 @@ export function usePlayingId(): { id: string | null; playing: boolean } {
   return { id: item ? itemId(item) : null, playing: player.status === "playing" || player.status === "loading" };
 }
 
-/** Plays `items[index]`, or pauses it when it's the song already playing. */
-function playOrToggle(items: PlayableItem[], index: number, playingId: string | null) {
-  if (playingId && itemId(items[index]) === playingId) togglePlay();
+/**
+ * Plays `items[index]`, or pauses it when it's the song already playing. A
+ * station plays alone: radio is one station at a time, not a queue of them.
+ */
+export function playOrToggle(items: PlayableItem[], index: number, playingId: string | null) {
+  const item = items[index];
+  if (playingId && itemId(item) === playingId) togglePlay();
+  else if (item.kind === "station") playQueue([item]);
   else playQueue(items, index);
 }
 

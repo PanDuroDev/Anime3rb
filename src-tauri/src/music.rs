@@ -143,8 +143,19 @@ pub struct MusicLyrics {
 
 /// Everything on the music page but YouTube's charts, which the page gets
 /// itself. `without_youtube`: it couldn't, so Audius' full songs stand in.
+/// `only_audius`: just those, for a page that already has the rest.
 #[tauri::command]
-pub async fn music_home(country_code: Option<String>, without_youtube: Option<bool>) -> Result<MusicHome, String> {
+pub async fn music_home(
+    country_code: Option<String>,
+    without_youtube: Option<bool>,
+    only_audius: Option<bool>,
+) -> Result<MusicHome, String> {
+    if only_audius.unwrap_or(false) {
+        let mut home = MusicHome::default();
+        home.unavailable.push(SOURCE_YOUTUBE.to_owned());
+        push_track_section(&mut home, "trending-audius", "Trending on Audius", SOURCE_AUDIUS, within(audius::trending(20)).await);
+        return Ok(home);
+    }
     let country = country_code.as_deref().and_then(normalize_country_code);
     let without_youtube = without_youtube.unwrap_or(false);
     let (audius, themes, local, popular) = tokio::join!(
@@ -847,7 +858,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "hits the live APIs"]
     async fn live_home_and_search() {
-        let home = music_home(Some("EG".into()), None).await.unwrap();
+        let home = music_home(Some("EG".into()), None, None).await.unwrap();
         for section in &home.sections {
             println!("home {}: {} tracks, {} stations", section.id, section.tracks.len(), section.stations.len());
         }

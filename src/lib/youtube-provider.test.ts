@@ -95,13 +95,32 @@ it("reads a chart youtube.js found before with yt-dlp, then asks the Data API", 
   expect(await provider.chartsFromYouTube("JP")).toEqual([{ id: "top-tracks" }]);
 });
 
-it("puts Audius on the page when YouTube has no charts at all", async () => {
+it("puts Audius on the page when YouTube has no charts at all, asking only for it", async () => {
   mocks.charts.mockRejectedValue(new Error("x"));
   rust.music_youtube_charts = () => ({ sections: [], unavailable: ["youtube"] });
-  rust.music_home = () => ({ sections: [], unavailable: [] });
-  await api.musicHome("SA");
-  const homes = mocks.invoke.mock.calls.filter(([command]) => command === "music_home").map(([, args]) => args.withoutYoutube);
-  expect(homes).toEqual([false, true]);
+  rust.music_home = ({ onlyAudius }) => (onlyAudius
+    ? { sections: [{ id: "trending-audius", title: "Audius", tracks: [track("au")], stations: [] }], unavailable: ["youtube"] }
+    : { sections: [{ id: "anime-themes", title: "Themes", tracks: [track("th")], stations: [] }], unavailable: [] });
+  const home = await api.musicHome("SA");
+  const homes = mocks.invoke.mock.calls.filter(([command]) => command === "music_home").map(([, args]) => [args.withoutYoutube, args.onlyAudius ?? false]);
+  expect(homes).toEqual([[false, false], [true, true]]);
+  expect(home.sections.map((section) => section.id)).toEqual(["trending-audius", "anime-themes"]);
+  expect(home.unavailable).toEqual(["youtube"]);
+});
+
+it("wakes YouTube's resting tools for a search's Try again", async () => {
+  mocks.search.mockRejectedValue(new Error("x"));
+  rust.music_ytdlp_list = () => Promise.reject(new Error("x"));
+  rust.music_search = () => ({ tracks: [], stations: [], unavailable: ["youtube"] });
+  expect((await api.musicSearch("wake", "youtube")).unavailable).toContain("youtube");
+  const asked = mocks.search.mock.calls.length;
+  mocks.search.mockResolvedValue([track("w")]);
+  // The cached answer, with youtube.js resting.
+  await api.musicSearch("wake", "youtube");
+  expect(mocks.search.mock.calls.length).toBe(asked);
+  const again = await api.refreshMusicSearch("wake", "youtube");
+  expect(mocks.search.mock.calls.length).toBe(asked + 1);
+  expect(again.tracks.map((song) => song.id)).toEqual(["youtube:w"]);
 });
 
 it("fetches a song once however many want it, and keeps the last three", async () => {
