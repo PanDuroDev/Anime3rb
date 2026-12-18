@@ -37,6 +37,9 @@ async function open() {
     window.dispatchEvent(new MessageEvent("message", { origin: ORIGIN, source, data }));
   });
   const commands = () => postMessage.mock.calls.map(([sent]) => typeof sent === "string" ? JSON.parse(sent).func : sent);
+  // The iframe appears before YouTubeVideo's passive effect installs its
+  // message listener. Wait for the listener's first poll before sending events.
+  await waitFor(() => expect(postMessage).toHaveBeenCalled());
   const ready = () => {
     say({ kurogane: "youtube", hidden: true });
     say(JSON.stringify({ event: "initialDelivery", info: { duration: 2663, currentTime: 0, playerState: 5 } }));
