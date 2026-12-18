@@ -1,6 +1,6 @@
 import { readAccent } from "../components/music/MusicArt";
 import { onFloatingIslandChange, readFloatingIslandPreference, wantsFloatingIsland } from "./floating-island";
-import { lyricRows, lyricsMismatch, lyricsOffset } from "./lyrics-timing";
+import { lyricRows, lyricsMismatch, lyricsOffset, onLyricsOffsetChange } from "./lyrics-timing";
 import { itemArtwork, itemId, itemSubtitle, itemTitle, type MusicLyrics } from "./music-api";
 import { songLyrics } from "./music-downloads";
 import { musicArtUrl } from "./music-library";
@@ -10,6 +10,7 @@ import {
   cycleRepeat,
   getMusicPlayerState,
   hasNext,
+  isLive,
   needsScreen,
   next,
   pauseMusic,
@@ -106,7 +107,7 @@ function now(): MusicNow | null {
     island: readFloatingIslandPreference(),
     lines: item.kind === "track" ? sungLines(item.track.id) : [],
     playing: isPlaying(),
-    live: item.kind === "station",
+    live: isLive(item),
     hasNext: hasNext(),
     position: Math.round(currentTime() * 1000),
     duration: Math.round(getMusicPlayerState().duration * 1000),
@@ -183,7 +184,9 @@ export function startAndroidMusic(): (() => void) | undefined {
     }
     const playing = isPlaying();
     const expected = clock.position + (playing ? (performance.now() - clock.at) / 1000 : 0);
-    const key = item ? [itemId(item), playing, Math.round(duration), hasNext(), Boolean(art?.data), shuffle, repeat, island, Boolean(words?.lyrics)].join("|") : "";
+    // The lines' times move with the song's timing, set in Now Playing.
+    const offset = item?.kind === "track" ? lyricsOffset(item.track.id) ?? "" : "";
+    const key = item ? [itemId(item), playing, Math.round(duration), hasNext(), Boolean(art?.data), shuffle, repeat, island, Boolean(words?.lyrics), offset].join("|") : "";
     if (key === told && (!item || Math.abs(position - expected) < JUMP_SECONDS)) return;
     told = key;
     clock = { position, at: performance.now() };
@@ -194,10 +197,12 @@ export function startAndroidMusic(): (() => void) | undefined {
   // What comes next depends on whether the app is on the screen.
   document.addEventListener("visibilitychange", update);
   const stopPreference = onFloatingIslandChange(update);
+  const stopOffsets = onLyricsOffsetChange(update);
   update();
   return () => {
     stop();
     stopPreference();
+    stopOffsets();
     document.removeEventListener("visibilitychange", update);
     delete window.__anime3rbMusic;
   };

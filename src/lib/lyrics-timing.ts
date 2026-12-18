@@ -81,6 +81,16 @@ export function lyricsOffset(id: string): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
+const offsetListeners = new Set<(id: string) => void>();
+
+/** Told of every timing change, with the song's id. Returns the way to stop. */
+export function onLyricsOffsetChange(listener: (id: string) => void): () => void {
+  offsetListeners.add(listener);
+  return () => {
+    offsetListeners.delete(listener);
+  };
+}
+
 export function saveLyricsOffset(id: string, offset: number | undefined) {
   const offsets = readOffsets();
   delete offsets[id];
@@ -91,6 +101,7 @@ export function saveLyricsOffset(id: string, offset: number | undefined) {
   } catch {
     // Timing just isn't remembered.
   }
+  for (const listener of offsetListeners) listener(id);
 }
 
 /** Whether the lyrics were timed to another recording than this one: another version, or another length. */

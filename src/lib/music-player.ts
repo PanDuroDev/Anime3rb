@@ -98,6 +98,11 @@ let loadToken = 0;
 let retriedId: string | null = null;
 let skipTimer: number | undefined;
 /**
+ * Songs that failed one after another since one last played. With Repeat all
+ * the queue wraps, so a queue where nothing plays would be tried forever.
+ */
+let failedInRow = 0;
+/**
  * Whether the listener wants sound. A pause that lands while a song is still
  * loading must hold: YouTube's player and a late stream would otherwise start
  * playing anyway, e.g. behind an episode.
@@ -186,6 +191,7 @@ function swell(milliseconds = FADE_IN_MS) {
 
 function emit(changes: Partial<MusicPlayerState>) {
   state = { ...state, ...changes };
+  if (changes.status === "playing") failedInRow = 0;
   // The Dynamic Island, the lock screen and Control Center show play or
   // pause from this.
   if ("status" in changes && typeof navigator !== "undefined" && "mediaSession" in navigator) {
@@ -539,10 +545,19 @@ function fail(message: string) {
     return;
   }
   emit({ status: "error", error: message });
-  // Like Apple Music, a song that can't play is skipped.
-  if (hasNext()) {
-    skipTimer = window.setTimeout(() => next(), SKIP_AFTER_ERROR_MS);
-  }
+  failedInRow += 1;
+  window.clearTimeout(skipTimer);
+  // Like Apple Music, a song that can't play is skipped; but not a station
+  // off the air, which the listener chose for itself; not after a pause,
+  // which holds; and not past one full pass of songs that all failed.
+  if (isLive(item) || !wanted || failedInRow >= state.queue.length) return;
+  if (followingIndex() >= 0) skipTimer = window.setTimeout(skipFailed, SKIP_AFTER_ERROR_MS);
+}
+
+/** On to the next song after one that failed, keeping count of the failures. */
+function skipFailed() {
+  const following = followingIndex();
+  if (wanted && following >= 0) void load(following);
 }
 
 async function onError() {
@@ -589,7 +604,15 @@ function followingIndex(): number {
   return -1;
 }
 
-export const hasNext = () => followingIndex() >= 0;
+/** Whether Next has somewhere to go: never from live radio. */
+export const hasNext = () => !isLive(currentItem()) && followingIndex() >= 0;
+
+/**
+ * Live radio: one station plays until the listener picks another, so the
+ * controls that move through a queue or change its order are off for it.
+ * The island, the mini player and Now Playing all follow this.
+ */
+export const isLive = (item: PlayableItem | null | undefined): boolean => item?.kind === "station";
 
 function onEnded() {
   // Paused in its last moment: the pause counts.
@@ -623,6 +646,7 @@ export function playQueue(items: PlayableItem[], start = 0) {
   if (!items.length) return;
   const first = Math.min(Math.max(start, 0), items.length - 1);
   retriedId = null;
+  failedInRow = 0;
   if (state.shuffle) {
     unshuffled = items;
     const rest = items.filter((_, index) => index !== first);
@@ -650,6 +674,7 @@ export function togglePlay() {
   const media = element();
   if (state.index < 0) return;
   if (state.status === "error") {
+    failedInRow = 0;
     void load(state.index);
     return;
   }
@@ -704,6 +729,8 @@ export function togglePlay() {
 /** `ring: false` for a pause that makes way for other sound. */
 export function pauseMusic({ ring = true } = {}) {
   wanted = false;
+  // A song that failed just before must not start the next one after the pause.
+  window.clearTimeout(skipTimer);
   const youTube = isYouTube(currentItem());
   const at = currentTime();
   const quiet = hush({ ring, keepPlace: true });
@@ -718,12 +745,15 @@ export function pauseMusic({ ring = true } = {}) {
 const isPlaying = () => state.status === "playing" || state.status === "loading";
 
 export function next() {
+  if (isLive(currentItem())) return;
   const following = followingIndex();
+  failedInRow = 0;
   if (following >= 0) void load(following);
 }
 
 export function previous() {
-  if (!state.queue.length) return;
+  if (!state.queue.length || isLive(currentItem())) return;
+  failedInRow = 0;
   let before = state.index - 1;
   while (before >= 0 && passedOver(state.queue[before])) before -= 1;
   if (currentTime() > PREVIOUS_RESTARTS_AFTER || before < 0) {
@@ -735,6 +765,7 @@ export function previous() {
 }
 
 export function jumpTo(index: number) {
+  failedInRow = 0;
   if (index >= 0 && index < state.queue.length) void load(index);
 }
 

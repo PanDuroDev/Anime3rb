@@ -12,6 +12,7 @@ const song = (n: number): PlayableItem => ({
   track: { id: `audius:${n}`, source: "audius", title: `Song ${n}`, artist: "A", fullLength: true, explicit: false } satisfies MusicTrack,
 });
 const songs = [1, 2, 3, 4, 5].map(song);
+const station = (id: string): PlayableItem => ({ kind: "station", station: { id: `radio:${id}`, name: id, tags: [], url: `https://radio.example/${id}` } });
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 let player: typeof import("./music-player");
@@ -159,5 +160,67 @@ describe("music player", () => {
     expect(posted.some((message) => message.includes("pauseVideo"))).toBe(true);
     expect(player.getMusicPlayerState().status).toBe("paused");
     player.stopMusic();
+  });
+  describe("after a song that can't play", () => {
+    const broken = () => api.musicStream.mockRejectedValue(new Error("gone"));
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      api.musicStream.mockReset();
+      api.musicStream.mockImplementation(async ({ id }: { id: string }) => ({ url: `https://cdn.example/${id}.mp3`, fullLength: true }));
+      vi.useRealTimers();
+    });
+
+    it("skips to the next song", async () => {
+      api.musicStream.mockRejectedValueOnce(new Error("gone"));
+      player.playQueue(songs, 0);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(player.getMusicPlayerState().status).toBe("error");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(current()).toBe("audius:2");
+    });
+
+    it("stays put when paused before the skip", async () => {
+      api.musicStream.mockRejectedValueOnce(new Error("gone"));
+      player.playQueue(songs, 0);
+      await vi.advanceTimersByTimeAsync(10);
+      player.pauseMusic({ ring: false });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(current()).toBe("audius:1");
+    });
+
+    it("stops after one pass of failures with Repeat all", async () => {
+      broken();
+      player.cycleRepeat();
+      player.playQueue(songs.slice(0, 3), 0);
+      await vi.advanceTimersByTimeAsync(30_000);
+      // Each song once: 1, 2, 3, then no more.
+      expect(api.musicStream).toHaveBeenCalledTimes(3);
+      expect(player.getMusicPlayerState().status).toBe("error");
+    });
+
+    it("leaves a station off the air on the screen instead of starting another", async () => {
+      player.playQueue([station("a"), station("b")], 0);
+      await vi.advanceTimersByTimeAsync(10);
+      // The stream breaks; a station gets no fresh link to try.
+      const { contexts } = (HTMLMediaElement.prototype.play as unknown as { mock: { contexts: HTMLMediaElement[] } }).mock;
+      const media = contexts[contexts.length - 1];
+      media.dispatchEvent(new Event("error"));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(current()).toBe("radio:a");
+      expect(player.getMusicPlayerState().status).toBe("error");
+    });
+  });
+
+  it("has no Next or Previous for a station, even with songs after it", async () => {
+    player.playQueue([station("a"), song(1)], 0);
+    await flush();
+    expect(player.isLive(player.currentItem())).toBe(true);
+    expect(player.hasNext()).toBe(false);
+    player.next();
+    player.previous();
+    await flush();
+    expect(current()).toBe("radio:a");
   });
 });

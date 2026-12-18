@@ -17,6 +17,7 @@ import {
   currentItem,
   currentTime,
   cycleRepeat,
+  isLive,
   jumpTo,
   next,
   previous,
@@ -258,6 +259,16 @@ function SourceNote({ item }: { item: PlayableItem }) {
   return <span className="music-source-note">{SOURCE_LABELS[track.source]}</span>;
 }
 
+/**
+ * The controls that move through the queue or change its order. Live radio
+ * has none of them, here as in the island (MusicIsland.tsx).
+ */
+export function queueControls(player: MusicPlayerState): { live: boolean; canNext: boolean } {
+  const live = isLive(currentItem(player));
+  const atEnd = player.index >= player.queue.length - 1 && player.repeat !== "all";
+  return { live, canNext: !live && !atEnd };
+}
+
 /* ── Mini player ───────────────────────────────────────────────────────── */
 
 const PULLED_SHEET = { grab: (y: number) => grabSheet(y, true), move: moveSheet, settle: settleSheet };
@@ -271,6 +282,7 @@ export function MiniPlayer() {
   const { held } = useMusicSheet();
   // Under the sheet while a finger moves it, so it is there when it goes down.
   if (!item || (player.expanded && !held)) return null;
+  const { live, canNext } = queueControls(player);
   const open = (panel?: "lyrics" | "queue") => {
     if (panel) setPanel(panel);
     setExpanded(true);
@@ -294,17 +306,17 @@ export function MiniPlayer() {
         </span>
       </button>
       <div className="music-mini-controls">
-        <button type="button" className="music-control is-small music-optional" aria-label="Shuffle" aria-pressed={player.shuffle} onClick={toggleShuffle}>
+        <button type="button" className="music-control is-small music-optional" aria-label="Shuffle" aria-pressed={player.shuffle} onClick={toggleShuffle} disabled={live}>
           <Icon name="shuffle" size={16} />
         </button>
-        <button type="button" className="music-control music-optional" aria-label="Previous" onClick={previous}>
+        <button type="button" className="music-control music-optional" aria-label="Previous" onClick={previous} disabled={live}>
           <Icon name="skip-previous" size={18} />
         </button>
         <PlayButton player={player} size={20} />
-        <button type="button" className="music-control" aria-label="Next" onClick={next} disabled={player.index >= player.queue.length - 1 && player.repeat !== "all"}>
+        <button type="button" className="music-control" aria-label="Next" onClick={next} disabled={!canNext}>
           <Icon name="skip-next" size={18} />
         </button>
-        <button type="button" className="music-control is-small music-optional" aria-label={`Repeat: ${player.repeat}`} aria-pressed={player.repeat !== "off"} onClick={cycleRepeat}>
+        <button type="button" className="music-control is-small music-optional" aria-label={`Repeat: ${player.repeat}`} aria-pressed={player.repeat !== "off"} onClick={cycleRepeat} disabled={live}>
           <Icon name={player.repeat === "one" ? "repeat-one" : "repeat"} size={16} />
         </button>
       </div>
@@ -502,7 +514,7 @@ function Queue({ player }: { player: MusicPlayerState }) {
 
 /** The song that comes after this one, if there is one. */
 function upNext(player: MusicPlayerState): PlayableItem | null {
-  if (player.repeat === "one") return null;
+  if (player.repeat === "one" || isLive(currentItem(player))) return null;
   const following = player.queue[player.index + 1] ?? (player.repeat === "all" && player.queue.length > 1 ? player.queue[0] : undefined);
   return following ?? null;
 }
@@ -560,6 +572,7 @@ export function NowPlaying() {
   if (!item || !shown) return null;
   const playing = player.status === "playing" || player.status === "loading";
   const following = upNext(player);
+  const { live, canNext } = queueControls(player);
 
   return createPortal(
     <div
@@ -611,17 +624,17 @@ export function NowPlaying() {
           </div>
           <Scrubber player={player} live />
           <div className="now-playing-controls">
-            <button type="button" className="music-control is-small" aria-label="Shuffle" aria-pressed={player.shuffle} onClick={toggleShuffle}>
+            <button type="button" className="music-control is-small" aria-label="Shuffle" aria-pressed={player.shuffle} onClick={toggleShuffle} disabled={live}>
               <Icon name="shuffle" size={20} />
             </button>
-            <button type="button" className="music-control is-large" aria-label="Previous" onClick={previous}>
+            <button type="button" className="music-control is-large" aria-label="Previous" onClick={previous} disabled={live}>
               <Icon name="skip-previous" size={30} />
             </button>
             <PlayButton player={player} size={40} />
-            <button type="button" className="music-control is-large" aria-label="Next" onClick={next} disabled={player.index >= player.queue.length - 1 && player.repeat !== "all"}>
+            <button type="button" className="music-control is-large" aria-label="Next" onClick={next} disabled={!canNext}>
               <Icon name="skip-next" size={30} />
             </button>
-            <button type="button" className="music-control is-small" aria-label={`Repeat: ${player.repeat}`} aria-pressed={player.repeat !== "off"} onClick={cycleRepeat}>
+            <button type="button" className="music-control is-small" aria-label={`Repeat: ${player.repeat}`} aria-pressed={player.repeat !== "off"} onClick={cycleRepeat} disabled={live}>
               <Icon name={player.repeat === "one" ? "repeat-one" : "repeat"} size={20} />
             </button>
           </div>

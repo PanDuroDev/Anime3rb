@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MusicTrack, PlayableItem } from "./music-api";
 import { startAndroidMusic } from "./android-music";
 import { setFloatingIsland } from "./floating-island";
+import { saveLyricsOffset } from "./lyrics-timing";
 import * as player from "./music-player";
 
 vi.mock("./music-api", async (importOriginal) => ({
@@ -125,4 +126,27 @@ it("sends the island the lines with their times, and asks for the permission onc
   });
   setFloatingIsland(false);
   expect(window.__anime3rbMusic!.state()!.island).toBe(false);
+});
+
+it("tells the island when the lyrics' timing changes", async () => {
+  window.Anime3rbAndroid!.canShowIsland = () => true;
+  setFloatingIsland(true);
+  player.playQueue([song("timed")]);
+  await settle();
+  await settle();
+  changed.mockClear();
+  saveLyricsOffset("timed", 500);
+  expect(changed).toHaveBeenCalledOnce();
+  expect(window.__anime3rbMusic!.state()!.lines[0]).toEqual({ at: 1250, text: "First" });
+  saveLyricsOffset("timed", undefined);
+  setFloatingIsland(false);
+});
+
+it("gives Android no Next or Previous for a station", async () => {
+  player.playQueue([
+    { kind: "station", station: { id: "radio:a", name: "A", tags: [], url: "https://radio.example/a" } },
+    song("after"),
+  ]);
+  await settle();
+  expect(window.__anime3rbMusic!.state()).toMatchObject({ id: "radio:a", live: true, hasNext: false });
 });

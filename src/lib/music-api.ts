@@ -157,13 +157,18 @@ const askSearch = (query: string, source: MusicSearchSource | null, skipYoutube 
   invoke<MusicSearchResult>("music_search", { query, source, countryCode: localeCountryCode() ?? null, skipYoutube });
 
 async function fetchHome(country: string | undefined): Promise<MusicHome> {
-  const ask = (withoutYoutube: boolean) => invoke<MusicHome>("music_home", { countryCode: country ?? null, withoutYoutube });
   const charts = chartsFromYouTube(country).catch(() => null);
-  const home = await ask(false);
+  const home = await invoke<MusicHome>("music_home", { countryCode: country ?? null, withoutYoutube: false });
   const sections = await charts;
   if (sections) return { ...home, sections: [...sections, ...home.sections] };
-  // Without YouTube, Audius still has full songs.
-  return ask(true);
+  // Without YouTube, Audius still has full songs. Only they are asked for:
+  // the rest of the page is already here.
+  const audius = await invoke<MusicHome>("music_home", { countryCode: country ?? null, withoutYoutube: true, onlyAudius: true })
+    .catch((): MusicHome => ({ sections: [], unavailable: ["youtube", "audius"] }));
+  return {
+    sections: [...audius.sections, ...home.sections],
+    unavailable: [...new Set([...audius.unavailable, ...home.unavailable])],
+  };
 }
 
 async function fetchSearch(query: string, source: MusicSearchSource | undefined): Promise<MusicSearchResult> {
@@ -203,9 +208,18 @@ export const musicHome = (countryCode = localeCountryCode()) =>
     return { sections, unavailable: withPlayable(home, home.sections.flatMap((section) => section.tracks)) };
   });
 
+const searchKey = (text: string, source: MusicSearchSource | undefined) => `music:search:${source ?? "all"}:${text.toLowerCase()}`;
+
+/** Asks again, YouTube's resting tools too, for "Try again". */
+export function refreshMusicSearch(query: string, source?: MusicSearchSource) {
+  wakeYouTube();
+  expireRequest(searchKey(cleanSearchText(query), source));
+  return musicSearch(query, source);
+}
+
 export const musicSearch = (query: string, source?: MusicSearchSource) => {
   const text = cleanSearchText(query);
-  return cachedRequest(`music:search:${source ?? "all"}:${text.toLowerCase()}`, freshFor(30 * 60 * 1000), () =>
+  return cachedRequest(searchKey(text, source), freshFor(30 * 60 * 1000), () =>
     fetchSearch(text, source),
   ).then((result): MusicSearchResult => ({
     tracks: playableTracks(result.tracks),
