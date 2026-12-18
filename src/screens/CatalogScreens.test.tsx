@@ -207,6 +207,30 @@ it("Browse switches between provider-backed genre and type filters", async () =>
   await waitFor(() => expect(api.browse).toHaveBeenLastCalledWith(1, { genre: null, catalogType: "tv" }, null, null));
 });
 
+it("drops a genre the active provider does not offer before requesting the catalog", async () => {
+  api.browse.mockResolvedValue(emptyBrowseResult());
+  const onFilters = vi.fn();
+
+  render(
+    <BrowseScreen page={1} genre="anime3rb-only-genre" catalogType={null} open={vi.fn()} onPage={vi.fn()} onFilters={onFilters} />,
+  );
+
+  await waitFor(() => expect(onFilters).toHaveBeenCalledWith({ genre: null, catalogType: null }));
+  expect(api.browse).not.toHaveBeenCalled();
+});
+
+it("drops a catalog type the active provider does not offer before requesting the catalog", async () => {
+  api.browse.mockResolvedValue(emptyBrowseResult());
+  const onFilters = vi.fn();
+
+  render(
+    <BrowseScreen page={1} genre={null} catalogType="latest" open={vi.fn()} onPage={vi.fn()} onFilters={onFilters} />,
+  );
+
+  await waitFor(() => expect(onFilters).toHaveBeenCalledWith({ genre: null, catalogType: null }));
+  expect(api.browse).not.toHaveBeenCalled();
+});
+
 it("Browse reset restores the unfiltered catalog", async () => {
   api.browse.mockResolvedValue(emptyBrowseResult());
   const onFilters = vi.fn();

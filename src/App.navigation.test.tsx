@@ -193,7 +193,7 @@ it("moves focus to the main landmark after card navigation", async () => {
   render(<App />);
   await screen.findByRole("heading", { name: "Latest Episodes" });
 
-  await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
+  await user.click((await screen.findAllByRole("button", { name: "Navigation Fixture" }))[0]);
   await screen.findByRole("heading", { name: "Navigation Fixture" });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 });
@@ -633,7 +633,7 @@ it("keeps global search on Settings and Anime details and hides it only on Watch
 
   await selectMenuDestination(user, "Home");
   expect(await screen.findByRole("search", { name: "Anime search" })).toBeTruthy();
-  await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
+  await user.click((await screen.findAllByRole("button", { name: "Navigation Fixture" }))[0]);
   expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
   expect(screen.getByRole("search", { name: "Anime search" })).toBeTruthy();
 

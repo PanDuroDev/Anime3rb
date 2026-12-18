@@ -36,8 +36,14 @@ export default function BrowseScreen({
 }) {
   const requests = useRef(createLatestRequest<BrowseResult>());
   const filterRequests = useRef(createLatestRequest<BrowseFilterOptions>());
-  const requestAscending = ascending !== undefined ? ascending : sort ? false : null;
-  const requestKey = `${page}:${genre ?? ""}:${catalogType ?? ""}:${sort ?? "default"}:${requestAscending === null ? "default" : requestAscending}`;
+  const [localSortValue, setLocalSortValue] = useState<string | null>(sort);
+  const [localAscending, setLocalAscending] = useState<boolean | null>(sort ? false : null);
+  const selectedSortValue = onSortChange ? sort : localSortValue;
+  const selectedAscendingValue = onSortChange ? ascending : localAscending;
+  const requestAscending = selectedAscendingValue !== undefined
+    ? selectedAscendingValue
+    : selectedSortValue ? false : null;
+  const requestKey = `${page}:${genre ?? ""}:${catalogType ?? ""}:${selectedSortValue ?? "default"}:${requestAscending === null ? "default" : requestAscending}`;
   const [result, setResult] = useState<{
     key: string;
     state: RequestState<BrowseResult>;
@@ -50,8 +56,8 @@ export default function BrowseScreen({
   });
 
   const load = useCallback(
-    () => browse(page, { genre, catalogType }, sort, requestAscending),
-    [page, genre, catalogType, sort, requestAscending],
+    () => browse(page, { genre, catalogType }, selectedSortValue, requestAscending),
+    [page, genre, catalogType, selectedSortValue, requestAscending],
   );
   const publish = useCallback((state: RequestState<BrowseResult>) => {
     setResult({ key: requestKey, state });
@@ -105,21 +111,33 @@ export default function BrowseScreen({
       ? options?.types.find((option) => option.value === catalogType) ?? { value: catalogType }
       : null;
   const activeFilterLabel = activeOption ? browseFilterLabel(activeOption) : null;
-  const selectedSort = sort ?? (
+  const selectedSort = selectedSortValue ?? (
     state.status === "success" ? state.data.selectedSort ?? "" : ""
   );
-  const selectedAscending = ascending !== undefined
-    ? ascending
-    : sort ? false : state.status === "success" ? state.data.ascending : null;
+  const selectedAscending = selectedAscendingValue !== undefined
+    ? selectedAscendingValue
+    : selectedSortValue ? false : state.status === "success" ? state.data.ascending : null;
 
   const changeFilters = (filters: { genre: string | null; catalogType: string | null }) => {
+    if (!onSortChange) {
+      setLocalSortValue(null);
+      setLocalAscending(null);
+    }
     onFilters(filters);
   };
   const changeSort = (value: string) => {
-    onSortChange?.(value || null, selectedAscending);
+    if (onSortChange) onSortChange(value || null, selectedAscending);
+    else {
+      setLocalSortValue(value || null);
+      onPage(1);
+    }
   };
   const changeDirection = (value: boolean) => {
-    onSortChange?.(sort, value);
+    if (onSortChange) onSortChange(selectedSortValue, value);
+    else {
+      setLocalAscending(value);
+      onPage(1);
+    }
   };
 
   return (
