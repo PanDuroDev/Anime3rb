@@ -5,7 +5,10 @@
 //!
 //! - listings: `/movies/`, `/series/`, `/genre/<slug>/`, each paged with
 //!   `page/N/`; search is `/?s=QUERY`. Every listing renders
-//!   `ul.Posts--List > div.Small--Box > a.recent--block`.
+//!   `ul.Posts--List > div.Small--Box > a.recent--block`. `/movies/` pages
+//!   hold 60 titles but `/series/` pages hold 900, so Browse shows each site
+//!   page in parts. A page past the end is an empty list. Search lists every
+//!   episode on its own; they are folded into their series.
 //! - movies and episodes are root-level posts; series and their seasons live
 //!   under `/series/<slug>/`. A series page lists its seasons in
 //!   `section.allseasonss`, and each season page lists its episodes in
@@ -30,7 +33,10 @@ use crate::providers::{
 use crate::scrape::parsing::sources::{PlaybackTarget, Source};
 use crate::scrape::{Anime, Card, Episode, EpisodeData, Home, Rail, Season};
 use dom_query::{Document, Selection};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::ops::Range;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tauri::AppHandle;
 
 pub const TOPCINEMA_PROVIDER_ID: &str = "topcinema";
@@ -905,6 +911,100 @@ fn offers_from_sources(sources: Vec<Source>) -> Vec<PlaybackOffer> {
         .collect()
 }
 
+/// What the episodes of one series share in a listing: the title before the
+/// episode marker, without its season.
+fn series_group(card: &Card) -> Option<String> {
+    if card.url.starts_with(&format!("{BASE}/series/")) {
+        return None;
+    }
+    let (before, _) = card.name.split_once("الحلقة")?;
+    let base = clean_text(before.split("الموسم").next().unwrap_or(before));
+    (!base.is_empty()).then_some(base)
+}
+
+/// The series an episode page belongs to, as a card. Its breadcrumb links the
+/// series first, then the season.
+fn series_card(episode_html: &str, episode: &Card) -> Option<Card> {
+    let document = Document::from(episode_html);
+    document.select("#mpbreadcrumbs a[href]").iter().find_map(|link| {
+        let url = work_url(&link.attr("href")?).filter(|url| url.path().starts_with("/series/"))?;
+        let name = text_of(&link);
+        (!name.is_empty()).then(|| Card {
+            name,
+            url: url.to_string(),
+            image: episode.image.clone(),
+            episode: None,
+        })
+    })
+}
+
+/// Puts each series where its first episode was. Episodes whose series is not
+/// known stay, so nothing the site found gets lost.
+fn group_episodes(cards: Vec<Card>, series: &HashMap<String, Card>) -> Vec<Card> {
+    let mut grouped: Vec<Card> = Vec::with_capacity(cards.len());
+    for card in cards {
+        let card = match series_group(&card).and_then(|group| series.get(&group)) {
+            Some(found) => found.clone(),
+            None => card,
+        };
+        if !grouped.iter().any(|existing| existing.url == card.url) {
+            grouped.push(card);
+        }
+    }
+    grouped
+}
+
+/// Series looked up by earlier searches; typing a title asks again and again.
+fn known_series() -> &'static Mutex<HashMap<String, Card>> {
+    static KNOWN: OnceLock<Mutex<HashMap<String, Card>>> = OnceLock::new();
+    KNOWN.get_or_init(Default::default)
+}
+
+const MAX_KNOWN_SERIES: usize = 512;
+const MAX_SERIES_LOOKUPS: usize = 12;
+const SERIES_LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The site's search lists single episodes, so one series fills the results.
+/// Each group's first episode page says which series it belongs to.
+async fn series_of_episodes(cards: &[Card]) -> HashMap<String, Card> {
+    let mut found = HashMap::new();
+    let mut wanted: Vec<(String, Card)> = Vec::new();
+    for card in cards {
+        let Some(group) = series_group(card) else { continue };
+        if found.contains_key(&group) || wanted.iter().any(|(name, _)| *name == group) {
+            continue;
+        }
+        match known_series().lock().ok().and_then(|known| known.get(&group).cloned()) {
+            Some(series) => {
+                found.insert(group, series);
+            }
+            None if wanted.len() < MAX_SERIES_LOOKUPS => wanted.push((group, card.clone())),
+            None => {}
+        }
+    }
+    let lookups = wanted
+        .into_iter()
+        .map(|(group, card)| async move {
+            let html = tokio::time::timeout(SERIES_LOOKUP_TIMEOUT, get_page(&card.url))
+                .await
+                .ok()?
+                .ok()?;
+            series_card(&html, &card).map(|series| (group, series))
+        })
+        .collect();
+    let looked_up = crate::providers::arabseed::parallel(lookups).await;
+    for (group, series) in looked_up.into_iter().flatten().flatten() {
+        if let Ok(mut known) = known_series().lock() {
+            if known.len() >= MAX_KNOWN_SERIES {
+                known.clear();
+            }
+            known.insert(group.clone(), series.clone());
+        }
+        found.insert(group, series);
+    }
+    found
+}
+
 async fn fetch_search(query: &str) -> Result<Vec<Card>, String> {
     let query = query.trim();
     if query.is_empty() {
@@ -914,14 +1014,102 @@ async fn fetch_search(query: &str) -> Result<Vec<Card>, String> {
         return Err("TopCinema search query is too long".to_owned());
     }
     let html = get_page(&format!("/?s={}", urlencoding::encode(query))).await?;
-    parse_cards(&html, "search")
+    let cards = parse_cards(&html, "search")?;
+    let series = series_of_episodes(&cards).await;
+    Ok(group_episodes(cards, &series))
+}
+
+/// Home shelves show this many titles.
+const HOME_SHELF: usize = 30;
+/// A Browse page shows at most this many titles. `/movies/` pages list 60
+/// titles, but `/series/` pages list 900 (about 900 KB of HTML each).
+const BROWSE_PAGE: usize = 60;
+
+/// Where Browse page `page` lies when each site page of a listing holds
+/// `site_size` titles: the site page to load and the part of it to show.
+fn split_page(page: u32, site_size: usize) -> (u32, Range<usize>) {
+    let page = page.max(1);
+    if site_size <= BROWSE_PAGE {
+        return (page, 0..usize::MAX);
+    }
+    let parts = site_size.div_ceil(BROWSE_PAGE) as u32;
+    let part = ((page - 1) % parts) as usize;
+    let start = part * BROWSE_PAGE;
+    ((page - 1) / parts + 1, start..(start + BROWSE_PAGE).min(site_size))
+}
+
+fn slice(cards: Vec<Card>, range: Range<usize>) -> Vec<Card> {
+    cards
+        .into_iter()
+        .skip(range.start)
+        .take(range.end.saturating_sub(range.start))
+        .collect()
+}
+
+/// Listing pages parsed lately. Browse reads one `/series/` page 15 times, a
+/// slice at a time, and Home and Browse start on the same pages.
+struct CachedListing {
+    path: String,
+    cards: Vec<Card>,
+    at: Instant,
+}
+
+const LISTING_CACHE: usize = 6;
+const LISTING_TTL: Duration = Duration::from_secs(10 * 60);
+
+fn listing_cache() -> &'static Mutex<Vec<CachedListing>> {
+    static LISTINGS: OnceLock<Mutex<Vec<CachedListing>>> = OnceLock::new();
+    LISTINGS.get_or_init(Default::default)
+}
+
+async fn fetch_listing(path: &str, flow: &'static str) -> Result<Vec<Card>, String> {
+    if let Ok(mut cached) = listing_cache().lock() {
+        cached.retain(|entry| entry.at.elapsed() < LISTING_TTL);
+        if let Some(entry) = cached.iter().find(|entry| entry.path == path) {
+            return Ok(entry.cards.clone());
+        }
+    }
+    let cards = parse_cards(&get_page(path).await?, flow)?;
+    if let Ok(mut cached) = listing_cache().lock() {
+        cached.retain(|entry| entry.path != path);
+        if cached.len() >= LISTING_CACHE {
+            cached.remove(0);
+        }
+        cached.push(CachedListing {
+            path: path.to_owned(),
+            cards: cards.clone(),
+            at: Instant::now(),
+        });
+    }
+    Ok(cards)
+}
+
+/// One Browse page of a listing. The listing's first site page tells how many
+/// titles a site page holds.
+async fn fetch_listing_page(kind: &str, page: u32, genre: Option<&str>) -> Result<Vec<Card>, String> {
+    let first = fetch_listing(&category_url(kind, 1, genre)?, "category").await?;
+    let (site_page, range) = split_page(page, first.len());
+    let cards = if site_page == 1 {
+        first
+    } else {
+        match fetch_listing(&category_url(kind, site_page, genre)?, "category").await {
+            // WordPress answers the page after the last one with a 404.
+            Err(error) if error.contains("HTTP 404") => Vec::new(),
+            found => found?,
+        }
+    };
+    Ok(slice(cards, range))
 }
 
 async fn fetch_home() -> Result<Home, String> {
-    let movies = get_page(&category_url("movies", 1, None)?).await?;
-    let series = get_page(&category_url("series", 1, None)?).await?;
-    let movies = parse_cards(&movies, "home movies")?;
-    let series = parse_cards(&series, "home series")?;
+    let (movies, series) = tokio::join!(
+        fetch_listing_page("movies", 1, None),
+        fetch_listing_page("series", 1, None),
+    );
+    let mut movies = movies?;
+    let mut series = series?;
+    movies.truncate(HOME_SHELF);
+    series.truncate(HOME_SHELF);
     let mut rails = Vec::new();
     if !movies.is_empty() {
         rails.push(Rail {
@@ -958,14 +1146,13 @@ async fn fetch_browse(
     let mut items: Vec<Card> = Vec::new();
     let mut fetched: Vec<String> = Vec::new();
     for kind in types {
-        let path = category_url(kind, page, genre.as_deref())?;
-        // A genre archive is the same page for both types.
+        let path = category_url(kind, 1, genre.as_deref())?;
+        // A genre archive is the same listing for both types.
         if fetched.contains(&path) {
             continue;
         }
-        let html = get_page(&path).await?;
         fetched.push(path);
-        for card in parse_cards(&html, "category")? {
+        for card in fetch_listing_page(kind, page, genre.as_deref()).await? {
             if !items.iter().any(|existing| existing.url == card.url) {
                 items.push(card);
             }
@@ -1181,6 +1368,8 @@ mod tests {
     const SEASON: &str = include_str!("../../tests/fixtures/topcinema/season.html");
     const EPISODE: &str = include_str!("../../tests/fixtures/topcinema/episode.html");
     const WATCH: &str = include_str!("../../tests/fixtures/topcinema/watch.html");
+    const SEARCH_EPISODES: &str = include_str!("../../tests/fixtures/topcinema/search-episodes.html");
+    const EPISODE_IN_SEASON: &str = include_str!("../../tests/fixtures/topcinema/episode-in-season.html");
 
     /// Season 1 of the series fixture, trimmed to two episodes.
     const SEASON_ONE: &str = r#"<section class="allepcont getMoreByScroll"><div class="row">
@@ -1260,6 +1449,99 @@ mod tests {
         assert!(parse_cards(SEARCH_EMPTY, "search")
             .expect("empty search parses")
             .is_empty());
+    }
+
+    #[test]
+    fn search_episodes_fold_into_their_series() {
+        let cards = parse_cards(SEARCH_EPISODES, "search").expect("search parses");
+        assert_eq!(cards.len(), 3);
+        let melody = series_group(&cards[0]).expect("an episode has a series group");
+        assert_eq!(melody, "مسلسل لحن الحب The Melody of Love");
+        assert_eq!(series_group(&cards[2]).as_deref(), Some(melody.as_str()));
+        assert_eq!(
+            series_group(&cards[1]).as_deref(),
+            Some("مسلسل الحب علي القائمة Love on the Menu")
+        );
+
+        let series = series_card(EPISODE_IN_SEASON, &cards[0]).expect("the breadcrumb names the series");
+        assert_eq!(series.name, "مسلسل The Melody of Love مترجم");
+        assert_eq!(
+            series.url,
+            "https://topcineema.co/series/%d9%85%d8%b3%d9%84%d8%b3%d9%84-the-melody-of-love-%d9%85%d8%aa%d8%b1%d8%ac%d9%85/",
+            "the series, not its season and not the category"
+        );
+        assert_eq!(series.image, cards[0].image);
+        assert_eq!(series.episode, None);
+
+        let known = HashMap::from([(melody, series.clone())]);
+        let grouped = group_episodes(cards.clone(), &known);
+        assert_eq!(grouped.len(), 2, "one card per series");
+        assert_eq!(grouped[0].url, series.url, "the series takes its first episode's place");
+        assert_eq!(grouped[0].name, series.name);
+        assert_eq!(grouped[1].url, cards[1].url, "an episode whose series is unknown stays");
+    }
+
+    #[test]
+    fn series_and_movie_cards_are_not_folded() {
+        let cards = parse_cards(SEARCH, "search").expect("search parses");
+        assert_eq!(series_group(&cards[0]), None, "a movie");
+        assert_eq!(series_group(&cards[2]), None, "a series card");
+        let urls = |cards: &[Card]| cards.iter().map(|card| card.url.clone()).collect::<Vec<_>>();
+        assert_eq!(urls(&group_episodes(cards.clone(), &HashMap::new())), urls(&cards));
+    }
+
+    #[test]
+    fn episode_pages_name_their_series() {
+        let episode = Card {
+            name: "مسلسل Fringe الموسم الرابع الحلقة 22 والاخيرة مترجمة".to_owned(),
+            url: "https://topcineema.co/fringe-episode/".to_owned(),
+            image: String::new(),
+            episode: Some(22),
+        };
+        assert_eq!(series_group(&episode).as_deref(), Some("مسلسل Fringe"));
+        let series = series_card(EPISODE, &episode).expect("the breadcrumb names the series");
+        assert_eq!(series.url, series_url());
+        assert_eq!(series.name, "مسلسل Fringe مترجم");
+        assert!(series_card(SEARCH_EMPTY, &episode).is_none());
+    }
+
+    #[test]
+    fn long_listings_split_into_browse_pages() {
+        // /movies/ pages hold 60 titles: one Browse page each.
+        assert_eq!(split_page(1, 60), (1, 0..usize::MAX));
+        assert_eq!(split_page(7, 60), (7, 0..usize::MAX));
+        assert_eq!(split_page(0, 20), (1, 0..usize::MAX));
+        // /series/ pages hold 900: fifteen Browse pages each.
+        assert_eq!(split_page(1, 900), (1, 0..60));
+        assert_eq!(split_page(2, 900), (1, 60..120));
+        assert_eq!(split_page(15, 900), (1, 840..900));
+        assert_eq!(split_page(16, 900), (2, 0..60));
+        assert_eq!(split_page(31, 900), (3, 0..60));
+        // A size that does not divide evenly ends each site page short.
+        assert_eq!(split_page(3, 130), (1, 120..130));
+        assert_eq!(split_page(4, 130), (2, 0..60));
+
+        let cards: String = (1..=130)
+            .map(|number| {
+                format!(
+                    r#"<div class="Small--Box"><a href="https://topcineema.co/series/show-{number}/"><h3 class="title">Show {number}</h3></a></div>"#
+                )
+            })
+            .collect();
+        let listing = parse_cards(&format!(r#"<ul class="Posts--List">{cards}</ul>"#), "category")
+            .expect("a long listing parses");
+        assert_eq!(listing.len(), 130);
+        let (_, range) = split_page(2, listing.len());
+        let page = slice(listing.clone(), range);
+        assert_eq!(page.len(), 60);
+        assert_eq!(page[0].name, "Show 61");
+        let (_, range) = split_page(3, listing.len());
+        let last = slice(listing.clone(), range);
+        assert_eq!(last.len(), 10);
+        assert_eq!(last[9].name, "Show 130");
+        // Past the end of the site: an empty page, which ends Browse.
+        assert!(slice(Vec::new(), split_page(5, 130).1).is_empty());
+        assert_eq!(slice(listing, 0..usize::MAX).len(), 130);
     }
 
     #[test]
@@ -1754,6 +2036,7 @@ mod tests {
             .expect("live home has a Movies rail")
             .items;
         assert!(movies.len() >= 10, "only {} movie cards", movies.len());
+        assert!(home.rails.iter().all(|rail| rail.items.len() <= HOME_SHELF));
         assert!(movies.iter().all(|card| !card.image.is_empty()));
         let movie = fetch_detail(&movies[0].url)
             .await
@@ -1815,11 +2098,17 @@ mod tests {
             .expect("live page 2 parses")
             .items
             .is_empty());
-        assert!(!fetch_browse(1, None, Some("series".to_owned()))
+        let series_page = fetch_browse(16, None, Some("series".to_owned()))
             .await
             .expect("live series listing parses")
-            .items
-            .is_empty());
+            .items;
+        assert!(!series_page.is_empty());
+        assert!(series_page.len() <= BROWSE_PAGE, "{} series on one page", series_page.len());
+        let love = fetch_search("الحب").await.expect("live search parses");
+        assert!(
+            love.iter().filter(|card| card.name.contains("The Melody of Love")).count() <= 1,
+            "one card per series"
+        );
     }
 
     #[test]
