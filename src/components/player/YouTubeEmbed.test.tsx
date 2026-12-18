@@ -79,6 +79,16 @@ describe("YouTube's player", () => {
     expect(screen.getByTitle("Hercai, episode 1")).toBeTruthy();
   });
 
+  it("reports a failure so the app can move on, and offers another server", async () => {
+    const onFailed = vi.fn();
+    const onChooseServer = vi.fn();
+    const { say } = start({ onFailed, onChooseServer });
+    say({ event: "onError", info: 100 });
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try another server" }));
+    expect(onChooseServer).toHaveBeenCalledTimes(1);
+  });
+
   it("is lowered by Sleep mode, and left alone once the user sets it", () => {
     const now = vi.spyOn(performance, "now").mockReturnValue(0);
     const onVolumeSet = vi.fn();

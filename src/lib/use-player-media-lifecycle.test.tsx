@@ -48,6 +48,7 @@ function Harness({
       <button type="button" onClick={() => media.reportExternalProgress(5, 100)}>Seek embedded backward</button>
       <button type="button" onClick={() => media.reportExternalProgress(25, 100, true, "https://anime3rb.com/episode/example/1")}>Flush previous episode</button>
       <button type="button" onClick={() => media.seekBy(10)}>Seek forward</button>
+      <button type="button" onClick={() => media.reportExternalFailure(media.source)}>Embed failed</button>
 
       <output data-testid="failed-sources">{media.failedSources.join(",")}</output>
     </>
@@ -250,6 +251,39 @@ it("tracks embedded progress without loading the iframe URL as a video or markin
     duration: 100,
   }), "guest");
   expect(screen.getByTestId("failed-sources").textContent).toBe("");
+});
+
+it("moves from a failed embedded server to the next one, as for a direct source", async () => {
+  const embedUrl = "https://topcinema.media/embed/film/1";
+  const nextUrl = "https://vidmoly.net/embed/film/1";
+  vi.mocked(episode).mockResolvedValueOnce({
+    sources: [
+      {
+        label: "TopCinema",
+        res: null,
+        premium: false,
+        src: embedUrl,
+        target: { type: "embed", provider: "filehost", url: embedUrl },
+      },
+      {
+        label: "Vidmoly",
+        res: null,
+        premium: false,
+        src: nextUrl,
+        target: { type: "embed", provider: "filehost", url: nextUrl },
+      },
+    ],
+    poster: "",
+    thumbs: "",
+    thumbnail_page: "",
+  });
+
+  render(<Harness />);
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(embedUrl));
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: "Embed failed" }));
+  await waitFor(() => expect(screen.getByTestId("selected-source").textContent).toBe(nextUrl));
+  expect(screen.getByTestId("failed-sources").textContent).toBe("0");
 });
 
 it("persists a backward embedded seek immediately instead of waiting for the next checkpoint", async () => {

@@ -139,6 +139,8 @@ export type PlayerMediaLifecycle = {
   updateArtworkForEpisode: (episodeUrl: string, artwork: Pick<ThumbnailData, "poster" | "thumbs">) => void;
   reportExternalProgress: (position: number, duration: number, forceSave?: boolean, episodeUrl?: string) => void;
   reportExternalPlaybackState: (playing: boolean) => void;
+  /** Another site's player for this source failed: fall back like a direct source. */
+  reportExternalFailure: (sourceIndex: number) => void;
   hlsAudioTracks: PlayerAudioTrack[];
   selectHlsAudioTrack: (index: number) => void;
   hlsSubtitleTracks: PlayerSubtitleTrack[];
@@ -653,6 +655,10 @@ export function usePlayerMediaLifecycle({
       : "Unable to play this video. Select another quality or tap Play to retry.");
   }, [reconnectProxiedFile]);
   failSourceRef.current = failSource;
+
+  const reportExternalFailure = useCallback((sourceIndex: number) => {
+    failSource(sourceIndex, "other");
+  }, [failSource]);
 
   const requestPlay = useCallback((node: HTMLVideoElement | null = video.current) => {
     if (!node) return;
@@ -1504,6 +1510,7 @@ export function usePlayerMediaLifecycle({
     updateArtworkForEpisode,
     reportExternalProgress,
     reportExternalPlaybackState,
+    reportExternalFailure,
     hlsAudioTracks,
     selectHlsAudioTrack,
     hlsSubtitleTracks,

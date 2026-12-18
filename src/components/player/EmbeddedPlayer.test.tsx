@@ -23,6 +23,135 @@ function renderPlayer(
   );
 }
 
+function frameWindow(title: string) {
+  const frame = screen.getByTitle(title) as HTMLIFrameElement;
+  const source = frame.contentWindow;
+  if (!source) throw new Error("The iframe window is unavailable in this test.");
+  const postMessage = vi.fn();
+  Object.defineProperty(source, "postMessage", { configurable: true, value: postMessage });
+  const send = (data: Record<string, unknown>) => act(() => {
+    window.dispatchEvent(new MessageEvent("message", { origin: "null", source, data: { context: "player.js", ...data } }));
+  });
+  const commands = () => postMessage.mock.calls.map(([payload]) => JSON.parse(String(payload)) as Record<string, unknown>);
+  const time = (seconds: number, duration = 1_800) =>
+    send({ event: "timeupdate", listener: "anime3rb-progress", value: { seconds, duration } });
+  return { frame, send, commands, time };
+}
+
+describe("EmbeddedPlayer resume and failure", () => {
+  it("seeks to the saved place when the player is ready, and keeps its own start from replacing it", () => {
+    const onProgress = vi.fn();
+    const view = renderPlayer({ title: "Resume source", startAt: 1_200, onProgress });
+    const { send, commands, time } = frameWindow("Resume source");
+
+    send({ event: "ready" });
+    expect(commands()).toContainEqual({ context: "player.js", version: "0.0.11", method: "setCurrentTime", value: 1_200 });
+
+    time(0);
+    time(5);
+    expect(onProgress).not.toHaveBeenCalled();
+
+    time(1_200);
+    expect(onProgress).toHaveBeenLastCalledWith(1_200, 1_800);
+    time(1_100);
+    expect(onProgress).toHaveBeenLastCalledWith(1_100, 1_800);
+
+    view.unmount();
+    expect(onProgress).toHaveBeenLastCalledWith(1_100, 1_800, true, episodeUrl);
+  });
+
+  it("does not flush the player's own start over the saved place", () => {
+    const onProgress = vi.fn();
+    const view = renderPlayer({ title: "Early leave", startAt: 1_200, onProgress });
+    const { send, time } = frameWindow("Early leave");
+    send({ event: "ready" });
+    time(3);
+    view.unmount();
+    expect(onProgress).not.toHaveBeenCalled();
+  });
+
+  it("follows a host that ignores the seek once it has had time to obey", () => {
+    vi.useFakeTimers();
+    try {
+      const onProgress = vi.fn();
+      renderPlayer({ title: "Stubborn source", startAt: 1_200, onProgress });
+      const { send, time } = frameWindow("Stubborn source");
+      send({ event: "ready" });
+      time(2);
+      expect(onProgress).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(10_000));
+      time(12);
+      expect(onProgress).toHaveBeenLastCalledWith(12, 1_800);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not seek when there is no saved place", () => {
+    renderPlayer({ title: "Fresh source" });
+    const { send, commands } = frameWindow("Fresh source");
+    send({ event: "ready" });
+    expect(commands().some((command) => command.method === "setCurrentTime")).toBe(false);
+  });
+
+  it("reports a Player.js error so the app can move to the next server, and offers another", () => {
+    const onFailed = vi.fn();
+    const onChooseServer = vi.fn();
+    renderPlayer({ title: "Dead source", onFailed, onChooseServer });
+    const { send } = frameWindow("Dead source");
+    send({ event: "error", value: { code: 1 } });
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Try another server" }));
+    expect(onChooseServer).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a load timeout as a failure", () => {
+    vi.useFakeTimers();
+    try {
+      const onFailed = vi.fn();
+      renderPlayer({ title: "Timeout source", onFailed });
+      act(() => vi.advanceTimersByTime(20_000));
+      expect(onFailed).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("button", { name: "Try another server" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers another server when a loaded page never says it is a player", () => {
+    vi.useFakeTimers();
+    try {
+      const onFailed = vi.fn();
+      renderPlayer({ title: "Removed file", onFailed });
+      fireEvent.load(screen.getByTitle("Removed file"));
+      act(() => vi.advanceTimersByTime(20_000));
+      // Not a failure on its own: some players never speak Player.js.
+      expect(onFailed).not.toHaveBeenCalled();
+      expect(screen.getByTitle("Removed file")).toBeTruthy();
+      expect(screen.getByRole("status").textContent).toContain("removed the file");
+      fireEvent.click(screen.getByRole("button", { name: "Try another server" }));
+      expect(onFailed).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers nothing extra for a page that speaks Player.js", () => {
+    vi.useFakeTimers();
+    try {
+      renderPlayer({ title: "Live file" });
+      const { frame, send } = frameWindow("Live file");
+      fireEvent.load(frame);
+      send({ event: "ready" });
+      act(() => vi.advanceTimersByTime(40_000));
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("EmbeddedPlayer", () => {
   it("renders an iframe with a restrictive sandbox and explicit referrer policy", () => {
     renderPlayer();

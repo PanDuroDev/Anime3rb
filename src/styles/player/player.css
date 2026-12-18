@@ -354,6 +354,38 @@ html[data-anime3rb-cinema="true"] .watch-details {
   background: var(--black);
 }
 
+/* A page that never said it is a player: offered, never forced, since some
+   players do not speak Player.js. */
+.player .player-embed-notice {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 6px 6px 6px 14px;
+  border-radius: 12px;
+  background: rgba(30, 30, 32, .86);
+  color: var(--white);
+  font-size: 13px;
+  transform: translateX(-50%);
+}
+
+.player .player-embed-notice .btn {
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .16);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* YouTube's player under the app's controls: presses are the app's, except on an
    advertisement, which has buttons of its own. */
 .player .player-youtube {
@@ -457,6 +489,16 @@ html[data-anime3rb-cinema="true"] .watch-details {
 }
 
 .player.hide .chapters i { background: none !important; }
+
+/* Pointer moves over another site's player never reach the app, so nothing
+   could bring a hidden bar back: its one button, Settings, stays. */
+.player.is-embedded.hide .controls .row {
+  visibility: visible;
+}
+
+.player.is-embedded.hide .controls .settings > .btn {
+  background-color: rgba(30, 30, 32, .62) !important;
+}
 .player.hide .pills { pointer-events: auto; }
 
 /* Hidden pills remain usable during playback, but never bypass the player lock. */
