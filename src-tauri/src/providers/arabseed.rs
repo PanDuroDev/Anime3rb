@@ -35,6 +35,7 @@
 //! it. A missing container is treated as a layout change and returned as an
 //! error instead of an empty result.
 
+use crate::provider_reliability::RequestFailure;
 use crate::scrape::parsing::urls::plain_https;
 use crate::providers::{
     AdapterFuture, Capabilities, MediaKind, MediaWork, PlaybackItem, PlaybackOffer,
@@ -282,71 +283,76 @@ fn client() -> Result<&'static reqwest::Client, String> {
         .map_err(Clone::clone)
 }
 
-async fn read_capped(response: reqwest::Response) -> Result<String, String> {
+async fn read_capped(response: reqwest::Response) -> Result<String, RequestFailure> {
     let max = SITE.max_page_bytes;
     if response.headers().contains_key("cf-mitigated") {
-        return Err("ArabSeed is behind a Cloudflare browser check right now".to_owned());
+        return Err(RequestFailure::retryable(
+            "ArabSeed is behind a Cloudflare browser check right now",
+        ));
     }
     let status = response.status();
+    if !status.is_success() {
+        let message = format!("ArabSeed request failed with HTTP {status}");
+        return Err(if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
+            RequestFailure::retryable(message)
+        } else {
+            RequestFailure::permanent(message)
+        });
+    }
     if response.content_length().is_some_and(|length| length > max as u64) {
-        return Err("ArabSeed response exceeds the 4 MiB limit".to_owned());
+        return Err(RequestFailure::permanent("ArabSeed response exceeds the 4 MiB limit"));
     }
     let mut response = response;
     let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| format!("ArabSeed response could not be read: {error}"))?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|error| {
+        RequestFailure::retryable(format!("ArabSeed response could not be read: {error}"))
+    })? {
         body.extend_from_slice(&chunk);
         if body.len() > max {
-            return Err("ArabSeed response exceeds the 4 MiB limit".to_owned());
+            return Err(RequestFailure::permanent("ArabSeed response exceeds the 4 MiB limit"));
         }
-    }
-    if !status.is_success() {
-        return Err(format!("ArabSeed request failed with HTTP {status}"));
     }
     Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
 /// GETs a page on one of `hosts`, following at most a few redirects, all of
-/// which must stay on `hosts`. Returns the URL that answered and its body,
-/// and records the outcome as provider health.
+/// which must stay on `hosts`. Circuit admission and health bookkeeping wrap
+/// the whole redirect chain as one provider request.
 async fn fetch_page(
     url: &reqwest::Url,
     referer: Option<&str>,
     hosts: &[&str],
 ) -> Result<(reqwest::Url, String), String> {
-    let result = async {
+    crate::provider_reliability::request_with_retry(ARABSEED_PROVIDER_ID, 1, || async {
         let mut current = url.clone();
         for _ in 0..=MAX_REDIRECTS {
             if !plain_https(&current) || !hosts.contains(&host_of(&current).as_str()) {
-                return Err("Unsupported ArabSeed request URL".to_owned());
+                return Err(RequestFailure::permanent("Unsupported ArabSeed request URL"));
             }
-            let mut request = client()?
+            let mut request = client()
+                .map_err(RequestFailure::permanent)?
                 .get(current.clone())
                 .header("accept", "text/html,application/xhtml+xml,*/*;q=0.8");
             if let Some(referer) = referer {
                 request = request.header("referer", referer);
             }
-            let response = request
-                .send()
-                .await
-                .map_err(|error| format!("ArabSeed request failed: {error}"))?;
+            let response = request.send().await.map_err(|error| {
+                RequestFailure::retryable(format!("ArabSeed request failed: {error}"))
+            })?;
             if response.status().is_redirection() {
                 let location = response
                     .headers()
                     .get("location")
                     .and_then(|value| value.to_str().ok())
-                    .ok_or_else(|| "ArabSeed redirect had no location".to_owned())?;
-                let next = current
-                    .join(location)
-                    .map_err(|_| "ArabSeed redirect had an invalid location".to_owned())?;
+                    .ok_or_else(|| RequestFailure::permanent("ArabSeed redirect had no location"))?;
+                let next = current.join(location).map_err(|_| {
+                    RequestFailure::permanent("ArabSeed redirect had an invalid location")
+                })?;
                 if !plain_https(&next) || !hosts.contains(&host_of(&next).as_str()) {
-                    return Err(format!(
+                    return Err(RequestFailure::permanent(format!(
                         "ArabSeed redirected off the site to {}",
                         next.host_str().unwrap_or_default()
-                    ));
+                    )));
                 }
                 current = next;
                 continue;
@@ -354,14 +360,9 @@ async fn fetch_page(
             let body = read_capped(response).await?;
             return Ok((current, body));
         }
-        Err("ArabSeed redirected too many times".to_owned())
-    }
-    .await;
-    match &result {
-        Ok(_) => crate::provider_reliability::record_success(ARABSEED_PROVIDER_ID),
-        Err(error) => crate::provider_reliability::record_failure(ARABSEED_PROVIDER_ID, error),
-    }
-    result
+        Err(RequestFailure::permanent("ArabSeed redirected too many times"))
+    })
+    .await
 }
 
 async fn get_page(value: &str) -> Result<(reqwest::Url, String), String> {
@@ -968,17 +969,38 @@ fn parse_detail(url: &str, html: &str, seasons: &[(u32, Vec<String>)]) -> Result
     })
 }
 
-/// A season's first page and every "more episodes" page after it.
+/// A season's first page and every "more episodes" page after it. A missing
+/// later page leaves the already loaded episodes available.
 async fn fetch_season_pages(first: String) -> Result<Vec<String>, String> {
     let mut pages = vec![first];
     while pages.len() < MAX_EPISODE_PAGES {
         let Some(next) = more_episodes_link(&Document::from(pages[pages.len() - 1].as_str())) else {
             break;
         };
-        let (_, html) = fetch_page(&next, None, SITE.hosts).await?;
-        pages.push(html);
+        match fetch_page(&next, None, SITE.hosts).await {
+            Ok((_, html)) => pages.push(html),
+            Err(_) => break,
+        }
     }
     Ok(pages)
+}
+
+fn keep_available_seasons<T>(
+    results: impl IntoIterator<Item = Result<(u32, T), String>>,
+) -> Result<Vec<(u32, T)>, String> {
+    let mut seasons = Vec::new();
+    let mut first_error = None;
+    for result in results {
+        match result {
+            Ok(season) => seasons.push(season),
+            Err(error) => { if first_error.is_none() { first_error = Some(error); } }
+        }
+    }
+    if seasons.is_empty() {
+        Err(first_error.unwrap_or_else(|| "ArabSeed season request failed".to_owned()))
+    } else {
+        Ok(seasons)
+    }
 }
 
 async fn fetch_detail(url: &str) -> Result<Anime, String> {
@@ -1024,11 +1046,10 @@ async fn fetch_detail(url: &str) -> Result<Anime, String> {
                 }
             })
             .collect();
-        for result in parallel(tasks).await {
-            let (number, pages) =
-                result.ok_or_else(|| "ArabSeed season request failed".to_owned())??;
-            seasons.push((number, pages));
-        }
+        let results = parallel(tasks).await.into_iter().map(|result| {
+            result.unwrap_or_else(|| Err("ArabSeed season request task failed".to_owned()))
+        });
+        seasons = keep_available_seasons(results)?;
     }
     parse_detail(canonical.as_str(), &html, &seasons)
 }
@@ -1994,6 +2015,26 @@ mod tests {
         assert!(links.iter().all(|link| link.fetch.starts_with("https://myseed.sbs/selary/")));
         assert!(links.iter().all(|link| link.url.starts_with("https://myseed.tv/selary/")));
         assert!(decode(&links[4].url).contains("الموسم-الخامس"));
+    }
+
+    #[test]
+    fn one_failed_season_keeps_the_episodes_from_other_seasons() {
+        let seasons = keep_available_seasons(vec![
+            Ok((1, vec![SERIES_PAGE.to_owned()])),
+            Err("ArabSeed request failed with HTTP 404 Not Found".to_owned()),
+        ])
+        .expect("one loaded season is enough");
+        let detail = parse_detail(series_url(), SERIES_PAGE, &seasons).expect("series parses");
+        assert_eq!(detail.seasons.len(), 1);
+        assert_eq!(detail.seasons[0].number, 1);
+        assert!(!detail.episodes.is_empty());
+
+        let error = keep_available_seasons::<Vec<String>>(vec![
+            Err("season 1 failed".to_owned()),
+            Err("season 2 failed".to_owned()),
+        ])
+        .expect_err("all failed seasons fail the series");
+        assert_eq!(error, "season 1 failed");
     }
 
     #[test]

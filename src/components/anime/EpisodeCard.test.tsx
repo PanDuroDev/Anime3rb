@@ -138,6 +138,22 @@ it("shows watched progress and calls the episode navigation callback", async () 
   expect(onPlay).toHaveBeenCalledWith(12);
 });
 
+it("does not request episode catalogue artwork for providers without an anime catalogue", () => {
+  mockInvoke.mockClear();
+  render(
+    <EpisodeCard
+      animeUrl="https://cno.to/tv/1"
+      animeName="Example Series"
+      providerId="cno"
+      fallbackImage=""
+      item={{ number: 1, name: "Episode 1", url: "https://cno.to/tv/1/1/1" }}
+      current={false}
+      onPlay={vi.fn()}
+    />,
+  );
+  expect(mockInvoke).not.toHaveBeenCalledWith("episode_catalog_thumbnail", expect.anything());
+});
+
 it("hides an Arabic episode subtitle from Anime3rb only", () => {
   // Built from code points so the test source stays English-only.
   const arabicSubtitle = String.fromCodePoint(0x0628, 0x062f, 0x0627, 0x064a, 0x0629);

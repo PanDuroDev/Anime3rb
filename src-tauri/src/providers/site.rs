@@ -5,6 +5,7 @@
 //! A provider describes its site once with a [`Site`] and keeps only its own
 //! URL rules and HTML parsers.
 
+use crate::provider_reliability::RequestFailure;
 use crate::scrape::parsing::urls::plain_https;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -48,6 +49,19 @@ fn host_of(url: &reqwest::Url) -> Option<String> {
     url.host_str().map(|host| host.trim_end_matches('.').to_ascii_lowercase())
 }
 
+fn retryable_status(status: reqwest::StatusCode) -> bool {
+    status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
+}
+
+fn status_failure(name: &str, status: reqwest::StatusCode) -> RequestFailure {
+    let message = format!("{name} request failed with HTTP {status}");
+    if retryable_status(status) {
+        RequestFailure::retryable(message)
+    } else {
+        RequestFailure::permanent(message)
+    }
+}
+
 impl Site {
     /// Whether a page URL belongs to this site.
     pub fn owns(&self, url: &reqwest::Url) -> bool {
@@ -63,37 +77,35 @@ impl Site {
         format!("{} provider layout changed while parsing {flow}; expected {expected}.", self.name)
     }
 
-    fn record<T>(&self, result: &Result<T, String>) {
-        match result {
-            Ok(_) => crate::provider_reliability::record_success(self.id),
-            Err(error) => crate::provider_reliability::record_failure(self.id, error),
-        }
-    }
-
-    async fn read_body(&self, response: reqwest::Response) -> Result<String, String> {
+    async fn read_body(&self, response: reqwest::Response) -> Result<String, RequestFailure> {
         let name = self.name;
         let max = self.max_page_bytes;
-        let status = response.status();
         if response.headers().contains_key("cf-mitigated") {
-            return Err(format!("{name} is behind a Cloudflare browser check right now"));
+            return Err(RequestFailure::retryable(format!(
+                "{name} is behind a Cloudflare browser check right now"
+            )));
+        }
+        if !response.status().is_success() {
+            return Err(status_failure(name, response.status()));
         }
         if response.content_length().is_some_and(|length| length > max as u64) {
-            return Err(format!("{name} response exceeds the {} MiB limit", max / (1024 * 1024)));
+            return Err(RequestFailure::permanent(format!(
+                "{name} response exceeds the {} MiB limit",
+                max / (1024 * 1024)
+            )));
         }
         let mut response = response;
         let mut body = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|error| format!("{name} response could not be read: {error}"))?
-        {
+        while let Some(chunk) = response.chunk().await.map_err(|error| {
+            RequestFailure::retryable(format!("{name} response could not be read: {error}"))
+        })? {
             body.extend_from_slice(&chunk);
             if body.len() > max {
-                return Err(format!("{name} response exceeds the {} MiB limit", max / (1024 * 1024)));
+                return Err(RequestFailure::permanent(format!(
+                    "{name} response exceeds the {} MiB limit",
+                    max / (1024 * 1024)
+                )));
             }
-        }
-        if !status.is_success() {
-            return Err(format!("{name} request failed with HTTP {status}"));
         }
         Ok(String::from_utf8_lossy(&body).into_owned())
     }
@@ -113,19 +125,26 @@ impl Site {
         urls: &[&reqwest::Url],
         request: impl FnOnce(&reqwest::Client) -> reqwest::RequestBuilder,
     ) -> Result<String, String> {
-        let result = async {
-            for url in urls {
-                self.checked(url)?;
+        let mut request = Some(request);
+        crate::provider_reliability::request_with_retry(self.id, 1, || {
+            let request = request.take();
+            async move {
+                for url in urls {
+                    self.checked(url).map_err(RequestFailure::permanent)?;
+                }
+                let request = request.ok_or_else(|| {
+                    RequestFailure::permanent("Provider request was already consumed")
+                })?;
+                let response = request(client().map_err(RequestFailure::permanent)?)
+                    .send()
+                    .await
+                    .map_err(|error| {
+                        RequestFailure::retryable(format!("{} request failed: {error}", self.name))
+                    })?;
+                self.read_body(response).await
             }
-            let response = request(client()?)
-                .send()
-                .await
-                .map_err(|error| format!("{} request failed: {error}", self.name))?;
-            self.read_body(response).await
-        }
-        .await;
-        self.record(&result);
-        result
+        })
+        .await
     }
 
     /// GETs one of the site's pages.
@@ -241,6 +260,36 @@ mod tests {
 
     fn url(value: &str) -> reqwest::Url {
         reqwest::Url::parse(value).unwrap()
+    }
+
+    #[test]
+    fn only_transport_and_upstream_outages_are_retryable() {
+        use reqwest::StatusCode;
+
+        assert!(!retryable_status(StatusCode::NOT_FOUND));
+        assert!(!retryable_status(StatusCode::BAD_REQUEST));
+        assert!(!retryable_status(StatusCode::FORBIDDEN));
+        assert!(retryable_status(StatusCode::TOO_MANY_REQUESTS));
+        assert!(retryable_status(StatusCode::INTERNAL_SERVER_ERROR));
+        assert!(retryable_status(StatusCode::BAD_GATEWAY));
+    }
+
+    #[tokio::test]
+    async fn ordinary_not_found_responses_do_not_degrade_provider_health() {
+        use crate::provider_reliability::{health_snapshot, request_with_retry, ProviderHealthState};
+
+        let provider_id = "site-http-404-test";
+        for _ in 0..5 {
+            let error = request_with_retry(provider_id, 1, || async {
+                Err::<(), _>(status_failure("Example", reqwest::StatusCode::NOT_FOUND))
+            })
+            .await
+            .unwrap_err();
+            assert!(error.contains("HTTP 404"));
+        }
+        let health = health_snapshot(provider_id, "Example");
+        assert_eq!(health.status, ProviderHealthState::Unknown);
+        assert_eq!(health.consecutive_failures, 0);
     }
 
     #[test]
