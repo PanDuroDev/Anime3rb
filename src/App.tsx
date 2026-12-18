@@ -1479,15 +1479,18 @@ export default function App() {
             episodeQuery={view.episodeQuery}
             episodePage={view.episodePage}
             seasonNumber={view.seasonNumber}
-            onSeasonChange={(seasonNumber) => go({ ...view, seasonNumber }, "replace")}
-            onEpisodeQueryChange={(episodeQuery) => go(
-              { ...view, episodeQuery, episodePage: 1 },
-              "replace",
-            )}
-            onEpisodePageChange={(episodePage) => go(
-              { ...view, episodePage },
-              "replace",
-            )}
+            onSeasonChange={(seasonNumber) => {
+              const current = currentNavigation(navigationRef.current);
+              if (current.kind === "anime") go({ ...current, seasonNumber, episodePage: 1 }, "replace");
+            }}
+            onEpisodeQueryChange={(episodeQuery) => {
+              const current = currentNavigation(navigationRef.current);
+              if (current.kind === "anime") go({ ...current, episodeQuery, episodePage: 1 }, "replace");
+            }}
+            onEpisodePageChange={(episodePage) => {
+              const current = currentNavigation(navigationRef.current);
+              if (current.kind === "anime") go({ ...current, episodePage }, "replace");
+            }}
             onSelectEpisode={(number, seasonNumber) => go({
               kind: "watch",
               url: view.url,
