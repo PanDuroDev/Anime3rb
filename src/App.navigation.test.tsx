@@ -60,17 +60,20 @@ function animeFixture(): Anime {
 }
 
 function seriesAnimeFixture(): Anime {
+  const seriesUrl = "https://anime3rb.com/titles/series-navigation-fixture";
   const makeSeason = (seasonNumber: number) => Array.from({ length: 26 }, (_, index) => ({
-    id: `navigation-fixture:season:${seasonNumber}:episode:${index + 1}`,
+    id: `series-navigation-fixture:season:${seasonNumber}:episode:${index + 1}`,
     number: index + 1,
     seasonNumber,
     name: `Season ${seasonNumber} Episode ${index + 1}`,
-    url: `${animeUrl}/season/${seasonNumber}/episode/${index + 1}`,
+    url: `${seriesUrl}/season/${seasonNumber}/episode/${index + 1}`,
   }));
   const firstSeason = makeSeason(1);
   const secondSeason = makeSeason(2);
   return {
     ...animeFixture(),
+    name: "Series Navigation Fixture",
+    url: seriesUrl,
     kind: "series",
     episodes: [...firstSeason, ...secondSeason],
     seasons: [
@@ -401,12 +404,11 @@ it("keeps the chosen season when resetting its episode page and returning from W
   mockInvoke.mockImplementation(async (command, args) =>
     command === "anime" ? seriesAnimeFixture() as never : defaultInvoke(command, args)
   );
+  window.history.replaceState(null, "", "/provider/anime3rb/series/anime3rb%3Aseries-navigation-fixture");
   const user = userEvent.setup();
   render(<App />);
 
-  await screen.findByRole("heading", { name: "Latest Episodes" });
-  await user.click((await screen.findAllByRole("button", { name: "Navigation Fixture" }))[0]);
-  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Series Navigation Fixture" })).toBeTruthy();
   expect(screen.getByLabelText("Episodes 1 to 25 of 26")).toBeTruthy();
 
   await user.click(screen.getByRole("button", { name: "Next episodes" }));
@@ -423,7 +425,7 @@ it("keeps the chosen season when resetting its episode page and returning from W
   expect(window.location.search).toContain("season=2");
   await user.click(screen.getByRole("button", { name: "Back to anime" }));
 
-  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Series Navigation Fixture" })).toBeTruthy();
   expect(window.location.search).toContain("season=2");
   expect(screen.getByRole("combobox", { name: "Select season" }).textContent).toContain("Season 2");
 });
