@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { Episode, EpisodeData } from "../../lib/api";
-import { syncHalo } from "../../lib/halo";
+import { disposeHalo, prepareHalo, syncHalo } from "../../lib/halo";
 import { render, waitFor } from "../../test/test-utils";
 import Player from "./Player";
 
@@ -48,7 +48,7 @@ vi.mock("../../lib/ambient", () => ({
   IS_DESKTOP: true,
   readAmbientPreference: () => false,
   readDesktopHaloPreference: () => true,
-  shouldGlow: () => true,
+  shouldGlow: (_enabled: boolean, hasVideo: boolean) => hasVideo,
   writeAmbientPreference: vi.fn(),
   writeDesktopHaloPreference: vi.fn(),
 }));
@@ -85,7 +85,28 @@ const embedSource = {
   },
 };
 
-it("clears the desktop halo when playback switches to an embedded source", async () => {
+const proxiedSource = {
+  label: "1080p",
+  res: 1080,
+  premium: false,
+  src: "https://cdn.example.test/needs-referer.mp4",
+  proxied: true,
+};
+
+function renderPlayer() {
+  return render(
+    <Player
+      url={episode.url}
+      animeName="Halo fixture"
+      animeImage=""
+      episode={episode}
+      onNext={vi.fn()}
+      onProgressSaved={vi.fn()}
+    />,
+  );
+}
+
+it("turns the desktop halo off when playback switches to an embedded source", async () => {
   media.current = directSource;
   const view = render(
     <Player
@@ -115,9 +136,19 @@ it("clears the desktop halo when playback switches to an embedded source", async
     />,
   );
 
-  await waitFor(() => expect(vi.mocked(syncHalo)).toHaveBeenLastCalledWith({
-    src: "",
-    time: 0,
-    playing: false,
-  }));
+  await waitFor(() => expect(vi.mocked(disposeHalo)).toHaveBeenCalled());
+  expect(vi.mocked(syncHalo)).not.toHaveBeenCalledWith(expect.objectContaining({ src: embedSource.src }));
+});
+
+it.each([
+  ["another site's page", embedSource],
+  ["a file that needs the app's Referer proxy", proxiedSource],
+])("never sends the halo %s", async (_name, source) => {
+  vi.mocked(syncHalo).mockClear();
+  vi.mocked(prepareHalo).mockClear();
+  media.current = source;
+  renderPlayer();
+  await waitFor(() => expect(vi.mocked(disposeHalo)).toHaveBeenCalled());
+  expect(vi.mocked(syncHalo)).not.toHaveBeenCalled();
+  expect(vi.mocked(prepareHalo)).not.toHaveBeenCalled();
 });

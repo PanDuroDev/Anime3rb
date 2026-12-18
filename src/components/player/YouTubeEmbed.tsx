@@ -20,6 +20,10 @@ type Props = {
   onPlaybackStateChange?: (state: "playing" | "paused" | "ended") => void;
   sleep?: Pick<SleepState, "active" | "fading" | "cap" | "startCap">;
   onVolumeSet?: () => void;
+  /** The episode cannot play here: the app moves on to the next server. */
+  onFailed?: () => void;
+  /** Opens the app's server list, offered when this one fails. */
+  onChooseServer?: () => void;
 };
 
 const LOAD_LIMIT_MS = 20_000;
@@ -119,6 +123,7 @@ export function YouTubeEmbed(props: Props) {
       flush();
       latest.current.onPlaybackStateChange?.("paused");
       setError(problem(code));
+      latest.current.onFailed?.();
     }
 
     function changed(next: number) {
@@ -203,6 +208,11 @@ export function YouTubeEmbed(props: Props) {
           <button className="btn player-error-retry" type="button" onClick={() => void openUrl(episodeUrl)}>
             Open on YouTube
           </button>
+          {props.onChooseServer && (
+            <button className="btn player-error-retry" type="button" onClick={props.onChooseServer}>
+              Try another server
+            </button>
+          )}
         </div>
       </div>
     );

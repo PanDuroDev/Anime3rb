@@ -41,6 +41,7 @@ import {
 } from "../../lib/playback-speed";
 import { usePlayerMediaLifecycle } from "../../lib/use-player-media-lifecycle";
 import { EmbeddedPlayer } from "./EmbeddedPlayer";
+import { resolvePlaybackTarget } from "../../lib/embedded-player";
 import { YouTubeVideo, youTubeControlsStay } from "./YouTubeVideo";
 
 import {
@@ -316,6 +317,13 @@ export default function Player({
     setSeekPreview(null);
   }, [url, source]);
   const isEmbeddedSource = current?.target?.type === "embed" && !inAppYouTube;
+  // The halo is a plain video element in another window: it can follow only a
+  // file it can fetch itself, at the address the player uses. Another site's
+  // page or a file that needs the app's Referer proxy would leave it empty.
+  const haloSrc = current && !inAppYouTube && !isEmbeddedSource && current.proxied !== true &&
+    resolvePlaybackTarget(current)?.type === "direct"
+    ? current.src
+    : "";
   const pipPlatformSupported = IS_DESKTOP && !window.Anime3rbAndroid;
   const playerTrackProviderId = progressIdentity?.providerId ?? "anime3rb";
   const serverOptions = useMemo(
@@ -574,6 +582,9 @@ export default function Player({
     return saved && shouldResumeEpisode(saved.time, saved.duration, saved.manualWatched) ? saved.time : 0;
   };
 
+  // A new episode, or the embed playing again, can end again.
+  useEffect(() => { handledEndedEpisodeRef.current = null; }, [url]);
+
   const advanceEmbeddedEpisode = () => {
     if (handledEndedEpisodeRef.current === url) return;
     handledEndedEpisodeRef.current = url;
@@ -655,7 +666,7 @@ export default function Player({
   latestPlaying.current = playing;
   // A maximized window leaves the halo off-screen, so it would decode a
   // second video for nothing.
-  const glowOn = IS_DESKTOP && !windowMaximized && shouldGlow(desktopHalo, Boolean(current) && !inAppYouTube, fullscreen, theater);
+  const glowOn = IS_DESKTOP && !windowMaximized && shouldGlow(desktopHalo, Boolean(haloSrc), fullscreen, theater);
 
   const restoreCinemaFullscreen = useCallback(async () => {
     const snapshot = cinemaFullscreenSnapshot.current;
@@ -828,8 +839,8 @@ export default function Player({
 
   // Preload only while the separate desktop halo is enabled.
   useEffect(() => {
-    if (desktopHalo && current) void prepareHalo();
-  }, [desktopHalo, current?.src]);
+    if (desktopHalo && haloSrc) void prepareHalo();
+  }, [desktopHalo, haloSrc]);
 
   // Track maximize only while the halo is enabled.
   useEffect(() => {
@@ -859,7 +870,7 @@ export default function Player({
 
   // Feed the halo the same source and position, and answer its ready signal.
   useEffect(() => {
-    if (!glowOn || !current) return;
+    if (!glowOn || !haloSrc) return;
 
     const send = () => {
       const node = video.current;
@@ -868,7 +879,7 @@ export default function Player({
         syncHalo({ src: "", time: 0, playing: false });
         return;
       }
-      syncHalo({ src: current.src, time: node.currentTime, playing: !node.paused });
+      syncHalo({ src: haloSrc, time: node.currentTime, playing: !node.paused });
     };
 
     send();
@@ -878,7 +889,7 @@ export default function Player({
       window.clearInterval(timer);
       void off.then((stop) => stop());
     };
-  }, [glowOn, current, playing]);
+  }, [glowOn, haloSrc, playing]);
 
   // Do not leave a glowing ring on the desktop while the app is minimized.
   useEffect(() => {
@@ -890,12 +901,12 @@ export default function Player({
       } else {
         void showHalo();
         const node = video.current;
-        if (node && current) syncHalo({ src: current.src, time: node.currentTime, playing: !node.paused });
+        if (node && haloSrc) syncHalo({ src: haloSrc, time: node.currentTime, playing: !node.paused });
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, [glowOn, current]);
+  }, [glowOn, haloSrc]);
 
   useEffect(() => () => disposeHalo(), []);
 
@@ -1865,8 +1876,14 @@ export default function Player({
           onProgress={(position, total, forceSave, episodeUrl) => media.reportExternalProgress(position, total, forceSave, episodeUrl)}
           onPlaybackStateChange={(state) => {
             media.reportExternalPlaybackState(state === "playing");
+            if (state === "playing") handledEndedEpisodeRef.current = null;
             if (state === "ended") advanceEmbeddedEpisode();
           }}
+          onFailed={() => media.reportExternalFailure(source)}
+          onChooseServer={serverOptions.length > 1 ? () => {
+            setSettingsPage("server");
+            setMenu(true);
+          } : undefined}
         />
       ) : inAppYouTube && current?.target?.type === "embed" ? (
         <YouTubeVideo
