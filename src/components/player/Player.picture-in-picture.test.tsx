@@ -307,6 +307,11 @@ it("offers consistently named player modes on desktop but not on a phone", async
   expect(theaterButton.getAttribute("title")).toBe("Theater mode");
   expect(pipButton.getAttribute("title")).toBe("Picture in picture");
   expect(fullscreenButton.getAttribute("title")).toBe("Fullscreen (F)");
+
+  fireEvent.contextMenu(desktop.container.querySelector(".player")!, { clientX: 80, clientY: 60 });
+  expect(await screen.findByRole("menuitem", { name: "Theater mode" })).toBeTruthy();
+  expect(screen.getByRole("menuitem", { name: "Picture in picture" })).toBeTruthy();
+  expect(screen.getByRole("menuitem", { name: "Fullscreen" })).toBeTruthy();
   desktop.unmount();
 
   Object.defineProperty(window, "Anime3rbAndroid", {
