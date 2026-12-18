@@ -107,7 +107,7 @@ it("replaces the WebView right-click menu with the app's short player menu", asy
 
   const menu = await screen.findByRole("menu", { name: "Player actions" });
   const labels = Array.from(menu.querySelectorAll('[role="menuitem"]')).map((item) => item.textContent);
-  expect(labels).toEqual(["Play", "Mute", "Theater Mode", "Full Screen"]);
+  expect(labels).toEqual(["Play", "Mute", "Theater mode", "Fullscreen"]);
 
   await user.click(screen.getByRole("menuitem", { name: "Play" }));
   expect(media.toggle).toHaveBeenCalled();
