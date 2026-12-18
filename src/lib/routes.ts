@@ -311,7 +311,7 @@ function parseAppUrl(url: URL): AppRoute {
         providerId,
         mediaKind: segments[2] as MediaKind,
         mediaId: segments[3],
-        ...(seasonNumber !== undefined ? { seasonNumber } : {}),
+        ...(typeof seasonNumber === "number" ? { seasonNumber } : {}),
       };
     }
 
@@ -361,7 +361,7 @@ function parseAppUrl(url: URL): AppRoute {
     return {
       kind: "anime",
       url: animeUrlFromSlug(segments[1]),
-      ...(seasonNumber !== undefined ? { seasonNumber } : {}),
+      ...(typeof seasonNumber === "number" ? { seasonNumber } : {}),
     };
   }
 

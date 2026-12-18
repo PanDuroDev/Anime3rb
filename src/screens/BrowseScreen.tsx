@@ -32,7 +32,7 @@ export default function BrowseScreen({
   open: (url: string) => void;
   onPage: (page: number) => void;
   onFilters: (filters: { genre: string | null; catalogType: string | null }) => void;
-  onSortChange: (sort: string | null, ascending: boolean | null) => void;
+  onSortChange?: (sort: string | null, ascending: boolean | null) => void;
 }) {
   const requests = useRef(createLatestRequest<BrowseResult>());
   const filterRequests = useRef(createLatestRequest<BrowseFilterOptions>());
@@ -116,10 +116,10 @@ export default function BrowseScreen({
     onFilters(filters);
   };
   const changeSort = (value: string) => {
-    onSortChange(value || null, selectedAscending);
+    onSortChange?.(value || null, selectedAscending);
   };
   const changeDirection = (value: boolean) => {
-    onSortChange(sort, value);
+    onSortChange?.(sort, value);
   };
 
   return (

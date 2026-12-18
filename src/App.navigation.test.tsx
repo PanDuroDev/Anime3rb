@@ -322,6 +322,7 @@ it("restores Browse sort direction and page after opening an anime", { timeout: 
     expect(direction).toHaveProperty("checked", false);
     await user.click(direction);
     await waitFor(() => expect(window.location.search).toContain("ascending=true"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next page" })).toHaveProperty("disabled", false));
 
     await user.click(screen.getByRole("button", { name: "Next page" }));
     expect(await screen.findByText("Page 2")).toBeTruthy();
