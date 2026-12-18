@@ -4,6 +4,7 @@ import {
   type EmbeddedPlaybackTarget,
 } from "../../lib/embedded-player";
 import { sleepVolume, type SleepState } from "../../lib/sleep-mode";
+import { Icon } from "../../ui/Icon";
 import { YouTubeEmbed } from "./YouTubeEmbed";
 
 type PlayerJsMessage = {
@@ -371,7 +372,7 @@ function PlayerJsEmbed({
             Try another server
           </button>
           <button className="btn" type="button" onClick={() => setSilent(false)} aria-label="Dismiss">
-            ×
+            <Icon name="close" size={16} />
           </button>
         </div>
       )}
