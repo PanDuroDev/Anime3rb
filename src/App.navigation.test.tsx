@@ -59,6 +59,27 @@ function animeFixture(): Anime {
   };
 }
 
+function seriesAnimeFixture(): Anime {
+  const makeSeason = (seasonNumber: number) => Array.from({ length: 26 }, (_, index) => ({
+    id: `navigation-fixture:season:${seasonNumber}:episode:${index + 1}`,
+    number: index + 1,
+    seasonNumber,
+    name: `Season ${seasonNumber} Episode ${index + 1}`,
+    url: `${animeUrl}/season/${seasonNumber}/episode/${index + 1}`,
+  }));
+  const firstSeason = makeSeason(1);
+  const secondSeason = makeSeason(2);
+  return {
+    ...animeFixture(),
+    kind: "series",
+    episodes: [...firstSeason, ...secondSeason],
+    seasons: [
+      { id: "season-1", number: 1, title: "Season 1", episodes: firstSeason },
+      { id: "season-2", number: 2, title: "Season 2", episodes: secondSeason },
+    ],
+  };
+}
+
 function configureRequests() {
   mockInvoke.mockImplementation(async (command, args) => {
     if (command === "home") return homeFixture as never;
@@ -371,6 +392,40 @@ it("clears the previous profile's route and search when switching profiles", asy
   });
   expect(window.location.pathname).toBe("/");
   expect(screen.getByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+});
+
+it("keeps the chosen season when resetting its episode page and returning from Watch", async () => {
+  configureRequests();
+  const defaultInvoke = mockInvoke.getMockImplementation();
+  if (!defaultInvoke) throw new Error("Navigation test requests were not configured.");
+  mockInvoke.mockImplementation(async (command, args) =>
+    command === "anime" ? seriesAnimeFixture() as never : defaultInvoke(command, args)
+  );
+  const user = userEvent.setup();
+  render(<App />);
+
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  await user.click((await screen.findAllByRole("button", { name: "Navigation Fixture" }))[0]);
+  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+  expect(screen.getByLabelText("Episodes 1 to 25 of 26")).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Next episodes" }));
+  expect(screen.getByLabelText("Episodes 26 to 26 of 26")).toBeTruthy();
+  await user.click(screen.getByRole("combobox", { name: "Select season" }));
+  await user.click(screen.getByRole("option", { name: "Season 2" }));
+
+  expect(window.location.search).toContain("season=2");
+  expect(screen.getByLabelText("Episodes 1 to 25 of 26")).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Select season" }).textContent).toContain("Season 2");
+
+  await user.click(screen.getByRole("button", { name: "Play episode 1" }));
+  expect(await screen.findByRole("heading", { name: "Episode 1" })).toBeTruthy();
+  expect(window.location.search).toContain("season=2");
+  await user.click(screen.getByRole("button", { name: "Back to anime" }));
+
+  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+  expect(window.location.search).toContain("season=2");
+  expect(screen.getByRole("combobox", { name: "Select season" }).textContent).toContain("Season 2");
 });
 
 it("unregisters the Android Back listener when the app unmounts", async () => {
