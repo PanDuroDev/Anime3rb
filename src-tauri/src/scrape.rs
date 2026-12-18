@@ -2979,17 +2979,26 @@ fn cno_search_slot(query: &str) -> Arc<Shared<Vec<Card>>> {
     Arc::clone(cache.entry(query.to_owned()).or_insert_with(|| Arc::new(Shared::new())))
 }
 
+async fn fetch_cno_titles_uncached(query: &str) -> Result<Vec<Card>, String> {
+    let adapter = providers::resolve(Some(providers::cno::CNO_PROVIDER_ID))?;
+    let results = adapter.search(query.to_owned()).await?;
+    if !results.is_empty() || !english::has_arabic(query) {
+        return Ok(results);
+    }
+    for variant in search_query::arabic_spelling_variants(query) {
+        if let Ok(found) = adapter.search(variant).await {
+            if !found.is_empty() {
+                return Ok(found);
+            }
+        }
+    }
+    Ok(results)
+}
+
 async fn cno_search_titles(query: &str) -> Result<Arc<Vec<Card>>, String> {
     let slot = cno_search_slot(query);
-    slot.get(CNO_SEARCH_CACHE_TTL, async {
-        search_unranked(
-            Some(providers::cno::CNO_PROVIDER_ID),
-            query.to_owned(),
-            false,
-        )
+    slot.get(CNO_SEARCH_CACHE_TTL, fetch_cno_titles_uncached(query))
         .await
-    })
-    .await
 }
 
 fn should_use_cno_fallback(provider_id: &str, enabled: bool) -> bool {
