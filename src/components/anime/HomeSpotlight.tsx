@@ -52,7 +52,7 @@ export function HomeSpotlight({ item, onOpen }: { item: Card; onOpen: (item: Car
       </div>
       <div className="home-spotlight-copy">
         <p className="home-spotlight-eyebrow">Spotlight</p>
-        <h2 id="home-spotlight-title">{item.name}</h2>
+        <h2 id="home-spotlight-title" dir="auto">{item.name}</h2>
         {facts.length > 0 && (
           <p className="home-spotlight-facts">
             {facts.map((fact) => <span key={fact}>{fact}</span>)}

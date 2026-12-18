@@ -70,10 +70,10 @@ export default function HistoryScreen({ onOpenEpisode, onOpenTitle, onBrowse }: 
             <h2 className="library-group-title" id={`history-group-${groupIndex}`}>{group.label}</h2>
             <ul className="library-list history-list">
               {group.entries.map((entry, index) => {
-                const animeName = englishOr(entry.anime, "Unknown anime");
+                const animeName = englishOr(entry.anime, "Unknown anime", entry.providerId);
                 const episodeName = entry.episodeNumber
-                  ? englishEpisodeName(entry.name, entry.episodeNumber)
-                  : englishOr(entry.name, "Unknown episode");
+                  ? englishEpisodeName(entry.name, entry.episodeNumber, entry.providerId)
+                  : englishOr(entry.name, "Unknown episode", entry.providerId);
                 const titleUrl = !entry.animeUrl && entry.providerId !== "legacy" ? entry.mediaUrl : undefined;
                 const canOpen = Boolean((entry.animeUrl && entry.episodeNumber) || (titleUrl && onOpenTitle));
                 const dated = Number.isFinite(new Date(entry.at).getTime());
@@ -104,7 +104,7 @@ export default function HistoryScreen({ onOpenEpisode, onOpenTitle, onBrowse }: 
                       <span className="library-row-copy">
                         <span className="library-row-title" dir="auto">{animeName}</span>
                         <span className="library-row-detail">
-                          <span>{episodeName}</span>
+                          <span dir="auto">{episodeName}</span>
                           <span className={entry.completed ? undefined : "history-state"}> · <span>{status}</span></span>
                           {/* Only a partly watched episode with a known length shows its position. */}
                           {!entry.completed && entry.duration > 0 && (

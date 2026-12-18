@@ -190,8 +190,8 @@ export default function WatchScreen({
   const globalIndex = data.episodes.findIndex((item) =>
     current.id && item.id ? item.id === current.id : item.url === current.url
   );
-  const description = englishDescription(data.description, data.metadata?.synopsis);
-  const genres = englishGenres(data.genres);
+  const description = englishDescription(data.description, data.metadata?.synopsis, data.provider);
+  const genres = englishGenres(data.genres, data.provider);
   const previous = globalIndex > 0 ? data.episodes[globalIndex - 1] : undefined;
   const next = globalIndex >= 0 ? data.episodes[globalIndex + 1] : undefined;
 
@@ -200,9 +200,9 @@ export default function WatchScreen({
       <div className="watch-bar">
         <BackButton label="Back to anime" onClick={onBack} />
         <div className="watch-title">
-          <span className="watch-series">{data.name}</span>
+          <span className="watch-series" dir="auto">{data.name}</span>
           <h1>Episode {current.number}</h1>
-          <span>{episodeTitle(current.name, current.number)}</span>
+          <span dir="auto">{episodeTitle(current.name, current.number, data.provider)}</span>
         </div>
         <EpisodeDownloadButton anime={data} episode={current} />
         <nav className="watch-nav" aria-label="Episode navigation">
@@ -241,10 +241,10 @@ export default function WatchScreen({
             <h2 id="watch-details-heading">About this anime</h2>
             {genres.length > 0 && (
               <ul className="watch-details-genres" aria-label="Genres">
-                {genres.map((genre) => <li key={genre}>{genre}</li>)}
+                {genres.map((genre) => <li key={genre} dir="auto">{genre}</li>)}
               </ul>
             )}
-            {description && <p className="watch-details-desc">{description}</p>}
+            {description && <p className="watch-details-desc" dir="auto">{description}</p>}
           </section>
         </div>
         <aside className="watch-side" aria-labelledby="watch-episodes-heading">
@@ -269,6 +269,7 @@ export default function WatchScreen({
                 key={item.id ?? `${item.seasonNumber ?? "unknown"}:${item.number}:${item.url}`}
                 animeUrl={url}
                 animeName={data.name}
+                providerId={data.provider}
                 fallbackImage={data.image}
                 item={item}
                 current={item.id && current.id
