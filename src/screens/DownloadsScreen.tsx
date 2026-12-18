@@ -184,6 +184,10 @@ export default function DownloadsScreen({ onOpenMusic, onBrowse, onOpenEpisode }
     setRemoveError(null);
     removal.catch((reason) => setRemoveError(errorText(reason)));
   };
+  const confirmRemoveEpisode = (entry: SavedEpisode) => {
+    if (!window.confirm(`Remove ${episodeLabel(entry)} from this device?`)) return;
+    report(removeEpisode(entry));
+  };
   const remove = (item: PlayableItem, from: (id: string) => Promise<unknown>) => report(from(itemId(item)));
 
   return (
@@ -193,7 +197,7 @@ export default function DownloadsScreen({ onOpenMusic, onBrowse, onOpenEpisode }
         <p className="music-local-note is-error" role="alert"><Icon name="warning" size={14} /> {problem}</p>
       )}
       <Jobs jobs={[...episodes.jobs.map(episodeJob), ...jobs.map(songJob)]} />
-      <Episodes saved={episodes.saved} onOpen={onOpenEpisode} onRemove={(entry) => report(removeEpisode(entry))} />
+      <Episodes saved={episodes.saved} onOpen={onOpenEpisode} onRemove={confirmRemoveEpisode} />
       {SOURCES.map((source) => {
         const songs = saved.filter((song) => song.track.source === source);
         if (!songs.length) return null;

@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Anime } from "../lib/api";
 import type { EpisodeDownloads } from "../lib/episode-downloads";
 import { render, screen, userEvent } from "../test/test-utils";
@@ -39,7 +39,13 @@ const show = () => {
   return actions;
 };
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 beforeEach(() => {
+  vi.unstubAllGlobals();
+  vi.stubGlobal("confirm", vi.fn(() => true));
   vi.clearAllMocks();
   store.state = { saved: [], jobs: [], ready: true, error: null };
 });
@@ -80,4 +86,17 @@ it("says what can be kept when there is nothing yet", async () => {
   const { onBrowse } = show();
   await userEvent.click(await screen.findByRole("button", { name: "Browse anime" }));
   expect(onBrowse).toHaveBeenCalled();
+});
+
+
+it("does not remove a downloaded episode when confirmation is declined", async () => {
+  store.state = { ...store.state, saved: [saved(1)] };
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  show();
+
+  await userEvent.click(screen.getByRole("button", { name: "Remove One Piece · Episode 1" }));
+
+  expect(confirm).toHaveBeenCalledWith("Remove One Piece · Episode 1 from this device?");
+  expect(store.removeEpisode).not.toHaveBeenCalled();
 });
