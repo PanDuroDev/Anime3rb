@@ -1901,6 +1901,19 @@ impl<T> Shared<T> {
 }
 
 #[cfg(test)]
+mod cno_fallback_policy_tests {
+    use super::*;
+
+    #[test]
+    fn only_enabled_non_cno_provider_searches_use_the_fallback() {
+        assert!(should_use_cno_fallback("arabseed", true));
+        assert!(should_use_cno_fallback("topcinema", true));
+        assert!(!should_use_cno_fallback("arabseed", false));
+        assert!(!should_use_cno_fallback(providers::cno::CNO_PROVIDER_ID, true));
+    }
+}
+
+#[cfg(test)]
 mod cno_search_cache_tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -2979,6 +2992,10 @@ async fn cno_search_titles(query: &str) -> Result<Arc<Vec<Card>>, String> {
     .await
 }
 
+fn should_use_cno_fallback(provider_id: &str, enabled: bool) -> bool {
+    enabled && provider_id != providers::cno::CNO_PROVIDER_ID
+}
+
 async fn search_unranked(
     provider: Option<&str>,
     query: String,
@@ -2987,6 +3004,12 @@ async fn search_unranked(
     let adapter = providers::resolve(provider)?;
     if query.is_empty() {
         return Ok(Vec::new());
+    }
+    let provider_id = adapter.entry().id;
+    if provider_id == providers::cno::CNO_PROVIDER_ID && cno_fallback_enabled {
+        return cno_search_titles(&query)
+            .await
+            .map(|titles| titles.as_ref().clone());
     }
     let results = adapter.search(query.clone()).await?;
     if !results.is_empty() || !english::has_arabic(&query) {
@@ -2999,8 +3022,7 @@ async fn search_unranked(
             }
         }
     }
-    let provider_id = adapter.entry().id;
-    if provider_id == providers::cno::CNO_PROVIDER_ID || !cno_fallback_enabled {
+    if !should_use_cno_fallback(&provider_id, cno_fallback_enabled) {
         return Ok(results);
     }
     // Several providers may need the same English title for this query. Share
