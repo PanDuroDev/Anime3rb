@@ -5,6 +5,7 @@ import { isTauri, invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { removeProgress, saveProgress } from "./lib/api";
 import { createAccount, signInToAccount } from "./lib/accounts";
+import * as musicPlayer from "./lib/music-player";
 import { readAutoNextPreference } from "./lib/auto-next";
 import type { Anime, Card, Home } from "./lib/api";
 import App from "./App";
@@ -334,7 +335,7 @@ it("restores Browse sort direction and page after opening an anime", { timeout: 
     expect(window.location.search).toContain("sort=rate");
     expect(window.location.search).toContain("ascending=true");
     expect(screen.getByRole("checkbox", { name: "Sort ascending" })).toHaveProperty("checked", true);
-    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveProperty("value", "rate");
+    expect(screen.getByRole("combobox", { name: "Sort by" }).textContent).toContain("Rating");
   } finally {
     android.restoreUserAgent();
   }
@@ -344,6 +345,7 @@ it("clears the previous profile's route and search when switching profiles", asy
   configureRequests();
   await createAccount({ id: "profile-a", displayName: "Profile A" });
   await createAccount({ id: "profile-b", displayName: "Profile B" });
+  const stopMusic = vi.spyOn(musicPlayer, "stopMusic");
   const user = userEvent.setup();
 
   render(<App />);
@@ -357,6 +359,7 @@ it("clears the previous profile's route and search when switching profiles", asy
 
   const previousProfileHistory = window.history.state;
   await act(async () => { await signInToAccount("profile-a"); });
+  expect(stopMusic).toHaveBeenCalledTimes(1);
   expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
   expect(window.location.pathname).toBe("/");
   expect(screen.getByRole("combobox", { name: "Search" })).toHaveProperty("value", "");

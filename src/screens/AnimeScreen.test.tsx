@@ -177,7 +177,7 @@ it("restores the season selected by the anime route", async () => {
   render(<AnimeScreen url={seriesUrl} seasonNumber={2} onSelectEpisode={onSelectEpisode} />);
 
   expect(await screen.findByText("2 seasons")).toBeTruthy();
-  expect(screen.getByRole("combobox", { name: "Select season" })).toHaveProperty("value", "season-2");
+  expect(screen.getByRole("combobox", { name: "Select season" }).textContent).toContain("Season 2");
   await userEvent.click(screen.getByRole("button", { name: "Episode 1" }));
   expect(onSelectEpisode).toHaveBeenCalledWith(1, 2);
 });

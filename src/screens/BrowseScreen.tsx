@@ -105,7 +105,7 @@ export default function BrowseScreen({
       ? options?.types.find((option) => option.value === catalogType) ?? { value: catalogType }
       : null;
   const activeFilterLabel = activeOption ? browseFilterLabel(activeOption) : null;
-  const selectedSort = sortValue ?? (
+  const selectedSort = sort ?? (
     state.status === "success" ? state.data.selectedSort ?? "" : ""
   );
   const selectedAscending = ascending !== undefined
