@@ -16,6 +16,8 @@ const runStep = async (name, action) => {
   }
 };
 
+const FIRST_RENDER_TIMEOUT = 90_000;
+
 const waitForText = async (selector, expected, timeout = 20_000) => {
   const element = $(selector);
   await browser.waitUntil(
@@ -88,7 +90,9 @@ describe("critical Anime3rb renderer journeys", () => {
 
   it("launches, searches with recovery, opens an episode, returns, and browses", async () => {
     await runStep("launch Home and render the catalog", async () => {
-      await waitForText(".rail h2", "Trending");
+      // The first visit makes Vite transform the whole app, which took over
+      // 20 seconds on a slow Windows runner and failed the 1.4.0 release.
+      await waitForText(".rail h2", "Trending", FIRST_RENDER_TIMEOUT);
     });
 
     await runStep("search, display the controlled failure, and recover with Retry", async () => {

@@ -238,6 +238,35 @@ const wyn: ProviderDefinition = {
   },
 };
 
+// The slugs `slug` accepts in src-tauri/src/providers/qesset.rs.
+const QESSET_SLUG = /^[a-z0-9_%-]{1,512}$/;
+const QESSET_PATHS: Readonly<Record<string, string>> = { series: "yeni-show", episode: "clarus", movie: "movies" };
+
+const qesset: ProviderDefinition = {
+  id: "qesset",
+  name: "Qissat Eshq",
+  anime: false,
+  catalogTypes: ["latest", "series", "complete", "movies"],
+  hosts: ["qesset.net"],
+  // Mirrors `ALIAS_HOSTS` in src-tauri/src/providers/qesset.rs.
+  aliasHosts: ["qeseh.net"],
+  // Mirrors `page` in src-tauri/src/providers/qesset.rs. An episode URL names
+  // only the episode; Rust finds its series when it is opened.
+  identityFromUrl(url) {
+    const [path, slug = "", ...rest] = url.pathname.replace(/^\/+|\/+$/g, "").split("/");
+    const kind = Object.keys(QESSET_PATHS).find((name) => QESSET_PATHS[name] === path);
+    const name = slug.toLowerCase();
+    if (!kind || rest.length || url.search || !QESSET_SLUG.test(name)) return null;
+    return { mediaId: `qesset:${kind}:${name}` };
+  },
+  urlFromMediaId(mediaId) {
+    const match = mediaId.match(/^qesset:(series|movie):([^:/]+)$/);
+    return match && QESSET_SLUG.test(match[2])
+      ? `https://qesset.net/${QESSET_PATHS[match[1]]}/${match[2]}/`
+      : null;
+  },
+};
+
 const YOUTUBE_PLAYLIST = /^[A-Za-z0-9_-]{10,64}$/;
 
 const youtube: ProviderDefinition = {
@@ -290,7 +319,7 @@ const dailymotion: ProviderDefinition = {
 };
 
 export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [
-  anime3rb, cno, topcinema, akwam, arabseed, wyn, youtube, dailymotion,
+  anime3rb, cno, topcinema, akwam, arabseed, wyn, qesset, youtube, dailymotion,
 ];
 
 export function providerDefinition(id: string | null | undefined): ProviderDefinition | undefined {

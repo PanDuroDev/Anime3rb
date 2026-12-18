@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Qissat Eshq, a new provider:** Turkish series and movies in their own sound, with Arabic subtitles, such as all 69 episodes of "زهرة الثالوث" (Hercai). Most are 720p and some 1080p.
+  - Its server can be slow. If a video keeps stopping, choose a lower quality in the player's settings.
 - **Dailymotion, a new provider:** 46 Turkish and Egyptian series that their own channels publish whole, such as "أسميتها فريحة", "السد", "امرأة" and "البحر الأسود", many in 1080p.
   - On Windows an episode plays in the player itself, from Dailymotion's own page, which the app shows under the player with only its video. It continues where you left off and moves on to the next one. Dailymotion may show ads, and there are no downloads.
   - Over an ad, a count shows how long it has left. On Windows the ad's Skip is pressed as soon as the ad offers it, and an ad can't open a window unless you click it.

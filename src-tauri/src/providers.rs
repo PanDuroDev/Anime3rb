@@ -16,6 +16,7 @@ pub(crate) mod embeds;
 pub(crate) mod site;
 pub(crate) mod topcinema;
 pub(crate) mod wyn;
+pub(crate) mod qesset;
 pub(crate) mod youtube;
 
 pub type AdapterFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'a>>;
@@ -478,6 +479,7 @@ const OPTIONAL_PROVIDERS: &[OptionalProvider] = &[
     OptionalProvider { flag: akwam::ENABLE_FLAG, adapter: || Box::new(akwam::AkwamAdapter) },
     OptionalProvider { flag: arabseed::ENABLE_FLAG, adapter: || Box::new(arabseed::ArabSeedAdapter) },
     OptionalProvider { flag: wyn::ENABLE_FLAG, adapter: || Box::new(wyn::WynAdapter) },
+    OptionalProvider { flag: qesset::ENABLE_FLAG, adapter: || Box::new(qesset::QessetAdapter) },
     OptionalProvider { flag: youtube::ENABLE_FLAG, adapter: || Box::new(youtube::YouTubeAdapter) },
     OptionalProvider { flag: dailymotion::ENABLE_FLAG, adapter: || Box::new(dailymotion::DailymotionAdapter) },
 ];
@@ -813,6 +815,11 @@ mod contract_tests {
     }
 
     #[tokio::test]
+    async fn qesset_adapter_passes_the_shared_contract_suite() {
+        assert_provider_contract(&qesset::QessetAdapter).await;
+    }
+
+    #[tokio::test]
     async fn youtube_adapter_passes_the_shared_contract_suite() {
         assert_provider_contract(&youtube::YouTubeAdapter).await;
     }
@@ -838,7 +845,10 @@ mod contract_tests {
     #[test]
     fn the_registry_keeps_registration_order() {
         let ids: Vec<String> = build_registry(|_| true).entries().into_iter().map(|entry| entry.id).collect();
-        assert_eq!(ids, ["anime3rb", "cno", "topcinema", "akwam", "arabseed", "wyn", "youtube", "dailymotion"]);
+        assert_eq!(
+            ids,
+            ["anime3rb", "cno", "topcinema", "akwam", "arabseed", "wyn", "qesset", "youtube", "dailymotion"]
+        );
 
         let mut registry = ProviderRegistry::new();
         for id in ["zeta", "alpha", "mid"] {
@@ -947,6 +957,7 @@ mod contract_tests {
             all.image_provider("wyn.ahwaktv.net"),
             Some(wyn::WYN_PROVIDER_ID)
         );
+        assert_eq!(all.image_provider("qesset.net"), Some(qesset::QESSET_PROVIDER_ID));
         assert_eq!(all.image_provider("i.ytimg.com"), Some(youtube::YOUTUBE_PROVIDER_ID));
         assert_eq!(all.image_provider("s2.dmcdn.net"), Some(dailymotion::DAILYMOTION_PROVIDER_ID));
         assert_eq!(all.image_provider("example.com"), None);

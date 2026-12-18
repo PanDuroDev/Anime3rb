@@ -9,6 +9,7 @@ const SAMPLE_TITLE_URLS: Record<string, string> = {
   akwam: "https://akwam.ss/movie/11331/batman-knightfall-part-1-knightfall",
   arabseed: "https://myseed.tv/selary/%D9%85%D8%B3%D9%84%D8%B3%D9%84-fringe/",
   wyn: "https://wyn.ahwaktv.net/view-serie.php?name=khamsin-khamsin-series",
+  qesset: "https://qesset.net/yeni-show/zahret-althalouth-kqvmt/",
   youtube: "https://www.youtube.com/playlist?list=PLg-BQoKldIxZpNKUPWnuVUcfpcNuZRK49",
   dailymotion: "https://www.dailymotion.com/playlist/x7u60w",
 };
@@ -105,6 +106,17 @@ describe("provider definitions", () => {
     expect(providerDefinition("wyn")!.urlFromMediaId("wyn:series:id-4889")).toBe(
       "https://wyn.ahwaktv.net/view-serie.php?id=4889",
     );
+  });
+
+  it("match the Rust ids for Qissat Eshq", () => {
+    expect(providerIdentityFromUrl(new URL("https://qesset.net/clarus/hercai-episode-1/"))?.mediaId)
+      .toBe("qesset:episode:hercai-episode-1");
+    expect(providerIdentityFromUrl(new URL("https://qesset.net/movies/mustang"))?.mediaId).toBe("qesset:movie:mustang");
+    expect(providerIdentityFromUrl(new URL("https://qesset.net/movies/"))).toBeNull();
+    expect(providerIdentityFromUrl(new URL("https://qesset.net/movies/mustang/extra/"))).toBeNull();
+    expect(providerIdentityFromUrl(new URL("https://qesset.net/?s=x"))).toBeNull();
+    expect(providerDefinition("qesset")!.urlFromMediaId("qesset:movie:mustang")).toBe("https://qesset.net/movies/mustang/");
+    expect(providerDefinition("qesset")!.urlFromMediaId("qesset:movie:../x")).toBeNull();
   });
 
   it("refuse work ids from another provider", () => {

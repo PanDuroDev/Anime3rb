@@ -190,7 +190,12 @@ pub(crate) fn embedded_player_provider(value: &str) -> Option<&'static str> {
         | "1vid.xyz"
         | "bysesukior.com"
         | "send.now"
-        | "uqload.vc" => Some(FILEHOST_EMBEDS),
+        | "uqload.vc"
+        // Qissat Eshq servers (December 2026).
+        | "arabhd.onl"
+        | "arabveturk.com"
+        | "extreamnow.org"
+        | "iplayerhls.com" => Some(FILEHOST_EMBEDS),
         // YouTube's own player, for the official series of the YouTube provider.
         "www.youtube-nocookie.com" => Some("youtube"),
         // Dailymotion's page of an episode, opened in a window (episode_page.rs).
@@ -253,6 +258,11 @@ mod embedded_player_tests {
             "https://bysesukior.com/e/bg5nj6bedhr9",
             "https://send.now/embed-hgiuatjay86y.html",
             "https://uqload.vc/32r1vzm4d9mu.html",
+            // Qissat Eshq servers.
+            "https://arabhd.onl/embed-udz30nshnq6g.html",
+            "https://arabveturk.com/embed-ubkh3qzkesde.html",
+            "https://extreamnow.org/embed-tydvs9pygttb.html",
+            "https://iplayerhls.com/e/pp34wupfpdvq",
         ] {
             assert_eq!(embedded_player_provider(url), Some(FILEHOST_EMBEDS));
         }
