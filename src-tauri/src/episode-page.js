@@ -10,10 +10,18 @@
  * (`dailymotion.getPlayer()`). With `wish.controls` its buttons make way for
  * the app's: the app's player over the page (`wish.inside`), or buttons this
  * script draws (`wish.bar`). During ads, and whenever anything is not as
- * expected, Dailymotion's stay.
+ * expected, Dailymotion's stay; a count of the ad's time left shows over them.
+ *
+ * In the frames inside the page (Dailymotion's player and its ads), where the
+ * page cannot reach: a window an ad opens without a click is refused, and an
+ * ad's Skip is pressed as soon as the ad offers it.
  */
 (() => {
-  if (window.top !== window || location.hostname !== "www.dailymotion.com" || window.__kuroganePage) return;
+  if (window.top !== window) {
+    frame();
+    return;
+  }
+  if (location.hostname !== "www.dailymotion.com" || window.__kuroganePage) return;
 
   const PLAYER_LIMIT_MS = 20_000;
   const IDLE_MS = 3_000;
@@ -57,6 +65,11 @@
     #kurogane-controls select { appearance: none; text-align: center; }
     #kurogane-controls option { color: #fff; background: #1c1c1e; }
     #kurogane-controls :is(button, select):hover { background: #fff2; }
+    #kurogane-ad {
+      position: fixed; top: 12px; right: 12px; z-index: 2147483200; padding: 6px 12px; border-radius: 999px; pointer-events: none;
+      color: #fff; background: #000b; font: 600 13px/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums; direction: ltr;
+    }
+    #kurogane-ad[hidden] { display: none; }
     #kurogane-controls :is(button, select, input):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
     #kurogane-controls svg { display: block; width: 24px; height: 24px; margin: auto; fill: currentColor; }
     #kurogane-controls input { accent-color: #fff; cursor: pointer; }
@@ -106,6 +119,7 @@
   let pointer = null;
   /** The quality asked for last; Dailymotion says "Auto" for its own choice. */
   let picked = "default";
+  let adBadge = null;
 
   const number = (value) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
   const root = () => document.documentElement;
@@ -449,6 +463,28 @@
     if (asked.fullscreen === false && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
 
+  /** How long the ad has left, and when Skip comes. */
+  function countAd() {
+    const playing = Boolean(player && state.adIsPlaying);
+    // The frames press Skip only while the page says an ad plays.
+    tell(window, playing);
+    if (!playing && !adBadge) return;
+    if (!adBadge) {
+      adBadge = document.createElement("div");
+      adBadge.id = "kurogane-ad";
+      adBadge.setAttribute("aria-live", "polite");
+      (document.body || root()).append(adBadge);
+    }
+    adBadge.hidden = !playing;
+    if (!playing) return;
+    const time = number(state.adTime);
+    const left = number(state.adDuration) - time;
+    const skipIn = Math.ceil(number(state.adSkipOffset) - time);
+    let text = left > 0 ? `Ad \u00b7 ${clock(left)} left` : "Ad";
+    if (state.adIsSkippable) text += skipIn > 0 ? ` \u00b7 skipping in ${skipIn}` : " \u00b7 skipping";
+    adBadge.textContent = text;
+  }
+
   window.__kuroganePage = Object.freeze({
     run: command,
     poll(asked) {
@@ -471,6 +507,7 @@
         }
         show();
       }
+      countAd();
       const box = notice();
       const answer = {
         ready: Boolean(player) && current(),
@@ -497,4 +534,90 @@
       return answer;
     },
   });
+
+  /** Passes "an ad plays" to the frames inside, and theirs. */
+  function tell(scope, playing) {
+    const frames = scope.frames;
+    for (let index = 0; index < (frames?.length ?? 0); index += 1) {
+      try {
+        frames[index].postMessage({ kuroganeAd: playing }, "*");
+      } catch {
+        // Gone already.
+      }
+    }
+  }
+
+  function frame() {
+    if (window.__kuroganeFrame) return;
+    Object.defineProperty(window, "__kuroganeFrame", { value: true });
+
+    let adAt = 0;
+    window.addEventListener("message", (event) => {
+      if (event.source !== window.parent || typeof event.data?.kuroganeAd !== "boolean") return;
+      adAt = event.data.kuroganeAd ? Date.now() : 0;
+      tell(window, event.data.kuroganeAd);
+    });
+
+    // A window only for a click: an ad's own link, not one it opens by itself.
+    const open = window.open;
+    try {
+      Object.defineProperty(window, "open", {
+        configurable: false,
+        writable: false,
+        value: function (...args) {
+          if (navigator.userActivation && !navigator.userActivation.isActive) return null;
+          return open.apply(this, args);
+        },
+      });
+    } catch {
+      // Taken already.
+    }
+
+    const SKIP = /\bskip\b|\u062a\u062e\u0637(\u0651)?\u064a|\bpasser\b|\u00fcberspringen|\bsaltar\b|\batla\b/i;
+    const pressed = new WeakMap();
+    let hosts = [];
+    let scanned = 0;
+
+    const visible = (element) => {
+      const box = element.getBoundingClientRect();
+      if (box.width < 4 || box.height < 4) return false;
+      const style = getComputedStyle(element);
+      return style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) > 0.1;
+    };
+    const offered = (element) => {
+      if (element.disabled || element.getAttribute("aria-disabled") === "true") return false;
+      const label = `${element.getAttribute("aria-label") || ""} ${element.getAttribute("title") || ""} ${(element.textContent || "").slice(0, 40)}`;
+      const named = `${element.id} ${typeof element.className === "string" ? element.className : ""}`;
+      // "Skip in 5" is the count before it; it says nothing yet.
+      if (/\d/.test(label) || /intro|recap|forward|back/i.test(label)) return false;
+      return SKIP.test(label) || /skip/i.test(named);
+    };
+    const press = (element) => {
+      const at = pressed.get(element);
+      if (at && Date.now() - at < 2_000) return;
+      pressed.set(element, Date.now());
+      const box = element.getBoundingClientRect();
+      const where = { bubbles: true, cancelable: true, composed: true, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+      for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
+        const Kind = type.startsWith("pointer") && typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
+        element.dispatchEvent(new Kind(type, { ...where, pointerType: "mouse", isPrimary: true }));
+      }
+      element.click();
+    };
+    const look = (scope) => {
+      for (const element of scope.querySelectorAll('button, [role="button"], [class*="skip" i], [id*="skip" i]')) {
+        if (offered(element) && visible(element)) press(element);
+      }
+    };
+
+    setInterval(() => {
+      if (!document.documentElement || Date.now() - adAt > 2_000) return;
+      if (Date.now() - scanned > 2_000) {
+        scanned = Date.now();
+        hosts = [...document.querySelectorAll("*")].filter((element) => element.shadowRoot);
+      }
+      look(document);
+      for (const host of hosts) if (host.shadowRoot) look(host.shadowRoot);
+    }, 400);
+  }
 })();

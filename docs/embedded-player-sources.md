@@ -53,7 +53,10 @@ That window has no app commands. The script `src-tauri/src/episode-page.js`
 hides everything but the video and drives it through the page's own player
 API. The app asks that script where the episode is and passes its commands on;
 the page cannot call the app. Ads and Dailymotion's cookie notice stay, and
-links open in the person's browser.
+links open in the person's browser. Over an ad the script shows how long it has
+left. In the frames inside the page, where Windows runs the same script, it
+presses the ad's Skip once the ad offers it, and only while the page reports an
+ad, and it refuses windows that an ad opens without a click.
 
 Matching is exact. A subdomain, lookalike suffix, non-HTTPS URL, credentialed
 URL, non-default port or URL fragment is rejected. The Rust parser marks an

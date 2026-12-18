@@ -102,3 +102,57 @@ it("shows the whole page when there is no player to show", async () => {
   await polls(open(), WISH);
   expect(document.documentElement.hasAttribute("data-kurogane")).toBe(false);
 });
+
+it("counts down an ad and tells the frames inside that it plays", async () => {
+  const frame = { postMessage: vi.fn() };
+  const page = { frames: [frame], dailymotion: { getPlayer: async () => player, events: {} } } as Record<string, unknown>;
+  page.top = page;
+  new Function("window", "location", script)(page, { hostname: "www.dailymotion.com" });
+  state = { ...state, adIsPlaying: true, adDuration: 30, adTime: 12, adIsSkippable: true, adSkipOffset: 15 };
+  await polls(page.__kuroganePage as Page, WISH);
+  const badge = document.getElementById("kurogane-ad")!;
+  expect(badge.hidden).toBe(false);
+  expect(badge.textContent).toBe("Ad \u00b7 0:18 left \u00b7 skipping in 3");
+  expect(frame.postMessage).toHaveBeenLastCalledWith({ kuroganeAd: true }, "*");
+  state = { ...state, adIsPlaying: false };
+  await polls(page.__kuroganePage as Page, WISH);
+  expect(badge.hidden).toBe(true);
+  expect(frame.postMessage).toHaveBeenLastCalledWith({ kuroganeAd: false }, "*");
+  badge.remove();
+});
+
+it("presses an ad's Skip inside a frame only while an ad plays, and refuses windows without a click", () => {
+  vi.useFakeTimers();
+  try {
+    const parent = {};
+    const listeners: Array<(event: { source: unknown; data: unknown }) => void> = [];
+    const open = vi.fn(() => ({}));
+    const frame = { top: {}, parent, frames: [], open, addEventListener: (_: string, listen: (typeof listeners)[number]) => listeners.push(listen) } as Record<string, unknown>;
+    const navigator = { userActivation: { isActive: false } };
+    document.body.innerHTML = '<button id="seek">Skip forward</button><button class="ad-skip">Skip ad</button>';
+    for (const button of document.querySelectorAll("button")) {
+      button.getBoundingClientRect = () => ({ left: 0, top: 0, width: 80, height: 30 }) as DOMRect;
+    }
+    const skip = vi.fn();
+    const seek = vi.fn();
+    document.querySelector(".ad-skip")!.addEventListener("click", skip);
+    document.getElementById("seek")!.addEventListener("click", seek);
+    new Function("window", "location", "navigator", script)(frame, { hostname: "geo.dailymotion.com" }, navigator);
+
+    expect((frame.open as () => unknown)()).toBeNull();
+    navigator.userActivation.isActive = true;
+    expect((frame.open as () => unknown)()).toEqual({});
+
+    vi.advanceTimersByTime(1_000);
+    expect(skip).not.toHaveBeenCalled();
+    for (const listen of listeners) listen({ source: {}, data: { kuroganeAd: true } });
+    vi.advanceTimersByTime(1_000);
+    expect(skip).not.toHaveBeenCalled();
+    for (const listen of listeners) listen({ source: parent, data: { kuroganeAd: true } });
+    vi.advanceTimersByTime(500);
+    expect(skip).toHaveBeenCalledTimes(1);
+    expect(seek).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
