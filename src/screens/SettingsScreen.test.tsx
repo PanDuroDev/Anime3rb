@@ -190,7 +190,7 @@ it("shows degraded and unavailable states with provider diagnostics", async () =
 it("picks the content provider from the pop-up menu", async () => {
   vi.mocked(providerHealth).mockResolvedValue([
     { id: "anime3rb", name: "Anime3rb", status: "healthy", consecutiveFailures: 0, lastSuccessAt: null, lastFailureAt: null, lastError: null, circuitOpenUntil: null },
-    { id: "provider-b", name: "Provider B", status: "healthy", consecutiveFailures: 0, lastSuccessAt: null, lastFailureAt: null, lastError: null, circuitOpenUntil: null },
+    { id: "topcinema", name: "TopCinema", status: "healthy", consecutiveFailures: 0, lastSuccessAt: null, lastFailureAt: null, lastError: null, circuitOpenUntil: null },
   ]);
   const user = userEvent.setup();
   render(
@@ -203,10 +203,10 @@ it("picks the content provider from the pop-up menu", async () => {
 
   const picker = await screen.findByRole("combobox", { name: "Content provider" });
   await user.click(picker);
-  await user.click(await screen.findByRole("option", { name: "Provider B" }));
+  await user.click(await screen.findByRole("option", { name: "TopCinema" }));
 
-  expect(getSelectedProvider()).toBe("provider-b");
-  expect(screen.getByRole("combobox", { name: "Content provider" }).textContent).toContain("Provider B");
+  expect(getSelectedProvider()).toBe("topcinema");
+  expect(screen.getByRole("combobox", { name: "Content provider" }).textContent).toContain("TopCinema");
 });
 
 it("switches providers on and off for search, keeping at least one", async () => {
