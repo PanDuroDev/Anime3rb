@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { episodeTitle } from "../components/anime/EpisodeCard";
 import { providerIdFromUrl } from "../lib/media-identity";
 import { Icon } from "../ui/Icon";
@@ -109,6 +109,46 @@ function Jobs({ jobs }: { jobs: Job[] }) {
   );
 }
 
+/**
+ * An episode row's Remove, which asks first: it turns into "Delete from this
+ * device?" with Delete and Cancel. Focus goes to Delete; Cancel or Escape
+ * puts it back on Remove.
+ */
+function RemoveEpisode({ label, onRemove }: { label: string; onRemove: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const remove = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
+  useEffect(() => {
+    if (!asking && returning.current) remove.current?.focus();
+    returning.current = false;
+  }, [asking]);
+  const cancel = () => {
+    returning.current = true;
+    setAsking(false);
+  };
+  if (!asking) {
+    return (
+      <button ref={remove} type="button" className="music-control is-small" aria-label={`Remove ${label}`} title="Remove" onClick={() => setAsking(true)}>
+        <Icon name="delete" size={16} />
+      </button>
+    );
+  }
+  return (
+    <div
+      className="downloads-confirm"
+      role="group"
+      aria-label={`Delete ${label} from this device?`}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); cancel(); }
+      }}
+    >
+      <span className="downloads-confirm-question" aria-hidden="true">Delete from this device?</span>
+      <Button variant="pill" autoFocus onClick={onRemove}>Delete</Button>
+      <Button variant="pill" onClick={cancel}>Cancel</Button>
+    </div>
+  );
+}
+
 /** Kept episodes, one list for each title, in watching order. */
 function Episodes({ saved, onOpen, onRemove }: {
   saved: SavedEpisode[];
@@ -137,9 +177,7 @@ function Episodes({ saved, onOpen, onRemove }: {
                   </span>
                   <span className="history-play" aria-hidden="true"><Icon name="play" size={14} /></span>
                 </button>
-                <button type="button" className="music-control is-small" aria-label={`Remove ${episodeLabel(entry)}`} title="Remove" onClick={() => onRemove(entry)}>
-                  <Icon name="delete" size={16} />
-                </button>
+                <RemoveEpisode label={episodeLabel(entry)} onRemove={() => onRemove(entry)} />
               </li>
             );
           })}
@@ -184,10 +222,6 @@ export default function DownloadsScreen({ onOpenMusic, onBrowse, onOpenEpisode }
     setRemoveError(null);
     removal.catch((reason) => setRemoveError(errorText(reason)));
   };
-  const confirmRemoveEpisode = (entry: SavedEpisode) => {
-    if (!window.confirm(`Remove ${episodeLabel(entry)} from this device?`)) return;
-    report(removeEpisode(entry));
-  };
   const remove = (item: PlayableItem, from: (id: string) => Promise<unknown>) => report(from(itemId(item)));
 
   return (
@@ -197,7 +231,7 @@ export default function DownloadsScreen({ onOpenMusic, onBrowse, onOpenEpisode }
         <p className="music-local-note is-error" role="alert"><Icon name="warning" size={14} /> {problem}</p>
       )}
       <Jobs jobs={[...episodes.jobs.map(episodeJob), ...jobs.map(songJob)]} />
-      <Episodes saved={episodes.saved} onOpen={onOpenEpisode} onRemove={confirmRemoveEpisode} />
+      <Episodes saved={episodes.saved} onOpen={onOpenEpisode} onRemove={(entry) => report(removeEpisode(entry))} />
       {SOURCES.map((source) => {
         const songs = saved.filter((song) => song.track.source === source);
         if (!songs.length) return null;

@@ -31,10 +31,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function seedImportedTrack(id: string) {
+async function seedImportedTrack(id: string, accountId = getCurrentAccountId()) {
   await musicFileRecords("readwrite", (store) => store.put({
     id,
-    accountId: getCurrentAccountId(),
+    accountId,
     track: {
       id,
       source: "local",
@@ -51,8 +51,10 @@ async function seedImportedTrack(id: string) {
   }) as IDBRequest<IDBValidKey>);
 }
 
-it("keeps an imported song when its deletion is declined", async () => {
-  const id = "local:declined";
+const stored = (id: string) => musicFileRecords("readonly", (store) => store.get(id) as IDBRequest<unknown>);
+
+it("deletes an imported song without asking: the screens ask first", async () => {
+  const id = "local:confirmed";
   await seedImportedTrack(id);
   const confirm = vi.fn(() => false);
   vi.stubGlobal("confirm", confirm);
@@ -62,23 +64,20 @@ it("keeps an imported song when its deletion is declined", async () => {
   await removeLocalTrack(id);
 
   window.removeEventListener("anime3rb:music-local-change", changed);
-  expect(confirm).toHaveBeenCalledWith('Delete "Imported song" from this device?');
-  expect(await musicFileRecords("readonly", (store) => store.get(id) as IDBRequest<unknown>)).toBeTruthy();
-  expect(changed).not.toHaveBeenCalled();
+  expect(confirm).not.toHaveBeenCalled();
+  expect(await stored(id)).toBeUndefined();
+  expect(changed).toHaveBeenCalledTimes(1);
 });
 
-it("deletes an imported song after confirmation", async () => {
-  const id = "local:confirmed";
-  await seedImportedTrack(id);
-  const confirm = vi.fn(() => true);
-  vi.stubGlobal("confirm", confirm);
+it("leaves a song another profile added", async () => {
+  const id = "local:other";
+  await seedImportedTrack(id, "someone-else");
   const changed = vi.fn();
   window.addEventListener("anime3rb:music-local-change", changed);
 
   await removeLocalTrack(id);
 
   window.removeEventListener("anime3rb:music-local-change", changed);
-  expect(confirm).toHaveBeenCalledWith('Delete "Imported song" from this device?');
-  expect(await musicFileRecords("readonly", (store) => store.get(id) as IDBRequest<unknown>)).toBeUndefined();
-  expect(changed).toHaveBeenCalledTimes(1);
+  expect(await stored(id)).toBeTruthy();
+  expect(changed).not.toHaveBeenCalled();
 });

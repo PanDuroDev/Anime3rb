@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type { Anime } from "../lib/api";
 import type { EpisodeDownloads } from "../lib/episode-downloads";
+import type { MusicTrack } from "../lib/music-api";
 import { render, screen, userEvent } from "../test/test-utils";
 import DownloadsScreen from "./DownloadsScreen";
 
@@ -21,9 +22,14 @@ vi.mock("../lib/music-downloads", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/music-downloads")>()),
   useDownloads: () => ({ saved: [], jobs: [], ready: true, error: null }),
 }));
+const library = vi.hoisted(() => ({
+  local: [] as MusicTrack[],
+  removeLocalTrack: vi.fn(async () => undefined),
+}));
 vi.mock("../lib/music-library", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/music-library")>()),
-  listLocalTracks: async () => [],
+  listLocalTracks: async () => library.local,
+  removeLocalTrack: library.removeLocalTrack,
 }));
 vi.mock("../components/Img", () => ({ Img: () => null }));
 
@@ -39,15 +45,10 @@ const show = () => {
   return actions;
 };
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 beforeEach(() => {
-  vi.unstubAllGlobals();
-  vi.stubGlobal("confirm", vi.fn(() => true));
   vi.clearAllMocks();
   store.state = { saved: [], jobs: [], ready: true, error: null };
+  library.local = [];
 });
 
 it("lists kept episodes under their title, and plays and removes them", async () => {
@@ -60,6 +61,7 @@ it("lists kept episodes under their title, and plays and removes them", async ()
   await userEvent.click(screen.getByRole("button", { name: "Play One Piece · Episode 2" }));
   expect(onOpenEpisode).toHaveBeenCalledWith(store.state.saved[0]);
   await userEvent.click(screen.getByRole("button", { name: "Remove One Piece · Episode 1" }));
+  await userEvent.click(screen.getByRole("button", { name: "Delete" }));
   expect(store.removeEpisode).toHaveBeenCalledWith(store.state.saved[1]);
 });
 
@@ -88,15 +90,49 @@ it("says what can be kept when there is nothing yet", async () => {
   expect(onBrowse).toHaveBeenCalled();
 });
 
-
-it("does not remove a downloaded episode when confirmation is declined", async () => {
+it("asks in the row before removing an episode, and Cancel keeps it", async () => {
   store.state = { ...store.state, saved: [saved(1)] };
-  const confirm = vi.fn(() => false);
-  vi.stubGlobal("confirm", confirm);
   show();
-
   await userEvent.click(screen.getByRole("button", { name: "Remove One Piece · Episode 1" }));
-
-  expect(confirm).toHaveBeenCalledWith("Remove One Piece · Episode 1 from this device?");
+  const question = screen.getByRole("group", { name: "Delete One Piece · Episode 1 from this device?" });
+  expect(question.textContent).toContain("Delete from this device?");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete" }));
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(store.removeEpisode).not.toHaveBeenCalled();
+  expect(screen.queryByRole("group", { name: /^Delete / })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove One Piece · Episode 1" }));
+});
+
+it("puts an episode's question away with Escape, and deletes it from the keyboard", async () => {
+  store.state = { ...store.state, saved: [saved(1)] };
+  show();
+  screen.getByRole("button", { name: "Remove One Piece · Episode 1" }).focus();
+  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard("{Escape}");
+  expect(store.removeEpisode).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove One Piece · Episode 1" }));
+  await userEvent.keyboard("{Enter}");
+  await userEvent.keyboard("{Enter}");
+  expect(store.removeEpisode).toHaveBeenCalledWith(store.state.saved[0]);
+});
+
+it("asks in the menu before deleting a song you added", async () => {
+  library.local = [{ id: "local:1", source: "local", title: "My song", artist: "Me", album: null, artwork: null, durationSeconds: 60, fullLength: true, explicit: false }];
+  show();
+  const more = await screen.findByRole("button", { name: "More options for My song" });
+  await userEvent.click(more);
+  await userEvent.click(screen.getByRole("menuitem", { name: "Remove from this device" }));
+  expect(library.removeLocalTrack).not.toHaveBeenCalled();
+  const menu = screen.getByRole("menu", { name: "Delete My song?" });
+  expect(menu.textContent).toContain("Delete from this device?");
+  expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Delete" }));
+
+  await userEvent.click(screen.getByRole("menuitem", { name: "Cancel" }));
+  expect(library.removeLocalTrack).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Remove from this device" }));
+
+  await userEvent.click(screen.getByRole("menuitem", { name: "Remove from this device" }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+  expect(library.removeLocalTrack).toHaveBeenCalledWith("local:1");
+  expect(screen.queryByRole("menu")).toBeNull();
 });
