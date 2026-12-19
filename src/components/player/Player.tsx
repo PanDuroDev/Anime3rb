@@ -16,6 +16,11 @@ import {
   skips as fetchSkips,
 } from "../../lib/api";
 import { keepTabInside, usePressOutside } from "../../ui/focus";
+import {
+  BACK_DISMISSAL_PRIORITY,
+  dismissTopmostBackDismissal,
+  registerBackDismissal,
+} from "../../lib/navigation-history";
 import { Icon } from "../../ui/Icon";
 import { ContextMenu, contextMenuPoint, type ContextMenuPoint } from "../../ui/ContextMenu";
 import type { SubtitleTrack } from "../../lib/providers";
@@ -1548,6 +1553,38 @@ export default function Player({
     if (theater) setTheater(false);
     else if (fullscreen) void toggleFullscreen();
   };
+
+  useLayoutEffect(() => {
+    if (!contextMenuAt) return;
+    return registerBackDismissal(closeContextMenu, BACK_DISMISSAL_PRIORITY.playerContextMenu);
+  }, [contextMenuAt, closeContextMenu]);
+
+  useLayoutEffect(() => {
+    if (!menu) return;
+    return registerBackDismissal(() => {
+      setMenu(false);
+      setSettingsPage("main");
+      settingsButton.current?.focus();
+    }, BACK_DISMISSAL_PRIORITY.playerMenu);
+  }, [menu]);
+
+  useLayoutEffect(() => {
+    if (!fullscreen && !theater) return;
+    return registerBackDismissal(() => leaveFullscreen.current(), BACK_DISMISSAL_PRIORITY.playerFullscreen);
+  }, [fullscreen, theater]);
+
+  // One Escape press dismisses only the highest-priority player layer.
+  useLayoutEffect(() => {
+    if (!IS_DESKTOP || (!menu && !fullscreen && !theater && !contextMenuAt)) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !dismissTopmostBackDismissal()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [menu, fullscreen, theater, contextMenuAt]);
+
   useEffect(() => onSleepStop(() => {
     video.current?.pause();
     // Another site's player may not listen, so its frame goes away.

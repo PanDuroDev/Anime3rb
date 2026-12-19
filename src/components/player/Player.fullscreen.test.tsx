@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Episode } from "../../lib/api";
@@ -193,4 +194,52 @@ it("uses the player element's real DOM fullscreen mode before the native fallbac
     expect(document.documentElement.hasAttribute(fullscreenAttribute)).toBe(false);
     expect(nativeWindow.setFullscreen).not.toHaveBeenCalled();
   });
+});
+
+
+it("exits the native fullscreen fallback when Escape is pressed", async () => {
+  const user = userEvent.setup();
+  render(<Player url={episode.url} animeName="Fullscreen fixture" animeImage=""
+    episode={episode} onNext={vi.fn()} onProgressSaved={vi.fn()} />);
+  await user.click(screen.getByRole("button", { name: "Fullscreen" }));
+  await waitFor(() => expect(nativeFullscreen).toBe(true));
+  fireEvent.keyDown(window, { key: "Escape" });
+  await waitFor(() => {
+    expect(nativeWindow.setFullscreen).toHaveBeenLastCalledWith(false);
+    expect(nativeFullscreen).toBe(false);
+    expect(document.documentElement.hasAttribute(fullscreenAttribute)).toBe(false);
+  });
+});
+
+it("leaves Theater mode and restores the native window when Escape is pressed", async () => {
+  const user = userEvent.setup();
+  render(<Player url={episode.url} animeName="Fullscreen fixture" animeImage=""
+    episode={episode} onNext={vi.fn()} onProgressSaved={vi.fn()} />);
+  await user.click(screen.getByRole("button", { name: "Theater mode" }));
+  await waitFor(() => {
+    expect(nativeFullscreen).toBe(true);
+    expect(document.documentElement.getAttribute("data-anime3rb-cinema")).toBe("true");
+  });
+  fireEvent.keyDown(window, { key: "Escape" });
+  await waitFor(() => {
+    expect(nativeWindow.setFullscreen).toHaveBeenLastCalledWith(false);
+    expect(nativeFullscreen).toBe(false);
+    expect(document.documentElement.hasAttribute("data-anime3rb-cinema")).toBe(false);
+  });
+});
+
+it("closes the player settings menu before leaving fullscreen with Escape", async () => {
+  const user = userEvent.setup();
+  render(<Player url={episode.url} animeName="Fullscreen fixture" animeImage=""
+    episode={episode} onNext={vi.fn()} onProgressSaved={vi.fn()} />);
+  await user.click(screen.getByRole("button", { name: "Fullscreen" }));
+  await waitFor(() => expect(nativeFullscreen).toBe(true));
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const panel = document.getElementById("player-settings-panel") as HTMLElement;
+  expect(panel.hidden).toBe(false);
+  fireEvent.keyDown(window, { key: "Escape" });
+  await waitFor(() => expect(panel.hidden).toBe(true));
+  expect(nativeFullscreen).toBe(true);
+  fireEvent.keyDown(window, { key: "Escape" });
+  await waitFor(() => expect(nativeFullscreen).toBe(false));
 });

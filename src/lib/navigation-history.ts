@@ -50,6 +50,64 @@ export function replaceNavigation<T>(
   return { entries, index: history.index };
 }
 
+/**
+ * A transient UI layer that should be dismissed before route history moves.
+ * Higher priorities are dismissed first; the newest layer wins ties.
+ */
+type BackDismissalLayer = { id: number; priority: number; dismiss: () => void };
+
+export interface BackDismissalStack {
+  register(dismiss: () => void, priority?: number): () => void;
+  dismissTopmost(): boolean;
+}
+
+export function createBackDismissalStack(): BackDismissalStack {
+  const layers = new Map<number, BackDismissalLayer>();
+  let nextId = 0;
+  return {
+    register(dismiss, priority = 0) {
+      const id = ++nextId;
+      layers.set(id, { id, priority, dismiss });
+      return () => { layers.delete(id); };
+    },
+    dismissTopmost() {
+      let topmost: BackDismissalLayer | undefined;
+      for (const layer of layers.values()) {
+        if (!topmost || layer.priority > topmost.priority ||
+          (layer.priority === topmost.priority && layer.id > topmost.id)) {
+          topmost = layer;
+        }
+      }
+      if (!topmost) return false;
+      // Remove before invoking user code so rapid Back presses cannot dismiss
+      // the same React layer twice before its state update is committed.
+      layers.delete(topmost.id);
+      topmost.dismiss();
+      return true;
+    },
+  };
+}
+
+export const BACK_DISMISSAL_PRIORITY = {
+  playerContextMenu: 60,
+  playerMenu: 50,
+  playerFullscreen: 40,
+  navigationMenu: 35,
+  nowPlaying: 30,
+  libraryMenu: 20,
+  accountMenu: 10,
+} as const;
+
+const appBackDismissals = createBackDismissalStack();
+
+export function registerBackDismissal(dismiss: () => void, priority: number): () => void {
+  return appBackDismissals.register(dismiss, priority);
+}
+
+export function dismissTopmostBackDismissal(): boolean {
+  return appBackDismissals.dismissTopmost();
+}
+
 /** Move to the previous entry without inventing a destination at the root. */
 export function backNavigation<T>(
   history: NavigationHistory<T>,

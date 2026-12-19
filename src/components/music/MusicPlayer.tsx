@@ -35,6 +35,11 @@ import {
 } from "../../lib/music-player";
 import { attachSheet, grabSheet, moveSheet, resetSheet, settleSheet, useMusicSheet, useSheetGestures } from "../../lib/music-sheet";
 import { prefersReducedMotion } from "../../lib/motion";
+import {
+  BACK_DISMISSAL_PRIORITY,
+  dismissTopmostBackDismissal,
+  registerBackDismissal,
+} from "../../lib/navigation-history";
 import { useBarGestures } from "../../lib/use-bar-gestures";
 import { isTauri } from "@tauri-apps/api/core";
 import { IS_MACOS } from "../../lib/platform";
@@ -549,12 +554,21 @@ export function NowPlaying() {
     if (!exit.shown && !held.held) resetSheet();
   }, [exit.shown, held.held]);
 
+  useLayoutEffect(() => {
+    if (!player.expanded) return;
+    return registerBackDismissal(() => setExpanded(false), BACK_DISMISSAL_PRIORITY.nowPlaying);
+  }, [player.expanded]);
+
   useEffect(() => {
     if (!player.expanded) return;
     sheet.current?.focus();
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setExpanded(false);
-      else if (event.key === " " && !(event.target instanceof HTMLInputElement) && !(event.target as HTMLElement)?.closest("button")) {
+      if (event.key === "Escape") {
+        if (dismissTopmostBackDismissal()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      } else if (event.key === " " && !(event.target instanceof HTMLInputElement) && !(event.target as HTMLElement)?.closest("button")) {
         event.preventDefault();
         togglePlay();
       }

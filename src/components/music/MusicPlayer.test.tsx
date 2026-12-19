@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PlayableItem } from "../../lib/music-api";
 
@@ -66,4 +66,38 @@ it("holds lyrics timed to another cut until they are synced", async () => {
   expect(lyricsOffset("youtube:y")).toBeUndefined();
   expect(lyricsOffset("youtube:z")).toBeUndefined();
   localStorage.removeItem("music-lyrics-offsets-2");
+});
+
+
+it("dismisses a higher-priority player layer before Now Playing on Escape", async () => {
+  const player = await import("../../lib/music-player");
+  const { NowPlaying } = await import("./MusicPlayer");
+  const {
+    BACK_DISMISSAL_PRIORITY,
+    dismissTopmostBackDismissal,
+    registerBackDismissal,
+  } = await import("../../lib/navigation-history");
+
+  await act(async () => { player.playItem(song); });
+  await act(async () => { player.setExpanded(true); });
+  render(<NowPlaying />);
+
+  const dialog = await screen.findByRole("dialog", { name: "Now Playing" });
+  const accountDismiss = vi.fn();
+  const unregisterAccountLayer = registerBackDismissal(accountDismiss, BACK_DISMISSAL_PRIORITY.accountMenu);
+  const playerDismiss = vi.fn();
+  const unregisterPlayerLayer = registerBackDismissal(playerDismiss, BACK_DISMISSAL_PRIORITY.playerMenu);
+
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(playerDismiss).toHaveBeenCalledTimes(1);
+  expect(dialog.className).not.toContain("is-closing");
+
+  unregisterPlayerLayer();
+  fireEvent.keyDown(window, { key: "Escape" });
+  await waitFor(() => expect(dialog.className).toContain("is-closing"));
+  expect(accountDismiss).not.toHaveBeenCalled();
+  expect(dismissTopmostBackDismissal()).toBe(true);
+  expect(accountDismiss).toHaveBeenCalledTimes(1);
+  unregisterAccountLayer();
+  act(() => player.stopMusic());
 });
