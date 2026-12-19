@@ -107,7 +107,7 @@ export async function resolveAnimeForCard(item: Card): Promise<PersonalLibraryAn
 
 /** The title a Continue watching card belongs to: the card itself is an episode. */
 function watchedTitleForCard(item: Card, seen: Progress | undefined): PersonalLibraryAnime | null {
-  const anime = watchlistAnimeForCard(item);
+  const anime = animeIdentityForCard(item);
   const url = canonicalAnimeUrlFromEpisode(item.url) ?? seen?.mediaUrl;
   return anime && url ? { ...anime, url } : null;
 }
@@ -192,7 +192,7 @@ function CardContextMenu({
   const [choosing, setChoosing] = useState(false);
   const downloadItems = useDownloadItems(item.url, () => setChoosing(true));
   // Every other card opens its title's page, not a video.
-  const opensVideo = isWatching || cardNeedsWorkResolution(item) || (item.episode !== undefined && item.episode !== null) || item.url.includes("/episode/");
+  const opensVideo = isWatching || cardNeedsWorkResolution(item) || item.url.includes("/episode/");
   if (choosing) {
     // Elsewhere an episode's title is found from its address; Akwam answers the address itself.
     const titleUrl = isWatching ? anime.url
