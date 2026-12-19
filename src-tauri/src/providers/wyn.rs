@@ -863,23 +863,33 @@ async fn fetch_home() -> Result<Home, String> {
     let home_url = site_url(BASE).ok_or_else(|| "Unsupported Ahwak TV request URL".to_owned())?;
     let series_url = site_page("moslslat.php", &[])?;
     let (home_html, series_html) = tokio::try_join!(SITE.get(&home_url), SITE.get(&series_url))?;
-    let document = Document::from(home_html.as_str());
-    let featured = document
-        .select("ul#pm-carousel_featuredlist")
-        .iter()
-        .next()
-        .map(|carousel| cards_in(&carousel))
-        .unwrap_or_default();
-    let latest = document
-        .select("ul.pm-ul-browse-videos, ul#pm-grid")
-        .iter()
-        .next()
-        .map(|container| cards_in(&container))
-        .unwrap_or_default();
+    let (featured, latest) = {
+        let document = Document::from(home_html.as_str());
+        let featured = document
+            .select("ul#pm-carousel_featuredlist")
+            .iter()
+            .next()
+            .map(|carousel| cards_in(&carousel))
+            .unwrap_or_default();
+        let latest = document
+            .select("ul.pm-ul-browse-videos, ul#pm-grid")
+            .iter()
+            .next()
+            .map(|container| cards_in(&container))
+            .unwrap_or_default();
+        (featured, latest)
+    };
     let series = listing_cards(&series_html, "series")?;
+    let featured = dedupe(featured);
+    let latest = dedupe(latest);
+    let mut episode_cards = featured.clone();
+    episode_cards.extend(latest.iter().cloned());
+    let series_by_episode = series_of_episodes(&episode_cards).await;
+    let featured = group_episodes(featured, &series_by_episode);
+    let latest = group_episodes(latest, &series_by_episode);
     let rails: Vec<Rail> = [
-        ("Featured", dedupe(featured)),
-        ("Latest episodes", dedupe(latest)),
+        ("Featured", featured),
+        ("Latest episodes", latest),
         ("Series", series),
     ]
     .into_iter()

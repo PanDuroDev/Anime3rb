@@ -420,11 +420,14 @@ impl ProviderRegistry {
     }
 
     pub fn get(&self, id: &str) -> Result<&dyn ProviderAdapter, String> {
-        self.adapters
-            .iter()
-            .find(|(registered, _)| registered == id)
-            .map(|(_, adapter)| adapter.as_ref())
-            .ok_or_else(|| format!("Unknown provider '{id}'"))
+        if let Some((_, adapter)) = self.adapters.iter().find(|(registered, _)| registered == id) {
+            return Ok(adapter.as_ref());
+        }
+        if OPTIONAL_PROVIDERS.iter().any(|provider| provider.id == id) {
+            Err(format!("Provider unavailable: '{id}'"))
+        } else {
+            Err(format!("Unknown provider '{id}'"))
+        }
     }
 
     /// Every provider's entry, in registration order.
@@ -452,6 +455,7 @@ static REGISTRY: OnceLock<ProviderRegistry> = OnceLock::new();
 
 /// A provider that ships on and can be hidden with an environment flag.
 struct OptionalProvider {
+    id: &'static str,
     flag: &'static str,
     adapter: fn() -> Box<dyn ProviderAdapter>,
 }
@@ -460,13 +464,13 @@ struct OptionalProvider {
 /// Adding a provider is one module plus one line here (and its entry in
 /// src/lib/provider-definitions.ts); see [`ProviderAdapter`].
 const OPTIONAL_PROVIDERS: &[OptionalProvider] = &[
-    OptionalProvider { flag: cno::ENABLE_FLAG, adapter: || Box::new(cno::CnoAdapter) },
-    OptionalProvider { flag: topcinema::ENABLE_FLAG, adapter: || Box::new(topcinema::TopCinemaAdapter) },
-    OptionalProvider { flag: akwam::ENABLE_FLAG, adapter: || Box::new(akwam::AkwamAdapter) },
-    OptionalProvider { flag: arabseed::ENABLE_FLAG, adapter: || Box::new(arabseed::ArabSeedAdapter) },
-    OptionalProvider { flag: wyn::ENABLE_FLAG, adapter: || Box::new(wyn::WynAdapter) },
-    OptionalProvider { flag: qesset::ENABLE_FLAG, adapter: || Box::new(qesset::QessetAdapter) },
-    OptionalProvider { flag: youtube::ENABLE_FLAG, adapter: || Box::new(youtube::YouTubeAdapter) },
+    OptionalProvider { id: "cno", flag: cno::ENABLE_FLAG, adapter: || Box::new(cno::CnoAdapter) },
+    OptionalProvider { id: "topcinema", flag: topcinema::ENABLE_FLAG, adapter: || Box::new(topcinema::TopCinemaAdapter) },
+    OptionalProvider { id: "akwam", flag: akwam::ENABLE_FLAG, adapter: || Box::new(akwam::AkwamAdapter) },
+    OptionalProvider { id: "arabseed", flag: arabseed::ENABLE_FLAG, adapter: || Box::new(arabseed::ArabSeedAdapter) },
+    OptionalProvider { id: "wyn", flag: wyn::ENABLE_FLAG, adapter: || Box::new(wyn::WynAdapter) },
+    OptionalProvider { id: "qesset", flag: qesset::ENABLE_FLAG, adapter: || Box::new(qesset::QessetAdapter) },
+    OptionalProvider { id: "youtube", flag: youtube::ENABLE_FLAG, adapter: || Box::new(youtube::YouTubeAdapter) },
 ];
 
 fn build_registry(enabled: impl Fn(&str) -> bool) -> ProviderRegistry {
@@ -558,6 +562,19 @@ mod contract_tests {
         }
     }
 
+
+    #[test]
+    fn disabled_optional_providers_are_unavailable_not_unknown() {
+        let registry = build_registry(|_| false);
+        assert_eq!(
+            registry.get("cno").err().as_deref(),
+            Some("Provider unavailable: 'cno'")
+        );
+        assert_eq!(
+            registry.get("not-a-provider").err().as_deref(),
+            Some("Unknown provider 'not-a-provider'")
+        );
+    }
 
     #[test]
     fn playback_offer_metadata_is_optional_and_serializes_with_the_shared_contract() {

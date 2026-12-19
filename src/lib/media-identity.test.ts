@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mediaIdentityFromUrl } from "./media-identity";
+import { isOpenableProvider, mediaIdentityFromUrl, providerIdFromUrl } from "./media-identity";
+import { providerDefinition, setRegisteredProviderIds } from "./provider-definitions";
 
 describe("mediaIdentityFromUrl", () => {
   it("maps CNo work and episode URLs to the cno provider", () => {
@@ -39,5 +40,24 @@ describe("TopCinema identity", () => {
     expect(providerIdFromUrl("https://cno.to/movie/1")).toBe("cno");
     expect(providerIdFromUrl("https://topcineema.co/movies/")).toBeNull();
     expect(providerIdFromUrl("https://evil.example/x/")).toBeNull();
+  });
+});
+
+describe("provider availability", () => {
+  it("uses the runtime Rust registry without losing an unavailable provider's saved identity", () => {
+    const url = "https://cno.to/movie/969681";
+    try {
+      setRegisteredProviderIds(["anime3rb"]);
+      expect(isOpenableProvider("cno")).toBe(false);
+      expect(providerIdFromUrl(url)).toBeNull();
+      expect(mediaIdentityFromUrl(url).mediaId).toBe("cno:movie:969681");
+      expect(providerDefinition("cno")).toBeUndefined();
+
+      setRegisteredProviderIds(["anime3rb", "cno"]);
+      expect(isOpenableProvider("cno")).toBe(true);
+      expect(providerIdFromUrl(url)).toBe("cno");
+    } finally {
+      setRegisteredProviderIds(null);
+    }
   });
 });

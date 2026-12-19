@@ -46,10 +46,25 @@ describe("provider definitions", () => {
     }
   });
 
+  it("match Rust URL shapes for TopCinema, including reserved watch/list paths", () => {
+    expect(providerIdentityFromUrl(new URL("https://topcineema.co/series/fringe/"))?.mediaId)
+      .toBe("topcinema:series:fringe");
+    for (const path of ["/watch/", "/list/", "/WATCH/", "/LIST/"]) {
+      expect(providerIdentityFromUrl(new URL("https://topcineema.co" + path)), path).toBeNull();
+    }
+    expect(providerIdentityFromUrl(new URL("https://topcineema.co/SERIES/fringe/"))).toBeNull();
+  });
+
   it("match the Rust ids for Akwam and ArabSeed", () => {
     expect(providerIdentityFromUrl(new URL("https://old.akwam.ss/series/6042"))?.mediaId).toBe("akwam:series:6042");
     expect(providerIdentityFromUrl(new URL("https://akwam.ss/episode/107015/show/ep-1"))?.mediaId).toBe("akwam:episode:107015");
     expect(providerIdentityFromUrl(new URL("https://akwam.ss/movies"))).toBeNull();
+    expect(providerIdentityFromUrl(new URL("https://akwam.ss/movie/11807/a/b"))).toBeNull();
+    expect(providerIdentityFromUrl(new URL("https://akwam.ss/MOVIE/11807/a"))).toBeNull();
+    expect(providerIdentityFromUrl(new URL("https://akwam.ss/watch/186809/107015/show/ep-1"))?.mediaId)
+      .toBe("akwam:episode:107015");
+    expect(providerDefinition("akwam")!.urlFromMediaId("akwam:episode:107015"))
+      .toBe("https://akwam.ss/episode/107015");
     expect(providerIdentityFromUrl(new URL("https://myseed.sbs/%D9%81%D9%8A%D9%84%D9%85-x/"))?.mediaId).toBe("arabseed:%d9%81%d9%8a%d9%84%d9%85-x");
     expect(providerIdentityFromUrl(new URL("https://myseed.tv/category/foreign-movies/"))).toBeNull();
     expect(providerIdentityFromUrl(new URL("https://myseed.tv/movies/"))).toBeNull();
@@ -102,6 +117,8 @@ describe("provider definitions", () => {
     expect(providerIdentityFromUrl(new URL("https://qesset.net/movies/mustang/extra/"))).toBeNull();
     expect(providerIdentityFromUrl(new URL("https://qesset.net/?s=x"))).toBeNull();
     expect(providerDefinition("qesset")!.urlFromMediaId("qesset:movie:mustang")).toBe("https://qesset.net/movies/mustang/");
+    expect(providerDefinition("qesset")!.urlFromMediaId("qesset:episode:hercai-episode-1"))
+      .toBe("https://qesset.net/clarus/hercai-episode-1/");
     expect(providerDefinition("qesset")!.urlFromMediaId("qesset:movie:../x")).toBeNull();
   });
 

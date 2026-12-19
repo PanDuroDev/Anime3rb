@@ -6,7 +6,7 @@ import { Icon } from "../../ui/Icon";
 import { Poster } from "../../ui/Poster";
 import { ShelfArrows, useShelfScroller } from "../../ui/Shelf";
 import { Img } from "../Img";
-import { animeMetadata, type Card, type Progress } from "../../lib/api";
+import { anime, animeMetadata, loadProviderRegistry, type Card, type Progress } from "../../lib/api";
 import { getPreference } from "../../lib/preferences";
 import { filterFromRememberedVerdicts, filterLabeledAdultItems } from "../../lib/content-visibility";
 import { canonicalAnimeUrlFromEpisode } from "../../lib/continue-watching";
@@ -16,6 +16,7 @@ import { usePersonalLibrary } from "../../lib/use-personal-library";
 import type { PersonalLibraryAnime } from "../../lib/use-personal-library";
 import FavoriteButton from "./FavoriteButton";
 import { isOpenableProvider, mediaIdentityFromUrl, mediaIdentityKey, providerIdFromUrl } from "../../lib/media-identity";
+import { setRegisteredProviderIds } from "../../lib/provider-definitions";
 
 function SkeletonCards({ count }: { count: number }) {
   return Array.from({ length: count }, (_, index) => (
@@ -47,7 +48,18 @@ export function HomeSkeleton() {
   );
 }
 
-export function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
+export function cardNeedsWorkResolution(item: Card): boolean {
+  const identity = mediaIdentityFromUrl(item.url);
+  if (identity.providerId === "legacy" || identity.providerId === "anime3rb") return false;
+  return item.episode !== undefined && item.episode !== null
+    || identity.mediaId.startsWith("akwam:episode:")
+    || identity.mediaId.startsWith("qesset:episode:")
+    || identity.mediaId.startsWith("wyn:video:")
+    || (identity.providerId === "arabseed" && item.name.includes("الحلقة"));
+}
+
+/** The URL identity before resolving an episode to the work it belongs to. */
+function animeIdentityForCard(item: Card): PersonalLibraryAnime | null {
   if (item.providerId && item.mediaId) {
     return {
       url: item.url,
@@ -60,8 +72,6 @@ export function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
   }
   const url = animeSlugFromUrl(item.url) ? item.url : canonicalAnimeUrlFromEpisode(item.url);
   if (url) return { url, name: item.name, image: item.image };
-  // Cards from non-Anime3rb providers carry no identity from the backend; their URL
-  // names the provider and the work, so they can be saved like Anime3rb ones.
   const providerId = providerIdFromUrl(item.url);
   if (!providerId || providerId === "anime3rb") return null;
   const identity = mediaIdentityFromUrl(item.url);
@@ -74,15 +84,36 @@ export function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
   };
 }
 
+/** Never save an episode card under its episode-page identity. */
+export function watchlistAnimeForCard(item: Card): PersonalLibraryAnime | null {
+  return cardNeedsWorkResolution(item) ? null : animeIdentityForCard(item);
+}
+
+export async function resolveAnimeForCard(item: Card): Promise<PersonalLibraryAnime | null> {
+  if (!cardNeedsWorkResolution(item)) return animeIdentityForCard(item);
+  const identity = mediaIdentityFromUrl(item.url);
+  const providerId = item.providerId ?? identity.providerId;
+  if (!providerId || providerId === "legacy") return null;
+  const detail = await anime(item.url, providerId);
+  const canonicalIdentity = mediaIdentityFromUrl(detail.url);
+  return {
+    url: detail.url,
+    name: detail.name || item.name,
+    image: detail.image || item.image,
+    providerId: detail.provider || canonicalIdentity.providerId || providerId,
+    mediaId: detail.id || canonicalIdentity.mediaId,
+  };
+}
+
 /** The title a Continue watching card belongs to: the card itself is an episode. */
 function watchedTitleForCard(item: Card, seen: Progress | undefined): PersonalLibraryAnime | null {
-  const anime = watchlistAnimeForCard(item);
+  const anime = animeIdentityForCard(item);
   const url = canonicalAnimeUrlFromEpisode(item.url) ?? seen?.mediaUrl;
   return anime && url ? { ...anime, url } : null;
 }
 
 function maturityLookupForCard(item: Card): { url: string; name: string; provider: string } | null {
-  const anime = watchlistAnimeForCard(item);
+  const anime = animeIdentityForCard(item);
   if (!anime) return null;
   return {
     url: anime.url,
@@ -161,7 +192,7 @@ function CardContextMenu({
   const [choosing, setChoosing] = useState(false);
   const downloadItems = useDownloadItems(item.url, () => setChoosing(true));
   // Every other card opens its title's page, not a video.
-  const opensVideo = isWatching || item.url.includes("/episode/");
+  const opensVideo = isWatching || cardNeedsWorkResolution(item) || item.url.includes("/episode/");
   if (choosing) {
     // Elsewhere an episode's title is found from its address; Akwam answers the address itself.
     const titleUrl = isWatching ? anime.url
@@ -200,7 +231,7 @@ function CardContextMenu({
  */
 function AnimeCard({ item, open, library, shelf = false, watched, onRemove, children }: {
   item: Card;
-  open: () => void;
+  open: (url?: string) => void;
   library: ReturnType<typeof usePersonalLibrary>;
   shelf?: boolean;
   /** Where it was left, for a Continue watching card. */
@@ -209,44 +240,83 @@ function AnimeCard({ item, open, library, shelf = false, watched, onRemove, chil
   children?: ReactNode;
 }) {
   const [menu, setMenu] = useState<ContextMenuPoint | null>(null);
+  const [resolvedAnime, setResolvedAnime] = useState<PersonalLibraryAnime | null>(null);
+  const [resolvingAnime, setResolvingAnime] = useState(false);
   const closeMenu = useCallback(() => setMenu(null), []);
-  // Continue watching keeps its cards clear: Favorites and Watchlist are only in the menu.
-  const savedAnime = watched ? null : watchlistAnimeForCard(item);
-  const menuAnime = watched ? watchedTitleForCard(item, watched.progress) : savedAnime;
+  // Episode cards are resolved only when the person saves or opens their menu.
+  // Doing it during render would issue a network request for every visible episode.
+  const basicAnime = watched ? null : watchlistAnimeForCard(item);
+  const savedAnime = resolvedAnime ?? basicAnime;
+  const basicMenuAnime = watched ? watchedTitleForCard(item, watched.progress) : basicAnime;
+  const menuAnime = resolvedAnime ?? basicMenuAnime;
+  const needsResolution = cardNeedsWorkResolution(item);
   const inWatchlist = savedAnime ? library.has("watchlist", savedAnime) : false;
   const seen = watched?.progress;
   const percent = seen?.duration ? Math.min(100, (seen.time / seen.duration) * 100) : 0;
   const kind = shelf ? "rail" : "catalog";
+
+  const resolveMenuAnime = async (): Promise<PersonalLibraryAnime | null> => {
+    if (menuAnime) return menuAnime;
+    if (!needsResolution || resolvingAnime) return null;
+    setResolvingAnime(true);
+    try {
+      const resolved = await resolveAnimeForCard(item);
+      if (resolved) setResolvedAnime(resolved);
+      return resolved;
+    } catch {
+      // A failed provider lookup must not create a second, episode-only library title.
+      return null;
+    } finally {
+      setResolvingAnime(false);
+    }
+  };
+
+  const toggleWatchlist = async () => {
+    const target = savedAnime ?? await resolveMenuAnime();
+    if (!target) return;
+    if (library.has("watchlist", target)) library.remove("watchlist", target);
+    else library.add("watchlist", target);
+  };
   return (
     <div className={shelf ? "rail-item" : "catalog-card"}>
       <button
         onContextMenu={(event) => {
-          if (!menuAnime) return;
+          if (!menuAnime && !needsResolution) return;
           event.preventDefault();
-          setMenu(contextMenuPoint(event));
+          const point = contextMenuPoint(event);
+          if (menuAnime) setMenu(point);
+          else void resolveMenuAnime().then((resolved) => { if (resolved) setMenu(point); });
         }}
         className={shelf ? "rail-card" : "card"}
         type="button"
-        disabled={!isOpenableProvider(item.providerId)}
-        onClick={() => { closeMenu(); open(); }}
+        disabled={!isOpenableProvider(item.providerId ?? mediaIdentityFromUrl(item.url).providerId)}
+        onClick={() => {
+          closeMenu();
+          if (!watched && needsResolution) {
+            void resolveMenuAnime().then((resolved) => {
+              if (resolved) open(resolved.url);
+            });
+          } else {
+            open();
+          }
+        }}
       >
         <Poster art={<Img src={item.image} />} badge={item.episode ? `EP ${item.episode}` : null} name={item.name} percent={percent} />
       </button>
-      {savedAnime && (
+      {!watched && (savedAnime || needsResolution) && (
         <button
           className={`${kind}-watchlist`}
           type="button"
-          aria-label={inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
+          aria-label={resolvingAnime ? "Resolving title" : inWatchlist ? "Remove from Watchlist" : "Add to Watchlist"}
           aria-pressed={inWatchlist}
+          disabled={resolvingAnime}
           title={inWatchlist ? `Remove ${item.name} from Watchlist` : `Add ${item.name} to Watchlist`}
-          onClick={() => inWatchlist
-            ? library.remove("watchlist", savedAnime)
-            : library.add("watchlist", savedAnime)}
+          onClick={() => { void toggleWatchlist(); }}
         >
           <Icon name={inWatchlist ? "check" : "plus"} size={16} />
         </button>
       )}
-      {!item.episode && savedAnime && (
+      {!item.episode && !needsResolution && savedAnime && (
         <FavoriteButton anime={savedAnime} className={shelf ? "rail-favorite" : "card-favorite"} />
       )}
       {menuAnime && menu && (
@@ -268,6 +338,35 @@ function AnimeCard({ item, open, library, shelf = false, watched, onRemove, chil
   );
 }
 
+// The Home screen imports this module eagerly. Start the backend registry read
+// during app startup so the separately lazy-loaded Watchlist screen sees disabled
+// providers as unavailable on its first render too. Anime3rb is mandatory, so an
+// empty or malformed response is treated as an unavailable registry, not a list.
+const applyProviderRegistry = (entries: Awaited<ReturnType<typeof loadProviderRegistry>>) => {
+  if (Array.isArray(entries) && entries.some((entry) => entry.id === "anime3rb")) {
+    setRegisteredProviderIds(entries.map((entry) => entry.id));
+  }
+};
+const providerAvailability = Promise.resolve()
+  .then(() => loadProviderRegistry())
+  .then(applyProviderRegistry)
+  .catch(() => undefined);
+
+/** Re-render catalog cards once the backend has supplied the enabled provider set. */
+function useProviderAvailability() {
+  const [, setRegistryVersion] = useState(0);
+  useEffect(() => {
+    let active = true;
+    void providerAvailability.then(() => loadProviderRegistry()).then((entries) => {
+      applyProviderRegistry(entries);
+      if (active) setRegistryVersion((version) => version + 1);
+    }).catch(() => {
+      // Until the registry is reachable, retain the build's known provider list.
+    });
+    return () => { active = false; };
+  }, []);
+}
+
 export function CardGrid({
   items,
   open,
@@ -279,6 +378,7 @@ export function CardGrid({
   footer?: (item: Card) => ReactNode;
 }) {
   const library = usePersonalLibrary();
+  useProviderAvailability();
   const visibleItems = useVisibleCatalogItems(items);
 
   if (visibleItems === null) {
@@ -299,7 +399,7 @@ export function CardGrid({
   return (
     <div className="grid">
       {visibleItems.map((item) => (
-        <AnimeCard key={mediaIdentityKey(item, item.url)} item={item} library={library} open={() => open(item.url)}>
+        <AnimeCard key={mediaIdentityKey(item, item.url)} item={item} library={library} open={(url) => open(url ?? item.url)}>
           {footer?.(item)}
         </AnimeCard>
       ))}
@@ -326,6 +426,7 @@ export function Rail({
   onSeeAll?: () => void;
 }) {
   const library = usePersonalLibrary();
+  useProviderAvailability();
   const visibleItems = useVisibleCatalogItems(items, true);
   const { scroller, edges, page } = useShelfScroller(visibleItems);
 
@@ -361,7 +462,7 @@ export function Rail({
               item={item}
               library={library}
               watched={progress && { progress: progress.get(item.url) }}
-              open={() => open(item)}
+              open={(url) => open(url ? { ...item, url } : item)}
               onRemove={onRemove && (() => onRemove(item))}
             />
           ))}

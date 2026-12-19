@@ -39,7 +39,7 @@ const WORDPRESS_SLUG = /^[a-z0-9%._~-]{1,512}$/i;
 /** A post slug from a WordPress-style root path, or null for a listing. */
 function postSlug(url: URL, reserved: ReadonlySet<string>): { slug: string; series: boolean } | null {
   const path = url.pathname.replace(/^\/+|\/+$/g, "");
-  const series = path.match(/^series\/([^/]+)$/i);
+  const series = path.match(/^series\/([^/]+)$/);
   const slug = series ? series[1] : path;
   if (!WORDPRESS_SLUG.test(slug) || slug.includes("/")) return null;
   if (!series && reserved.has(slug.toLowerCase())) return null;
@@ -105,6 +105,7 @@ const cno: ProviderDefinition = {
 /** Root paths on TopCinema that are listings, not posts. */
 const TOPCINEMA_RESERVED = new Set([
   "movies", "series", "recent", "genre", "category", "page", "wp-content", "wp-json", "feed", "search", "tag", "author",
+  "watch", "list",
 ]);
 
 const topcinema: ProviderDefinition = {
@@ -138,16 +139,23 @@ const akwam: ProviderDefinition = {
   anime: false,
   catalogTypes: ["movies", "series"],
   hosts: ["akwam.ss", "www.akwam.ss", "old.akwam.ss"],
-  // Mirrors `parse_page` in src-tauri/src/providers/akwam.rs. An episode URL
-  // names only the episode; Rust resolves its series when it is opened.
+  // Mirrors `parse_page` in src-tauri/src/providers/akwam.rs. Movie and
+  // series pages accept one optional slug; episode and watch pages accept two.
+  // A watch page names its episode's id in segment three, not its watch id.
   identityFromUrl(url) {
-    const match = url.pathname.match(/^\/(movie|series|episode)\/([1-9][0-9]{0,11})(?:\/[^/]+){0,2}\/?$/i);
-    if (!match) return null;
-    return { mediaId: `akwam:${match[1].toLowerCase()}:${match[2]}` };
+    const title = url.pathname.match(/^\/(movie|series)\/([1-9][0-9]{0,11})(?:\/[^/]+)?\/?$/);
+    if (title) return { mediaId: `akwam:${title[1]}:${title[2]}` };
+    const episode = url.pathname.match(/^\/episode\/([1-9][0-9]{0,11})(?:\/[^/]+){0,2}\/?$/);
+    if (episode) return { mediaId: `akwam:episode:${episode[1]}` };
+    const watch = url.pathname.match(/^\/watch\/[1-9][0-9]{0,11}\/([1-9][0-9]{0,11})(?:\/[^/]+){0,2}\/?$/);
+    if (watch) return { mediaId: `akwam:episode:${watch[1]}` };
+    return null;
   },
   urlFromMediaId(mediaId) {
-    const match = mediaId.match(/^akwam:(movie|series):([1-9][0-9]{0,11})$/);
-    return match ? `https://akwam.ss/${match[1]}/${match[2]}` : null;
+    const match = mediaId.match(/^akwam:(movie|series|episode):([1-9][0-9]{0,11})$/);
+    return match
+      ? `https://akwam.ss/${match[1] === "episode" ? "episode" : match[1]}/${match[2]}`
+      : null;
   },
 };
 
@@ -169,13 +177,18 @@ const arabseed: ProviderDefinition = {
   name: "ArabSeed",
   anime: false,
   catalogTypes: ["movies", "series"],
-  hosts: ["myseed.tv", "www.myseed.tv", "myseed.sbs", "arabseed.ink", "asd.homes"],
+  hosts: ["myseed.tv"],
+  // Mirrors ALIAS_HOSTS in src-tauri/src/providers/arabseed.rs.
+  aliasHosts: [
+    "www.myseed.tv", "myseed.sbs", "www.myseed.sbs", "arabseed.ink",
+    "www.arabseed.ink", "asd.homes", "www.asd.homes",
+  ],
   // Mirrors `work_url`/`work_id` in src-tauri/src/providers/arabseed.rs:
   // `/<slug>/` is a movie or episode, `/selary/<slug>/` a series.
   identityFromUrl(url) {
     if (url.search) return null;
     const path = lowerEscapes(url.pathname).replace(/^\/+|\/+$/g, "");
-    const series = path.match(/^selary\/([^/]+)$/i);
+    const series = path.match(/^selary\/([^/]+)$/);
     const slug = series ? series[1] : path;
     if (!WORDPRESS_SLUG.test(slug) || slug.includes(".")) return null;
     if (!series && ARABSEED_RESERVED.has(slug)) return null;
@@ -260,7 +273,7 @@ const qesset: ProviderDefinition = {
     return { mediaId: `qesset:${kind}:${name}` };
   },
   urlFromMediaId(mediaId) {
-    const match = mediaId.match(/^qesset:(series|movie):([^:/]+)$/);
+    const match = mediaId.match(/^qesset:(series|movie|episode):([^:/]+)$/);
     return match && QESSET_SLUG.test(match[2])
       ? `https://qesset.net/${QESSET_PATHS[match[1]]}/${match[2]}/`
       : null;
@@ -297,8 +310,22 @@ export const PROVIDER_DEFINITIONS: readonly ProviderDefinition[] = [
   anime3rb, cno, topcinema, akwam, arabseed, wyn, qesset, youtube,
 ];
 
+let registeredProviderIds: ReadonlySet<string> | null = null;
+
+/** The backend registry is authoritative when it has been loaded in this run. */
+export function setRegisteredProviderIds(ids: readonly string[] | null): void {
+  registeredProviderIds = ids === null ? null : new Set(ids);
+}
+
+export function isProviderRegistered(id: string): boolean {
+  return registeredProviderIds === null
+    ? PROVIDER_DEFINITIONS.some((definition) => definition.id === id)
+    : registeredProviderIds.has(id);
+}
+
 export function providerDefinition(id: string | null | undefined): ProviderDefinition | undefined {
-  return id ? PROVIDER_DEFINITIONS.find((definition) => definition.id === id) : undefined;
+  if (!id || (registeredProviderIds !== null && !registeredProviderIds.has(id))) return undefined;
+  return PROVIDER_DEFINITIONS.find((definition) => definition.id === id);
 }
 
 /**

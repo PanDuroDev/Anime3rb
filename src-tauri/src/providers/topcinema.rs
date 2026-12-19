@@ -181,7 +181,10 @@ fn work_url(value: &str) -> Option<reqwest::Url> {
     if let Some(slug) = trimmed.strip_prefix("series/") {
         return (!slug.is_empty() && !slug.contains('/')).then_some(parsed);
     }
-    if RESERVED_ROOT_SLUGS.contains(&trimmed) {
+    if RESERVED_ROOT_SLUGS
+        .iter()
+        .any(|reserved| reserved.eq_ignore_ascii_case(trimmed))
+    {
         return None;
     }
     (!trimmed.contains('/')).then_some(parsed)
@@ -1943,6 +1946,8 @@ mod tests {
             "https://topcineema.co/movies/page/2/",
             "https://topcineema.co/series/",
             "https://topcineema.co/recent/",
+            "https://topcineema.co/WATCH/",
+            "https://topcineema.co/LIST/",
             "https://topcineema.co/category/movies/",
             "https://topcineema.co/category/anime-series/",
             "https://topcineema.co/genre/music/",
