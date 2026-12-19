@@ -4,9 +4,10 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { removeProgress, saveProgress } from "./lib/api";
-import { createAccount, signInToAccount } from "./lib/accounts";
+import { createAccount, signInToAccount, signOut } from "./lib/accounts";
 import * as musicPlayer from "./lib/music-player";
 import { readAutoNextPreference } from "./lib/auto-next";
+import { BACK_DISMISSAL_PRIORITY, createBackDismissalStack } from "./lib/navigation-history";
 import type { Anime, Card, Home } from "./lib/api";
 import App from "./App";
 import { act, render, screen, userEvent, waitFor, within } from "./test/test-utils";
@@ -986,4 +987,125 @@ it("leads Home from a page that was opened directly", async () => {
   await user.click(await screen.findByRole("button", { name: "Back" }));
   expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
   expect(window.location.pathname).toBe("/");
+});
+
+
+it("dismisses the highest-priority open layer before lower overlays", () => {
+  const stack = createBackDismissalStack();
+  const dismissed: string[] = [];
+  stack.register(() => dismissed.push("account"), BACK_DISMISSAL_PRIORITY.accountMenu);
+  stack.register(() => dismissed.push("now-playing"), BACK_DISMISSAL_PRIORITY.nowPlaying);
+  stack.register(() => dismissed.push("player"), BACK_DISMISSAL_PRIORITY.playerFullscreen);
+
+  expect(stack.dismissTopmost()).toBe(true);
+  expect(dismissed).toEqual(["player"]);
+  expect(stack.dismissTopmost()).toBe(true);
+  expect(dismissed).toEqual(["player", "now-playing"]);
+  expect(stack.dismissTopmost()).toBe(true);
+  expect(dismissed).toEqual(["player", "now-playing", "account"]);
+  expect(stack.dismissTopmost()).toBe(false);
+});
+
+it("closes the account menu before Android Back changes the page", async () => {
+  configureRequests();
+  setViewport(390, 844);
+  const android = configureAndroidBack();
+  mockExit.mockClear();
+  const user = userEvent.setup();
+
+  try {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+    await user.click(screen.getByRole("button", { name: "Account menu" }));
+    expect(screen.getByRole("menu", { name: "Account menu" })).toBeTruthy();
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
+    expect(screen.queryByRole("menu", { name: "Account menu" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+    expect(mockExit).not.toHaveBeenCalled();
+  } finally {
+    android.restoreUserAgent();
+  }
+});
+
+it("replaces phone bottom-tab entries instead of walking through them with Back", async () => {
+  configureRequests();
+  setViewport(390, 844);
+  const android = configureAndroidBack();
+  mockExit.mockClear();
+  const user = userEvent.setup();
+
+  try {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+    const bottomNav = screen.getByRole("navigation", { name: "Primary" });
+    await user.click(within(bottomNav).getByRole("button", { name: "Browse" }));
+    expect(await screen.findByRole("heading", { name: "All anime" })).toBeTruthy();
+    await user.click(within(bottomNav).getByRole("button", { name: "Home" }));
+    expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+    await user.click(within(bottomNav).getByRole("button", { name: "Browse" }));
+    expect(await screen.findByRole("heading", { name: "All anime" })).toBeTruthy();
+    await user.click(within(bottomNav).getByRole("button", { name: "Home" }));
+    expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
+    expect(mockExit).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+  } finally {
+    android.restoreUserAgent();
+  }
+});
+
+it("replaces the profile picker and sign-in route after a profile is opened", async () => {
+  configureRequests();
+  setViewport(390, 844);
+  await createAccount({
+    displayName: "Back Test Profile",
+    email: "back-test@example.com",
+    password: "back-test-password",
+    confirmPassword: "back-test-password",
+  });
+  signOut();
+  window.history.replaceState(null, "", "/profiles");
+  const android = configureAndroidBack();
+  mockExit.mockClear();
+  const user = userEvent.setup();
+
+  try {
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Back Test Profile profile, password required" }));
+    expect(await screen.findByRole("heading", { name: "Sign in as Back Test Profile" })).toBeTruthy();
+    await user.type(screen.getByLabelText("Password"), "back-test-password");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
+    expect(mockExit).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe("/");
+  } finally {
+    android.restoreUserAgent();
+  }
+});
+
+it("replaces the profile picker with Home after account creation", async () => {
+  configureRequests();
+  setViewport(390, 844);
+  window.history.replaceState(null, "", "/profiles");
+  const android = configureAndroidBack();
+  mockExit.mockClear();
+  const user = userEvent.setup();
+
+  try {
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Create an account" })).toBeTruthy();
+    await user.type(screen.getByLabelText("Display name"), "New Back Profile");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
+    expect(mockExit).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe("/");
+  } finally {
+    android.restoreUserAgent();
+  }
 });

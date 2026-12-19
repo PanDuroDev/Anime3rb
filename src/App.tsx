@@ -13,12 +13,15 @@ import { IS_DESKTOP } from "./lib/ambient";
 import { IS_IOS, IS_MACOS } from "./lib/platform";
 import { animeUrlForEpisode as animeUrlFor, episodeNumber } from "./lib/episode-url";
 import {
+  BACK_DISMISSAL_PRIORITY,
   backNavigation,
   canGoBack,
+  dismissTopmostBackDismissal,
   createNavigationHistory,
   currentNavigation,
   pushNavigation,
   replaceNavigation,
+  registerBackDismissal,
   type NavigationHistory,
 } from "./lib/navigation-history";
 import { parseRoute, providerUrlFromMediaId, serializeRoute, type AppRoute, type MusicRouteSource } from "./lib/routes";
@@ -688,6 +691,22 @@ export default function App() {
   useMenu(accountMenuOpen, accountMenuRef, accountMenuToggleRef, () => setAccountMenuOpen(false));
   useMenu(libraryMenuOpen, libraryMenuRef, libraryMenuToggleRef, () => setLibraryMenuOpen(false));
 
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    return registerBackDismissal(() => {
+      setAccountMenuOpen(false);
+      accountMenuToggleRef.current?.focus();
+    }, BACK_DISMISSAL_PRIORITY.accountMenu);
+  }, [accountMenuOpen]);
+
+  useEffect(() => {
+    if (!libraryMenuOpen) return;
+    return registerBackDismissal(() => {
+      setLibraryMenuOpen(false);
+      libraryMenuToggleRef.current?.focus();
+    }, BACK_DISMISSAL_PRIORITY.libraryMenu);
+  }, [libraryMenuOpen]);
+
   const closeNavigationMenu = useCallback((restoreFocus = true) => {
     restoreNavigationMenuFocusRef.current = restoreFocus;
     if (navigationMenuOpenRef.current) {
@@ -706,6 +725,11 @@ export default function App() {
     navigationMenuOpenRef.current = true;
     setNavigationMenuOpen(true);
   }, []);
+
+  useEffect(() => {
+    if (!navigationMenuOpen) return;
+    return registerBackDismissal(() => closeNavigationMenu(true), BACK_DISMISSAL_PRIORITY.navigationMenu);
+  }, [navigationMenuOpen, closeNavigationMenu]);
 
   useEffect(() => {
     if (!navigationMenuOpen) return;
@@ -787,43 +811,46 @@ export default function App() {
     commitNavigation(updated, isNavigationDestination(next.kind) ? "tab" : "forward");
   }, [commitNavigation]);
 
-  const navigateTo = useCallback((destination: NavigationDestination) => {
+  const navigateTo = useCallback((
+    destination: NavigationDestination,
+    replacePhoneHistory = false,
+  ) => {
     const current = currentNavigation(navigationRef.current);
-    // Choosing the page that is already open takes it back to its top.
     if (current.kind === destination) scrollPageToTop(true);
+    const operation = (alreadyCurrent: boolean): "push" | "replace" =>
+      replacePhoneHistory && shellMode === "phone"
+        ? "replace"
+        : alreadyCurrent ? "replace" : "push";
     switch (destination) {
       case "home":
-        go({ kind: "home" });
+        go({ kind: "home" }, operation(current.kind === "home"));
         break;
       case "browse":
-        go(
-          { kind: "browse", page: 1, genre: null, catalogType: null },
-          current.kind === "browse" ? "replace" : "push",
-        );
+        go({ kind: "browse", page: 1, genre: null, catalogType: null }, operation(current.kind === "browse"));
         break;
       case "history":
-        go({ kind: "history" }, current.kind === "history" ? "replace" : "push");
+        go({ kind: "history" }, operation(current.kind === "history"));
         break;
       case "favorites":
-        go({ kind: "favorites" }, current.kind === "favorites" ? "replace" : "push");
+        go({ kind: "favorites" }, operation(current.kind === "favorites"));
         break;
       case "watchlist":
-        go({ kind: "watchlist" });
+        go({ kind: "watchlist" }, operation(current.kind === "watchlist"));
         break;
       case "downloads":
-        go({ kind: "downloads" }, current.kind === "downloads" ? "replace" : "push");
+        go({ kind: "downloads" }, operation(current.kind === "downloads"));
         break;
       case "schedule":
-        go({ kind: "schedule" }, current.kind === "schedule" ? "replace" : "push");
+        go({ kind: "schedule" }, operation(current.kind === "schedule"));
         break;
       case "music":
-        go({ kind: "music", tab: "listen" }, current.kind === "music" ? "replace" : "push");
+        go({ kind: "music", tab: "listen" }, operation(current.kind === "music"));
         break;
       case "settings":
-        go({ kind: "settings" }, current.kind === "settings" ? "replace" : "push");
+        go({ kind: "settings" }, operation(current.kind === "settings"));
         break;
     }
-  }, [go]);
+  }, [go, shellMode]);
 
   const selectDrawerDestination = useCallback((destination: NavigationDestination) => {
     closeNavigationMenu(false);
@@ -871,6 +898,13 @@ export default function App() {
   }, [go]);
 
   const back = useCallback((): boolean => {
+    if (dismissTopmostBackDismissal()) return true;
+    // Cover the brief interval before an effect registers a newly opened layer.
+    if (accountMenuOpen) {
+      setAccountMenuOpen(false);
+      accountMenuToggleRef.current?.focus();
+      return true;
+    }
     if (libraryMenuOpen) {
       setLibraryMenuOpen(false);
       libraryMenuToggleRef.current?.focus();
@@ -931,7 +965,7 @@ export default function App() {
     commitNavigation(updated, "back");
     exitRequested.current = false;
     return true;
-  }, [commitNavigation, closeNavigationMenu, libraryMenuOpen]);
+  }, [commitNavigation, closeNavigationMenu, libraryMenuOpen, accountMenuOpen]);
 
   useEffect(() => {
     const current = currentNavigation(navigationRef.current);
@@ -1464,12 +1498,13 @@ export default function App() {
           <AccountScreen
             page={view.kind}
             accountId={view.kind === "signin" ? view.accountId : undefined}
-            onNavigate={(page, accountId) =>
-              page === "home"
-                ? go({ kind: "home" })
-                : page === "signin" && accountId
-                  ? go({ kind: "signin", accountId })
-                  : go({ kind: page })}
+            onNavigate={(page, accountId) => {
+              const accountGate = view.kind === "profiles" || view.kind === "signin" || view.kind === "signup";
+              const operation = accountGate ? "replace" : undefined;
+              if (page === "home") go({ kind: "home" }, operation);
+              else if (page === "signin" && accountId) go({ kind: "signin", accountId }, operation);
+              else go({ kind: page }, operation);
+            }}
           />
         )}
         {view.kind === "search" && <SearchScreen query={view.query} provider={view.provider} open={openCard} />}
@@ -1601,7 +1636,7 @@ export default function App() {
                   aria-current={view.kind === item.destination ? "page" : undefined}
                   onClick={() => {
                     setLibraryMenuOpen(false);
-                    navigateTo(item.destination);
+                    navigateTo(item.destination, true);
                   }}
                 >
                   <Icon name={item.icon} size={22} />
