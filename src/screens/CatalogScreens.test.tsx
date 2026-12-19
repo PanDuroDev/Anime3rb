@@ -231,6 +231,42 @@ it("drops a catalog type the active provider does not offer before requesting th
   expect(api.browse).not.toHaveBeenCalled();
 });
 
+it("Browse requests the catalog without waiting for filter options when no filter is selected", async () => {
+  const filters = deferred<Awaited<ReturnType<typeof api.browseFilters>>>();
+  api.browseFilters.mockReturnValue(filters.promise);
+  api.browse.mockResolvedValue(emptyBrowseResult());
+
+  render(<BrowseScreen page={1} genre={null} catalogType={null} open={vi.fn()} onPage={vi.fn()} onFilters={vi.fn()} />);
+
+  await waitFor(() => expect(api.browse).toHaveBeenCalledTimes(1));
+  expect(api.browse).toHaveBeenCalledWith(1, { genre: null, catalogType: null }, null, null);
+  expect(api.browseFilters).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    filters.resolve({ genres: [{ value: "action", label: "Action" }], types: [] });
+    await filters.promise;
+  });
+  expect(api.browse).toHaveBeenCalledTimes(1);
+});
+
+it("Browse requests a supported filtered page once after the filter options load", async () => {
+  const filters = deferred<Awaited<ReturnType<typeof api.browseFilters>>>();
+  api.browseFilters.mockReturnValue(filters.promise);
+  api.browse.mockResolvedValue(emptyBrowseResult());
+  const onFilters = vi.fn();
+
+  render(<BrowseScreen page={2} genre="action" catalogType={null} open={vi.fn()} onPage={vi.fn()} onFilters={onFilters} />);
+
+  expect(api.browse).not.toHaveBeenCalled();
+  await act(async () => {
+    filters.resolve({ genres: [{ value: "action", label: "Action" }], types: [] });
+    await filters.promise;
+  });
+  await waitFor(() => expect(api.browse).toHaveBeenCalledTimes(1));
+  expect(api.browse).toHaveBeenCalledWith(2, { genre: "action", catalogType: null }, null, null);
+  expect(onFilters).not.toHaveBeenCalled();
+});
+
 it("Browse reset restores the unfiltered catalog", async () => {
   api.browse.mockResolvedValue(emptyBrowseResult());
   const onFilters = vi.fn();

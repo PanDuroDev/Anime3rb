@@ -77,22 +77,33 @@ export default function BrowseScreen({
   const onFiltersRef = useRef(onFilters);
   onFiltersRef.current = onFilters;
 
+  // Whether the selected genre / type exist for this provider: null until
+  // the filter options have loaded (or when they failed to load).
+  const filterOptions = filterState.status === "success" ? filterState.data : null;
+  const genreAvailable = genre === null || !filterOptions
+    ? null
+    : filterOptions.genres.some((option) => option.value === genre);
+  const typeAvailable = catalogType === null || !filterOptions
+    ? null
+    : filterOptions.types.some((option) => option.value === catalogType);
+  const filtersRejected = genreAvailable === false || typeAvailable === false;
+  // With nothing selected the catalog request never waits for the filter
+  // options; a selected filter waits so an unsupported one is not requested.
+  const waitForFilters = (genre !== null || catalogType !== null) && filterState.status === "loading";
+
   useEffect(() => {
-    if (filterState.status === "loading") return;
-    if (filterState.status === "success") {
-      const availableGenre = genre === null || filterState.data.genres.some((option) => option.value === genre);
-      const availableType = catalogType === null || filterState.data.types.some((option) => option.value === catalogType);
-      if (!availableGenre || !availableType) {
-        onFiltersRef.current({
-          genre: availableGenre ? genre : null,
-          catalogType: availableType ? catalogType : null,
-        });
-        return;
-      }
-    }
+    if (waitForFilters || filtersRejected) return;
     void requests.current.run(load, publish);
     return () => requests.current.cancel();
-  }, [load, publish, filterState, genre, catalogType]);
+  }, [load, publish, waitForFilters, filtersRejected]);
+
+  useEffect(() => {
+    if (!filtersRejected) return;
+    onFiltersRef.current({
+      genre: genreAvailable === false ? null : genre,
+      catalogType: typeAvailable === false ? null : catalogType,
+    });
+  }, [filtersRejected, genreAvailable, typeAvailable, genre, catalogType]);
 
   useEffect(() => {
     void filterRequests.current.run(loadFilterOptions, publishFilterOptions);
@@ -102,7 +113,7 @@ export default function BrowseScreen({
   const state: RequestState<BrowseResult> = result.key === requestKey
     ? result.state
     : { status: "loading" };
-  const options = filterState.status === "success" ? filterState.data : null;
+  const options = filterOptions;
   const canAdvance = state.status === "success" && state.data.items.length > 0;
   const hasActiveFilters = Boolean(genre || catalogType);
   const activeOption = genre
