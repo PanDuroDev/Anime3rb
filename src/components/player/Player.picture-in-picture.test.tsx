@@ -118,6 +118,11 @@ vi.mock("../../lib/halo", () => ({
 }));
 
 const episodeUrl = "https://anime3rb.com/episode/pip-fixture/1";
+const nextEpisode = {
+  number: 2,
+  name: "Episode 2",
+  url: "https://anime3rb.com/episode/pip-fixture/2",
+};
 let restorePictureInPicture: (() => void) | null = null;
 
 const pipOriginalDescriptors: Array<{ target: object; key: PropertyKey; descriptor?: PropertyDescriptor }> = [
@@ -164,10 +169,10 @@ function restorePictureInPictureEnvironment() {
   }
 }
 
-function renderPlayer() {
+function renderPlayer(activeEpisode = { number: 1, name: "Episode 1", url: episodeUrl }) {
   return render(
     <Player
-      url={episodeUrl}
+      url={activeEpisode.url}
       progressIdentity={{
         providerId: "anime3rb",
         mediaId: "anime3rb:pip-fixture",
@@ -175,7 +180,7 @@ function renderPlayer() {
       }}
       animeName="PiP Fixture"
       animeImage=""
-      episode={{ number: 1, name: "Episode 1", url: episodeUrl }}
+      episode={activeEpisode}
       onNext={vi.fn()}
       onProgressSaved={vi.fn()}
     />,
@@ -224,6 +229,42 @@ it("tracks PiP entry and exit and restores PiP on the same video after a source 
   expect(pip.exit).toHaveBeenCalledTimes(1);
 });
 
+it("keeps PiP active when Auto Next changes the episode", async () => {
+  const pip = installPictureInPicture();
+  restorePictureInPicture = restorePictureInPictureEnvironment;
+  const view = renderPlayer();
+  const video = view.container.querySelector("video");
+  const pipButton = await screen.findByRole("button", { name: "Picture in picture" });
+
+  await userEvent.setup().click(pipButton);
+  await waitFor(() => expect(pipButton.getAttribute("aria-pressed")).toBe("true"));
+  expect(pip.activeElement).toBe(video);
+
+  // Simulate a WebView which drops PiP while the next episode is loaded.
+  pip.clearActive();
+  view.rerender(
+    <Player
+      url={nextEpisode.url}
+      progressIdentity={{
+        providerId: "anime3rb",
+        mediaId: "anime3rb:pip-fixture",
+        mediaUrl: "https://anime3rb.com/titles/pip-fixture",
+      }}
+      animeName="PiP Fixture"
+      animeImage=""
+      episode={nextEpisode}
+      onNext={vi.fn()}
+      onProgressSaved={vi.fn()}
+    />,
+  );
+
+  expect(view.container.querySelector("video")).toBe(video);
+  fireEvent.loadedMetadata(video as HTMLVideoElement);
+  await waitFor(() => expect(pip.request).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(pip.activeElement).toBe(video));
+  await waitFor(() => expect(pipButton.getAttribute("aria-pressed")).toBe("true"));
+});
+
 it("hides PiP for embedded playback", async () => {
   installPictureInPicture();
   restorePictureInPicture = restorePictureInPictureEnvironment;
@@ -256,10 +297,21 @@ it("hides PiP when the browser API is unavailable", async () => {
   await waitFor(() => expect(screen.queryByRole("button", { name: "Picture in picture" })).toBeNull());
 });
 
-it("offers cinema mode on desktop but not on a phone", async () => {
+it("offers consistently named player modes on desktop but not on a phone", async () => {
+  installPictureInPicture();
   restorePictureInPicture = restorePictureInPictureEnvironment;
   const desktop = renderPlayer();
-  expect(await screen.findByRole("button", { name: "Theater mode" })).toBeTruthy();
+  const theaterButton = await screen.findByRole("button", { name: "Theater mode" });
+  const pipButton = screen.getByRole("button", { name: "Picture in picture" });
+  const fullscreenButton = screen.getByRole("button", { name: "Fullscreen" });
+  expect(theaterButton.getAttribute("title")).toBe("Theater mode");
+  expect(pipButton.getAttribute("title")).toBe("Picture in picture");
+  expect(fullscreenButton.getAttribute("title")).toBe("Fullscreen (F)");
+
+  fireEvent.contextMenu(desktop.container.querySelector(".player")!, { clientX: 80, clientY: 60 });
+  expect(await screen.findByRole("menuitem", { name: "Theater mode" })).toBeTruthy();
+  expect(screen.getByRole("menuitem", { name: "Picture in picture" })).toBeTruthy();
+  expect(screen.getByRole("menuitem", { name: "Fullscreen" })).toBeTruthy();
   desktop.unmount();
 
   Object.defineProperty(window, "Anime3rbAndroid", {

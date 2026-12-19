@@ -26,7 +26,6 @@
   .row { flex-wrap: wrap; row-gap: 4px; }
   .btn { flex: 0 0 48px; width: 48px; height: 48px; }
   .btn svg { width: 18px; height: 18px; }
-  .time { display: none; }
   .panel { max-height: 45vh; }
   .unlock { top: 8px; inset-inline-end: 8px; min-height: 48px; }
 }
