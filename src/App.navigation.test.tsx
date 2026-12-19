@@ -1059,7 +1059,7 @@ it("replaces phone bottom-tab entries instead of walking through them with Back"
 it("replaces the profile picker and sign-in route after a profile is opened", async () => {
   configureRequests();
   setViewport(390, 844);
-  const account = await createAccount({
+  await createAccount({
     displayName: "Back Test Profile",
     email: "back-test@example.com",
     password: "back-test-password",
