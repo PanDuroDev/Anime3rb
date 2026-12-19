@@ -4,6 +4,8 @@ import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { removeProgress, saveProgress } from "./lib/api";
+import { createAccount, signInToAccount } from "./lib/accounts";
+import * as musicPlayer from "./lib/music-player";
 import { readAutoNextPreference } from "./lib/auto-next";
 import type { Anime, Card, Home } from "./lib/api";
 import App from "./App";
@@ -57,12 +59,36 @@ function animeFixture(): Anime {
   };
 }
 
+function seriesAnimeFixture(): Anime {
+  const seriesUrl = "https://anime3rb.com/titles/series-navigation-fixture";
+  const makeSeason = (seasonNumber: number) => Array.from({ length: 26 }, (_, index) => ({
+    id: `series-navigation-fixture:season:${seasonNumber}:episode:${index + 1}`,
+    number: index + 1,
+    seasonNumber,
+    name: `Season ${seasonNumber} Episode ${index + 1}`,
+    url: `${seriesUrl}/season/${seasonNumber}/episode/${index + 1}`,
+  }));
+  const firstSeason = makeSeason(1);
+  const secondSeason = makeSeason(2);
+  return {
+    ...animeFixture(),
+    name: "Series Navigation Fixture",
+    url: seriesUrl,
+    kind: "series",
+    episodes: [...firstSeason, ...secondSeason],
+    seasons: [
+      { id: "season-1", number: 1, title: "Season 1", episodes: firstSeason },
+      { id: "season-2", number: 2, title: "Season 2", episodes: secondSeason },
+    ],
+  };
+}
+
 function configureRequests() {
   mockInvoke.mockImplementation(async (command, args) => {
     if (command === "home") return homeFixture as never;
     if (command === "search") return [card] as never;
     if (command === "browse_filters") return { genres: [], types: [] } as never;
-    if (command === "browse") return { items: [card], sortOptions: [], selectedSort: null, ascending: null } as never;
+    if (command === "browse") return { items: [card], sortOptions: [{ value: "rate", label: "Rating" }], selectedSort: null, ascending: false } as never;
     if (command === "anime") return animeFixture() as never;
     if (command === "filler_classifications") return {} as never;
     throw new Error(`Unexpected Tauri command in navigation test: ${command} ${JSON.stringify(args)}`);
@@ -191,7 +217,7 @@ it("moves focus to the main landmark after card navigation", async () => {
   render(<App />);
   await screen.findByRole("heading", { name: "Latest Episodes" });
 
-  await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
+  await user.click((await screen.findAllByRole("button", { name: "Navigation Fixture" }))[0]);
   await screen.findByRole("heading", { name: "Navigation Fixture" });
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 });
@@ -300,6 +326,110 @@ it("restores the Browse page after opening an anime", async () => {
 });
 
 
+it("restores Browse sort direction and page after opening an anime", { timeout: 15_000 }, async () => {
+  configureRequests();
+  const android = configureAndroidBack();
+  const user = userEvent.setup();
+
+  try {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Latest Episodes" });
+    await selectMenuDestination(user, "Browse");
+    expect(await screen.findByText("Page 1")).toBeTruthy();
+
+    const sort = screen.getByRole("combobox", { name: "Sort by" });
+    await user.click(sort);
+    await user.click(screen.getByRole("option", { name: "Rating" }));
+    await waitFor(() => expect(window.location.search).toContain("sort=rate"));
+
+    const direction = screen.getByRole("checkbox", { name: "Sort ascending" });
+    expect(direction).toHaveProperty("checked", false);
+    await user.click(direction);
+    await waitFor(() => expect(window.location.search).toContain("ascending=true"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Next page" })).toHaveProperty("disabled", false));
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("Page 2")).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
+    expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+
+    await waitFor(() => expect(android.getHandler()).toBeDefined());
+    await act(async () => android.getHandler()?.({ canGoBack: false }));
+
+    expect(await screen.findByText("Page 2")).toBeTruthy();
+    expect(window.location.search).toContain("sort=rate");
+    expect(window.location.search).toContain("ascending=true");
+    expect(screen.getByRole("checkbox", { name: "Sort ascending" })).toHaveProperty("checked", true);
+    expect(screen.getByRole("combobox", { name: "Sort by" }).textContent).toContain("Rating");
+  } finally {
+    android.restoreUserAgent();
+  }
+});
+
+it("clears the previous profile's route and search when switching profiles", async () => {
+  configureRequests();
+  await createAccount({ id: "profile-a", displayName: "Profile A" });
+  await createAccount({ id: "profile-b", displayName: "Profile B" });
+  const stopMusic = vi.spyOn(musicPlayer, "stopMusic");
+  const user = userEvent.setup();
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+  const search = screen.getByRole("combobox", { name: "Search" });
+  await user.type(search, "Navigation Fixture");
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("heading", { name: "Results for “Navigation Fixture”" })).toBeTruthy();
+  await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
+  expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
+
+  const previousProfileHistory = window.history.state;
+  await act(async () => { await signInToAccount("profile-a"); });
+  expect(stopMusic).toHaveBeenCalledTimes(1);
+  expect(await screen.findByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/");
+  expect(screen.getByRole("combobox", { name: "Search" })).toHaveProperty("value", "");
+
+  window.history.pushState(previousProfileHistory, "", "/anime/navigation-fixture");
+  await act(async () => {
+    window.dispatchEvent(new PopStateEvent("popstate", { state: previousProfileHistory }));
+  });
+  expect(window.location.pathname).toBe("/");
+  expect(screen.getByRole("heading", { name: "Latest Episodes" })).toBeTruthy();
+});
+
+it("keeps the chosen season when resetting its episode page and returning from Watch", async () => {
+  configureRequests();
+  const defaultInvoke = mockInvoke.getMockImplementation();
+  if (!defaultInvoke) throw new Error("Navigation test requests were not configured.");
+  mockInvoke.mockImplementation(async (command, args) =>
+    command === "anime" ? seriesAnimeFixture() as never : defaultInvoke(command, args)
+  );
+  window.history.replaceState(null, "", "/provider/anime3rb/series/anime3rb%3Aseries-navigation-fixture");
+  const user = userEvent.setup();
+  render(<App />);
+
+  expect(await screen.findByRole("heading", { name: "Series Navigation Fixture" })).toBeTruthy();
+  expect(screen.getByLabelText("Episodes 1 to 25 of 26")).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Next episodes" }));
+  expect(screen.getByLabelText("Episodes 26 to 26 of 26")).toBeTruthy();
+  await user.click(screen.getByRole("combobox", { name: "Select season" }));
+  await user.click(screen.getByRole("option", { name: "Season 2" }));
+
+  expect(window.location.search).toContain("season=2");
+  expect(screen.getByLabelText("Episodes 1 to 25 of 26")).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Select season" }).textContent).toContain("Season 2");
+
+  await user.click(screen.getByRole("button", { name: "Play episode 1" }));
+  expect(await screen.findByRole("heading", { name: "Episode 1" })).toBeTruthy();
+  expect(window.location.search).toContain("season=2");
+  await user.click(screen.getByRole("button", { name: "Back to anime" }));
+
+  expect(await screen.findByRole("heading", { name: "Series Navigation Fixture" })).toBeTruthy();
+  expect(window.location.search).toContain("season=2");
+  expect(screen.getByRole("combobox", { name: "Select season" }).textContent).toContain("Season 2");
+});
+
 it("unregisters the Android Back listener when the app unmounts", async () => {
   configureRequests();
   const android = configureAndroidBack();
@@ -336,6 +466,24 @@ it("does not issue duplicate exits for repeated root Back presses", async () => 
   }
 });
 
+
+it("adopts an unknown browser history entry tagged for the same profile after reload", async () => {
+  configureRequests();
+  render(<App />);
+  await screen.findByRole("heading", { name: "Latest Episodes" });
+
+  const currentState = window.history.state as Record<string, unknown>;
+  const navigationKey = Object.keys(currentState).find((key) => key.includes("NavigationId"));
+  expect(navigationKey).toBeTruthy();
+  const restoredState = { ...currentState, [navigationKey as string]: 90_001 };
+  window.history.pushState(restoredState, "", "/settings");
+  await act(async () => {
+    window.dispatchEvent(new PopStateEvent("popstate", { state: restoredState }));
+  });
+
+  expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+  expect(window.location.pathname).toBe("/settings");
+});
 
 it("shows an in-app error for an unregistered provider deep link", async () => {
   window.history.replaceState(null, "", "/provider/missing-source/movie/missing-source%3Afilm");
@@ -560,7 +708,7 @@ it("keeps global search on Settings and Anime details and hides it only on Watch
 
   await selectMenuDestination(user, "Home");
   expect(await screen.findByRole("search", { name: "Anime search" })).toBeTruthy();
-  await user.click(await screen.findByRole("button", { name: "Navigation Fixture" }));
+  await user.click((await screen.findAllByRole("button", { name: "Navigation Fixture" }))[0]);
   expect(await screen.findByRole("heading", { name: "Navigation Fixture" })).toBeTruthy();
   expect(screen.getByRole("search", { name: "Anime search" })).toBeTruthy();
 
