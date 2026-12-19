@@ -8,9 +8,11 @@ import type { AudioTrack, MediaKind, PlaybackItem, ProviderEntry, ProviderHealth
 import { downloadedEpisode } from "./episode-downloads";
 import { cachedRequest, heldRequest, primeRequest } from "./request-cache";
 import { providerIdFromUrl } from "./media-identity";
+import { providerDefinition } from "./provider-definitions";
 import {
   DEFAULT_PROVIDER_ID,
   getSelectedProvider,
+  isSearchProviderEnabled,
   resolveProvider,
   setSelectedProvider,
 } from "./provider-selection";
@@ -202,10 +204,11 @@ export const home = (provider?: string) => {
 export const search = (query: string, provider?: string) => {
   const providerId = resolveProvider(provider);
   const text = cleanSearchText(query);
+  const cnoFallbackEnabled = isSearchProviderEnabled("cno");
   return cachedRequest(
-    `${providerId}:search:${text.toLowerCase()}`,
+    `${providerId}:search:${text.toLowerCase()}:cno-${cnoFallbackEnabled}`,
     5 * 60 * 1000,
-    () => invoke<Card[]>("search", { query: text, provider: providerId })
+    () => invoke<Card[]>("search", { query: text, provider: providerId, cnoFallbackEnabled })
   );
 };
 export const browseFilters = (provider?: string) => {
@@ -394,7 +397,10 @@ export function episodeCatalogThumbnail(
   episodeNumber: number,
   provider?: string
 ): Promise<string> {
-  const key = `${provider ? `${provider}:` : ""}${animeUrl}#${episodeNumber}`;
+  const providerId = provider?.trim() || DEFAULT_PROVIDER_ID;
+  if (providerDefinition(providerId)?.anime !== true) return Promise.resolve("");
+
+  const key = `${providerId}:${animeUrl}#${episodeNumber}`;
   if (episodeArtworkCache.has(key)) {
     return Promise.resolve(episodeArtworkCache.get(key) ?? "");
   }
@@ -406,7 +412,7 @@ export function episodeCatalogThumbnail(
     animeUrl,
     animeName,
     episodeNumber,
-    ...(provider ? { provider } : {}),
+    provider: providerId,
   })
     .then((image) => {
       // Cache empty results too, so a missing upstream image does not trigger another lookup

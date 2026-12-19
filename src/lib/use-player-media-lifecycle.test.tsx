@@ -3,7 +3,7 @@ import { fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { episode, progressEntryFor, progressFor, saveProgress } from "./api";
 import { act, render, screen, waitFor } from "../test/test-utils";
-import { isStreamProtocolUrl, usePlayerMediaLifecycle } from "./use-player-media-lifecycle";
+import { buildPlayerHlsLevels, isStreamProtocolUrl, usePlayerMediaLifecycle } from "./use-player-media-lifecycle";
 import { armEpisodeAutoplay } from "./episode-autoplay";
 import { readPreferredPlaybackServer } from "./source-servers";
 
@@ -43,6 +43,7 @@ function Harness({
       <button type="button" onClick={() => media.selectSource(1)}>Switch source</button>
       <button type="button" onClick={() => media.selectSource(0)}>Switch back</button>
       <output data-testid="selected-source">{media.current?.src ?? ""}</output>
+      <output data-testid="load-error">{media.error}</output>
       <output data-testid="current-time">{media.time}</output>
       <button type="button" onClick={() => media.reportExternalProgress(15, 100)}>Report embedded progress</button>
       <button type="button" onClick={() => media.reportExternalProgress(5, 100)}>Seek embedded backward</button>
@@ -119,6 +120,36 @@ function ServerPreferenceHarness({ url = "https://anime3rb.com/episode/example/1
     </>
   );
 }
+
+it("labels same-height HLS variants separately without losing their source indices", () => {
+  const levels = buildPlayerHlsLevels([
+    { height: 720, bitrate: 2_800_000 },
+    { height: 720, bitrate: 1_400_000 },
+    { height: 1080, bitrate: 4_500_000 },
+    { height: 720, bitrate: 2_800_000 },
+  ]);
+
+  expect(levels.map((level) => level.index)).toEqual([0, 1, 2, 3]);
+  expect(levels.map((level) => level.label)).toEqual([
+    "720p · 2.8 Mbps",
+    "720p · 1.4 Mbps",
+    "1080p",
+    "720p · 2.8 Mbps · Variant 4",
+  ]);
+  expect(new Set(levels.map((level) => level.label)).size).toBe(levels.length);
+});
+
+it("shows a friendly episode-load error instead of a raw backend error", async () => {
+  vi.mocked(episode).mockRejectedValueOnce(new Error("internal Rust failure detail"));
+
+  render(<Harness />);
+
+  await waitFor(() => {
+    expect(screen.getByTestId("load-error").textContent)
+      .toBe("Could not load this episode. Check your connection and try again.");
+  });
+  expect(screen.queryByText("internal Rust failure detail")).toBeNull();
+});
 
 it("persists the chosen provider server across episodes before applying quality fallback", async () => {
   localStorage.clear();

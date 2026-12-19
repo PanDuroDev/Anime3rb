@@ -1,6 +1,15 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { providerHealth } from "../lib/api";
 
+const platformState = vi.hoisted(() => ({ isDesktop: true }));
+vi.mock("../lib/ambient", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/ambient")>();
+  return {
+    ...actual,
+    get IS_DESKTOP() { return platformState.isDesktop; },
+  };
+});
+
 // The halo setting is shown on Windows only.
 vi.mock("../lib/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/platform")>()),
@@ -23,6 +32,7 @@ import SettingsScreen from "./SettingsScreen";
 import { getExcludedSearchProviders, getSelectedProvider } from "../lib/provider-selection";
 
 beforeEach(() => {
+  platformState.isDesktop = true;
   vi.restoreAllMocks();
   vi.clearAllMocks();
   vi.mocked(providerHealth).mockResolvedValue([{
@@ -180,7 +190,7 @@ it("shows degraded and unavailable states with provider diagnostics", async () =
 it("picks the content provider from the pop-up menu", async () => {
   vi.mocked(providerHealth).mockResolvedValue([
     { id: "anime3rb", name: "Anime3rb", status: "healthy", consecutiveFailures: 0, lastSuccessAt: null, lastFailureAt: null, lastError: null, circuitOpenUntil: null },
-    { id: "provider-b", name: "Provider B", status: "healthy", consecutiveFailures: 0, lastSuccessAt: null, lastFailureAt: null, lastError: null, circuitOpenUntil: null },
+    { id: "topcinema", name: "TopCinema", status: "healthy", consecutiveFailures: 0, lastSuccessAt: null, lastFailureAt: null, lastError: null, circuitOpenUntil: null },
   ]);
   const user = userEvent.setup();
   render(
@@ -193,10 +203,10 @@ it("picks the content provider from the pop-up menu", async () => {
 
   const picker = await screen.findByRole("combobox", { name: "Content provider" });
   await user.click(picker);
-  await user.click(await screen.findByRole("option", { name: "Provider B" }));
+  await user.click(await screen.findByRole("option", { name: "TopCinema" }));
 
-  expect(getSelectedProvider()).toBe("provider-b");
-  expect(screen.getByRole("combobox", { name: "Content provider" }).textContent).toContain("Provider B");
+  expect(getSelectedProvider()).toBe("topcinema");
+  expect(screen.getByRole("combobox", { name: "Content provider" }).textContent).toContain("TopCinema");
 });
 
 it("switches providers on and off for search, keeping at least one", async () => {
@@ -228,4 +238,40 @@ it("switches providers on and off for search, keeping at least one", async () =>
   await user.click(providerB);
   expect(getExcludedSearchProviders()).toEqual([]);
   expect(anime3rb.hasAttribute("disabled")).toBe(false);
+});
+
+
+it("shows backup controls on phones", () => {
+  platformState.isDesktop = false;
+  render(
+    <SettingsScreen
+      themePreference="dark"
+      resolvedTheme="dark"
+      onThemePreferenceChange={vi.fn()}
+    />,
+  );
+
+  expect(screen.getByRole("heading", { name: "Data" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Export" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Import" })).toBeTruthy();
+});
+
+it("keeps content-provider names available when the health check fails", async () => {
+  localStorage.setItem("anime3rb.provider", "wyn");
+  vi.mocked(providerHealth).mockRejectedValue(new Error("Provider health unavailable"));
+
+  render(
+    <SettingsScreen
+      themePreference="dark"
+      resolvedTheme="dark"
+      onThemePreferenceChange={vi.fn()}
+    />,
+  );
+
+  expect(await screen.findByText("Provider health unavailable")).toBeTruthy();
+  const picker = screen.getByRole("combobox", { name: "Content provider" });
+  await userEvent.click(picker);
+  const ahwak = await screen.findByRole("option", { name: "Ahwak TV" });
+  expect(ahwak.getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("option", { name: "Anime3rb" })).toBeTruthy();
 });

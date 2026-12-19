@@ -122,6 +122,6 @@ it("keeps the selected speed across source replacement and resets to 1×", async
   rerender(playerElement(nextEpisodeUrl, 2));
   const nextVideo = container.querySelector("video");
   expect(nextVideo).not.toBeNull();
-  expect(nextVideo).not.toBe(replacementVideo);
+  expect(nextVideo).toBe(replacementVideo);
   await waitFor(() => expect(nextVideo?.playbackRate).toBe(1));
 });

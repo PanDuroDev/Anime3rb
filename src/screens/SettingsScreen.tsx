@@ -17,6 +17,7 @@ import { readYouTubeControlsPreference, writeYouTubeControlsPreference } from ".
 import { IS_IOS, IS_WINDOWS } from "../lib/platform";
 import { floatingIslandAvailable, setFloatingIsland, useFloatingIsland } from "../lib/floating-island";
 import { providerHealth } from "../lib/api";
+import { PROVIDER_DEFINITIONS, providerDisplayName } from "../lib/provider-definitions";
 import type { ProviderHealth } from "../lib/providers";
 import {
   getExcludedSearchProviders,
@@ -380,10 +381,10 @@ export default function SettingsScreen({
             description="Used for Home and Browse, and opened first when a title is on several providers."
             value={selectedProvider}
             options={[
-              ...(providers.some((provider) => provider.id === selectedProvider)
+              ...(PROVIDER_DEFINITIONS.some((provider) => provider.id === selectedProvider)
                 ? []
-                : [{ value: selectedProvider, label: selectedProvider }]),
-              ...providers.map((provider) => ({ value: provider.id, label: provider.name })),
+                : [{ value: selectedProvider, label: providerDisplayName(selectedProvider) }]),
+              ...PROVIDER_DEFINITIONS.map((provider) => ({ value: provider.id, label: provider.name })),
             ]}
             onChange={setSelectedProvider}
           />
@@ -439,57 +440,55 @@ export default function SettingsScreen({
         </SettingsCard>
       </SettingsSection>
 
-      {IS_DESKTOP && (
-        <SettingsSection id="settings-data-title" title="Data" note="Library, progress and preferences of this profile.">
-          <SettingsCard className="settings-card-data">
-            <div className="settings-card-content" aria-busy={busy}>
-              <SettingsRow title="Backup file" description="A JSON file with history, lists, liked songs, pinned keyboard texts and settings. Passwords, pictures and downloads are not in it.">
-                <div className="settings-actions">
-                  <Button disabled={busy} onClick={exportBackup}>Export</Button>
-                  <Button disabled={busy} onClick={chooseBackup}>Import</Button>
-                </div>
-              </SettingsRow>
+      <SettingsSection id="settings-data-title" title="Data" note="Library, progress and preferences of this profile.">
+        <SettingsCard className="settings-card-data">
+          <div className="settings-card-content" aria-busy={busy}>
+            <SettingsRow title="Backup file" description="A JSON file with history, lists, liked songs, pinned keyboard texts and settings. Passwords, pictures and downloads are not in it.">
+              <div className="settings-actions">
+                <Button disabled={busy} onClick={exportBackup}>Export</Button>
+                <Button disabled={busy} onClick={chooseBackup}>Import</Button>
+              </div>
+            </SettingsRow>
 
-              {pendingBackup && pendingSummary && (
-                <div role="group" aria-label="Review backup import">
-                  <SettingsRow
-                    title="Backup contents"
-                    description={`This backup has ${pendingSummary.favorites} favorites, ${pendingSummary.watchlist} watchlist titles, ${pendingSummary.progress} watch entries and ${pendingSummary.songs} liked songs.`}
-                  />
-                  {(pendingBackup.importReport.skippedLibrary > 0 ||
-                    pendingBackup.importReport.skippedProgress > 0) && (
-                    <SettingsNote tone="warning" mark>
-                      Invalid records will be skipped: {pendingBackup.importReport.skippedLibrary} saved-title
-                      and {pendingBackup.importReport.skippedProgress} watch-progress entries.
-                    </SettingsNote>
-                  )}
-                  <SettingsRow title="Import mode" description={policy === "merge" ? "Keeps both, with the furthest progress." : "Uses only the backup."}>
-                    <div className="settings-actions" role="group" aria-label="Import mode">
-                      <Button aria-pressed={policy === "merge"} onClick={() => setPolicy("merge")}>Merge</Button>
-                      <Button aria-pressed={policy === "replace"} onClick={() => setPolicy("replace")}>Replace</Button>
-                    </div>
-                  </SettingsRow>
-                  <div className="settings-row account-row-end">
-                    <div className="settings-actions">
-                      <Button disabled={busy} onClick={() => setPendingBackup(null)}>Cancel</Button>
-                      <Button variant="primary" className="settings-primary" disabled={busy} onClick={confirmImport}>Import backup</Button>
-                    </div>
+            {pendingBackup && pendingSummary && (
+              <div role="group" aria-label="Review backup import">
+                <SettingsRow
+                  title="Backup contents"
+                  description={`This backup has ${pendingSummary.favorites} favorites, ${pendingSummary.watchlist} watchlist titles, ${pendingSummary.progress} watch entries and ${pendingSummary.songs} liked songs.`}
+                />
+                {(pendingBackup.importReport.skippedLibrary > 0 ||
+                  pendingBackup.importReport.skippedProgress > 0) && (
+                  <SettingsNote tone="warning" mark>
+                    Invalid records will be skipped: {pendingBackup.importReport.skippedLibrary} saved-title
+                    and {pendingBackup.importReport.skippedProgress} watch-progress entries.
+                  </SettingsNote>
+                )}
+                <SettingsRow title="Import mode" description={policy === "merge" ? "Keeps both, with the furthest progress." : "Uses only the backup."}>
+                  <div className="settings-actions" role="group" aria-label="Import mode">
+                    <Button aria-pressed={policy === "merge"} onClick={() => setPolicy("merge")}>Merge</Button>
+                    <Button aria-pressed={policy === "replace"} onClick={() => setPolicy("replace")}>Replace</Button>
+                  </div>
+                </SettingsRow>
+                <div className="settings-row account-row-end">
+                  <div className="settings-actions">
+                    <Button disabled={busy} onClick={() => setPendingBackup(null)}>Cancel</Button>
+                    <Button variant="primary" className="settings-primary" disabled={busy} onClick={confirmImport}>Import backup</Button>
                   </div>
                 </div>
-              )}
-            </div>
-
-            {busy && (
-              <p className="settings-working" role="status" aria-live="polite">
-                <span className="settings-working-mark" aria-hidden="true" />
-                Working…
-              </p>
+              </div>
             )}
-            {notice && <SettingsNote tone="success" mark>{notice}</SettingsNote>}
-            {problem && <SettingsNote tone="error" mark>{problem}</SettingsNote>}
-          </SettingsCard>
-        </SettingsSection>
-      )}
+          </div>
+
+          {busy && (
+            <p className="settings-working" role="status" aria-live="polite">
+              <span className="settings-working-mark" aria-hidden="true" />
+              Working…
+            </p>
+          )}
+          {notice && <SettingsNote tone="success" mark>{notice}</SettingsNote>}
+          {problem && <SettingsNote tone="error" mark>{problem}</SettingsNote>}
+        </SettingsCard>
+      </SettingsSection>
 
       <SettingsSection id="settings-updates-title" title="Updates">
         <SettingsCard>

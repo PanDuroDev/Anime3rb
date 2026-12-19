@@ -35,6 +35,7 @@ export function ContextMenu({
   title,
   note,
   items,
+  focusItem,
   onClose,
 }: {
   x: number;
@@ -46,10 +47,19 @@ export function ContextMenu({
   /** A line of text above the items, such as what is loading or what failed. */
   note?: string;
   items: ContextMenuItem[];
+  /** The label of the item to focus, such as a confirm step's first choice; focused again when it changes. */
+  focusItem?: string;
   onClose: () => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number; origin: string } | null>(null);
+  // Once placed: a hidden menu can't take focus.
+  const placed = place !== null;
+  useEffect(() => {
+    if (!focusItem || !placed) return;
+    const index = items.findIndex((item) => item.label === focusItem);
+    if (index >= 0) menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')[index]?.focus();
+  }, [focusItem, placed]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the item to focus changes
 
   useLayoutEffect(() => {
     const box = menu.current;

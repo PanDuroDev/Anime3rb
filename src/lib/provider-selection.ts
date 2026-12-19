@@ -46,6 +46,14 @@ export function getExcludedSearchProviders(): string[] {
   }
 }
 
+/** Whether one provider is enabled for search, independent of the all-off fallback. */
+export function isSearchProviderEnabled(
+  providerId: string,
+  excluded: readonly string[] = getExcludedSearchProviders(),
+): boolean {
+  return !excluded.includes(providerId);
+}
+
 /** The stored list as text: a stable snapshot for `useSyncExternalStore`. */
 export function getExcludedSearchProvidersSnapshot(): string {
   try {

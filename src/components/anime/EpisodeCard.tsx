@@ -7,6 +7,7 @@ import { ContextMenu, contextMenuPoint, type ContextMenuPoint } from "../../ui/C
 import EpisodeDownloadMenu, { useDownloadItems } from "./EpisodeDownloadMenu";
 import { isEpisodeCompleted } from "../../lib/episode-progress.js";
 import { englishOnlyProvider, hasArabic } from "../../lib/english-text";
+import { providerDefinition } from "../../lib/provider-definitions";
 
 /**
  * "Episode 1071 - Luffy's Peak" reads better as just "Luffy's Peak" next to the
@@ -84,15 +85,19 @@ function EpisodeArtwork({
   animeUrl,
   animeName,
   episodeNumber,
+  providerId,
   fallbackImage,
   root,
 }: {
   animeUrl: string;
   animeName: string;
   episodeNumber: number;
+  providerId?: string | null;
   fallbackImage: string;
   root?: Element | null;
 }) {
+  const artworkProviderId = providerId?.trim() || "anime3rb";
+  const hasAnimeCatalogue = providerDefinition(artworkProviderId)?.anime === true;
   const target = useRef<HTMLSpanElement>(null);
   const [image, setImage] = useState("");
   const [imageLoaded, setImageLoaded] = useState(false);
@@ -102,12 +107,13 @@ function EpisodeArtwork({
     setImage("");
     setImageLoaded(false);
     setFailed(false);
+    if (!hasAnimeCatalogue) return;
     const node = target.current;
     if (!node) return;
 
     let live = true;
     const stopObserving = observeArtwork(node, root ?? null, () => {
-      episodeCatalogThumbnail(animeUrl, animeName, episodeNumber)
+      episodeCatalogThumbnail(animeUrl, animeName, episodeNumber, artworkProviderId)
         .then((result) => {
           if (!live) return;
           if (result) setImage(result);
@@ -122,7 +128,7 @@ function EpisodeArtwork({
       live = false;
       stopObserving();
     };
-  }, [animeUrl, animeName, episodeNumber, root]);
+  }, [animeUrl, animeName, episodeNumber, artworkProviderId, hasAnimeCatalogue, root]);
 
   return (
     <span ref={target} className="ep-artwork" aria-hidden="true">
@@ -237,6 +243,7 @@ export default function EpisodeCard({
             animeUrl={animeUrl}
             animeName={animeName}
             episodeNumber={item.number}
+            providerId={providerId}
             fallbackImage={fallbackImage}
             root={thumbnailRoot}
           />

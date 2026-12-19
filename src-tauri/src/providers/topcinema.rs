@@ -1166,18 +1166,42 @@ async fn fetch_browse(
     })
 }
 
+/// Keeps the seasons that answered. One missing season must not hide the
+/// episodes from every other season.
+fn keep_available_seasons<T>(
+    results: impl IntoIterator<Item = Result<(u32, T), String>>,
+) -> Result<Vec<(u32, T)>, String> {
+    let mut pages = Vec::new();
+    let mut first_error = None;
+    for result in results {
+        match result {
+            Ok(page) => pages.push(page),
+            Err(error) => { if first_error.is_none() { first_error = Some(error); } }
+        }
+    }
+    if pages.is_empty() {
+        Err(first_error.unwrap_or_else(|| "TopCinema season request failed".to_owned()))
+    } else {
+        Ok(pages)
+    }
+}
+
 /// Fetches every season page listed on a series page. The page itself is
-/// reused when it is one of the seasons.
+/// reused when it is one of the seasons. Failed seasons are skipped, but a
+/// series still fails when none of its season pages can be loaded.
 async fn fetch_season_pages(
     links: Vec<SeasonLink>,
     current_url: &str,
     current_html: &str,
 ) -> Result<Vec<(u32, String)>, String> {
-    let mut pages: Vec<(u32, String)> = Vec::with_capacity(links.len());
+    if links.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut outcomes: Vec<Result<(u32, String), String>> = Vec::with_capacity(links.len());
     let mut pending: Vec<SeasonLink> = Vec::new();
     for link in links {
         if link.url == current_url {
-            pages.push((link.number, current_html.to_owned()));
+            outcomes.push(Ok((link.number, current_html.to_owned())));
         } else {
             pending.push(link);
         }
@@ -1188,11 +1212,14 @@ async fn fetch_season_pages(
             tasks.spawn(async move { (link.number, get_page(&link.url).await) });
         }
         while let Some(joined) = tasks.join_next().await {
-            let (number, page) =
-                joined.map_err(|error| format!("TopCinema season request failed: {error}"))?;
-            pages.push((number, page?));
+            outcomes.push(match joined {
+                Ok((number, Ok(page))) => Ok((number, page)),
+                Ok((_, Err(error))) => Err(error),
+                Err(error) => Err(format!("TopCinema season request failed: {error}")),
+            });
         }
     }
+    let mut pages = keep_available_seasons(outcomes)?;
     pages.sort_by_key(|(number, _)| *number);
     Ok(pages)
 }
@@ -1603,6 +1630,26 @@ mod tests {
         assert_eq!(links[1].url, season_two_url());
         // Related series in the other tab are not seasons.
         assert!(links.iter().all(|link| !link.url.contains("rookie")));
+    }
+
+    #[test]
+    fn one_failed_season_does_not_hide_the_loaded_seasons() {
+        let pages = keep_available_seasons(vec![
+            Ok((1, SEASON_ONE.to_owned())),
+            Err("TopCinema request failed with HTTP 404 Not Found".to_owned()),
+        ])
+        .expect("one available season is enough");
+        let detail = parse_detail(series_url(), SERIES, &pages).expect("loaded season parses");
+        assert_eq!(detail.seasons.len(), 1);
+        assert_eq!(detail.seasons[0].number, 1);
+        assert_eq!(detail.episodes.len(), 2);
+
+        let error = keep_available_seasons::<String>(vec![
+            Err("season 1 failed".to_owned()),
+            Err("season 2 failed".to_owned()),
+        ])
+        .expect_err("all unavailable seasons fail the series");
+        assert_eq!(error, "season 1 failed");
     }
 
     #[test]

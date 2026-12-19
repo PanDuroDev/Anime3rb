@@ -242,6 +242,11 @@ export async function listLocalTracks(): Promise<MusicTrack[]> {
 }
 
 export async function removeLocalTrack(id: string) {
+  const accountId = getCurrentAccountId();
+  const record = await transaction<LocalRecord | undefined>("readonly", (store) =>
+    store.get(id) as IDBRequest<LocalRecord | undefined>,
+  );
+  if (!record || record.accountId !== accountId || record.track.source !== "local") return;
   await transaction("readwrite", (store) => store.delete(id));
   window.dispatchEvent(new Event(LOCAL_EVENT));
 }

@@ -196,7 +196,11 @@ describe("music player", () => {
       player.playQueue(songs.slice(0, 3), 0);
       await vi.advanceTimersByTimeAsync(30_000);
       // Each song once: 1, 2, 3, then no more.
-      expect(api.musicStream).toHaveBeenCalledTimes(3);
+      expect(api.musicStream.mock.calls.map(([track]) => track.id)).toEqual([
+        "audius:1",
+        "audius:2",
+        "audius:3",
+      ]);
       expect(player.getMusicPlayerState().status).toBe("error");
     });
 
