@@ -46,6 +46,9 @@ export function playOrToggle(items: PlayableItem[], index: number, playingId: st
   else playQueue(items, index);
 }
 
+const REMOVE_LABEL = "Remove from this device";
+const REMOVE_QUESTION = "Delete from this device?";
+
 function ItemMenu({ item, at, onClose, onRemove }: {
   item: PlayableItem;
   at: ContextMenuPoint;
@@ -57,12 +60,32 @@ function ItemMenu({ item, at, onClose, onRemove }: {
   const { state: download } = useDownload(itemId(item));
   const track = item.kind === "track" ? item.track : null;
   const busy = download === "waiting" || download === "downloading";
+  // Removing asks first, in the menu itself: Delete or Cancel, which goes back.
+  const [step, setStep] = useState<"menu" | "confirm" | "back">("menu");
+  if (step === "confirm" && onRemove) {
+    return (
+      <ContextMenu
+        x={at.x}
+        y={at.y}
+        label={`Delete ${itemTitle(item)}?`}
+        title={itemTitle(item)}
+        note={REMOVE_QUESTION}
+        focusItem="Delete"
+        onClose={onClose}
+        items={[
+          { label: "Delete", icon: "delete", onSelect: onRemove },
+          { label: "Cancel", icon: "close", keepOpen: true, onSelect: () => setStep("back") },
+        ]}
+      />
+    );
+  }
   return (
     <ContextMenu
       x={at.x}
       y={at.y}
       label={`Options for ${itemTitle(item)}`}
       title={itemTitle(item)}
+      focusItem={step === "back" ? REMOVE_LABEL : undefined}
       onClose={onClose}
       items={[
         { label: "Play", icon: "play", onSelect: () => playQueue([item]) },
@@ -75,20 +98,29 @@ function ItemMenu({ item, at, onClose, onRemove }: {
         ...(track && download === "saved" && !onRemove
           ? [{ label: "Remove download", icon: "delete" as const, onSelect: () => { void removeDownload(track.id); } }]
           : []),
-        ...(onRemove ? [{ label: "Remove from this device", icon: "delete" as const, onSelect: onRemove }] : []),
+        ...(onRemove ? [{ label: REMOVE_LABEL, icon: "delete" as const, keepOpen: true, onSelect: () => setStep("confirm") }] : []),
       ]}
     />
   );
 }
 
 function useItemMenu() {
-  const [menu, setMenu] = useState<{ item: PlayableItem; at: ContextMenuPoint; onRemove?: () => void } | null>(null);
+  const [menu, setMenu] = useState<{ item: PlayableItem; at: ContextMenuPoint; opener: HTMLElement; onRemove?: () => void } | null>(null);
   const open = useCallback((item: PlayableItem, event: ReactMouseEvent, onRemove?: () => void) => {
     event.preventDefault();
     event.stopPropagation();
-    setMenu({ item, at: contextMenuPoint(event), onRemove });
+    setMenu({ item, at: contextMenuPoint(event), opener: event.currentTarget as HTMLElement, onRemove });
   }, []);
-  const element = menu ? <ItemMenu {...menu} onClose={() => setMenu(null)} /> : null;
+  const close = useCallback(() => {
+    const opener = menu?.opener;
+    setMenu(null);
+    // Focus was in the menu, which is gone: back to what opened it, if it's still there.
+    setTimeout(() => {
+      const focused = document.activeElement;
+      if (opener?.isConnected && (!focused || focused === document.body)) opener.focus();
+    });
+  }, [menu]);
+  const element = menu ? <ItemMenu key={itemId(menu.item)} item={menu.item} at={menu.at} onRemove={menu.onRemove} onClose={close} /> : null;
   return { open, element };
 }
 

@@ -1286,6 +1286,9 @@ html:has(.app[data-shell="phone"]) .now-playing-panel { touch-action: pan-y; }
 .downloads-episodes .library-row-button { padding-block: 10px; border-radius: 0; }
 .downloads-episodes .library-row-art { aspect-ratio: 1; }
 .downloads-episode { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-inline-end: var(--row-pad); }
+/* Remove asks first, in the row: the question, then Delete and Cancel. */
+.downloads-confirm { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding-block: 6px; }
+.downloads-confirm-question { color: var(--muted); font-size: var(--font-size-sm); }
 /* Phones have no hover: the row's play mark is gone there, and rows sit closer. */
 @media (max-width: 680px) {
   .downloads-page .music-row { gap: 12px; padding-inline: 10px; }
