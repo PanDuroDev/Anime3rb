@@ -863,19 +863,22 @@ async fn fetch_home() -> Result<Home, String> {
     let home_url = site_url(BASE).ok_or_else(|| "Unsupported Ahwak TV request URL".to_owned())?;
     let series_url = site_page("moslslat.php", &[])?;
     let (home_html, series_html) = tokio::try_join!(SITE.get(&home_url), SITE.get(&series_url))?;
-    let document = Document::from(home_html.as_str());
-    let featured = document
-        .select("ul#pm-carousel_featuredlist")
-        .iter()
-        .next()
-        .map(|carousel| cards_in(&carousel))
-        .unwrap_or_default();
-    let latest = document
-        .select("ul.pm-ul-browse-videos, ul#pm-grid")
-        .iter()
-        .next()
-        .map(|container| cards_in(&container))
-        .unwrap_or_default();
+    let (featured, latest) = {
+        let document = Document::from(home_html.as_str());
+        let featured = document
+            .select("ul#pm-carousel_featuredlist")
+            .iter()
+            .next()
+            .map(|carousel| cards_in(&carousel))
+            .unwrap_or_default();
+        let latest = document
+            .select("ul.pm-ul-browse-videos, ul#pm-grid")
+            .iter()
+            .next()
+            .map(|container| cards_in(&container))
+            .unwrap_or_default();
+        (featured, latest)
+    };
     let series = listing_cards(&series_html, "series")?;
     let featured = dedupe(featured);
     let latest = dedupe(latest);

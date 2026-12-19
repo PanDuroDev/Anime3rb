@@ -745,7 +745,7 @@ fn parent_series_page(document: &Document) -> Option<reqwest::Url> {
         .iter()
         .next()
         .and_then(|link| link.attr("href"))
-        .and_then(work_url)
+        .and_then(|href| work_url(&href))
         .filter(is_series_url)
 }
 
