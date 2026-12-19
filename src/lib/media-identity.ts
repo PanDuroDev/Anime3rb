@@ -1,7 +1,5 @@
 import type { MediaKind } from "./providers";
-import { PROVIDER_DEFINITIONS, providerIdentityFromUrl } from "./provider-definitions.ts";
-
-const REAL_PROVIDER_IDS = new Set(PROVIDER_DEFINITIONS.map((definition) => definition.id));
+import { isProviderRegistered, providerIdentityFromUrl } from "./provider-definitions.ts";
 
 export type MediaIdentity = {
   providerId?: string;
@@ -61,7 +59,7 @@ export function mediaIdentityFromUrl(urlValue: string): Required<Pick<MediaIdent
 
 /** Whether this build can open a saved item from this provider. */
 export function isOpenableProvider(providerId: string | undefined): boolean {
-  return !providerId || REAL_PROVIDER_IDS.has(providerId);
+  return !providerId || isProviderRegistered(providerId);
 }
 
 /**
@@ -71,7 +69,7 @@ export function isOpenableProvider(providerId: string | undefined): boolean {
  */
 export function providerIdFromUrl(urlValue: string): string | null {
   const { providerId } = mediaIdentityFromUrl(urlValue);
-  return REAL_PROVIDER_IDS.has(providerId) ? providerId : null;
+  return isProviderRegistered(providerId) ? providerId : null;
 }
 
 export function normalizeMediaIdentity(

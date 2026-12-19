@@ -67,7 +67,10 @@ pub(crate) const SITE: crate::providers::site::Site = crate::providers::site::Si
     id: ARABSEED_PROVIDER_ID,
     name: "ArabSeed",
     hosts: &["myseed.tv", "myseed.sbs"],
-    image_hosts: &["myseed.tv", "myseed.sbs"],
+    image_hosts: &[
+        "myseed.tv", "myseed.sbs", "www.myseed.tv", "www.myseed.sbs",
+        "arabseed.ink", "www.arabseed.ink", "asd.homes", "www.asd.homes",
+    ],
     max_page_bytes: 4 * 1024 * 1024,
 };
 
@@ -735,6 +738,47 @@ fn has_episode_list(document: &Document) -> bool {
         .exists()
 }
 
+/// The parent series linked from an episode's breadcrumb, if the page has one.
+fn parent_series_page(document: &Document) -> Option<reqwest::Url> {
+    document
+        .select(".bread__crumbs a[href*='/selary/']")
+        .iter()
+        .next()
+        .and_then(|link| link.attr("href"))
+        .and_then(work_url)
+        .filter(is_series_url)
+}
+
+/// Episode posts on the root path are valid legacy URLs, but their saved
+/// identity must be the series when the site identifies a parent series.
+/// Keep the original post if the breadcrumb or parent page is unavailable.
+async fn canonical_series_work(
+    canonical: reqwest::Url,
+    html: String,
+    work: MediaWork,
+) -> (reqwest::Url, String, MediaWork) {
+    if work.kind != MediaKind::Series || is_series_url(&canonical) {
+        return (canonical, html, work);
+    }
+    let parent = {
+        let document = Document::from(html.as_str());
+        parent_series_page(&document)
+    };
+    let Some(parent) = parent.filter(|parent| parent != &canonical) else {
+        return (canonical, html, work);
+    };
+    let Ok((_, parent_html)) = get_page(parent.as_str()).await else {
+        return (canonical, html, work);
+    };
+    let Ok(parent_work) = parse_work(parent.as_str(), &parent_html) else {
+        return (canonical, html, work);
+    };
+    if parent_work.kind != MediaKind::Series {
+        return (canonical, html, work);
+    }
+    (parent, parent_html, parent_work)
+}
+
 fn parse_work(url: &str, html: &str) -> Result<MediaWork, String> {
     let parsed = work_url(url).ok_or_else(|| "Unsupported ArabSeed work URL".to_owned())?;
     let document = Document::from(html);
@@ -1009,6 +1053,7 @@ async fn fetch_detail(url: &str) -> Result<Anime, String> {
     };
     let (_, html) = get_page(canonical.as_str()).await?;
     let work = parse_work(canonical.as_str(), &html)?;
+    let (canonical, html, work) = canonical_series_work(canonical, html, work).await;
     if work.kind != MediaKind::Series {
         return parse_detail(canonical.as_str(), &html, &[]);
     }
@@ -1817,7 +1862,9 @@ impl ProviderAdapter for ArabSeedAdapter {
                 return Err("Unsupported ArabSeed work URL".to_owned());
             };
             let (_, html) = get_page(canonical.as_str()).await?;
-            Ok(Some(parse_work(canonical.as_str(), &html)?))
+            let work = parse_work(canonical.as_str(), &html)?;
+            let (_, _, work) = canonical_series_work(canonical, html, work).await;
+            Ok(Some(work))
         })
     }
 
@@ -2319,6 +2366,16 @@ mod tests {
     }
 
     #[test]
+    fn episode_posts_use_the_stable_parent_series_identity() {
+        let document = Document::from(EPISODE);
+        let parent = parent_series_page(&document).expect("episode breadcrumb has its series");
+        assert_eq!(parent.as_str(), series_url());
+        let episode = parse_work(episode_url(), EPISODE).expect("episode is detected as a series");
+        assert_eq!(episode.kind, MediaKind::Series);
+        assert_ne!(episode.id, work_id(&parent));
+    }
+
+    #[test]
     fn numbers_read_labels_slugs_and_ordinals() {
         assert_eq!(episode_number("مسلسل X مترجم – الحلقة 10", "https://myseed.tv/x/"), Some(10));
         assert_eq!(episode_number("", "https://myseed.tv/x-s5-eps12/"), Some(12));
@@ -2334,6 +2391,10 @@ mod tests {
     #[test]
     fn images_must_be_site_uploads() {
         assert!(image_url("https://myseed.sbs/wp-content/uploads/a.webp").is_some());
+        for host in ALIAS_HOSTS {
+            assert!(image_url(&format!("https://{host}/wp-content/uploads/a.webp")).is_some(), "{host}");
+            assert!(is_image_host(host), "{host}");
+        }
         assert!(image_url("data:,").is_none());
         assert!(image_url("https://evil.example/wp-content/uploads/a.webp").is_none());
         assert!(image_url("https://myseed.tv/wp-content/themes/MySeed/assets/img/no-image.jpg").is_none());

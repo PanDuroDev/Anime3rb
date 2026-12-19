@@ -877,9 +877,16 @@ async fn fetch_home() -> Result<Home, String> {
         .map(|container| cards_in(&container))
         .unwrap_or_default();
     let series = listing_cards(&series_html, "series")?;
+    let featured = dedupe(featured);
+    let latest = dedupe(latest);
+    let mut episode_cards = featured.clone();
+    episode_cards.extend(latest.iter().cloned());
+    let series_by_episode = series_of_episodes(&episode_cards).await;
+    let featured = group_episodes(featured, &series_by_episode);
+    let latest = group_episodes(latest, &series_by_episode);
     let rails: Vec<Rail> = [
-        ("Featured", dedupe(featured)),
-        ("Latest episodes", dedupe(latest)),
+        ("Featured", featured),
+        ("Latest episodes", latest),
         ("Series", series),
     ]
     .into_iter()

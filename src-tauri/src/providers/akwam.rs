@@ -1458,6 +1458,27 @@ mod tests {
     }
 
     #[test]
+    fn accepted_page_shapes_match_the_webview_identity_rules() {
+        assert_eq!(parse_page("https://akwam.ss/movie/11807/snatchers").unwrap().kind, PageKind::Movie);
+        assert_eq!(parse_page("https://akwam.ss/series/1178/ray-donovan").unwrap().kind, PageKind::Series);
+        assert_eq!(parse_page("https://akwam.ss/episode/107015/show/episode-1").unwrap().kind, PageKind::Episode);
+        let watch = parse_page("https://akwam.ss/watch/186809/107015/show/episode-1").unwrap();
+        assert_eq!(watch.kind, PageKind::Watch);
+        assert_eq!(watch.watch_id, Some(186809));
+        assert_eq!(watch.id, 107015);
+
+        for url in [
+            "https://akwam.ss/movie/11807/one/two",
+            "https://akwam.ss/series/1178/one/two",
+            "https://akwam.ss/episode/107015/one/two/three",
+            "https://akwam.ss/watch/186809/107015/one/two/three",
+            "https://akwam.ss/MOVIE/11807/slug",
+        ] {
+            assert!(parse_page(url).is_none(), "unexpectedly accepted {url}");
+        }
+    }
+
+    #[test]
     fn numbers_and_seasons_come_from_labels_and_titles() {
         assert_eq!(episode_number("حلقة 12 : مسلسل X", "https://akwam.ss/episode/1"), Some(12));
         assert_eq!(episode_number("حلقة ٤ :", "https://akwam.ss/episode/1"), Some(4));
