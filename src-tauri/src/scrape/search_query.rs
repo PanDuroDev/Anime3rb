@@ -361,7 +361,7 @@ mod live_tests {
     #[ignore = "requires live providers"]
     async fn live_arabic_queries_fall_back_to_english_titles() {
         for (provider, query) in [("arabseed", "ناروتو"), ("topcinema", "فارس الظلام"), ("arabseed", "فارس الظلام"), ("akwam", "اكاديمية")] {
-            let found = crate::scrape::search(query.to_owned(), Some(provider.to_owned())).await.expect("search runs");
+            let found = crate::scrape::search(query.to_owned(), Some(provider.to_owned()), None).await.expect("search runs");
             eprintln!("{provider} [{query}] -> {} {:?}", found.len(), found.iter().take(3).map(|card| card.name.clone()).collect::<Vec<_>>());
         }
     }
@@ -389,7 +389,7 @@ mod live_tests {
             let adapter = crate::providers::resolve(Some(provider)).expect("provider");
             for &query in &queries {
                 let raw = adapter.search(super::clean(query)).await;
-                let full = crate::scrape::search(query.to_owned(), Some(provider.to_owned())).await;
+                let full = crate::scrape::search(query.to_owned(), Some(provider.to_owned()), None).await;
                 let show = |result: &Result<Vec<crate::scrape::Card>, String>| match result {
                     Ok(cards) => format!("{} {:?}", cards.len(), cards.iter().take(5).map(|card| card.name.clone()).collect::<Vec<_>>()),
                     Err(error) => format!("ERR {}", error.chars().take(90).collect::<String>()),

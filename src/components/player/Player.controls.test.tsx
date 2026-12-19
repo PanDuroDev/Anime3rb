@@ -2,10 +2,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Episode, EpisodeData } from "../../lib/api";
 import { act, fireEvent } from "@testing-library/react";
 import { render } from "../../test/test-utils";
+import responsiveCss from "../../styles/base/responsive.css?raw";
 import Player from "./Player";
 
 const media = vi.hoisted(() => ({
   current: null as EpisodeData["sources"][number] | null,
+  playing: false,
+  seekBy: vi.fn(),
   hlsAudioTracks: [],
   selectHlsAudioTrack: vi.fn(),
   hlsSubtitleTracks: [],
@@ -24,13 +27,13 @@ vi.mock("../../lib/use-player-media-lifecycle", () => ({
     time: 0,
     setTime: vi.fn(),
     duration: 0,
-    playing: false,
+    playing: media.playing,
     buffering: false,
     buffered: 0,
     volume: 1,
     muted: false,
     toggle: vi.fn(),
-    seekBy: vi.fn(),
+    seekBy: media.seekBy,
     syncVolume: vi.fn(),
     selectSource: vi.fn(),
     isCurrentEpisode: vi.fn(() => true),
@@ -78,10 +81,12 @@ afterEach(() => vi.useRealTimers());
 const onNext = vi.fn();
 const nextEpisode: Episode = { number: 2, name: "Second", url: "https://anime3rb.com/episode/controls-fixture/2" };
 
-const setup = () => {
+const setup = (playing = false) => {
   onNext.mockClear();
+  media.seekBy.mockClear();
   vi.useFakeTimers();
   media.current = directSource;
+  media.playing = playing;
   const view = render(
     <Player
       url={episode.url}
@@ -172,6 +177,25 @@ it("goes to the next episode from its button and from Shift+N", () => {
   fireEvent.keyDown(window, { key: "N", shiftKey: true });
   expect(onNext).toHaveBeenCalledTimes(2);
   expect(onNext).toHaveBeenLastCalledWith(nextEpisode);
+});
+
+it("reveals hidden controls when a keyboard shortcut is used", () => {
+  const { surface } = setup(true);
+
+  act(() => { vi.advanceTimersByTime(2500); });
+  expect(surface.classList.contains("hide")).toBe(true);
+
+  fireEvent.keyDown(window, { key: "ArrowRight" });
+  expect(media.seekBy).toHaveBeenCalledWith(5);
+  expect(surface.classList.contains("hide")).toBe(false);
+});
+
+it("does not hide the playback clock in the narrow desktop media query", () => {
+  const smallScreenRules = Array.from(
+    responsiveCss.matchAll(/@media \(max-width: 760px\) \{([\s\S]*?)\n\}/g),
+    (match) => match[1],
+  ).join("\n");
+  expect(smallScreenRules).not.toContain(".time { display: none; }");
 });
 
 it("opens fullscreen on a double click, but not from a button or a touch", () => {

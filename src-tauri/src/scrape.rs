@@ -1900,6 +1900,72 @@ impl<T> Shared<T> {
     }
 }
 
+#[cfg(test)]
+mod cno_fallback_policy_tests {
+    use super::*;
+
+    #[test]
+    fn only_enabled_non_cno_provider_searches_use_the_fallback() {
+        assert!(should_use_cno_fallback("arabseed", true));
+        assert!(should_use_cno_fallback("topcinema", true));
+        assert!(!should_use_cno_fallback("arabseed", false));
+        assert!(!should_use_cno_fallback(providers::cno::CNO_PROVIDER_ID, true));
+    }
+}
+
+#[cfg(test)]
+mod cno_search_cache_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[tokio::test]
+    async fn concurrent_provider_fallbacks_share_one_cno_search_per_query() {
+        let query = "__cno_fallback_dedup_test__";
+        let slot = cno_search_slot(query);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let load = || {
+            let calls = Arc::clone(&calls);
+            async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                Ok(vec![Card {
+                    name: "Example Title".to_owned(),
+                    url: "https://cno.to/tv/1".to_owned(),
+                    image: String::new(),
+                    episode: None,
+                }])
+            }
+        };
+
+        let (first, second) = tokio::join!(
+            slot.get(CNO_SEARCH_CACHE_TTL, load()),
+            slot.get(CNO_SEARCH_CACHE_TTL, load()),
+        );
+        assert_eq!(first.unwrap().as_ref()[0].name, "Example Title");
+        assert_eq!(second.unwrap().as_ref()[0].name, "Example Title");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let cached = slot
+            .get(CNO_SEARCH_CACHE_TTL, async {
+                calls.fetch_add(1, Ordering::SeqCst);
+                Ok::<_, String>(Vec::new())
+            })
+            .await
+            .unwrap();
+        assert_eq!(cached.len(), 1);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn different_search_queries_have_separate_cno_cache_slots() {
+        let one = cno_search_slot("__cno_slot_one__");
+        let same = cno_search_slot("__cno_slot_one__");
+        let other = cno_search_slot("__cno_slot_two__");
+        assert!(Arc::ptr_eq(&one, &same));
+        assert!(!Arc::ptr_eq(&one, &other));
+    }
+}
+
 /// Home, its sorted shelves and the list of genres all start from this page
 /// and ask for it together: five downloads of it at every start.
 static FIRST_CATALOG_PAGE: Shared<CatalogPage> = Shared::new();
@@ -2881,20 +2947,78 @@ pub async fn browse(
 }
 
 /// Searches one provider. An Arabic query that finds nothing is tried again
-/// with other spellings (أ/ا, ة/ه, ى/ي), then with the English title CNo's
-/// catalogue (TMDB) gives for it: ArabSeed and TopCinema list many titles
-/// only under their Latin name. Results that contain the query come first.
+/// with other spellings (أ/ا, ة/ه, ى/ي), then, when enabled in Settings, with
+/// the English title CNo's catalogue gives for it.
 #[tauri::command]
-pub async fn search(query: String, provider: Option<String>) -> Result<Vec<Card>, String> {
-    let mut results = search_unranked(provider.as_deref(), search_query::clean(&query)).await?;
-    search_query::rank_results(&search_query::clean(&query), &mut results);
+pub async fn search(
+    query: String,
+    provider: Option<String>,
+    cno_fallback_enabled: Option<bool>,
+) -> Result<Vec<Card>, String> {
+    let query = search_query::clean(&query);
+    let mut results = search_unranked(
+        provider.as_deref(),
+        query.clone(),
+        cno_fallback_enabled.unwrap_or(true),
+    )
+    .await?;
+    search_query::rank_results(&query, &mut results);
     Ok(results)
 }
 
-async fn search_unranked(provider: Option<&str>, query: String) -> Result<Vec<Card>, String> {
+const CNO_SEARCH_CACHE_TTL: Duration = Duration::from_secs(5 * 60);
+const CNO_SEARCH_CACHE_MAX_ENTRIES: usize = 128;
+static CNO_SEARCH_CACHE: OnceLock<Mutex<HashMap<String, Arc<Shared<Vec<Card>>>>>> = OnceLock::new();
+
+fn cno_search_slot(query: &str) -> Arc<Shared<Vec<Card>>> {
+    let cache = CNO_SEARCH_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut cache = cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if cache.len() >= CNO_SEARCH_CACHE_MAX_ENTRIES && !cache.contains_key(query) {
+        cache.clear();
+    }
+    Arc::clone(cache.entry(query.to_owned()).or_insert_with(|| Arc::new(Shared::new())))
+}
+
+async fn fetch_cno_titles_uncached(query: &str) -> Result<Vec<Card>, String> {
+    let adapter = providers::resolve(Some(providers::cno::CNO_PROVIDER_ID))?;
+    let results = adapter.search(query.to_owned()).await?;
+    if !results.is_empty() || !english::has_arabic(query) {
+        return Ok(results);
+    }
+    for variant in search_query::arabic_spelling_variants(query) {
+        if let Ok(found) = adapter.search(variant).await {
+            if !found.is_empty() {
+                return Ok(found);
+            }
+        }
+    }
+    Ok(results)
+}
+
+async fn cno_search_titles(query: &str) -> Result<Arc<Vec<Card>>, String> {
+    let slot = cno_search_slot(query);
+    slot.get(CNO_SEARCH_CACHE_TTL, fetch_cno_titles_uncached(query))
+        .await
+}
+
+fn should_use_cno_fallback(provider_id: &str, enabled: bool) -> bool {
+    enabled && provider_id != providers::cno::CNO_PROVIDER_ID
+}
+
+async fn search_unranked(
+    provider: Option<&str>,
+    query: String,
+    cno_fallback_enabled: bool,
+) -> Result<Vec<Card>, String> {
     let adapter = providers::resolve(provider)?;
     if query.is_empty() {
         return Ok(Vec::new());
+    }
+    let provider_id = adapter.entry().id;
+    if provider_id == providers::cno::CNO_PROVIDER_ID && cno_fallback_enabled {
+        return cno_search_titles(&query)
+            .await
+            .map(|titles| titles.as_ref().clone());
     }
     let results = adapter.search(query.clone()).await?;
     if !results.is_empty() || !english::has_arabic(&query) {
@@ -2907,12 +3031,12 @@ async fn search_unranked(provider: Option<&str>, query: String) -> Result<Vec<Ca
             }
         }
     }
-    let provider_id = adapter.entry().id;
-    if provider_id == providers::cno::CNO_PROVIDER_ID {
+    if !should_use_cno_fallback(&provider_id, cno_fallback_enabled) {
         return Ok(results);
     }
-    // CNo is searched through the command so it gets the spelling retries too.
-    let Ok(titles) = Box::pin(search_unranked(Some(providers::cno::CNO_PROVIDER_ID), query)).await else {
+    // Several providers may need the same English title for this query. Share
+    // one CNo request and its successful answer across all of them.
+    let Ok(titles) = cno_search_titles(&query).await else {
         return Ok(results);
     };
     let mut seen_titles = HashSet::new();

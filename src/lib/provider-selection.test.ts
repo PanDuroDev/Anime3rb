@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_PROVIDER_ID,
   getSelectedProvider,
+  isSearchProviderEnabled,
   resolveProvider,
   setSelectedProvider,
   subscribeProvider,
@@ -34,5 +35,12 @@ describe("provider selection", () => {
     setSelectedProvider("cno");
     expect(resolveProvider("anime3rb")).toBe("anime3rb");
     expect(resolveProvider()).toBe("cno");
+  });
+
+  it("reports an individual search provider setting independently of the all-off fallback", () => {
+    expect(isSearchProviderEnabled("cno", [])).toBe(true);
+    expect(isSearchProviderEnabled("cno", ["cno"])).toBe(false);
+    expect(isSearchProviderEnabled("anime3rb", ["cno"])).toBe(true);
+    expect(isSearchProviderEnabled("cno", ["anime3rb", "cno", "akwam"])).toBe(false);
   });
 });
